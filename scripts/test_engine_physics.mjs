@@ -1,0 +1,1473 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+function loadAppRuntime() {
+  const windowObj = {
+    location: { protocol: 'https:', hostname: 'localhost' },
+    navigator: {},
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    dispatchEvent: () => {},
+    addEventListener: () => {}
+  };
+  const ctx = vm.createContext({
+    window: windowObj,
+    self: windowObj,
+    globalThis: windowObj,
+    console,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    JSON,
+    Date,
+    RegExp,
+    Error,
+    Set,
+    Map,
+    Uint8Array,
+    Uint16Array,
+    Int32Array,
+    Float64Array,
+    DataView,
+    TextEncoder,
+    TextDecoder,
+    parseInt,
+    parseFloat,
+    isFinite,
+    isNaN,
+    setTimeout,
+    clearTimeout
+  });
+  windowObj.window = windowObj;
+  windowObj.self = windowObj;
+
+  const files = [
+    'src/v6/core/01-schema-codecs.js',
+    'src/v6/core/02-methods-grinders-water-pk.js',
+    'src/v6/core/04-machines-innovations.js',
+    'src/v6/core/03-bt-core-v6.js',
+    'src/v6/platform/02-bt-ble-codecs.js'
+  ];
+  for (const rel of files) {
+    const abs = path.join(ROOT, rel);
+    const code = fs.readFileSync(abs, 'utf8');
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+  return { ctx, win: windowObj };
+}
+
+const { ctx, win } = loadAppRuntime();
+const core = win.BTCoreV6;
+const inn = win.BTInnovate;
+const bleCodecs = win.BTBleCodecs || {};
+const METHODS = win.METHOD_PHYSICS_V6 || [];
+const GRINDERS = win.GRINDERS_ALL_V6 || win.GRINDERS || [];
+const GRINDER_CURVES = win.GRINDER_CURVES || {};
+const PREGROUND = win.PREGROUND_PROFILES || {};
+const encodeXBloom = win.encodeXBloomRecipePayload || bleCodecs.encodeXBloomRecipePayload || (bleCodecs.commands && bleCodecs.commands.encodeXBloomRecipePayload);
+
+assert(core && typeof core.synthesizeRecipe === 'function', 'BTCoreV6.synthesizeRecipe missing');
+assert(typeof core.simulateBrew === 'function', 'BTCoreV6.simulateBrew missing');
+assert(typeof core.solveMakeItPerfect === 'function', 'BTCoreV6.solveMakeItPerfect missing');
+assert(typeof core.solvePersonalTargetRecipe === 'function', 'BTCoreV6.solvePersonalTargetRecipe missing');
+assert(inn && typeof inn.synthesizeAidenProfile === 'function', 'BTInnovate.synthesizeAidenProfile missing');
+assert(typeof inn.synthesizeXBloomProfile === 'function', 'BTInnovate.synthesizeXBloomProfile missing');
+assert(typeof inn.xbloomFix === 'function', 'BTInnovate.xbloomFix missing');
+assert(typeof inn.philipsFix === 'function', 'BTInnovate.philipsFix missing');
+assert(typeof encodeXBloom === 'function', 'encodeXBloomRecipePayload missing');
+
+let passed = 0;
+function check(label, fn) {
+  try {
+    fn();
+    passed++;
+  } catch (err) {
+    console.error('[FAIL]', label, '->', err && err.stack ? err.stack : err);
+    throw err;
+  }
+}
+
+async function checkAsync(label, fn) {
+  try {
+    await fn();
+    passed++;
+  } catch (err) {
+    console.error('[FAIL]', label, '->', err && err.stack ? err.stack : err);
+    throw err;
+  }
+}
+
+/* =========================================================================
+   SUITE 1: 25 Brewers x 5 Roasts x 4 Processes + Sub-Modes & Physics Checks
+   ========================================================================= */
+check('Suite 1: 25 brewers x 5 roasts x 4 processes matrix', () => {
+  assert.equal(METHODS.length, 25, 'Expected 25 brewers in METHOD_PHYSICS_V6');
+  const roasts = ['light', 'medium-light', 'medium', 'medium-dark', 'dark'];
+  const processes = ['washed', 'natural', 'honey', 'anaerobic'];
+  let totalRuns = 0;
+
+  for (const m of METHODS) {
+    for (const roast of roasts) {
+      for (const process of processes) {
+        const syn = core.synthesizeRecipe({
+          bean: { name: `${roast}-${process}`, roast, process, altitude_m: 1650 },
+          methodKey: m.key,
+          grinderKey: m.key === 'xbloom' ? 'xbloom-studio' : (m.key === 'philips5500' ? 'philips-5500' : 'comandante-c40')
+        });
+        assert.equal(syn.ok, true, `${m.key}/${roast}/${process} ok`);
+        assert(Number.isFinite(syn.tdsPct) && syn.tdsPct > 0.3 && syn.tdsPct < 18, `${m.key} tdsPct valid: ${syn.tdsPct}`);
+        assert(Number.isFinite(syn.eyPct) && syn.eyPct > 10 && syn.eyPct <= 100, `${m.key} eyPct valid: ${syn.eyPct}`);
+        assert(Number.isFinite(syn.doseG) && syn.doseG >= 1.5, `${m.key} doseG valid: ${syn.doseG}`);
+        assert(Number.isFinite(syn.waterG) && syn.waterG > 5, `${m.key} waterG valid: ${syn.waterG}`);
+        assert(Number.isFinite(syn.totalWaterG) && syn.totalWaterG >= syn.waterG, `${m.key} totalWaterG valid`);
+        assert(Array.isArray(syn.steps) && syn.steps.length >= 1, `${m.key} has steps`);
+
+        /* Monotonic step water & time check */
+        let prevTime = -1;
+        for (const st of syn.steps) {
+          assert(Number.isFinite(st.pourEndS), `${m.key} step pourEndS finite`);
+          assert(st.pourStartS == null || st.pourEndS >= st.pourStartS, `${m.key} pourEndS >= pourStartS`);
+          assert((st.t != null ? st.t : 0) >= prevTime - 1e-6, `${m.key} monotonic step times`);
+          prevTime = st.t != null ? st.t : prevTime;
+        }
+
+        /* Kitchen rounding check */
+        if (m.key !== 'philips5500') {
+          assert(Math.abs(syn.doseG * 2 - Math.round(syn.doseG * 2)) < 1e-6, `${m.key} doseG 0.5g rounded: ${syn.doseG}`);
+        }
+        if (m.key !== 'espresso' && m.key !== 'lever_espresso' && m.key !== 'moka' && m.key !== 'turkish' && m.key !== 'phin' && m.key !== 'philips5500') {
+          assert(Math.abs(syn.waterG % 5) < 1e-6, `${m.key} waterG 5g rounded: ${syn.waterG}`);
+        }
+        if (!['cold', 'cold_drip', 'instant'].includes(m.key)) {
+          assert(Math.abs(syn.tempC - Math.round(syn.tempC)) < 1e-6, `${m.key} tempC whole number: ${syn.tempC}`);
+        }
+        totalRuns++;
+      }
+    }
+  }
+  assert.equal(totalRuns, 500, '500 brewer-roast-process combinations');
+
+  /* Exhaustive sub-mode matrix across ALL 25 brewers */
+  const NON_POUROVER_METHODS = new Set([
+    'espresso', 'lever_espresso', 'moka', 'turkish', 'phin',
+    'cold', 'cold_drip', 'press', 'clever', 'aeropress', 'siphon',
+    'pod', 'instant', 'philips5500'
+  ]);
+  let subModeRuns = 0;
+  for (const m of METHODS) {
+    const subs = (Array.isArray(m.subModes) && m.subModes.length) ? m.subModes : [{ id: null, label: 'default' }];
+    for (const sm of subs) {
+      const syn = core.synthesizeRecipe({
+        bean: { name: `${m.key}-${sm.id || 'default'}`, roast: 'medium', process: 'washed', altitude_m: 1650 },
+        methodKey: m.key,
+        subMode: sm.id || undefined,
+        grinderKey: m.key === 'xbloom' ? 'xbloom-studio' : (m.key === 'philips5500' ? 'philips-5500' : 'comandante-c40')
+      });
+      assert.equal(syn.ok, true, `${m.key}/${sm.id} ok`);
+      assert(Array.isArray(syn.steps) && syn.steps.length >= 1, `${m.key}/${sm.id} has steps`);
+
+      let prevT = -1;
+      let prevEnd = 0;
+      for (let i = 0; i < syn.steps.length; i++) {
+        const st = syn.steps[i];
+        assert(Number.isFinite(st.pourEndS), `${m.key}/${sm.id} step[${i}] pourEndS finite`);
+        assert(st.pourStartS == null || st.pourEndS >= st.pourStartS, `${m.key}/${sm.id} step[${i}] pourEndS >= pourStartS`);
+        assert(st.holdUntilS == null || st.holdUntilS >= st.pourEndS, `${m.key}/${sm.id} step[${i}] holdUntilS (${st.holdUntilS}) >= pourEndS (${st.pourEndS})`);
+        assert((st.t != null ? st.t : 0) >= prevT - 1e-6, `${m.key}/${sm.id} step[${i}] monotonic t`);
+        if (st.pourStartS != null && i > 0 && syn.steps[i - 1].actionKind !== 'server_ice') {
+          assert(st.pourStartS >= prevEnd, `${m.key}/${sm.id} step[${i}] non-overlapping pourStartS (${st.pourStartS}) >= prev pourEndS (${prevEnd})`);
+        }
+        prevT = st.t != null ? st.t : prevT;
+        prevEnd = st.pourEndS;
+      }
+
+      if (m.key !== 'philips5500') {
+        assert(Math.abs(syn.doseG * 2 - Math.round(syn.doseG * 2)) < 1e-6, `${m.key}/${sm.id} doseG 0.5g rounded`);
+      }
+      if (!['espresso', 'lever_espresso', 'moka', 'turkish', 'phin', 'philips5500'].includes(m.key) && !sm.water) {
+        assert(Math.abs(syn.waterG % 5) < 1e-6, `${m.key}/${sm.id} waterG 5g rounded`);
+      }
+      if (syn.isFlashIced || syn.iceG > 0) {
+        assert(syn.iceG > 0 && syn.hotWaterG > 0, `${m.key}/${sm.id} flash-iced partitions iceG and hotWaterG`);
+        assert(Math.abs((syn.hotWaterG + syn.iceG + (syn.bypassG || 0)) - syn.totalWaterG) <= 1, `${m.key}/${sm.id} flash-iced mass conservation`);
+      }
+      if (NON_POUROVER_METHODS.has(m.key)) {
+        const stepTxt = JSON.stringify(syn.steps);
+        assert(!/gooseneck|spiral|3-pulse/i.test(stepTxt), `${m.key}/${sm.id} zero pour-over leak`);
+      }
+      subModeRuns++;
+    }
+  }
+  assert(subModeRuns >= 60, `Expected >= 60 subMode runs across 25 brewers, ran ${subModeRuns}`);
+
+  /* Regression Fix 1: press:press-cup monotonic timestamps & staircase */
+  const pressCupStepsCheck = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'press', subMode: 'press-cup' });
+  assert.equal(pressCupStepsCheck.steps[1].pourStartS, 240);
+  assert.equal(pressCupStepsCheck.steps[1].pourEndS, 255);
+  assert.equal(pressCupStepsCheck.steps[1].holdUntilS, 255);
+  assert.equal(pressCupStepsCheck.steps[2].t, 255);
+  assert.equal(pressCupStepsCheck.steps[2].pourStartS, 255);
+  assert(pressCupStepsCheck.steps[2].pourEndS >= 270, `press-cup Step 3 pourEndS >= 270, got ${pressCupStepsCheck.steps[2].pourEndS}`);
+  assert.equal(pressCupStepsCheck.steps[2].holdUntilS, pressCupStepsCheck.steps[2].pourEndS);
+  assert.equal(pressCupStepsCheck.stepStaircase[2].t0, 240);
+  assert.equal(pressCupStepsCheck.stepStaircase[2].t1, pressCupStepsCheck.steps[2].pourEndS);
+
+  /* Specific physics targets */
+  const darkV60 = core.synthesizeRecipe({ bean: { roast: 'dark', process: 'washed' }, methodKey: 'v60' });
+  assert(darkV60.tempC >= 86 && darkV60.tempC <= 91, `Dark V60 temp expected 86-91C, got ${darkV60.tempC}`);
+  assert(darkV60.eyPct >= 17.5 && darkV60.eyPct <= 20.6, `Dark V60 EY expected ~18.5-20%, got ${darkV60.eyPct}`);
+
+  const lightEsp = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: 'espresso' });
+  assert(lightEsp.ratio >= 2.0 && lightEsp.ratio <= 2.6, `Light espresso ratio expected ~2.2, got ${lightEsp.ratio}`);
+  assert(lightEsp.eyPct >= 19.5 && lightEsp.eyPct <= 22.8, `Light espresso EY expected ~20.5-21.8%, got ${lightEsp.eyPct}`);
+
+  /* Instant coffee soluble dissolution */
+  const inst = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'instant' });
+  assert.equal(inst.eyPct, 100, 'Instant EY must be 100%');
+  assert.equal(inst.simulation.waterBalanceResidualG, 0, 'Instant residual zero');
+
+  /* French press press-cup not clamped at 16.5 */
+  const pressCup = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'press', subMode: 'press-cup' });
+  assert(pressCup.ratio >= 17.5, `press-cup ratio must reach ~18.0, got ${pressCup.ratio}`);
+
+  /* Coarse preground espresso must NOT choke */
+  const coarseEspSim = core.simulateBrew({ methodKey: 'espresso', doseG: 18, waterG: 36, d50Um: 460, kettleTempC: 93 });
+  assert(coarseEspSim.brewTimeS < 18, `Coarse 460um espresso must be a fast gusher (<18s), got ${coarseEspSim.brewTimeS}s`);
+
+  /* Hybrid valve exclusion on tricolate-open + switch-steep */
+  const tricOpen = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: 'tricolate', subMode: 'tricolate-open' });
+  assert(!tricOpen.steps.some(s => /valve|close/i.test(s.label || '')), 'tricolate-open must not emit valve steps');
+  const swSteep = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'switch', subMode: 'switch-steep' });
+  assert(swSteep.steps.some(s => s.valveState === 'closed'), 'switch-steep must close valve');
+  const swStd = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'switch', subMode: 'standard' });
+  const closeStep = swStd.steps.find(s => s.actionKind === 'valve_close');
+  const flushStep = swStd.steps.find(s => s.actionKind === 'flush');
+  if (closeStep && flushStep) {
+    assert(closeStep.t >= flushStep.pourEndS + 5, `Switch close time (${closeStep.t}) >= flushEnd+5 (${flushStep.pourEndS + 5})`);
+  }
+
+  /* Espresso non-overlapping pourEndS */
+  for (let i = 1; i < lightEsp.steps.length; i++) {
+    assert(lightEsp.steps[i].pourStartS >= lightEsp.steps[i - 1].pourEndS, 'Espresso steps must not overlap');
+  }
+
+  /* No 'lid off ~45 s' hallucinated copy anywhere */
+  const coldRec = core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'cold' });
+  assert(!JSON.stringify(darkV60.steps).includes('lid off') && !JSON.stringify(coldRec.steps).includes('lid off'), 'No lid off ~45s copy');
+});
+
+/* =========================================================================
+   SUITE 2: Flash-Iced & Bypass Mass / Enthalpy Conservation
+   ========================================================================= */
+check('Suite 2: Flash-Iced & Bypass mass and enthalpy conservation', () => {
+  const icedCases = [
+    { methodKey: 'v60', subMode: 'v60-iced' },
+    { methodKey: 'aiden', subMode: 'aiden_flash_iced' },
+    { methodKey: 'xbloom', subMode: 'xb_iced' },
+    { methodKey: 'press', subMode: 'press-iced' },
+    { methodKey: 'origami', subMode: 'origami-iced' }
+  ];
+  for (const tc of icedCases) {
+    const syn = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: tc.methodKey, subMode: tc.subMode });
+    assert(syn.iceG > 0, `${tc.methodKey}/${tc.subMode} must partition iceG > 0`);
+    assert(syn.hotWaterG > 0 && syn.totalWaterG > syn.hotWaterG, `${tc.methodKey} totalWaterG > hotWaterG`);
+    assert(Math.abs((syn.hotWaterG + syn.iceG + (syn.bypassG || 0)) - syn.totalWaterG) <= 1, `${tc.methodKey} water mass conservation`);
+    assert(syn.steps.some(s => s.actionKind === 'server_ice' || /ice/i.test(s.label || '')), `${tc.methodKey} must include server ice step`);
+    /* Diluted TDS must match diluted total beverage */
+    const hotSim = core.simulateBrew({ methodKey: tc.methodKey, doseG: syn.doseG, waterG: syn.hotWaterG, d50Um: syn.d50Um, kettleTempC: syn.kettleTempC });
+    assert(syn.tdsPct < hotSim.tdsPct, `${tc.methodKey} iced TDS (${syn.tdsPct}) < undiluted hot TDS (${hotSim.tdsPct})`);
+  }
+
+  for (const subMode of ['ap-concentrate', 'ap-prismo']) {
+    const ap = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'aeropress', subMode });
+    assert(ap.bypassG > 40, `${subMode} must include clean bypass water (${ap.bypassG}g)`);
+    assert(Math.abs((ap.hotWaterG + ap.iceG + ap.bypassG) - ap.totalWaterG) <= 1, `${subMode} bypass mass conservation`);
+    assert(ap.steps.some(s => /bypass|dilut/i.test((s.label || '') + ' ' + (s.human || ''))), `${subMode} must include bypass step`);
+  }
+
+  /* Regression Fix 2: xBloom cradle-clamp resync (xpod 20g->16g & 90g->20g xb_iced) */
+  const xbXpodClamp = core.synthesizeRecipe({
+    bean: { roast: 'light', process: 'washed' },
+    methodKey: 'xbloom',
+    subMode: 'xb_iced',
+    xbModel: 'original',
+    xbVessel: 'xpod',
+    doseG: 20,
+    ratio: 16
+  });
+  assert.equal(xbXpodClamp.doseG, 16, 'xpod clamps 20g -> 16g');
+  assert.equal(xbXpodClamp.doseG, xbXpodClamp.xbloomProfile.doseG);
+  assert.equal(xbXpodClamp.simulation.doseG, 16, 'simulation.doseG matches clamped 16g');
+  assert.equal(xbXpodClamp.hotWaterG, xbXpodClamp.xbloomProfile.waterG);
+  assert.equal(xbXpodClamp.iceG, xbXpodClamp.xbloomProfile.iceG);
+  assert.equal(xbXpodClamp.hotWaterG + xbXpodClamp.iceG + (xbXpodClamp.bypassG || 0), xbXpodClamp.totalWaterG);
+  assert.equal(xbXpodClamp.totalWaterG, xbXpodClamp.xbloomProfile.totalWaterG);
+  assert.equal(xbXpodClamp.ratio, 20, `xpod clamped 320g / 16g => ratio 20, got ${xbXpodClamp.ratio}`);
+  assert(xbXpodClamp.tdsPct < 1.30 && xbXpodClamp.tdsPct === xbXpodClamp.simulation.tdsPct, `xpod clamped diluted TDS ~1.12% (not 1.43%), got ${xbXpodClamp.tdsPct}`);
+
+  const xbMegaClamp = core.synthesizeRecipe({
+    bean: { roast: 'light', process: 'washed' },
+    methodKey: 'xbloom',
+    subMode: 'xb_iced',
+    doseG: 90
+  });
+  assert.equal(xbMegaClamp.doseG, 20, 'omni2 clamps 90g -> 20g');
+  assert.equal(xbMegaClamp.simulation.doseG, 20, 'simulation.doseG matches 20g');
+  assert.equal(xbMegaClamp.hotWaterG, xbMegaClamp.xbloomProfile.waterG);
+  assert.equal(xbMegaClamp.iceG, xbMegaClamp.xbloomProfile.iceG);
+  assert.equal(xbMegaClamp.hotWaterG + xbMegaClamp.iceG + (xbMegaClamp.bypassG || 0), xbMegaClamp.totalWaterG);
+  assert.equal(xbMegaClamp.totalWaterG, xbMegaClamp.xbloomProfile.totalWaterG);
+  assert.equal(xbMegaClamp.tdsPct, xbMegaClamp.simulation.tdsPct);
+  assert.equal(xbMegaClamp.eyPct, xbMegaClamp.simulation.eyPct);
+});
+
+/* =========================================================================
+   SUITE 3: Grinder Matrix (55 Grinders + 3 Pre-Ground + Single Filter Scaling)
+   ========================================================================= */
+check('Suite 3: 55 grinders + 3 preground + single filter scaling', () => {
+  assert.equal(GRINDERS.length, 55, `Expected 55 grinders, got ${GRINDERS.length}`);
+  assert(Object.keys(PREGROUND).length >= 3, 'Expected >=3 preground profiles');
+
+  for (const g of GRINDERS) {
+    const gKey = g.key;
+    for (const [mKey, um] of [['espresso', 260], ['v60', 560], ['press', 920]]) {
+      const m = core.psd.mapMicronsToGrinder(um, gKey, null, mKey);
+      assert(m && Number.isFinite(m.um), `${gKey}/${mKey} mapMicronsToGrinder failed`);
+      if (m.clicks != null && !m.preground && g.kind !== 'calibrate') {
+        assert(!Number.isNaN(m.clicks), `${gKey}/${mKey} clicks NaN`);
+        assert(m.label && m.label.length > 0, `${gKey}/${mKey} label present`);
+        /* Verify no click clobbering on 0.5/0.25/0.1 formats */
+        const inc = m.clickInc || 1;
+        const snapped = Math.round(m.clicks / inc) * inc;
+        assert(Math.abs(m.clicks - snapped) < 0.05, `${gKey} clicks ${m.clicks} aligned to inc ${inc}`);
+      }
+    }
+  }
+
+  /* Verify preground clog warning gating */
+  const espPg = PREGROUND['preground-grocery-espresso'];
+  assert.equal(espPg.forMethod('v60').incompatible, true);
+  assert.match(espPg.forMethod('v60').note, /clog/i, 'Grocery espresso warns clog on v60 paper filter');
+  assert(!/clog/i.test(espPg.forMethod('cold').note), 'Grocery espresso never warns paper-clog on cold brew');
+  assert.match(espPg.forMethod('turkish').note, /Ibrik|Turkish|cezve/i);
+  assert.match(espPg.forMethod('philips5500').note, /bypass|hopper|Philips/i);
+  assert.match(espPg.forMethod('phin').note, /Phin/i);
+
+  /* Check Core applies filter umMult once, and 05-tab-brew-studio.js does NOT double-scale it */
+  const defaultV60 = core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'v60' });
+  const sibaristFast = core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'v60', filterId: 'cone-sibarist' });
+  assert(sibaristFast.d50Um < defaultV60.d50Um, 'cone-sibarist should synthesize finer D50 than standard V60');
+  assert(Math.abs(sibaristFast.d50Um / defaultV60.d50Um - 0.86) < 0.03, `Single 0.86x filter umMult scaling expected (${sibaristFast.d50Um}/${defaultV60.d50Um})`);
+
+  const ui05 = fs.readFileSync(path.join(ROOT, 'src/v6/ui/05-tab-brew-studio.js'), 'utf8');
+  const synthSection = ui05.slice(ui05.indexOf('function synthesizeScienceIntoApp'), ui05.indexOf('function runCurrentSynthesis'));
+  assert(!synthSection.includes('fV6.umMult'), '05-tab-brew-studio.js synthesizeScienceIntoApp must NOT re-apply fV6.umMult');
+  assert(!synthSection.includes('0.91'), '05-tab-brew-studio.js synthesizeScienceIntoApp must NOT double-scale 0.91 iced grind');
+
+  /* Regression Fix 5: rescaleAidenGrindForWater passes total waterG: wG (not pre-split hotW) to Core */
+  const rescaleSection = ui05.slice(ui05.indexOf('function rescaleAidenGrindForWater'), ui05.indexOf('function fmtClock'));
+  assert(/waterG:\s*wG\b/.test(rescaleSection), 'rescaleAidenGrindForWater must pass total waterG: wG to Core');
+  assert(!/waterG:\s*hotW\b/.test(rescaleSection), 'rescaleAidenGrindForWater must NOT pass pre-split waterG: hotW to Core');
+  assert(rescaleSection.includes('fDef.umMult'), 'rescaleAidenGrindForWater fallback normalizes fV6.umMult by fDef.umMult');
+});
+
+/* =========================================================================
+   SUITE 4: Continuous Multi-Origin Blend Interpolation (2, 3, 4 Components)
+   ========================================================================= */
+check('Suite 4: Continuous N>=2 blend interpolation & dose protection', () => {
+  /* 4-component blend summing to 100g must NOT overwrite 18g Espresso or 15g V60 dose */
+  const fourWay = [
+    { coffee: { name: 'Col A', process: 'washed', roast: 'light', altitude_m: 1900 }, weight_g: 40 },
+    { coffee: { name: 'Braz B', process: 'natural', roast: 'medium-dark', altitude_m: 1000 }, weight_g: 30 },
+    { coffee: { name: 'Eth C', origin: 'Ethiopia', process: 'honey', roast: 'light', altitude_m: 2100 }, weight_g: 20 },
+    { coffee: { name: 'Decaf D', process: 'ea-decaf', roast: 'medium', decaf: 'yes', altitude_m: 1600 }, weight_g: 10 }
+  ];
+  const espBlend = core.synthesizeRecipe({ bean: { is_blend: true, components: fourWay }, methodKey: 'espresso' });
+  assert(espBlend.doseG >= 16 && espBlend.doseG <= 20, `Espresso dose must stay ~18g, NOT 100g blend sum! Got ${espBlend.doseG}`);
+  assert(espBlend.blendBreakdown && espBlend.blendBreakdown.components.length === 4, 'All 4 blend components preserved (no slice(0,2))');
+
+  /* Changing component 3/4 decaf share must visibly affect decafPct & grind */
+  const noDecafComp = fourWay.slice(0, 3).concat([{ coffee: { name: 'Wash D', process: 'washed', roast: 'medium', altitude_m: 1600 }, weight_g: 10 }]);
+  const withMoreDecaf = fourWay.slice(0, 2).concat([
+    { coffee: { name: 'Decaf C', process: 'ea-decaf', roast: 'medium', decaf: 'yes', altitude_m: 1600 }, weight_g: 20 },
+    { coffee: { name: 'Decaf D', process: 'ea-decaf', roast: 'medium', decaf: 'yes', altitude_m: 1600 }, weight_g: 10 }
+  ]);
+  const r0 = core.synthesizeRecipe({ bean: { is_blend: true, components: noDecafComp }, methodKey: 'v60' });
+  const r30 = core.synthesizeRecipe({ bean: { is_blend: true, components: withMoreDecaf }, methodKey: 'v60' });
+  assert(r0.caffeineMg > r30.caffeineMg, `Component 3/4 decaf must smoothly drop caffeine (${r0.caffeineMg} -> ${r30.caffeineMg})`);
+
+  /* Smooth sweep across 0 -> 25 -> 50 -> 75 -> 100% Ethiopia washed/natural without step cliff */
+  const temps = [];
+  for (const w of [0, 25, 50, 75, 100]) {
+    const comps = [];
+    if (w > 0) comps.push({ coffee: { origin: 'Ethiopia', process: 'natural', roast: 'light', altitude_m: 2050 }, weight_g: w });
+    if (100 - w > 0) comps.push({ coffee: { origin: 'Brazil', process: 'washed', roast: 'medium-dark', altitude_m: 1050 }, weight_g: 100 - w });
+    const beanArg = comps.length > 1 ? { is_blend: true, components: comps } : comps[0].coffee;
+    const rec = core.synthesizeRecipe({ bean: beanArg, methodKey: 'v60', preserveRecipeParams: false });
+    temps.push(rec.slurryMeanC);
+  }
+  for (let i = 1; i < temps.length; i++) {
+    assert(temps[i] >= temps[i - 1] - 0.1, `Monotonic smooth blend slurryMeanC sweep: ${temps.join(', ')}`);
+  }
+});
+
+/* =========================================================================
+   SUITE 5: 5-Turn Dial-In Loops, Single-Lever, Trace, Zero Reversal & History
+   ========================================================================= */
+check('Suite 5: Dial-in loops, flowchartTrace, zero Sour->Coarser, history & personalization', () => {
+  /* Multi-turn loop on V60 starting sour */
+  let rec = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: 'v60', d50Um: 720, preserveRecipeParams: true });
+  const hist = [];
+  for (let turn = 0; turn < 5; turn++) {
+    const res = core.solveMakeItPerfect(rec, { symptom: turn < 3 ? 'sour' : 'balanced', dx: turn < 3 ? -0.55 : 0.0, dy: 0, stars: turn < 3 ? 2.5 : 5, tdsMeasured: false }, hist);
+    assert(res.flowchartTrace && res.flowchartTrace.freshnessCheck && res.flowchartTrace.timeCheck && res.flowchartTrace.diagnosis && Array.isArray(res.flowchartTrace.blockedMoves) && res.flowchartTrace.primaryFix && res.flowchartTrace.beforeAfterDiff, `Turn ${turn} missing flowchartTrace keys`);
+    if (turn < 3) {
+      assert(res.grindDeltaUm < 0, `Turn ${turn} sour must go finer, got ${res.grindDeltaUm}`);
+      assert.equal(res.tempDeltaC, 0, `Turn ${turn} single-lever sour must hold tempC when grind unlocked, got ${res.tempDeltaC}`);
+      assert.equal(res.isBalanced, false, `Turn ${turn} active dial-in must set isBalanced === false`);
+      hist.push({ methodKey: 'v60', d50Um: rec.d50Um, dx: -0.55, rating10: 5.0 });
+      rec = Object.assign({}, rec, res.nextRecipe);
+    } else {
+      assert.equal(res.convergenceMode, 'sweet_spot_locked');
+      assert.equal(res.isBalanced, true, 'sweet_spot_locked must set isBalanced === true');
+    }
+  }
+
+  /* Regression Fix 6: explicit isBalanced booleans on all solveMakeItPerfect return paths */
+  const staleRes = core.solveMakeItPerfect(
+    core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'v60' }),
+    { symptom: 'stale', dx: -0.3 },
+    []
+  );
+  assert.equal(staleRes.convergenceMode, 'freshness_check_hold');
+  assert.equal(staleRes.isBalanced, false);
+
+  const clueRes = core.solveMakeItPerfect(
+    core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'v60' }),
+    { stars: 2.0 },
+    []
+  );
+  assert.equal(clueRes.convergenceMode, 'needs_sensory_clue');
+  assert.equal(clueRes.isBalanced, false);
+
+  const goldRes = core.solveMakeItPerfect(
+    core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'v60' }),
+    { dial_locked: 'yes', dx: 0, dy: 0 },
+    []
+  );
+  assert.equal(goldRes.convergenceMode, 'golden_lock_hold');
+  assert.equal(goldRes.isBalanced, true);
+
+  /* Anti-reversal checks: Slow time + sour, Case C worsening sour, H3 without verified tdsMeasured */
+  const baseV60 = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'v60' });
+  const slowSour = core.solveMakeItPerfect(baseV60, { symptom: 'sour', dx: -0.60, actualTimeS: 260, targetTimeS: 170, tdsMeasured: false }, []);
+  assert(slowSour.grindDeltaUm <= 0, `Slow sour must NEVER go coarser! Got ${slowSour.grindDeltaUm}`);
+
+  const caseCSour = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', dx: -0.75, tdsMeasured: false },
+    [{ methodKey: 'v60', d50Um: 580, dx: -0.45, rating10: 6.0 }]
+  );
+  assert(caseCSour.grindDeltaUm <= 0, `Case C sour must NEVER go coarser! Got ${caseCSour.grindDeltaUm}`);
+
+  const h3Unverified = core.solveMakeItPerfect(baseV60, { symptom: 'sour', dx: -0.50, tdsPct: 1.55, eyPct: 23.4, tdsMeasured: false }, []);
+  assert(h3Unverified.grindDeltaUm <= 0, `H3 without tdsMeasured=true must NEVER go coarser! Got ${h3Unverified.grindDeltaUm}`);
+
+  /* Regression Fix 3: omitted tdsMeasured with bare simulated tdsPct/eyPct must NOT activate R2 or flip sour coarser */
+  const simEchoHighEy = core.solveMakeItPerfect(baseV60, { symptom: 'sour', dx: -0.55, tdsPct: 1.55, eyPct: 23.5 }, []);
+  assert(simEchoHighEy.grindDeltaUm <= 0, `Omitted tdsMeasured with tdsPct 1.55/eyPct 23.5 must stay finer, got ${simEchoHighEy.grindDeltaUm}`);
+  assert.equal(simEchoHighEy.r2Discrepancy.active, false, 'Omitted tdsMeasured must leave r2Discrepancy.active === false');
+
+  const simEchoBalanced = core.solveMakeItPerfect(baseV60, { symptom: 'sour', dx: -0.55, tdsPct: 1.38, eyPct: 20.2 }, []);
+  assert.equal(simEchoBalanced.r2Discrepancy.active, false, 'Omitted tdsMeasured must not trigger H3_personal_palate_offset');
+  assert.notEqual(simEchoBalanced.topHypothesis.id, 'H3_personal_palate_offset');
+  assert(simEchoBalanced.grindDeltaUm < 0, 'Omitted tdsMeasured sour continues finer cleanly');
+
+  const trueMeasHighEy = core.solveMakeItPerfect(baseV60, { symptom: 'sour', dx: -0.55, tdsPct: 1.55, eyPct: 23.5, tdsMeasured: true }, []);
+  assert.equal(trueMeasHighEy.r2Discrepancy.active, true, 'Explicit tdsMeasured: true still activates R2 reconciliation');
+
+  /* pourStructureShift strictly gated to MANUAL_POUROVER_SET */
+  for (const nonManual of ['aiden', 'xbloom', 'drip', 'pulsar', 'switch', 'aeropress']) {
+    const mRec = core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: nonManual });
+    const mFix = core.solveMakeItPerfect(mRec, { symptom: 'uneven', dx: 0.90, dy: -0.60, stars: 2.0 }, []);
+    assert.equal(mFix.pourStructureShift, null, `${nonManual} must NEVER receive manual pourStructureShift`);
+    assert(mFix.flowchartTrace.blockedMoves.includes('pour_structure_non_manual_brewer'), `${nonManual} blockedMoves trace`);
+  }
+
+  /* Single-lever on instant & pod */
+  const instFix = core.solveMakeItPerfect(core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'instant' }), { symptom: 'weak', dy: -0.65, stars: 2.5 }, []);
+  assert.equal(instFix.grindDeltaUm, 0);
+  assert.equal(instFix.tempDeltaC, 0);
+  assert(instFix.ratioDelta < 0, 'Weak instant tightens ratio');
+
+  const podFix = core.solveMakeItPerfect(core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'pod' }), { symptom: 'bitter', dx: 0.65, stars: 2.5 }, []);
+  assert.equal(podFix.grindDeltaUm, 0);
+  assert.equal(podFix.tempDeltaC, 0);
+  assert(podFix.ratioDelta < 0, 'Bitter pod pulls shorter volume');
+
+  /* Machine-native trace for philips5500 & xbloom */
+  const phRec = core.synthesizeRecipe({ bean: { roast: 'medium' }, methodKey: 'philips5500' });
+  const phFix = core.solveMakeItPerfect(phRec, { symptom: 'sour', dx: -0.55, stars: 2.5 }, []);
+  assert(phFix.flowchartTrace.philipsFix && phFix.flowchartTrace.philipsFix.lever, 'philipsFix wired into solveMakeItPerfect');
+
+  const xbRec = core.synthesizeRecipe({ bean: { roast: 'light' }, methodKey: 'xbloom' });
+  const xbFix = core.solveMakeItPerfect(xbRec, { symptom: 'bitter', dx: 0.55, stars: 2.5 }, []);
+  assert(xbFix.flowchartTrace.xbloomFix && xbFix.flowchartTrace.xbloomFix.lever, 'xbloomFix wired into solveMakeItPerfect');
+
+  /* Same-bag Golden Lock & Cross-bag transfer + solvePersonalTargetRecipe forwarding */
+  const bean = { id: 'bag-1', name: 'Test Ethiopia', roast: 'light', process: 'washed' };
+  const lockedSyn = core.synthesizeRecipe({
+    bean, methodKey: 'v60',
+    history: [{ coffee_name: 'Test Ethiopia', methodKey: 'v60', d50Um: 515, tempC: 96, ratio: 16.5, stars: 5, dial_locked: 'yes' }]
+  });
+  assert.equal(lockedSyn.locked, true);
+  assert.equal(lockedSyn.d50Um, 515);
+
+  const pers = core.solvePersonalTargetRecipe(
+    Object.assign({}, baseV60, { filterId: 'cone-sibarist', altitudeM: 1600, water: { kh: 35, gh: 70 } }),
+    { archetype: 'Sweet & Bright', cStarPct: 1.44, eStarPct: 20.6, confidence: 0.9 },
+    win.methodPhysicsFor('v60'),
+    core.simulateBrew
+  );
+  assert.equal(pers.ok, true);
+  assert(Math.round(pers.steps[pers.steps.length - 1].toG) === Math.round(pers.waterG), 'Personalized steps match waterG');
+
+  /* Regression Fix 4: solvePersonalTargetRecipe propagates altitude boil cap (boilC, cappedByBoil, tempC, kettleTempC) */
+  const lightV60 = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: 'v60' });
+  const persAlt = core.solvePersonalTargetRecipe(
+    Object.assign({}, lightV60, { filterId: 'cone-fast-abaca', water: { kh: 115, gh: 150 }, altitudeM: 1800 }),
+    { archetype: 'Sweet & Bright', targetTdsPct: 1.42, targetEyPct: 20.5, confidence: 0.9 },
+    win.methodPhysicsFor('v60'),
+    core.simulateBrew
+  );
+  assert(persAlt.boilC < 95 && Math.abs(persAlt.boilC - 93.9) < 0.15, `1800m boilC ~93.9, got ${persAlt.boilC}`);
+  assert.equal(persAlt.cappedByBoil, true, '1800m light V60 must preserve cappedByBoil === true');
+  assert(persAlt.kettleTempC < persAlt.boilC, `1800m kettleTempC (${persAlt.kettleTempC}) must be capped below boilC (${persAlt.boilC})`);
+  assert.equal(persAlt.tempC, persAlt.kettleTempC);
+});
+
+/* =========================================================================
+   SUITE 6: Machine Synthesizer Parity (Aiden, Philips 5500, xBloom)
+   ========================================================================= */
+check('Suite 6: Aiden, Philips 5500, xBloom synthesizer parity', () => {
+  assert.equal(inn.PHILIPS_SCOOP_DOSE_G, 8.5, 'PHILIPS_SCOOP_DOSE_G === 8.5');
+  assert(inn.PHILIPS_GLOBAL_TEMPS_C && inn.PHILIPS_GLOBAL_TEMPS_C[1] === 88 && inn.PHILIPS_GLOBAL_TEMPS_C[3] === 93, 'PHILIPS_GLOBAL_TEMPS_C exported');
+
+  const phSnap = inn.snapshotMachine('philips5500', { drinkId: 'travelmug', travelSizeMl: 340, strength: 4, scoopMode: true, globalTemp: 3 }, { roast: 'medium' });
+  assert.equal(phSnap.doseG, 8.5);
+  assert.equal(phSnap.coffeeMl + phSnap.waterMl, 340);
+  assert.equal(phSnap.waterG, 340);
+
+  const phIcedFix = inn.philipsFix('sour', { strength: 3, tempLevel: 2, grinderStep: 6, coffeeBar: 2, waterBar: 2, isIced: true }, {});
+  assert.equal(phIcedFix.tempDelta, 0, 'philipsFix tempDelta forced 0 when isIced === true');
+  assert('hopperDelta' in phIcedFix && 'coffeeBarDelta' in phIcedFix && 'lever' in phIcedFix);
+
+  const aiden = core.synthesizeRecipe({ bean: { roast: 'light', process: 'washed' }, methodKey: 'aiden', subMode: 'aiden_flash_iced', doseG: 20, waterG: 320 });
+  const ap = aiden.aidenProfile;
+  assert(ap && Array.isArray(ap.steps) && ap.steps.length >= 2, 'Aiden profile has steps');
+  const sumPulse = ap.pulseVolumesMl.reduce((a, b) => a + b, 0);
+  assert.equal(ap.bloomWaterMl + sumPulse, ap.waterMl, `Aiden bloom+pulses (${ap.bloomWaterMl + sumPulse}) === waterMl (${ap.waterMl})`);
+  assert.equal(ap.hotWaterG + ap.iceG, ap.totalWaterG, 'Aiden iced enthalpy conservation');
+
+  const xbThird = inn.synthesizeXBloomProfile({ roast: 'medium', process: 'washed' }, { model: 'studio', vessel: 'third_party', doseG: 22, ratio: 16, preGround: true });
+  assert.equal(xbThird.agitationLockedOff, true, 'third_party vessel locks off agitation');
+  assert.equal(xbThird.grindStep, 0xFE, 'preGround sets 0xFE');
+  assert.equal(xbThird.rpm, 0, 'preGround sets 0 RPM');
+  assert.equal(xbThird.opcode, 0x44, 'preGround sets opcode 0x44');
+  assert(!xbThird.pours.some(p => p.pattern === 'river'), 'No river pattern allowed');
+  assert(xbThird.totalSecs !== 175 || xbThird.totalSecs > 90, 'Computed realistic totalSecs');
+
+  const xbFixBitter = inn.xbloomFix('bitter', xbThird, { preGround: true });
+  assert.equal(xbFixBitter.lever, 'temp', 'Pre-ground xBloom bitter falls back to temperature');
+});
+
+/* =========================================================================
+   SUITE 7: xBloom Binary BLE Codec Verification (0x41 / 0x44 / 0xFE)
+   ========================================================================= */
+check('Suite 7: xBloom binary BLE codecs 0x41 / 0x44 / 0xFE', () => {
+  /* Verify CRC-16 Modbus + Whole Bean Original (clamp 1..30, 85 RPM) + >=95.5 temp -> 100 + river -> 2 + >127mL split */
+  const pktOrig = encodeXBloom({
+    model: 'original',
+    doseG: 16,
+    ratio: 16.0,
+    grindStep: 55,
+    rpm: 120,
+    vessel: 'third_party',
+    pours: [
+      { volumeMl: 48, temp: 96, pattern: 'spiral', flowRateMls: 3.5, pauseS: 30, agitation: 'before' },
+      { volumeMl: 208, temp: 93, pattern: 'river', flowRateMls: 3.2, pauseS: 0, agitation: 'after' }
+    ]
+  }, { wholeBean: true });
+
+  assert.equal(pktOrig[0], 0x58);
+  assert.equal(pktOrig[1], 0x42);
+  assert.equal(pktOrig[2], 0x41, 'Whole bean opcode 0x41');
+  assert.equal(pktOrig[6], 30, 'Original model grindStep clamped to 30');
+  assert.equal(pktOrig[7], 85, 'Original model RPM forced to 85');
+
+  const segCount = pktOrig[8];
+  assert.equal(segCount, 3, '208 mL pour split into 127 + 81 -> 3 segments total');
+  let sumVol = 0;
+  for (let i = 0; i < segCount; i++) {
+    const off = 9 + i * 6;
+    sumVol += pktOrig[off];
+    assert.equal(pktOrig[off + 5], 0, 'third_party vessel locks agitation byte to 0');
+  }
+  assert.equal(sumVol, 48 + 208, 'Total volume preserved across >127 mL split');
+  assert.equal(pktOrig[9 + 1], 100, '>= 95.5 C maps to 100 (BP)');
+  assert.equal(pktOrig[9 + 6 + 2], 2, 'river pattern maps to circular code 2');
+
+  /* Pre-ground Studio packet: 0x44, 0xFE, 0x00 RPM */
+  const pktPg = encodeXBloom({
+    model: 'studio',
+    doseG: 15,
+    ratio: 16,
+    preGround: true,
+    rpm: 90,
+    pours: [{ volumeMl: 240, temp: 93, pattern: 'center', flowRateMls: 3.3, pauseS: 0 }]
+  }, { preGround: true });
+  assert.equal(pktPg[2], 0x44, 'Pre-ground opcode 0x44');
+  assert.equal(pktPg[6], 0xFE, 'Pre-ground grind byte 0xFE');
+  assert.equal(pktPg[7], 0x00, 'Pre-ground RPM byte 0x00');
+});
+
+/* =========================================================================
+   SUITE 8: Centralized R2 Telemetry, Non-Reversal, Aiden Iced/Clamp & xBloom Parity
+   ========================================================================= */
+await checkAsync('Suite 8: Centralized R2 telemetry, non-reversal guards, CSV round-trip, Aiden & xBloom parity', async () => {
+  /* 1. 5-turn dial-in loops across ALL grindable methods pushing unmeasured rec0 history */
+  const nonGrindable = new Set(['pod', 'instant', 'philips5500', 'cold', 'cold_drip']);
+  const grindableMethods = METHODS.filter(m => !nonGrindable.has(m.key));
+  assert(grindableMethods.length >= 16, `Expected >=16 grindable methods, got ${grindableMethods.length}`);
+
+  for (const m of grindableMethods) {
+    let rec = core.synthesizeRecipe({
+      bean: { roast: 'light', process: 'washed' },
+      methodKey: m.key,
+      grinderKey: m.key === 'xbloom' ? 'xbloom-studio' : 'comandante-c40'
+    });
+    const hist = [];
+    for (let turn = 0; turn < 5; turn++) {
+      const mip = core.solveMakeItPerfect(rec, { symptom: 'sour', dx: -0.55, stars: 2.5 }, hist);
+      assert(mip.grindDeltaUm <= 0, `${m.key} turn ${turn} sour with unmeasured rec0 hist must NOT go coarser (got ${mip.grindDeltaUm})`);
+      assert.notEqual(mip.convergenceMode, 'regula_falsi_bracket', `${m.key} turn ${turn} regula_falsi_bracket must not fire on unmeasured sour history`);
+      assert.equal(mip.r2Discrepancy.active, false, `${m.key} turn ${turn} r2Discrepancy must remain inactive`);
+      hist.push(Object.assign({}, rec, { symptom: 'sour', stars: 2.5, rating10: 5 }));
+      rec = Object.assign({}, rec, mip.nextRecipe);
+    }
+  }
+
+  /* 2. damped_secant directional sign guard & R2-only sour bracket block */
+  const baseV60 = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'v60' });
+  const secantSour = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', dx: -0.35, tdsMeasured: false },
+    [{ methodKey: 'v60', d50Um: 460, dx: -0.75, rating10: 4.5 }]
+  );
+  assert(secantSour.grindDeltaUm <= 0, `damped_secant sour guard must not go coarser, got ${secantSour.grindDeltaUm}`);
+
+  const r2SourHist = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', dx: -0.55, tdsMeasured: false },
+    [{ methodKey: 'v60', d50Um: 580, symptom: 'sour', tdsMeasured: true, measuredEyPct: 23.0, rating10: 5.0 }]
+  );
+  assert(r2SourHist.grindDeltaUm <= 0, `R2-only sour history must not bracket coarser, got ${r2SourHist.grindDeltaUm}`);
+  assert.notEqual(r2SourHist.convergenceMode, 'regula_falsi_bracket');
+
+  /* 3. 129-col CSV round-trip parity (measured vs unmeasured rows) */
+  assert(typeof ctx.newFileCSV === 'function' && typeof ctx.readExisting === 'function' && typeof ctx.rowsToObjects === 'function', 'CSV codec helpers available');
+  const measCsv = ctx.newFileCSV({
+    schema_version: '6.0',
+    id: 'row-meas-1',
+    coffee_id: 'bag-csv-meas',
+    coffee_name: 'CSV Meas Ethiopia',
+    brew_method: 'v60',
+    brew_dose_g: '15',
+    brew_water_g: '240',
+    brew_ratio: '16',
+    brew_temp_c: '94',
+    brew_grind_target_um: '560',
+    brew_tds_pct: '1.42',
+    brew_ey_pct: '21.5',
+    total_score: '82.0',
+    my_rating_stars: '4.0',
+    dial_symptom: 'sour',
+    recipe_adaptation_json: JSON.stringify({ tdsMeasured: true, v6: { tdsMeasured: true } })
+  });
+  const unmeasCsv = ctx.newFileCSV({
+    schema_version: '6.0',
+    id: 'row-unmeas-1',
+    coffee_id: 'bag-csv-unmeas',
+    coffee_name: 'CSV Unmeas Ethiopia',
+    brew_method: 'v60',
+    brew_dose_g: '15',
+    brew_water_g: '240',
+    brew_ratio: '16',
+    brew_temp_c: '94',
+    brew_grind_target_um: '560',
+    brew_tds_pct: '',
+    brew_ey_model: '22.05',
+    total_score: '80.0',
+    my_rating_stars: '3.5',
+    dial_symptom: 'sour',
+    recipe_adaptation_json: JSON.stringify({ tdsMeasured: false, v6: { tdsMeasured: false } })
+  });
+  const measRow = ctx.rowsToObjects(ctx.readExisting(measCsv))[0];
+  const unmeasRow = ctx.rowsToObjects(ctx.readExisting(unmeasCsv))[0];
+  assert.equal(measRow.brew_tds_pct, '1.42');
+  assert.equal(unmeasRow.brew_tds_pct, '');
+
+  const measSyn = core.synthesizeRecipe({
+    bean: { id: 'bag-csv-meas', name: 'CSV Meas Ethiopia', roast: 'medium', process: 'washed' },
+    methodKey: 'v60',
+    history: [measRow]
+  });
+  const unmeasSyn = core.synthesizeRecipe({
+    bean: { id: 'bag-csv-unmeas', name: 'CSV Unmeas Ethiopia', roast: 'medium', process: 'washed' },
+    methodKey: 'v60',
+    history: [unmeasRow]
+  });
+  assert.equal(measSyn.dialAdaptation.tdsPct, 1.42, 'Measured CSV row preserves tdsPct in synthesizeRecipe');
+  assert.equal(unmeasSyn.dialAdaptation.tdsPct, null, 'Unmeasured CSV row has null tdsPct in synthesizeRecipe');
+
+  const measAgreeCsv = ctx.newFileCSV({
+    schema_version: '6.0',
+    id: 'row-meas-agree-1',
+    coffee_id: 'bag-csv-meas-agree',
+    coffee_name: 'CSV Meas Bitter',
+    brew_method: 'v60',
+    brew_dose_g: '15',
+    brew_water_g: '240',
+    brew_ratio: '16',
+    brew_temp_c: '94',
+    brew_grind_target_um: '520',
+    brew_tds_pct: '1.52',
+    brew_ey_pct: '22.5',
+    total_score: '76.0',
+    my_rating_stars: '3.0',
+    dial_symptom: 'bitter',
+    recipe_adaptation_json: JSON.stringify({ tdsMeasured: true, v6: { tdsMeasured: true } })
+  });
+  const measAgreeRow = ctx.rowsToObjects(ctx.readExisting(measAgreeCsv))[0];
+
+  const measMip = core.solveMakeItPerfect(baseV60, measRow, []);
+  const measAgreeMip = core.solveMakeItPerfect(baseV60, measAgreeRow, []);
+  const unmeasMip = core.solveMakeItPerfect(baseV60, unmeasRow, []);
+  assert.equal(measMip.r2Discrepancy.active, true, 'Measured CSV row activates R2 reconciliation when palate disagrees');
+  assert.equal(measMip.r2Discrepancy.measuredEyPct, 21.5, 'Measured CSV row preserves measuredEyPct 21.5');
+  assert.equal(measAgreeMip.flowchartTrace.diagnosis.tdsMeasured, true, 'Measured CSV row sets diagnosis.tdsMeasured true');
+  assert.equal(measAgreeMip.flowchartTrace.diagnosis.measEy, 22.5, 'Measured CSV row preserves diagnosis.measEy 22.5');
+  assert.equal(unmeasMip.r2Discrepancy.active, false, 'Unmeasured CSV row keeps r2Discrepancy inactive');
+  assert.equal(unmeasMip.flowchartTrace.diagnosis.tdsMeasured, false, 'Unmeasured CSV row keeps tdsMeasured false');
+  assert.equal(unmeasMip.flowchartTrace.diagnosis.measEy, null, 'Unmeasured CSV row keeps measEy null');
+
+  /* 4. Aiden aiden_flash_iced d50Um uses post-ice-split hot water (waterG: 500 -> SS cone d50Um < 700) */
+  const a500 = core.synthesizeRecipe({
+    bean: { roast: 'medium', process: 'washed' },
+    methodKey: 'aiden',
+    subMode: 'aiden_flash_iced',
+    waterG: 500
+  });
+  assert.equal(a500.aidenProfile.basketMode, 'ss', 'aiden_flash_iced 500g total -> SS cone basket');
+  assert(a500.d50Um < 700, `aiden_flash_iced 500g d50Um must be < 700 (SS cone), got ${a500.d50Um}`);
+  assert.equal(a500.aidenProfile.d50Um, a500.d50Um, 'aidenProfile.d50Um matches Core d50Um');
+
+  /* 5. Aiden boundary clamp sweep across all 4 sub-modes */
+  const aidenSubs = ['aiden_declining', 'aiden_balanced', 'aiden_samo_bloom', 'aiden_flash_iced'];
+  for (const subMode of aidenSubs) {
+    for (const d of [4, 5, 6, 8, 10, 18, 60, 100, 120, 150]) {
+      const r = core.synthesizeRecipe({
+        bean: { roast: 'medium', process: 'washed' },
+        methodKey: 'aiden',
+        subMode,
+        doseG: d
+      });
+      assert.equal(r.aidenProfile.doseG, r.doseG, `Aiden ${subMode}/${d}g doseG parity`);
+      assert.equal(r.aidenProfile.waterMl, r.hotWaterG, `Aiden ${subMode}/${d}g waterMl parity`);
+      assert.equal(r.aidenProfile.totalScheduledWaterMl, r.hotWaterG, `Aiden ${subMode}/${d}g scheduled sum parity`);
+      assert.equal(r.aidenProfile.iceG, r.iceG, `Aiden ${subMode}/${d}g iceG parity`);
+      assert.equal(r.aidenProfile.totalWaterG, r.totalWaterG, `Aiden ${subMode}/${d}g totalWaterG parity`);
+      assert.equal(r.hotWaterG + r.iceG + (r.bypassG || 0), r.totalWaterG, `Aiden ${subMode}/${d}g mass conservation`);
+      assert.equal(r.steps[r.steps.length - 1].toG, r.hotWaterG, `Aiden ${subMode}/${d}g final step toG === hotWaterG`);
+      assert.equal(r.simulation.doseG, r.doseG, `Aiden ${subMode}/${d}g sim.doseG parity`);
+      assert.equal(r.simulation.tdsPct, r.tdsPct, `Aiden ${subMode}/${d}g sim.tdsPct parity`);
+      assert.equal(r.simulation.eyPct, r.eyPct, `Aiden ${subMode}/${d}g sim.eyPct parity`);
+      assert.equal(r.aidenProfile.d50Um, r.d50Um, `Aiden ${subMode}/${d}g d50Um parity`);
+    }
+  }
+
+  /* 6. rescaleAidenGrindForWater (05-tab-brew-studio.js) ignores stale dose: 15 when waterG: 900 */
+  const ui05 = fs.readFileSync(path.join(ROOT, 'src/v6/ui/05-tab-brew-studio.js'), 'utf8');
+  const rescaleFnSrc = ui05.slice(ui05.indexOf('function rescaleAidenGrindForWater'), ui05.indexOf('function fmtClock'));
+  const rescaleCtx = vm.createContext({
+    window: win,
+    Math,
+    isRecipeLockedFor: () => false,
+    getActiveGrinderKey: () => 'comandante-c40',
+    getMethodObj: () => ({ defaultFilterId: 'cone-abaca' }),
+    getActiveWaterConfig: () => ({}),
+    mapGrinderClicks: (um) => ({ short: um + ' um' })
+  });
+  vm.runInContext(rescaleFnSrc, rescaleCtx, { filename: 'rescaleAidenGrindForWater.js' });
+  const aidenAppMock = {
+    coffee: { roast: 'medium', process: 'washed' },
+    brew: { dose: 15, water: 250, ratio: 16.5, style: 'aiden_declining', grinder: 'comandante-c40' }
+  };
+  rescaleCtx.rescaleAidenGrindForWater(aidenAppMock, 900, 'aiden_declining');
+  const expectedAiden900 = core.synthesizeRecipe({ bean: aidenAppMock.coffee, methodKey: 'aiden', style: 'aiden_declining', waterG: 900, ratio: 16.5 });
+  assert(aidenAppMock.brew.grindUm >= 940, `rescaleAidenGrindForWater(900) expected >= 940 um, got ${aidenAppMock.brew.grindUm}`);
+  assert.equal(aidenAppMock.brew.grindUm, expectedAiden900.d50Um, 'rescaleAidenGrindForWater matches Core 900g d50Um');
+
+  /* 7. buildActiveXBloomProfileFromApp (09-tab-lab-devices.js) & synthesizeXBloomProfile model fallback */
+  const ui09 = fs.readFileSync(path.join(ROOT, 'src/v6/ui/09-tab-lab-devices.js'), 'utf8');
+  const buildXbSrc = ui09.slice(ui09.indexOf('function buildActiveXBloomProfileFromApp'), ui09.indexOf('function renderHardwareBench'));
+  const xbAppState = {
+    coffee: { roast: 'medium', process: 'washed' },
+    brew: {
+      dose: 18,
+      ratio: 15.5,
+      water: 280,
+      hotWaterG: 155,
+      iceG: 125,
+      style: 'xb_iced',
+      xbloomProfile: { model: 'original', vessel: 'omni2', ratio: 8.61, totalRatio: 15.5, pourWaterMl: 155, iceG: 125 }
+    }
+  };
+  const xbLabCtx = vm.createContext({
+    window: win,
+    Math,
+    Number,
+    String,
+    Object,
+    Array,
+    clamp: (v, lo, hi, fb) => {
+      const n = typeof v === 'number' ? v : parseFloat(v);
+      if (!Number.isFinite(n)) return fb !== undefined ? fb : lo;
+      return n < lo ? lo : n > hi ? hi : n;
+    },
+    getApp: () => xbAppState,
+    labState: { roastFresh: { groundG: 78 } }
+  });
+  vm.runInContext(buildXbSrc, xbLabCtx, { filename: 'buildActiveXBloomProfileFromApp.js' });
+  const profOrigIced = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(profOrigIced.model, 'original', 'buildActiveXBloomProfileFromApp preserves original model');
+  assert(profOrigIced.grindStep <= 30, `Original xBloom grindStep <= 30, got ${profOrigIced.grindStep}`);
+  assert.equal(profOrigIced.pourWaterMl, 155, 'xb_iced preserves pourWaterMl === 155');
+  assert.equal(profOrigIced.iceG, 125, 'xb_iced preserves iceG === 125');
+  assert.equal(profOrigIced.totalWaterG, 280, 'xb_iced preserves totalWaterG === 280');
+  const pktOrigIced = encodeXBloom(profOrigIced);
+  assert(pktOrigIced[6] <= 30, `BLE packet grind byte pkt[6] <= 30 for original, got ${pktOrigIced[6]}`);
+  assert.equal(pktOrigIced[7], 85, `BLE packet RPM byte pkt[7] === 85 for original, got ${pktOrigIced[7]}`);
+
+  const directOrig = inn.synthesizeXBloomProfile({}, { doseG: 15, ratio: 16, model: 'original' });
+  assert.equal(directOrig.model, 'original', 'synthesizeXBloomProfile honors r.model fallback');
+  assert.equal(directOrig.grinderOn, true, 'synthesizeXBloomProfile emits grinderOn: true for whole bean');
+  const directPg = inn.synthesizeXBloomProfile({}, { doseG: 15, ratio: 16, preGround: true });
+  assert.equal(directPg.grinderOn, false, 'synthesizeXBloomProfile emits grinderOn: false for preGround');
+
+  /* 8. buildXBloomConsoleCard whole-bean BLE 0x41 + xbloom-original fallback (05-tab-brew-studio.js) */
+  const xbCardSrc = ui05.slice(
+    ui05.indexOf('var _activeXBloomBleCleanup = null;'),
+    ui05.indexOf('/* ==================== 8. STEP 3:')
+  );
+  function makeMockDomNode(tag, props, children) {
+    const node = {
+      tag,
+      props: props || {},
+      attrs: {},
+      children: [],
+      id: (props && props.id) || '',
+      hidden: !!(props && props.hidden),
+      isConnected: true,
+      style: {},
+      _text: (props && props.text != null) ? String(props.text) : '',
+      onclick: (props && typeof props.onclick === 'function') ? props.onclick : null,
+      appendChild(...args) {
+        const pushChild = (c) => {
+          if (c == null || c === false) return;
+          if (Array.isArray(c)) { c.forEach(pushChild); return; }
+          if (typeof c === 'string' || typeof c === 'number') {
+            this.children.push({ tag: '#text', _text: String(c), children: [], attrs: {} });
+          } else {
+            this.children.push(c);
+          }
+        };
+        args.forEach(pushChild);
+        return this;
+      }
+    };
+    Object.defineProperty(node, 'textContent', {
+      get() {
+        return this._text + this.children.map(ch => ch.textContent != null ? ch.textContent : (ch._text || '')).join(' ');
+      },
+      set(v) {
+        this._text = v == null ? '' : String(v);
+        if (this._text === '') this.children = [];
+      }
+    });
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (k === 'aria-pressed' || k.startsWith('aria-') || k.startsWith('data-')) {
+          node.attrs[k] = String(v);
+        }
+      }
+    }
+    if (children && children.length) node.appendChild(...children);
+    return node;
+  }
+  function findNode(root, pred) {
+    if (!root) return null;
+    if (pred(root)) return root;
+    if (Array.isArray(root.children)) {
+      for (const ch of root.children) {
+        const hit = findNode(ch, pred);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
+  const sentPayloads = [];
+  const mockBle = {
+    getState: () => ({ xbloomConnected: true, xbloomStage: 'idle', kettleTempC: 93 }),
+    subscribe: () => () => {},
+    sendXBloomRecipe: (payload) => {
+      sentPayloads.push(payload);
+      return Promise.resolve({ ok: true });
+    }
+  };
+  const synStudioCard = core.synthesizeRecipe({
+    bean: { roast: 'medium', process: 'washed' },
+    methodKey: 'xbloom',
+    subMode: 'xb_clarity_3p',
+    grinderKey: 'xbloom-studio'
+  });
+  assert.equal(synStudioCard.xbloomProfile.grinderOn, true, 'Core xbloomProfile emits grinderOn: true');
+
+  const appStudioMock = {
+    coffee: { roast: 'medium', process: 'washed' },
+    brew: { method: 'xbloom', style: 'xb_clarity_3p', dose: 15, ratio: 16, water: 240, tempC: 93, grindUm: synStudioCard.d50Um, grinderKey: 'xbloom-studio' },
+    prefs: { gear: { grinderKey: 'xbloom-studio' } }
+  };
+  const xbCardWinStudio = Object.assign({}, win, { BTBle: mockBle, addEventListener: () => {}, removeEventListener: () => {} });
+  const xbCardCtxStudio = vm.createContext({
+    window: xbCardWinStudio,
+    Math, Number, String, Object, Array, JSON, Promise, isFinite,
+    dom: (tag, props, ...children) => makeMockDomNode(tag, props, children),
+    buildRecipe: () => synStudioCard,
+    getActiveGrinderKey: (a) => (a && a.brew && a.brew.grinderKey) || 'xbloom-studio',
+    mapGrinderClicks: (um, gKey) => win.mapMicronsToGrinder(um, gKey, null, 'xbloom'),
+    brewerIco: () => makeMockDomNode('span', {}),
+    makeWhyPill: (t, lbl) => makeMockDomNode('button', { text: lbl }),
+    ico: () => makeMockDomNode('span', {}),
+    haptic: () => {},
+    saveDraft: () => {},
+    showToast: () => {}
+  });
+  vm.runInContext(xbCardSrc, xbCardCtxStudio, { filename: 'buildXBloomConsoleCard_studio.js' });
+  const studioCardNode = xbCardCtxStudio.buildXBloomConsoleCard(appStudioMock, synStudioCard, null);
+  const wholeBeanBtn = findNode(studioCardNode, n => n.tag === 'button' && n._text === 'Whole Bean · Grinder ON');
+  const preGroundBtn = findNode(studioCardNode, n => n.tag === 'button' && n._text === 'Pre-Ground · Grinder OFF');
+  assert(wholeBeanBtn && preGroundBtn, 'Whole Bean and Pre-Ground buttons rendered');
+  assert.equal(wholeBeanBtn.attrs['aria-pressed'], 'true', 'Whole Bean button aria-pressed is "true" (never "undefined")');
+  assert.equal(preGroundBtn.attrs['aria-pressed'], 'false', 'Pre-Ground button aria-pressed is "false"');
+
+  const sendStudioBtn = findNode(studioCardNode, n => n.id === 'bt-xbloom-send-ble-btn');
+  assert(sendStudioBtn && typeof sendStudioBtn.onclick === 'function', 'Send BLE button rendered');
+  sendStudioBtn.onclick();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(sentPayloads.length, 1, 'BLE sendXBloomRecipe invoked once for Studio whole-bean');
+  const studioBlePayload = sentPayloads[0];
+  assert.equal(studioBlePayload.opcode, 0x41, 'Studio whole-bean BLE payload opcode === 0x41');
+  assert.equal(studioBlePayload.preGround, false, 'Studio whole-bean BLE payload preGround === false');
+  assert.equal(studioBlePayload.grinderOn, true, 'Studio whole-bean BLE payload grinderOn === true');
+  assert.equal(studioBlePayload.grindStep, synStudioCard.xbloomProfile.grindStep, 'Studio BLE grindStep matches synthesized profile');
+  assert(studioBlePayload.rpm > 0, `Studio whole-bean BLE rpm > 0, got ${studioBlePayload.rpm}`);
+  const studioBlePkt = encodeXBloom(studioBlePayload);
+  assert.equal(studioBlePkt[2], 0x41, 'Encoded Studio BLE packet byte[2] === 0x41');
+  assert.equal(studioBlePkt[6], synStudioCard.xbloomProfile.grindStep, 'Encoded Studio BLE packet grind byte matches');
+  assert(studioBlePkt[7] > 0, 'Encoded Studio BLE packet RPM byte > 0');
+
+  /* !coreXb fallback with xbloom-original */
+  const appOrigFallback = {
+    coffee: { roast: 'medium', process: 'washed' },
+    brew: { method: 'xbloom', style: 'xb_clarity_3p', dose: 15, ratio: 16, water: 240, tempC: 93, grindUm: 580, grinderKey: 'xbloom-original' },
+    prefs: { gear: { grinderKey: 'xbloom-original' } }
+  };
+  const xbCardWinOrig = Object.assign({}, win, { BTInnovate: null, BTBle: mockBle, addEventListener: () => {}, removeEventListener: () => {} });
+  const xbCardCtxOrig = vm.createContext({
+    window: xbCardWinOrig,
+    Math, Number, String, Object, Array, JSON, Promise, isFinite,
+    dom: (tag, props, ...children) => makeMockDomNode(tag, props, children),
+    buildRecipe: () => ({ totalWaterG: 240, hotPourG: 240 }),
+    getActiveGrinderKey: () => 'xbloom-original',
+    mapGrinderClicks: (um, gKey) => win.mapMicronsToGrinder(um, gKey, null, 'xbloom'),
+    brewerIco: () => makeMockDomNode('span', {}),
+    makeWhyPill: (t, lbl) => makeMockDomNode('button', { text: lbl }),
+    ico: () => makeMockDomNode('span', {}),
+    haptic: () => {},
+    saveDraft: () => {},
+    showToast: () => {}
+  });
+  vm.runInContext(xbCardSrc, xbCardCtxOrig, { filename: 'buildXBloomConsoleCard_orig_fallback.js' });
+  const origFallbackCard = xbCardCtxOrig.buildXBloomConsoleCard(appOrigFallback, null, null);
+  assert.equal(appOrigFallback.brew.xbloomProfile.model, 'original', '!coreXb fallback initializes model: "original" for xbloom-original');
+  assert.equal(appOrigFallback.brew.xbloomProfile.rpm, 85, '!coreXb fallback initializes rpm: 85 for xbloom-original');
+  assert.equal(appOrigFallback.brew.xbloomProfile.grinderOn, true, '!coreXb fallback initializes grinderOn: true');
+  assert(origFallbackCard.textContent.includes('xBloom Original'), 'Fallback card header renders xBloom Original');
+  assert(origFallbackCard.textContent.includes('85 RPM'), 'Fallback card renders 85 RPM');
+  const sendOrigBtn = findNode(origFallbackCard, n => n.id === 'bt-xbloom-send-ble-btn');
+  sendOrigBtn.onclick();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(sentPayloads.length, 2, 'BLE sendXBloomRecipe invoked for Original fallback');
+  assert.equal(sentPayloads[1].opcode, 0x41, 'Original fallback sends 0x41');
+  assert.equal(sentPayloads[1].model, 'original', 'Original fallback sends model: "original"');
+  assert.equal(sentPayloads[1].rpm, 85, 'Original fallback sends rpm: 85');
+  assert(sentPayloads[1].grindStep <= 30, `Original fallback grindStep <= 30, got ${sentPayloads[1].grindStep}`);
+
+  /* 9. synthesizeRecipe({ methodKey: 'xbloom', grinderKey: 'xbloom-original' }) without xbModel + 05 caller */
+  const synOrigInferred = core.synthesizeRecipe({
+    bean: { roast: 'medium', process: 'washed' },
+    methodKey: 'xbloom',
+    grinderKey: 'xbloom-original'
+  });
+  assert.equal(synOrigInferred.xbloomProfile.model, 'original', 'synthesizeRecipe infers xbloomProfile.model === "original" from grinderKey');
+  assert.equal(synOrigInferred.xbloomProfile.grinderOn, true, 'synthesizeRecipe Original xbloomProfile has grinderOn: true');
+  assert.equal(synOrigInferred.grinderSetting.grinderKey, 'xbloom-original', 'grinderSetting uses xbloom-original');
+  assert(synOrigInferred.xbloomProfile.grindStep >= 1 && synOrigInferred.xbloomProfile.grindStep <= 30, `Original grindStep in 1..30, got ${synOrigInferred.xbloomProfile.grindStep}`);
+
+  const synSciSrc = ui05.slice(
+    ui05.indexOf('function synthesizeScienceIntoApp'),
+    ui05.indexOf('/* ==================== v7.4 2-COFFEE BLEND')
+  );
+  let capturedSynInput = null;
+  const synSciCtx = vm.createContext({
+    window: {
+      BTCoreV6: {
+        synthesizeRecipe: (inp) => {
+          capturedSynInput = inp;
+          return core.synthesizeRecipe(inp);
+        }
+      }
+    },
+    Math, Array, String, Object, isFinite,
+    syncCoffeeObjAliases: () => {},
+    syncBrewUnitAliases: () => {},
+    getMethodObj: () => ({ key: 'xbloom', dose: 15, ratio: 16, d50AnchorUm: 580, defaultFilterId: 'cone-abaca' }),
+    isRecipeLockedFor: () => false,
+    runCurrentSynthesis: (a) => a,
+    getSubModesFor: () => [{ id: 'xb_clarity_3p', ratio: 16 }],
+    getActiveGrinderKey: () => 'xbloom-original',
+    getActiveWaterConfig: () => ({}),
+    getGearThermal: () => ({ brewerMaterial: 'plastic', preheat: false }),
+    getHistoryObjsSafe: () => [],
+    resetLegacyAdjust: () => {},
+    getPalateTargetsSafe: () => null,
+    mapGrinderClicks: (um, gKey) => win.mapMicronsToGrinder(um, gKey, null, 'xbloom')
+  });
+  vm.runInContext(synSciSrc, synSciCtx, { filename: 'synthesizeScienceIntoApp.js' });
+  const appSynSci = { coffee: { roast: 'medium', process: 'washed' }, brew: { method: 'xbloom', grinder: 'xbloom-original' }, prefs: { gear: { grinderKey: 'xbloom-original' } } };
+  synSciCtx.synthesizeScienceIntoApp(appSynSci, 'xbloom', { force: true });
+  assert.equal(capturedSynInput.xbModel, 'original', 'synthesizeScienceIntoApp passes xbModel: "original"');
+  assert.equal(appSynSci.brew.xbloomProfile.model, 'original', 'synthesizeScienceIntoApp seeds Original xbloomProfile');
+
+  /* 10. regula_falsi_bracket non-monotonic sour guard (03-bt-core-v6.js) */
+  const rfEmptySym = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', stars: 2.5 },
+    [{ methodKey: 'v60', d50Um: 580, symptom: '', tdsMeasured: true, measuredEyPct: 22.8, measuredTdsPct: 1.50, rating10: 6.0 }]
+  );
+  assert(rfEmptySym.grindDeltaUm <= 0, `Pure sour with empty-sym coarser R2 history must NOT go coarser, got ${rfEmptySym.grindDeltaUm}`);
+  assert.notEqual(rfEmptySym.convergenceMode, 'regula_falsi_bracket');
+
+  const rfAcidic = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', stars: 2.5 },
+    [{ methodKey: 'v60', d50Um: 580, symptom: 'acidic', tdsMeasured: true, measuredEyPct: 22.8, measuredTdsPct: 1.50, rating10: 6.0 }]
+  );
+  assert(rfAcidic.grindDeltaUm <= 0, `Pure sour with acidic coarser R2 history must NOT go coarser, got ${rfAcidic.grindDeltaUm}`);
+  assert.notEqual(rfAcidic.convergenceMode, 'regula_falsi_bracket');
+
+  const rfBitterCoarser = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', stars: 2.5 },
+    [{ methodKey: 'v60', d50Um: 580, symptom: 'bitter', dx: 0.45, rating10: 5.0 }]
+  );
+  assert(rfBitterCoarser.grindDeltaUm <= 0, `Pure sour with coarser bitter history (580 > 520) must NOT go coarser, got ${rfBitterCoarser.grindDeltaUm}`);
+  assert.notEqual(rfBitterCoarser.convergenceMode, 'regula_falsi_bracket');
+
+  const rfBitterMultiCoarser = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', stars: 2.5 },
+    [
+      { methodKey: 'v60', d50Um: 580, symptom: 'bitter', dx: 0.45, rating10: 5.0 },
+      { methodKey: 'v60', d50Um: 650, symptom: 'bitter', dx: 0.60, rating10: 4.5 }
+    ]
+  );
+  assert(rfBitterMultiCoarser.grindDeltaUm <= 0, `Pure sour with multi-row coarser bitter history must NOT go coarser, got ${rfBitterMultiCoarser.grindDeltaUm}`);
+  assert.notEqual(rfBitterMultiCoarser.convergenceMode, 'regula_falsi_bracket');
+
+  const rfValidFinerBitter = core.solveMakeItPerfect(
+    Object.assign({}, baseV60, { d50Um: 520 }),
+    { symptom: 'sour', stars: 2.5 },
+    [{ methodKey: 'v60', d50Um: 440, symptom: 'bitter', dx: 0.45, rating10: 5.0 }]
+  );
+  assert.equal(rfValidFinerBitter.convergenceMode, 'regula_falsi_bracket', 'Valid monotonic bracket (bitter 440 < sour 520) uses regula_falsi_bracket');
+  assert(rfValidFinerBitter.grindDeltaUm < 0 && rfValidFinerBitter.nextRecipe.d50Um > 440 && rfValidFinerBitter.nextRecipe.d50Um < 520, 'Valid regula_falsi_bracket interpolates finer inside (440, 520)');
+
+  /* 11. buildActiveXBloomProfileFromApp style switch cache invalidation (09-tab-lab-devices.js) */
+  xbAppState.brew = {
+    dose: 18,
+    ratio: 15.5,
+    water: 280,
+    style: 'xb_iced',
+    xbloomProfile: {
+      model: 'original',
+      vessel: 'omni2',
+      styleKey: 'xb_clarity_3p',
+      totalWaterG: 280,
+      hotWaterG: 280,
+      pourWaterMl: 280,
+      iceG: 0,
+      ratio: 15.5,
+      totalRatio: 15.5
+    }
+  };
+  const profSwitchIced = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(profSwitchIced.styleKey, 'xb_iced', 'Style switch hot->xb_iced updates styleKey');
+  assert(profSwitchIced.iceG > 0, `Style switch hot->xb_iced recomputes iceG > 0, got ${profSwitchIced.iceG}`);
+  assert(profSwitchIced.pourWaterMl < 280, `Style switch hot->xb_iced lowers pourWaterMl < 280, got ${profSwitchIced.pourWaterMl}`);
+  assert.equal(profSwitchIced.pourWaterMl + profSwitchIced.iceG, 280, 'Style switch hot->xb_iced conserves 280g mass');
+
+  xbAppState.brew = {
+    dose: 18,
+    ratio: 15.5,
+    water: 280,
+    style: 'xb_clarity_3p',
+    xbloomProfile: {
+      model: 'original',
+      vessel: 'omni2',
+      styleKey: 'xb_iced',
+      totalWaterG: 280,
+      hotWaterG: 175,
+      pourWaterMl: 175,
+      iceG: 105,
+      ratio: 9.72,
+      totalRatio: 15.5
+    }
+  };
+  const profSwitchHot = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(profSwitchHot.styleKey, 'xb_clarity_3p', 'Style switch xb_iced->hot updates styleKey');
+  assert.equal(profSwitchHot.iceG, 0, `Style switch xb_iced->hot clears iceG to 0, got ${profSwitchHot.iceG}`);
+  assert.equal(profSwitchHot.pourWaterMl, profSwitchHot.totalWaterG, 'Style switch xb_iced->hot sets pourWaterMl === totalWaterG');
+  assert(profSwitchHot.pourWaterMl >= 275, `Style switch xb_iced->hot restores full hot water, got ${profSwitchHot.pourWaterMl}`);
+
+  /* 12. Bidirectional Step 2 grinder switch (xbloom-studio <-> xbloom-original) across 05 & 09 */
+  const runCurSynSrc = ui05.slice(
+    ui05.indexOf('function runCurrentSynthesis'),
+    ui05.indexOf('function resolveCoffeeRemainingInfo')
+  );
+  const toastsRecorded = [];
+  const biDirBlePayloads = [];
+  const biDirBle = {
+    getState: () => ({ xbloomConnected: true, xbloomStage: 'idle', kettleTempC: 93 }),
+    subscribe: () => () => {},
+    sendXBloomRecipe: (payload) => {
+      biDirBlePayloads.push(payload);
+      return Promise.resolve({ ok: true });
+    }
+  };
+  const biDirWin = Object.assign({}, win, { BTBle: biDirBle, addEventListener: () => {}, removeEventListener: () => {} });
+  const biDirCtx = vm.createContext({
+    window: biDirWin,
+    Math, Number, String, Object, Array, JSON, Promise, isFinite,
+    dom: (tag, props, ...children) => makeMockDomNode(tag, props, children),
+    ensureBrewState: (a) => { a.coffee = a.coffee || {}; a.brew = a.brew || {}; },
+    syncCoffeeObjAliases: () => {},
+    syncBrewUnitAliases: () => {},
+    getMethodObj: () => ({ key: 'xbloom', dose: 15, ratio: 16, d50AnchorUm: 580, defaultFilterId: 'cone-abaca' }),
+    isRecipeLockedFor: () => false,
+    getSubModesFor: () => [{ id: 'xb_clarity_3p', ratio: 16 }],
+    getActiveGrinderKey: (a) => (a && a.prefs && a.prefs.gear && a.prefs.gear.grinderKey) || (a && a.brew && a.brew.grinderKey) || 'xbloom-studio',
+    getActiveGrinderObj: (a) => {
+      const k = (a && a.prefs && a.prefs.gear && a.prefs.gear.grinderKey) || (a && a.brew && a.brew.grinderKey) || 'xbloom-studio';
+      return { key: k, name: k, short: k };
+    },
+    getActiveWaterConfig: () => ({}),
+    getGearThermal: () => ({ brewerMaterial: 'plastic', preheat: false }),
+    isBlendActive: () => false,
+    syncBlendWeightsToDose: () => {},
+    getHistoryObjsSafe: () => [],
+    resetLegacyAdjust: () => {},
+    getPalateTargetsSafe: () => null,
+    computeKettleWarmPlan: () => ({ totalKettleG: 240 }),
+    cleanStepLabelNoSlang: (s) => String(s || ''),
+    fmtClock: (s) => String(s),
+    estimateCaffeineMg: () => 120,
+    plainKitchenGrindWords: () => 'Medium-Fine',
+    mapGrinderClicks: (um, gKey) => win.mapMicronsToGrinder(um, gKey, null, 'xbloom'),
+    brewerIco: () => makeMockDomNode('span', {}),
+    makeWhyPill: (t, lbl) => makeMockDomNode('button', { text: lbl }),
+    ico: () => makeMockDomNode('span', {}),
+    haptic: () => {},
+    saveDraft: () => {},
+    showToast: (msg) => { toastsRecorded.push(String(msg || '')); }
+  });
+  vm.runInContext(synSciSrc + '\n' + runCurSynSrc + '\nfunction buildRecipe(a){ return runCurrentSynthesis(a); }\n' + xbCardSrc, biDirCtx, { filename: 'xbloom_bidir_switch.js' });
+
+  const appBiDir = {
+    coffee: { roast: 'medium', process: 'washed' },
+    brew: { method: 'xbloom', style: 'xb_clarity_3p', grinderKey: 'xbloom-studio' },
+    prefs: { gear: { grinderKey: 'xbloom-studio' } }
+  };
+  const recInitStudio = biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { force: true });
+  assert.equal(appBiDir.brew.xbloomProfile.model, 'studio', 'Initial xbloom synthesis creates Studio profile');
+  assert.equal(recInitStudio.xbloomProfile.model, 'studio', 'Initial runCurrentSynthesis returns Studio profile');
+
+  const cardInitStudio = biDirCtx.buildXBloomConsoleCard(appBiDir, recInitStudio, null);
+  assert(cardInitStudio.textContent.includes('xBloom Studio'), 'Initial card header shows xBloom Studio');
+  findNode(cardInitStudio, n => n.id === 'bt-xbloom-send-ble-btn').onclick();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(biDirBlePayloads[0].model, 'studio', 'Initial BLE payload model is studio');
+  assert(toastsRecorded[0].includes('3-pour') && toastsRecorded[0].includes('xBloom Studio'), `Dynamic toast expected 3-pour + xBloom Studio, got: ${toastsRecorded[0]}`);
+
+  /* Switch Studio -> Original WITHOUT force:true (preserving populated xbloomProfile) */
+  appBiDir.brew.grinderKey = 'xbloom-original';
+  appBiDir.prefs.gear.grinderKey = 'xbloom-original';
+  const recToOrig = biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { keepFilter: true, preserveBatch: true });
+  assert.equal(appBiDir.brew.xbloomProfile.model, 'original', 'Studio->Original switch updates a.brew.xbloomProfile.model to original');
+  assert(appBiDir.brew.xbloomProfile.grindStep >= 1 && appBiDir.brew.xbloomProfile.grindStep <= 30, `Studio->Original grindStep <= 30, got ${appBiDir.brew.xbloomProfile.grindStep}`);
+  assert.equal(recToOrig.xbloomProfile.model, 'original', 'Studio->Original runCurrentSynthesis returns original');
+  assert.equal(recToOrig.grindMap.grinderKey, 'xbloom-original', 'Studio->Original grindMap uses xbloom-original');
+
+  const cardToOrig = biDirCtx.buildXBloomConsoleCard(appBiDir, recToOrig, null);
+  assert(cardToOrig.textContent.includes('xBloom Original'), 'Studio->Original card header updates to xBloom Original');
+  assert(cardToOrig.textContent.includes('85 RPM Fixed'), 'Studio->Original card shows 85 RPM Fixed');
+  findNode(cardToOrig, n => n.id === 'bt-xbloom-send-ble-btn').onclick();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(biDirBlePayloads[1].model, 'original', 'Studio->Original BLE payload updates model to original');
+  assert.equal(biDirBlePayloads[1].rpm, 85, 'Studio->Original BLE payload updates rpm to 85');
+  assert(biDirBlePayloads[1].grindStep <= 30, `Studio->Original BLE grindStep <= 30, got ${biDirBlePayloads[1].grindStep}`);
+  assert(toastsRecorded[1].includes('3-pour') && toastsRecorded[1].includes('xBloom Original'), `Dynamic toast expected 3-pour + xBloom Original, got: ${toastsRecorded[1]}`);
+
+  /* Switch Original -> Studio WITHOUT force:true (preserving populated xbloomProfile) */
+  appBiDir.brew.grinderKey = 'xbloom-studio';
+  appBiDir.prefs.gear.grinderKey = 'xbloom-studio';
+  const recToStudio = biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { keepFilter: true, preserveBatch: true });
+  assert.equal(appBiDir.brew.xbloomProfile.model, 'studio', 'Original->Studio switch updates a.brew.xbloomProfile.model to studio');
+  assert.equal(recToStudio.xbloomProfile.model, 'studio', 'Original->Studio runCurrentSynthesis returns studio');
+  assert.equal(recToStudio.grindMap.grinderKey, 'xbloom-studio', 'Original->Studio grindMap uses xbloom-studio');
+
+  const cardToStudio = biDirCtx.buildXBloomConsoleCard(appBiDir, recToStudio, null);
+  assert(cardToStudio.textContent.includes('xBloom Studio'), 'Original->Studio card header updates to xBloom Studio');
+  findNode(cardToStudio, n => n.id === 'bt-xbloom-send-ble-btn').onclick();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(biDirBlePayloads[2].model, 'studio', 'Original->Studio BLE payload updates model to studio');
+  assert(biDirBlePayloads[2].grindStep >= 1 && biDirBlePayloads[2].grindStep <= 80, `Original->Studio BLE grindStep in 1..80, got ${biDirBlePayloads[2].grindStep}`);
+  assert(toastsRecorded[2].includes('3-pour') && toastsRecorded[2].includes('xBloom Studio'), `Dynamic toast expected 3-pour + xBloom Studio, got: ${toastsRecorded[2]}`);
+
+  /* Direct buildXBloomConsoleCard stale xbloomProfile healing */
+  appBiDir.brew.grinderKey = 'xbloom-original';
+  appBiDir.prefs.gear.grinderKey = 'xbloom-original';
+  appBiDir.brew.xbloomProfile = { model: 'studio', rpm: 70, vessel: 'omni2', grinderOn: true, pours: recToStudio.xbloomProfile.pours };
+  const cardHealOrig = biDirCtx.buildXBloomConsoleCard(appBiDir, recToStudio, null);
+  assert.equal(appBiDir.brew.xbloomProfile.model, 'original', 'buildXBloomConsoleCard heals stale Studio profile when xbloom-original is active');
+  assert.equal(appBiDir.brew.xbloomProfile.rpm, 85, 'buildXBloomConsoleCard heals stale RPM to 85 for xbloom-original');
+  assert(cardHealOrig.textContent.includes('xBloom Original'), 'Healed card header renders xBloom Original');
+
+  /* 09:buildActiveXBloomProfileFromApp with br.grinderKey and br.grinder only (stale xbloomProfile) */
+  xbAppState.brew = {
+    dose: 15,
+    ratio: 16,
+    water: 240,
+    style: 'xb_clarity_3p',
+    grinderKey: 'xbloom-original',
+    xbloomProfile: { model: 'studio', rpm: 70, vessel: 'omni2', styleKey: 'xb_clarity_3p', totalWaterG: 240, hotWaterG: 240, pourWaterMl: 240, iceG: 0 }
+  };
+  const labOrigByKey = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(labOrigByKey.model, 'original', '09:buildActiveXBloomProfileFromApp gives br.grinderKey=xbloom-original precedence over stale Studio profile');
+  assert(labOrigByKey.grindStep <= 30, `09:buildActiveXBloomProfileFromApp Original grindStep <= 30, got ${labOrigByKey.grindStep}`);
+
+  xbAppState.brew = {
+    dose: 15,
+    ratio: 16,
+    water: 240,
+    style: 'xb_clarity_3p',
+    grinder: 'xbloom-original',
+    xbloomProfile: { model: 'studio', rpm: 70, vessel: 'omni2', styleKey: 'xb_clarity_3p', totalWaterG: 240, hotWaterG: 240, pourWaterMl: 240, iceG: 0 }
+  };
+  const labOrigByGrinder = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(labOrigByGrinder.model, 'original', '09:buildActiveXBloomProfileFromApp gives br.grinder=xbloom-original precedence over stale Studio profile');
+  assert(labOrigByGrinder.grindStep <= 30, `09:buildActiveXBloomProfileFromApp Original (br.grinder) grindStep <= 30, got ${labOrigByGrinder.grindStep}`);
+
+  xbAppState.brew = {
+    dose: 15,
+    ratio: 16,
+    water: 240,
+    style: 'xb_clarity_3p',
+    grinderKey: 'xbloom-studio',
+    xbloomProfile: { model: 'original', rpm: 85, vessel: 'omni2', styleKey: 'xb_clarity_3p', totalWaterG: 240, hotWaterG: 240, pourWaterMl: 240, iceG: 0 }
+  };
+  const labStudioFromOrig = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+  assert.equal(labStudioFromOrig.model, 'studio', '09:buildActiveXBloomProfileFromApp switches back to studio over stale Original profile');
+  assert.notEqual(labStudioFromOrig.rpm, 85, `09:buildActiveXBloomProfileFromApp Studio does not inherit Original 85 RPM, got ${labStudioFromOrig.rpm}`);
+
+  /* 13. solveMakeItPerfect -> BTInnovate.xbloomFix xbloom-original inference */
+  const mipOrigNoProf = core.solveMakeItPerfect(
+    { methodKey: 'xbloom', grinderKey: 'xbloom-original', bean: { roast: 'medium', process: 'washed' }, doseG: 15, waterG: 240, ratio: 16, tempC: 93, d50Um: 580 },
+    { symptom: 'sour', stars: 2.5 },
+    []
+  );
+  assert(mipOrigNoProf.flowchartTrace && mipOrigNoProf.flowchartTrace.xbloomFix, 'solveMakeItPerfect emits flowchartTrace.xbloomFix for xbloom');
+  assert.equal(mipOrigNoProf.flowchartTrace.xbloomFix.model, 'original', 'solveMakeItPerfect infers xbloomFix.model === "original" from grinderKey');
+  assert(mipOrigNoProf.flowchartTrace.xbloomFix.grindStep >= 1 && mipOrigNoProf.flowchartTrace.xbloomFix.grindStep <= 30, `xbloomFix Original grindStep in 1..30, got ${mipOrigNoProf.flowchartTrace.xbloomFix.grindStep}`);
+  assert(mipOrigNoProf.flowchartTrace.xbloomFix.primary.includes('xBloom Original'), `xbloomFix primary mentions xBloom Original: ${mipOrigNoProf.flowchartTrace.xbloomFix.primary}`);
+
+  const directFixOrig = inn.xbloomFix('sour', { grinderKey: 'xbloom-original' }, {});
+  assert.equal(directFixOrig.model, 'original', 'Direct xbloomFix infers original from used.grinderKey');
+  assert(directFixOrig.grindStep >= 1 && directFixOrig.grindStep <= 30, 'Direct xbloomFix Original grindStep in 1..30');
+
+  /* 14. External Grinders & preground-* Safety on xbloom (03, 05, 09) */
+  const synKUltra = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'xbloom', grinderKey: '1zpresso-k-ultra' });
+  assert.equal(synKUltra.grinderSetting.grinderKey, '1zpresso-k-ultra', 'xbloom + 1zpresso-k-ultra preserves grinderSetting.grinderKey');
+  assert.equal(synKUltra.grinderSetting.preground, false, 'xbloom + 1zpresso-k-ultra keeps external grinder setting non-preground');
+  assert.equal(synKUltra.xbloomProfile.preGround, true, 'xbloom + 1zpresso-k-ultra sets xbloomProfile.preGround === true');
+  assert.equal(synKUltra.xbloomProfile.grinderOn, false, 'xbloom + 1zpresso-k-ultra sets xbloomProfile.grinderOn === false');
+  assert.equal(synKUltra.xbloomProfile.opcode, 0x44, 'xbloom + 1zpresso-k-ultra sets xbloomProfile.opcode === 0x44');
+  assert.equal(synKUltra.xbloomProfile.grindStep, 0xFE, 'xbloom + 1zpresso-k-ultra sets xbloomProfile.grindStep === 0xFE');
+  assert.equal(synKUltra.xbloomProfile.rpm, 0, 'xbloom + 1zpresso-k-ultra sets xbloomProfile.rpm === 0');
+  assert.equal(synKUltra.xbloomProfile.useExternalGrinder, true, 'xbloom + 1zpresso-k-ultra flags useExternalGrinder === true');
+
+  const synC40Xb = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'xbloom', grinderKey: 'comandante-c40' });
+  assert.equal(synC40Xb.grinderSetting.grinderKey, 'comandante-c40', 'xbloom + explicit comandante-c40 preserves grinderSetting.grinderKey');
+  assert.equal(synC40Xb.xbloomProfile.preGround, true, 'xbloom + explicit comandante-c40 sets xbloomProfile.preGround === true');
+  assert.equal(synC40Xb.xbloomProfile.grinderOn, false, 'xbloom + explicit comandante-c40 sets xbloomProfile.grinderOn === false');
+  assert.equal(synC40Xb.xbloomProfile.opcode, 0x44, 'xbloom + explicit comandante-c40 sets xbloomProfile.opcode === 0x44');
+  assert.equal(synC40Xb.xbloomProfile.grindStep, 0xFE, 'xbloom + explicit comandante-c40 sets xbloomProfile.grindStep === 0xFE');
+
+  const synPgCafe = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'xbloom', grinderKey: 'preground-cafe' });
+  assert.equal(synPgCafe.grinderSetting.grinderKey, 'preground-cafe', 'xbloom + preground-cafe preserves grinderSetting.grinderKey');
+  assert.equal(synPgCafe.xbloomProfile.preGround, true, 'xbloom + preground-cafe sets preGround === true');
+  assert.equal(synPgCafe.xbloomProfile.grinderOn, false, 'xbloom + preground-cafe sets grinderOn === false');
+  assert.equal(synPgCafe.xbloomProfile.opcode, 0x44, 'xbloom + preground-cafe sets opcode === 0x44');
+  assert.equal(synPgCafe.xbloomProfile.grindStep, 0xFE, 'xbloom + preground-cafe sets grindStep === 0xFE');
+
+  const synOmittedGrinder = core.synthesizeRecipe({ bean: { roast: 'medium', process: 'washed' }, methodKey: 'xbloom' });
+  assert.equal(synOmittedGrinder.grinderSetting.grinderKey, 'xbloom-studio', 'xbloom with omitted grinderKey defaults to xbloom-studio');
+  assert.equal(synOmittedGrinder.xbloomProfile.preGround, false, 'xbloom with omitted grinderKey keeps preGround === false');
+  assert.equal(synOmittedGrinder.xbloomProfile.grinderOn, true, 'xbloom with omitted grinderKey keeps grinderOn === true');
+  assert.equal(synOmittedGrinder.xbloomProfile.opcode, 0x41, 'xbloom with omitted grinderKey keeps opcode === 0x41');
+
+  /* 05: switch xbloom-studio -> preground-cafe WITHOUT force: true */
+  appBiDir.brew.grinderKey = 'xbloom-studio';
+  appBiDir.prefs.gear.grinderKey = 'xbloom-studio';
+  biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { force: true });
+  assert.equal(appBiDir.brew.xbloomProfile.preGround, false);
+  appBiDir.brew.grinderKey = 'preground-cafe';
+  appBiDir.prefs.gear.grinderKey = 'preground-cafe';
+  const recToPgCafe = biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { keepFilter: true, preserveBatch: true });
+  assert.equal(appBiDir.brew.xbloomProfile.preGround, true, '05: switching xbloom-studio -> preground-cafe without force updates a.brew.xbloomProfile.preGround');
+  assert.equal(appBiDir.brew.xbloomProfile.grinderOn, false, '05: switching xbloom-studio -> preground-cafe without force updates grinderOn === false');
+  assert.equal(recToPgCafe.xbloomProfile.opcode, 0x44, '05: preground-cafe runCurrentSynthesis returns opcode 0x44');
+
+  const cardPgCafe = biDirCtx.buildXBloomConsoleCard(appBiDir, recToPgCafe, null);
+  const pgOffBtnCafe = findNode(cardPgCafe, n => n.tag === 'button' && n._text === 'Pre-Ground · Grinder OFF');
+  const wbOnBtnCafe = findNode(cardPgCafe, n => n.tag === 'button' && n._text === 'Whole Bean · Grinder ON');
+  assert.equal(pgOffBtnCafe.attrs['aria-pressed'], 'true', '05: preground-cafe Pre-Ground button aria-pressed === true');
+  assert.equal(wbOnBtnCafe.attrs['aria-pressed'], 'false', '05: preground-cafe Whole Bean button aria-pressed === false');
+  const bleCountBeforePg = biDirBlePayloads.length;
+  findNode(cardPgCafe, n => n.id === 'bt-xbloom-send-ble-btn').onclick();
+  await new Promise(r => setTimeout(r, 15));
+  const pgBlePayload = biDirBlePayloads[bleCountBeforePg];
+  assert.equal(pgBlePayload.opcode, 0x44, '05: preground-cafe BLE sends opcode 0x44');
+  assert.equal(pgBlePayload.preGround, true, '05: preground-cafe BLE sends preGround === true');
+  assert.equal(pgBlePayload.grinderOn, false, '05: preground-cafe BLE sends grinderOn === false');
+  assert.equal(pgBlePayload.grindStep, 0xFE, '05: preground-cafe BLE sends grindStep === 0xFE');
+  assert.equal(pgBlePayload.rpm, 0, '05: preground-cafe BLE sends rpm === 0');
+
+  /* 05: comandante-c40 on xbloom forces BLE 0x44 / 0xFE / 0 RPM even if stale whole-bean profile exists */
+  appBiDir.brew.grinderKey = 'comandante-c40';
+  appBiDir.prefs.gear.grinderKey = 'comandante-c40';
+  appBiDir.brew.xbloomProfile = { model: 'studio', rpm: 70, vessel: 'omni2', grinderOn: true, wholeBean: true, preGround: false, pours: recToStudio.xbloomProfile.pours };
+  const recToC40 = biDirCtx.synthesizeScienceIntoApp(appBiDir, 'xbloom', { keepFilter: true, preserveBatch: true });
+  assert.equal(recToC40.grindMap.grinderKey, 'comandante-c40', '05: comandante-c40 preserves grindMap.grinderKey');
+  const cardC40Xb = biDirCtx.buildXBloomConsoleCard(appBiDir, recToC40, null);
+  const bleCountBeforeC40 = biDirBlePayloads.length;
+  findNode(cardC40Xb, n => n.id === 'bt-xbloom-send-ble-btn').onclick();
+  await new Promise(r => setTimeout(r, 15));
+  const c40BlePayload = biDirBlePayloads[bleCountBeforeC40];
+  assert.equal(c40BlePayload.opcode, 0x44, '05: comandante-c40 on xbloom BLE sends opcode 0x44');
+  assert.equal(c40BlePayload.preGround, true, '05: comandante-c40 on xbloom BLE sends preGround === true');
+  assert.equal(c40BlePayload.grinderOn, false, '05: comandante-c40 on xbloom BLE sends grinderOn === false');
+  assert.equal(c40BlePayload.grindStep, 0xFE, '05: comandante-c40 on xbloom BLE sends grindStep === 0xFE');
+  assert.equal(c40BlePayload.rpm, 0, '05: comandante-c40 on xbloom BLE sends rpm === 0');
+  const c40BlePkt = encodeXBloom(c40BlePayload);
+  assert.equal(c40BlePkt[2], 0x44, '05: comandante-c40 encoded BLE packet byte[2] === 0x44');
+  assert.equal(c40BlePkt[6], 0xFE, '05: comandante-c40 encoded BLE packet byte[6] === 0xFE');
+  assert.equal(c40BlePkt[7], 0, '05: comandante-c40 encoded BLE packet byte[7] === 0');
+
+  /* 09: buildActiveXBloomProfileFromApp(false) with preground-cafe and 1zpresso-k-ultra */
+  for (const extGk of ['preground-cafe', '1zpresso-k-ultra']) {
+    xbAppState.brew = {
+      dose: 15,
+      ratio: 16,
+      water: 240,
+      style: 'xb_clarity_3p',
+      grinderKey: extGk,
+      xbloomProfile: { model: 'studio', rpm: 70, vessel: 'omni2', styleKey: 'xb_clarity_3p', preGround: false, grinderOn: true, totalWaterG: 240, hotWaterG: 240, pourWaterMl: 240, iceG: 0 }
+    };
+    const labExtProf = xbLabCtx.buildActiveXBloomProfileFromApp(false);
+    assert.equal(labExtProf.preGround, true, `09:buildActiveXBloomProfileFromApp(${extGk}) forces preGround === true`);
+    assert.equal(labExtProf.grinderOn, false, `09:buildActiveXBloomProfileFromApp(${extGk}) forces grinderOn === false`);
+    assert.equal(labExtProf.opcode, 0x44, `09:buildActiveXBloomProfileFromApp(${extGk}) forces opcode === 0x44`);
+    assert.equal(labExtProf.grindStep, 0xFE, `09:buildActiveXBloomProfileFromApp(${extGk}) forces grindStep === 0xFE`);
+    assert.equal(labExtProf.rpm, 0, `09:buildActiveXBloomProfileFromApp(${extGk}) forces rpm === 0`);
+    const labExtPkt = encodeXBloom(labExtProf);
+    assert.equal(labExtPkt[2], 0x44, `09: encoded BLE packet for ${extGk} has opcode 0x44`);
+    assert.equal(labExtPkt[6], 0xFE, `09: encoded BLE packet for ${extGk} has grindStep 0xFE`);
+    assert.equal(labExtPkt[7], 0, `09: encoded BLE packet for ${extGk} has rpm 0`);
+  }
+
+  /* 15. solveMakeItPerfect -> xbloomFix grindStep inference from d50Um when xbloomProfile is omitted */
+  const mipOrigAtStep1 = core.solveMakeItPerfect(
+    { methodKey: 'xbloom', grinderKey: 'xbloom-original', bean: { roast: 'medium', process: 'washed' }, doseG: 15, waterG: 240, ratio: 16, tempC: 93, d50Um: 400 },
+    { symptom: 'sour', stars: 2.0 },
+    []
+  );
+  assert.equal(mipOrigAtStep1.flowchartTrace.xbloomFix.model, 'original', 'd50Um 400 xbloom-original keeps model original');
+  assert.equal(mipOrigAtStep1.flowchartTrace.xbloomFix.grindStep, 1, 'd50Um 400 xbloom-original recognizes step 1/30');
+  assert.equal(mipOrigAtStep1.flowchartTrace.xbloomFix.lever, 'temp', 'Step 1/30 sour pivots flowchartTrace.xbloomFix.lever to temp');
+  assert(mipOrigAtStep1.flowchartTrace.xbloomFix.tempC > 93, 'Step 1/30 sour raises tempC');
+
+  const directFixStep1 = inn.xbloomFix('sour', { model: 'original', d50Um: 400, tempC: 93 }, {});
+  assert.equal(directFixStep1.lever, 'temp', 'Direct xbloomFix with d50Um: 400 pivots to temp');
+  assert.equal(directFixStep1.grindStep, 1, 'Direct xbloomFix with d50Um: 400 infers step 1');
+
+  let chainRec = { methodKey: 'xbloom', grinderKey: 'xbloom-original', bean: { roast: 'medium', process: 'washed' }, doseG: 15, waterG: 240, ratio: 16, tempC: 93, d50Um: 750 };
+  const chainSteps = [];
+  const chainUms = [];
+  for (let turn = 0; turn < 5; turn++) {
+    const symTurn = turn < 3 ? 'sour' : 'bitter';
+    const mipTurn = core.solveMakeItPerfect(chainRec, { symptom: symTurn, stars: 2.0 }, []);
+    const xf = mipTurn.flowchartTrace.xbloomFix;
+    assert.equal(xf.model, 'original', `5-turn chain turn ${turn} model === original`);
+    assert(xf.grindStep >= 1 && xf.grindStep <= 30, `5-turn chain turn ${turn} grindStep (${xf.grindStep}) in 1..30`);
+    chainSteps.push(xf.grindStep);
+    chainUms.push(mipTurn.nextRecipe.d50Um);
+    chainRec = Object.assign({}, chainRec, mipTurn.nextRecipe);
+    delete chainRec.xbloomProfile;
+  }
+  assert(chainSteps[0] > chainSteps[1] && chainSteps[1] > chainSteps[2], `Turns 0..2 sour grindStep must decrease monotonically with d50Um (${chainSteps.slice(0, 3).join(' -> ')})`);
+  assert(chainSteps[3] < chainSteps[4], `Turns 3..4 bitter grindStep must increase monotonically with d50Um (${chainSteps.slice(3).join(' -> ')})`);
+});
+
+console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);

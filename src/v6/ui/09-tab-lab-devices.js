@@ -115,6 +115,25 @@
     if (typeof fn === 'function') fn(msg);
   }
 
+  function makeFieldHelpBtn(helpKey, opts) {
+    const shApi = sh();
+    if (!helpKey || !shApi || typeof shApi.buildFieldHelpButton !== 'function') return null;
+    const o = Object.assign({ label: '?' }, opts || {});
+    return shApi.buildFieldHelpButton(helpKey, o);
+  }
+
+  function makeToolFieldBlock(labelTextOrNode, inputEl, helpKey, opts) {
+    const o = opts || {};
+    const helpBtn = makeFieldHelpBtn(helpKey, o.helpOpts);
+    const lblEl = (typeof labelTextOrNode === 'string')
+      ? (o.forId ? domH('label', { for: o.forId, text: labelTextOrNode }) : domH('span', { text: labelTextOrNode }))
+      : labelTextOrNode;
+    const head = domH('div', { class: 'bt-lab-field-head' }, lblEl, helpBtn);
+    const boxProps = { class: 'bt-lab-field-lbl' + (o.cls ? (' ' + o.cls) : '') };
+    if (o.title) boxProps.title = o.title;
+    return domH('div', boxProps, head, inputEl);
+  }
+
   function saveDraftSoon() {
     const ch = typeof changed === 'function' ? changed : sh().changed;
     const fn = typeof scheduleDraft === 'function' ? scheduleDraft : sh().scheduleDraft;
@@ -2046,14 +2065,14 @@
 
       /* Draw orthographic reference card corner & user caliper span bar */
       const spanFrac = clamp(labState.micron.refSpanPct || 50, 15, 85, 50) / 100;
-      const refBoxW = Math.round(clamp(spanFrac * 140, 38, 110, 74));
+      const refBoxW = Math.round(clamp(spanFrac * 155, 96, 126, 102));
       ctx.fillStyle = '#1E1612';
       ctx.fillRect(14, 14, refBoxW, 50);
       ctx.strokeStyle = '#E8844A';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(14, 14, refBoxW, 50);
       ctx.fillStyle = '#F7F0E8';
-      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.font = '600 12px ui-monospace, monospace';
       const refLbl = labState.micron.refType === 'quarter'
         ? 'US 24.26mm'
         : (labState.micron.refType === 'euro' ? 'EU 23.25mm' : 'ID-1 85.60mm');
@@ -2066,7 +2085,7 @@
       let seed = Math.round(d50 * 7 + labState.micron.clickVal * 13);
       function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
 
-      const pStartX = Math.max(108, refBoxW + 26);
+      const pStartX = Math.max(124, refBoxW + 24);
       for (let i = 0; i < 68; i++) {
         const x = pStartX + rnd() * (W - pStartX - 16);
         const y = 18 + rnd() * 116;
@@ -2080,10 +2099,10 @@
 
       /* Nyquist floor badge line */
       ctx.fillStyle = 'rgba(28,19,14,0.82)';
-      ctx.fillRect(10, H - 24, W - 20, 18);
+      ctx.fillRect(10, H - 26, W - 20, 20);
       ctx.fillStyle = '#FFFDF9';
-      ctx.font = '600 9.5px ui-monospace, monospace';
-      ctx.fillText('3x3 px Nyquist Floor: >= ' + Math.round(pxPitch * 3) + ' um (' + Math.round(pxPitch) + ' um/px)', 18, H - 12);
+      ctx.font = '600 12px ui-monospace, monospace';
+      ctx.fillText('3x3 Nyquist >= ' + Math.round(pxPitch * 3) + ' um (' + Math.round(pxPitch) + ' um/px)', 16, H - 12);
       ctx.restore();
     }
 
@@ -2208,7 +2227,7 @@
           const gKey = String((a.gear && a.gear.grinder) || 'comandante-c40').toLowerCase().replace(/_/g, '-');
           const d50Round = Math.round(r.d50MainUm);
           const clickNum = +labState.micron.clickVal;
-          const mKey = d50Round < 320 ? 'espresso' : (d50Round > 820 ? 'french_press' : 'v60');
+          const mKey = d50Round < 320 ? 'espresso' : (d50Round > 820 ? 'press' : 'v60');
           let savedOk = false;
           if (typeof calibAdd === 'function') {
             try {
@@ -2345,7 +2364,7 @@
       }, it.lbl);
     });
 
-    const refSpanVernier = CK.vernierPill({
+    const refSpanVernier = CK.buildSliderStepperPair({
       label: 'Ref Width',
       title: 'Approximate % of photo width spanned by your card or coin (calibrates pixels per millimeter)',
       value: labState.micron.refSpanPct || 50,
@@ -2354,6 +2373,7 @@
       step: 1,
       unit: '%',
       compact: true,
+      presets: [25, 50, 75],
       onChange: function (v) {
         labState.micron.refSpanPct = v;
         if (labState.micron.lastImgData) runSyntheticOrRealAnalysis(labState.micron.lastImgData, true);
@@ -2361,7 +2381,7 @@
       }
     });
 
-    const clickVernier = CK.vernierPill({
+    const clickVernier = CK.buildSliderStepperPair({
       label: 'Dial Step',
       title: 'The click or dial number you ground this coffee sample at',
       value: labState.micron.clickVal,
@@ -2456,32 +2476,106 @@
     const a = getApp();
     const cf = (a && a.coffee) || {};
     const br = (a && a.brew) || {};
+    const xbCur = (br && br.xbloomProfile) || {};
     const doseG = clamp(+br.dose || 15, 8, 25, 15);
-    const ratioVal = clamp(+br.ratio || ((+br.water || 240) / Math.max(1, doseG)), 8, 22, 16);
+    const activeXbGrinder = String(br.grinderKey || br.grinder || (a && a.prefs && a.prefs.gear && (a.prefs.gear.grinderKey || a.prefs.gear.grinder)) || '').trim().toLowerCase().replace(/_/g, '-');
+    const isExtOrPgGrinder = !!(
+      /^preground/.test(activeXbGrinder) ||
+      (activeXbGrinder && activeXbGrinder !== 'xbloom-studio' && activeXbGrinder !== 'xbloom-original' && activeXbGrinder !== 'other')
+    );
+    const xbModel = activeXbGrinder === 'xbloom-original'
+      ? 'original'
+      : activeXbGrinder === 'xbloom-studio'
+      ? 'studio'
+      : (String(xbCur.model || xbCur.xbModel || 'studio').toLowerCase() === 'original' ? 'original' : 'studio');
+    const xbVessel = xbCur.vessel || xbCur.xbVessel || 'omni2';
+    const totalRatioVal = clamp(+xbCur.totalRatio || +br.ratio || ((+br.water || 240) / Math.max(1, doseG)), 10, 22, 16);
     const tempC = clamp(+br.tempC || (br.tempF ? Math.round((+br.tempF - 32) * 5 / 9) : 93), 40, 99, 93);
+    const isIced = String(br.style || '').toLowerCase() === 'xb_iced' || /iced|flash/i.test(String(br.style || ''));
+    const styleMismatch = !!(xbCur.styleKey && br.style && String(xbCur.styleKey) !== String(br.style));
+    const icedMismatch = (isIced && !(+xbCur.iceG > 0)) || (!isIced && (+xbCur.iceG > 0));
+    const modelMismatch = !!(xbCur.model && String(xbCur.model).toLowerCase() !== xbModel);
+    const preG = !!(preGroundFlag || isExtOrPgGrinder);
+    const preGMismatch = !!(
+      (xbCur.preGround !== undefined && !!xbCur.preGround !== preG) ||
+      (xbCur.grinderOn !== undefined && !!xbCur.grinderOn === preG)
+    );
+    const xbCacheFresh = !(
+      (+br.water > 0 && +xbCur.totalWaterG > 0 && Math.abs(+br.water - +xbCur.totalWaterG) > 5) ||
+      styleMismatch ||
+      icedMismatch ||
+      modelMismatch ||
+      preGMismatch
+    );
+    const hotWaterG = +br.hotWaterG > 0 ? +br.hotWaterG : (+br.hotPourG > 0 ? +br.hotPourG : (xbCacheFresh && (+xbCur.hotWaterG > 0 || +xbCur.pourWaterMl > 0) ? (+xbCur.hotWaterG || +xbCur.pourWaterMl) : 0));
+    const iceG = (br.iceG != null && +br.iceG >= 0) ? +br.iceG : (xbCacheFresh && xbCur.iceG != null && +xbCur.iceG >= 0 ? +xbCur.iceG : undefined);
     if (window.BTInnovate && typeof window.BTInnovate.synthesizeXBloomProfile === 'function') {
       try {
         const syn = window.BTInnovate.synthesizeXBloomProfile(
-          { agtron: +cf.agtron || labState.roastFresh.groundG || 78, process: cf.process || 'washed' },
-          { doseG: doseG, ratio: ratioVal, tempC: tempC, preGround: !!preGroundFlag }
+          Object.assign({}, cf, { agtron: +cf.agtron > 0 ? +cf.agtron : undefined, process: cf.process || 'washed' }),
+          {
+            doseG: doseG,
+            ratio: totalRatioVal,
+            hotWaterG: hotWaterG > 0 ? hotWaterG : undefined,
+            iceG: iceG != null ? iceG : undefined,
+            tempC: tempC,
+            d50Um: +br.grindUm || undefined,
+            xbModel: xbModel,
+            xbVessel: xbVessel,
+            model: xbModel,
+            vessel: xbVessel,
+            subMode: br.style || 'xb_clarity_3p',
+            preGround: preG,
+            useExternalGrinder: !!(isExtOrPgGrinder && !/^preground/.test(activeXbGrinder))
+          },
+          null,
+          {
+            style: br.style || 'xb_clarity_3p',
+            xbModel: xbModel,
+            xbVessel: xbVessel,
+            preGround: preG,
+            useExternalGrinder: !!(isExtOrPgGrinder && !/^preground/.test(activeXbGrinder)),
+            grindRpm: (!modelMismatch && xbModel === 'studio' && xbCur.rpm != null) ? xbCur.rpm : (!modelMismatch ? xbCur.grindRpm : undefined)
+          }
         );
         if (syn && typeof syn === 'object') {
-          syn.preGround = !!preGroundFlag;
-          syn.wholeBean = !preGroundFlag;
+          syn.preGround = preG;
+          syn.wholeBean = !preG;
+          syn.grinderOn = !preG;
+          if (isExtOrPgGrinder && !/^preground/.test(activeXbGrinder)) syn.useExternalGrinder = true;
+          if (preG) {
+            syn.grindStep = 0xFE;
+            syn.grindRpm = 0;
+            syn.rpm = 0;
+            syn.opcode = 0x44;
+          }
           return syn;
         }
       } catch (_) {}
     }
-    const totMl = Math.round(doseG * ratioVal);
+    const totMl = Math.round(doseG * totalRatioVal);
+    const pourMl = hotWaterG > 0 ? Math.round(hotWaterG) : (isIced ? Math.round(totMl * 0.625) : totMl);
+    const fallbackIceG = iceG != null ? Math.round(iceG) : (isIced ? Math.max(0, totMl - pourMl) : 0);
     const bMl = Math.max(30, Math.round(doseG * 3));
-    const p1Ml = Math.max(40, Math.round((totMl - bMl) * 0.55));
-    const p2Ml = Math.max(20, totMl - bMl - p1Ml);
+    const p1Ml = Math.max(40, Math.round((pourMl - bMl) * 0.55));
+    const p2Ml = Math.max(20, pourMl - bMl - p1Ml);
     return {
+      model: xbModel,
+      vessel: xbVessel,
       doseG: doseG,
-      ratio: ratioVal,
-      preGround: !!preGroundFlag,
-      wholeBean: !preGroundFlag,
-      grindStep: preGroundFlag ? 0xFE : 48,
+      ratio: Math.round((pourMl / Math.max(1, doseG)) * 100) / 100,
+      totalRatio: totalRatioVal,
+      pourWaterMl: pourMl,
+      hotWaterG: pourMl,
+      iceG: fallbackIceG,
+      totalWaterG: pourMl + fallbackIceG,
+      preGround: preG,
+      wholeBean: !preG,
+      grinderOn: !preG,
+      opcode: preG ? 0x44 : 0x41,
+      grindStep: preG ? 0xFE : (xbModel === 'original' ? 18 : 48),
+      grindRpm: preG ? 0 : (xbModel === 'original' ? 85 : 90),
+      rpm: preG ? 0 : (xbModel === 'original' ? 85 : 90),
       pours: [
         { volumeMl: bMl, temp: tempC, pattern: 'spiral', flowRateMls: 3.5, pauseS: 30, agitation: 'none' },
         { volumeMl: p1Ml, temp: tempC, pattern: 'spiral', flowRateMls: 3.3, pauseS: 12, agitation: 'none' },
@@ -2576,13 +2670,13 @@
       const devBadgeEl = domH('span', {
         class: 'bt-epistemic-pill is-craft',
         'data-slot-device': '1',
-        style: 'font-size:0.72rem;padding:2px 8px;max-width:100%;overflow:hidden;text-overflow:ellipsis;',
+        style: 'font-size:0.75rem;padding:2px 8px;max-width:100%;white-space:normal;',
         text: 'Standby'
       });
       const batBadgeEl = domH('span', {
         class: 'bt-epistemic-pill is-verified num-tab',
         'data-slot-battery': '1',
-        style: 'font-size:0.72rem;padding:2px 7px;',
+        style: 'font-size:0.75rem;padding:2px 7px;',
         hidden: true,
         text: ''
       });
@@ -3215,11 +3309,12 @@
           const b = window.BTBle || ble;
           const isPg = !!labState.bleBench.xbloomPreGround;
           const prof = buildActiveXBloomProfileFromApp(isPg);
+          const sendPg = !!(isPg || (prof && prof.preGround));
           if (typeof b.sendXBloomRecipe === 'function') {
-            Promise.resolve(b.sendXBloomRecipe(prof, { preGround: isPg, wholeBean: !isPg })).then(function (res) {
+            Promise.resolve(b.sendXBloomRecipe(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
               if (res && res.ok) {
                 CK.haptic('celebrate');
-                notify('Sent recipe to xBloom (' + (isPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+                notify('Sent recipe to xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
               }
             }).catch(function (err) {
               if (err && err.message) notify('xBloom send: ' + err.message);
@@ -4005,6 +4100,11 @@
         zonesG.appendChild(nl);
       }
 
+      /* Plain-English Sensory Corners (Weak & Sour / Strong & Bitter) */
+      const weakSourLbl = CK.svgEl('text', { x: (P.L + 8).toFixed(1), y: (P.B - 10).toFixed(1), class: 'bt-bc-zone-lbl bt-chart-zone-lbl' });
+      weakSourLbl.textContent = 'Weak & Sour';
+      zonesG.appendChild(weakSourLbl);
+
       /* Channeling / Harsh Over-Extraction Danger Zone */
       zonesG.appendChild(CK.svgEl('rect', {
         x: mapX(23.2).toFixed(1),
@@ -4015,7 +4115,7 @@
         class: 'bt-bc-zone-danger'
       }));
       const dl = CK.svgEl('text', { x: (P.R - 6).toFixed(1), y: (P.T + P.PH * 0.62 - 7).toFixed(1), 'text-anchor': 'end', class: 'bt-bc-zone-lbl is-danger' });
-      dl.textContent = 'Harsh / Channel';
+      dl.textContent = 'Strong & Bitter';
       zonesG.appendChild(dl);
 
       /* Personal Palate Twin Prior Shift (Cotter Cluster 1/2: 1.08% tea-clarity vs 1.70% heavy-body) */
@@ -4077,34 +4177,92 @@
         })));
       }
 
-      /* Spatial clustering guard (BC_STACK = 12 SVG units) so 500+ tastings stay <120 nodes */
-      const clusters = [];
-      for (let i = 0; i < histPts.length; i++) {
-        const hp = histPts[i];
-        const hx = mapX(hp.ey);
-        const hy = mapY(hp.tds);
-        let merged = false;
-        for (let k = 0; k < clusters.length; k++) {
-          const cl = clusters[k];
-          if (Math.hypot(hx - cl.x, hy - cl.y) <= 12) {
-            cl.n++;
-            if (hp.stars > cl.best) cl.best = hp.stars;
-            merged = true;
-            break;
+      if (!histPts.length) {
+        const emptyLbl = CK.svgEl('text', {
+          x: (P.L + 10).toFixed(1),
+          y: (P.T + 18).toFixed(1),
+          'text-anchor': 'start',
+          class: 'bt-bc-zone-lbl bt-chart-zone-lbl'
+        });
+        emptyLbl.textContent = '0 brews logged yet';
+        const emptySubLbl = CK.svgEl('text', {
+          x: (P.L + 10).toFixed(1),
+          y: (P.T + 33).toFixed(1),
+          'text-anchor': 'start',
+          class: 'bt-bc-zone-lbl bt-chart-zone-lbl'
+        });
+        emptySubLbl.textContent = 'Tap chart to aim';
+        histDotsG.appendChild(emptyLbl);
+        histDotsG.appendChild(emptySubLbl);
+      } else if (histPts.length <= 40) {
+        /* Keep every individual brew visible (jitter exact duplicates by 3.6px so identical brews never collapse to 1 circle) */
+        const seenCoords = new Map();
+        const trailPts = [];
+        for (let i = 0; i < histPts.length; i++) {
+          const hp = histPts[i];
+          const baseX = mapX(hp.ey);
+          const baseY = mapY(hp.tds);
+          const coordKey = Math.round(baseX) + ',' + Math.round(baseY);
+          const dupCount = seenCoords.get(coordKey) || 0;
+          seenCoords.set(coordKey, dupCount + 1);
+          const angle = dupCount * 2.39996;
+          const rad = dupCount > 0 ? Math.min(10, 3.6 + dupCount * 1.4) : 0;
+          const hx = baseX + Math.cos(angle) * rad;
+          const hy = baseY + Math.sin(angle) * rad;
+          trailPts.push([hx, hy]);
+          const dot = CK.svgEl('circle', {
+            cx: hx.toFixed(1),
+            cy: hy.toFixed(1),
+            r: '4.6',
+            class: 'bt-bc-hist-dot' + (hp.stars >= 4.25 ? ' is-liked' : ''),
+            'data-ey': hp.ey.toFixed(1),
+            'data-tds': hp.tds.toFixed(2)
+          });
+          dot.addEventListener('click', function () {
+            s.targetEy = +hp.ey.toFixed(2);
+            s.targetTds = +hp.tds.toFixed(2);
+            s.userDragged = true;
+            CK.haptic('tick');
+            updatePuckAndReadouts();
+          });
+          histDotsG.appendChild(dot);
+        }
+        if (trailPts.length >= 2) {
+          histDotsG.insertBefore(
+            CK.svgEl('path', { d: CK.monotoneCubicPath(trailPts), fill: 'none', class: 'bt-bc-dial-trail' }),
+            histDotsG.firstChild
+          );
+        }
+      } else {
+        /* High-volume (>40 brews) spatial clustering guard so 500+ tastings stay <120 nodes */
+        const clusters = [];
+        for (let i = 0; i < histPts.length; i++) {
+          const hp = histPts[i];
+          const hx = mapX(hp.ey);
+          const hy = mapY(hp.tds);
+          let merged = false;
+          for (let k = 0; k < clusters.length; k++) {
+            const cl = clusters[k];
+            if (Math.hypot(hx - cl.x, hy - cl.y) <= 12) {
+              cl.n++;
+              if (hp.stars > cl.best) cl.best = hp.stars;
+              merged = true;
+              break;
+            }
+          }
+          if (!merged && clusters.length < 95) {
+            clusters.push({ x: hx, y: hy, n: 1, best: hp.stars });
           }
         }
-        if (!merged && clusters.length < 95) {
-          clusters.push({ x: hx, y: hy, n: 1, best: hp.stars });
-        }
+        clusters.forEach(function (cl) {
+          histDotsG.appendChild(CK.svgEl('circle', {
+            cx: cl.x.toFixed(1),
+            cy: cl.y.toFixed(1),
+            r: cl.n > 1 ? '6.2' : '3.8',
+            class: 'bt-bc-hist-dot' + (cl.best >= 4.25 ? ' is-liked' : '')
+          }));
+        });
       }
-      clusters.forEach(function (cl) {
-        histDotsG.appendChild(CK.svgEl('circle', {
-          cx: cl.x.toFixed(1),
-          cy: cl.y.toFixed(1),
-          r: cl.n > 1 ? '6.2' : '3.8',
-          class: 'bt-bc-hist-dot' + (cl.best >= 4.25 ? ' is-liked' : '')
-        }));
-      });
     }
 
     function computeCurrentRecipePinCoords() {
@@ -4198,7 +4356,7 @@
       const py = mapY(s.targetTds);
       puckGroup.setAttribute('transform', 'translate(' + px.toFixed(2) + ',' + py.toFixed(2) + ')');
       const dDomTag = getDomains();
-      const nearNordicLbl = !dDomTag.isEsp && s.targetEy >= 18.5 && s.targetEy <= 23.0 && s.targetTds >= 1.40 && s.targetTds <= 1.62;
+      const nearNordicLbl = !dDomTag.isEsp && s.targetEy >= 18.0 && s.targetEy <= 23.2 && s.targetTds >= 1.34 && s.targetTds <= 1.62;
       const flipTagBelow = py < P.T + 38 || nearNordicLbl;
       const tagShiftX = clamp(px, P.L + 44, P.R - 44, px) - px;
       puckTagBg.setAttribute('x', (tagShiftX - 42).toFixed(1));
@@ -4235,7 +4393,10 @@
       currentRecipeG.appendChild(CK.svgEl('circle', { cx: cpx.toFixed(1), cy: cpy.toFixed(1), r: '8.5', class: 'bt-bc-cur-ring' }));
       currentRecipeG.appendChild(CK.svgEl('circle', { cx: cpx.toFixed(1), cy: cpy.toFixed(1), r: '4.2', class: 'bt-bc-cur-core' }));
       if (distPins > 22) {
-        const curLblY = cpy > py ? Math.min(P.B - 6, cpy + 18) : Math.max(P.T + 12, cpy - 12);
+        let curLblY = cpy > py ? Math.min(P.B - 6, cpy + 18) : Math.max(P.T + 12, cpy - 12);
+        if (flipTagBelow && Math.abs(cpx - px) < 76 && curLblY > py + 6 && curLblY < py + 36) {
+          curLblY = Math.min(P.B - 6, py + 39);
+        }
         const curLbl = CK.svgEl('text', {
           x: clamp(cpx, P.L + 44, P.R - 44, cpx).toFixed(1),
           y: curLblY.toFixed(1),
@@ -4644,15 +4805,16 @@
           }
         },
           domH('span', { text: opt.lbl }),
-          domH('span', { class: 'bt-epistemic-pill ' + opt.badgeCls, style: 'padding:1px 6px;font-size:0.68rem', text: opt.badge })
+          domH('span', { class: 'bt-epistemic-pill ' + opt.badgeCls, style: 'padding:2px 8px;font-size:0.75rem', text: opt.badge })
         ));
       });
     }
     buildImmersionBasisButtons();
 
-    /* ICUMSA nD20 / Brix / %TDS Scrubbable Vernier Row */
-    const dosePill = CK.vernierPill({
+    /* ICUMSA nD20 / Brix / %TDS Accessible Slider + Stepper Row */
+    const dosePill = CK.buildSliderStepperPair({
       label: 'Dose',
+      helpKey: 'dose',
       title: 'Dry coffee beans weighed in grams before grinding',
       value: s.doseG,
       min: 5,
@@ -4664,8 +4826,9 @@
       onChange: function (v) { s.doseG = v; updatePuckAndReadouts(); }
     });
 
-    const tdsPill = CK.vernierPill({
+    const tdsPill = CK.buildSliderStepperPair({
       label: 'Meas %TDS',
+      helpKey: 'brewchart',
       title: 'Total Dissolved Solids (%) — optical cup strength (higher = heavier/stronger)',
       value: s.measTds || s.targetTds,
       min: 0.50,
@@ -4683,7 +4846,7 @@
       }
     });
 
-    const brixPill = CK.vernierPill({
+    const brixPill = CK.buildSliderStepperPair({
       label: 'ICUMSA Brix',
       title: 'Refractometer sugar scale (°Bx) — coffee %TDS is ~0.85 × Brix',
       value: brixFromTds(s.targetTds),
@@ -4703,7 +4866,7 @@
       }
     });
 
-    const ndPill = CK.vernierPill({
+    const ndPill = CK.buildSliderStepperPair({
       label: 'nD20',
       title: 'Refractive Index at 20 °C — raw optical light-bending reading (pure water = 1.3330)',
       value: s.measNd,
@@ -4752,7 +4915,7 @@
       }, tc.lbl);
     });
 
-    tempSamplePill = CK.vernierPill({
+    tempSamplePill = CK.buildSliderStepperPair({
       label: 'R2 Temp',
       title: 'Coffee drop temperature on your refractometer prism — cool to 20–25 °C (68–77 °F) before reading',
       value: s.measTempC,
@@ -5049,7 +5212,7 @@
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('refract-prism', { size: 22 }),
+        ic('brew-chart', { size: 24 }),
         domH('div', null,
           domH('h3', { text: '1. Touch-to-Brew Sweet-Spot Control Chart (Extraction %EY × Strength %TDS)' }),
           domH('p', { class: 'bt-lab-sub', text: 'Tap anywhere or drag Aimed Target — compares against Your Current Recipe with live Flavor Forecast' })
@@ -5149,7 +5312,7 @@
 
     function simulateTrajectory() {
       const maxT = Math.max(120, w.knots[w.knots.length - 1].t + 15);
-      const maxM = Math.max(100, w.knots[w.knots.length - 1].m * 1.08);
+      const maxM = Math.max(100, w.knots[w.knots.length - 1].m * 1.30);
       const coreSim = null;
 
       const cWallMap = { plastic: 50.6, glass: 99.6, ceramic: 177.1, vacuum: 13.8 };
@@ -5248,9 +5411,57 @@
 
     let cachedSim = null;
 
+    function resolveCutKnobY(knots, sim, plateauY, cutPillX) {
+      const sweetLblY = plateauY >= T1 + 32 ? (T1 + 12) : Math.max(T1 + 12, plateauY - 14);
+      const minY = Math.max(T1 + 60, sweetLblY + 24);
+      const maxY = B1 - 14;
+      const baseY = clamp(Math.max(T1 + 60, plateauY + 24), minY, maxY, minY);
+      const knotPts = (knots || []).map(function (kn) {
+        return {
+          x: L + (kn.t / sim.maxT) * PW,
+          y: B1 - (kn.m / sim.maxM) * PH1
+        };
+      });
+      const nearKnots = knotPts.filter(function (kp) { return Math.abs(kp.x - cutPillX) < 56; });
+      if (!nearKnots.length) return baseY;
+      const candidates = [baseY, baseY + 26, baseY + 52, baseY - 24, B1 - 16, T1 + 60];
+      nearKnots.forEach(function (kp) {
+        candidates.push(kp.y + 25, kp.y - 25);
+      });
+      for (let sy = minY; sy <= maxY; sy += 6) candidates.push(sy);
+      let bestY = baseY;
+      let bestClear = -1;
+      for (let i = 0; i < candidates.length; i++) {
+        const y = clamp(candidates[i], minY, maxY, baseY);
+        let clear = true;
+        let minDy = 999;
+        for (let j = 0; j < nearKnots.length; j++) {
+          const dy = Math.abs(nearKnots[j].y - y);
+          if (dy < minDy) minDy = dy;
+          if (dy < 23) clear = false;
+        }
+        if (clear) return y;
+        if (minDy > bestClear) {
+          bestClear = minDy;
+          bestY = y;
+        }
+      }
+      return bestY;
+    }
+
     function renderWaveCanvasAndOverlay() {
       cachedSim = simulateTrajectory();
       const sim = cachedSim;
+      const endDrainSec = w.knots[w.knots.length - 1].t;
+      const cutSec = clamp(Math.round(w.cutoffSec || (endDrainSec - 15)), 60, Math.round(endDrainSec), Math.max(60, Math.round(endDrainSec) - 15));
+      const txGeom = function (t) { return L + (t / sim.maxT) * PW; };
+      const myGeom = function (m) { return B1 - (m / sim.maxM) * PH1; };
+      const lastM = w.knots[w.knots.length - 1].m;
+      const plateauY = myGeom(lastM);
+      const cutHandleX = txGeom(cutSec);
+      const cutPillX = clamp(cutHandleX, L + 46, R - 48, cutHandleX);
+      const cutKnobY = resolveCutKnobY(w.knots, sim, plateauY, cutPillX);
+
       const dpr = Math.min(2.5, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
       const cw = Math.round(440 * dpr);
       const ch = Math.round(248 * dpr);
@@ -5301,17 +5512,6 @@
         fillWave('yS', 'rgba(214, 115, 40, 0.25)', '#D67328');
         fillWave('yB', 'rgba(158, 36, 32, 0.20)', '#9E2B25');
 
-        /* Wave Callout Labels */
-        ctx.save();
-        ctx.font = '700 9.5px system-ui, sans-serif';
-        ctx.fillStyle = isDark ? '#F6B95E' : '#9B5F0D';
-        ctx.fillText('1. Fruit Acids', L + 10, B1 - 54);
-        ctx.fillStyle = isDark ? '#F09148' : '#8F4210';
-        ctx.fillText('2. Caramel Sugars', L + 114, B1 - 38);
-        ctx.fillStyle = isDark ? '#E8736D' : '#881F1A';
-        ctx.fillText('3. Dry Bitters', L + 242, B1 - 22);
-        ctx.restore();
-
         /* Glowing Emerald CUTOFF GATE + Blocked Dry-Bitters Tail Shield */
         const endDrainT = w.knots[w.knots.length - 1].t;
         const cutT = clamp(w.cutoffSec || (endDrainT - 15), 60, sim.maxT, endDrainT - 15);
@@ -5360,6 +5560,98 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
+        /* Wave Callout Pill Labels (dynamically cleared of yA/yS/yB/my/ty, cutX, cutKnob & knots) */
+        ctx.save();
+        ctx.font = '700 12px system-ui, sans-serif';
+        const pillBg = isDark ? 'rgba(20, 13, 9, 0.88)' : 'rgba(250, 246, 240, 0.92)';
+        const avoidRects = [
+          { x: cutPillX - 48, y: cutKnobY - 15, w: 96, h: 30 },
+          { x: L + PW * 0.48 - 108, y: T1, w: 216, h: 26 }
+        ];
+        w.knots.forEach(function (kn) {
+          avoidRects.push({ x: tx(kn.t) - 12, y: my(kn.m) - 12, w: 24, h: 24 });
+        });
+        function placeWaveCallout(text, zonePrefFn, prefX, prefY) {
+          const pw = Math.ceil((ctx.measureText(text) ? ctx.measureText(text).width : text.length * 7)) + 10;
+          const ph = 16;
+          let best = null;
+          for (let bx = L + 6; bx <= R - pw - 6; bx += 4) {
+            if (bx < cutX + 10 && bx + pw > cutX - 10) continue;
+            for (let by = T1 + 26; by <= B1 - ph - 2; by += 2) {
+              let hitsRect = false;
+              for (let rIdx = 0; rIdx < avoidRects.length; rIdx++) {
+                const ar = avoidRects[rIdx];
+                if (bx < ar.x + ar.w + 4 && bx + pw + 4 > ar.x && by < ar.y + ar.h + 3 && by + ph + 3 > ar.y) {
+                  hitsRect = true;
+                  break;
+                }
+              }
+              if (hitsRect) continue;
+              const cxMid = bx + pw / 2;
+              const cyMid = by + ph / 2;
+              const sIdx = clamp(Math.round(((cxMid - L) / PW) * sim.maxT), 0, sim.samples.length - 1, 0);
+              const spMid = sim.samples[sIdx];
+              const pCurves = {
+                yA: wy(spMid.yA),
+                yS: wy(spMid.yS),
+                yB: wy(spMid.yB)
+              };
+              const inZone = zonePrefFn(pCurves, cyMid) ? 1 : 0;
+              let minClear = 999;
+              let curveHits = 0;
+              const tStart = clamp(Math.floor(((bx - 2 - L) / PW) * sim.maxT), 0, sim.samples.length - 1, 0);
+              const tEnd = clamp(Math.ceil(((bx + pw + 2 - L) / PW) * sim.maxT), 0, sim.samples.length - 1, sim.samples.length - 1);
+              for (let si = tStart; si <= tEnd; si++) {
+                const sPt = sim.samples[si];
+                const ys = [wy(sPt.yA), wy(sPt.yS), wy(sPt.yB), my(sPt.m), ty(sPt.tempC)];
+                for (let ci = 0; ci < ys.length; ci++) {
+                  const cy = ys[ci];
+                  const d = cy < by ? (by - cy) : (cy > by + ph ? cy - (by + ph) : -Math.min(cy - by, by + ph - cy));
+                  if (d < minClear) minClear = d;
+                  if (d <= 0) curveHits++;
+                }
+              }
+              const prefPen = Math.abs(bx - prefX) * 0.04 + Math.abs(by - prefY) * 0.04;
+              const score = (curveHits === 0 ? 1000 : -curveHits * 20) + inZone * 300 + minClear * 10 - prefPen;
+              if (!best || score > best.score) {
+                best = { x: bx, y: by, w: pw, h: ph, score: score };
+              }
+            }
+          }
+          if (!best) best = { x: clamp(prefX, L + 6, R - pw - 6, L + 6), y: clamp(prefY, T1 + 26, B1 - ph - 2, B1 - ph - 2), w: pw, h: ph };
+          avoidRects.push(best);
+          return best;
+        }
+        function drawWavePill(box, text, fgCol, borderCol) {
+          const rx = 5;
+          ctx.beginPath();
+          ctx.moveTo(box.x + rx, box.y);
+          ctx.lineTo(box.x + box.w - rx, box.y);
+          ctx.quadraticCurveTo(box.x + box.w, box.y, box.x + box.w, box.y + rx);
+          ctx.lineTo(box.x + box.w, box.y + box.h - rx);
+          ctx.quadraticCurveTo(box.x + box.w, box.y + box.h, box.x + box.w - rx, box.y + box.h);
+          ctx.lineTo(box.x + rx, box.y + box.h);
+          ctx.quadraticCurveTo(box.x, box.y + box.h, box.x, box.y + box.h - rx);
+          ctx.lineTo(box.x, box.y + rx);
+          ctx.quadraticCurveTo(box.x, box.y, box.x + rx, box.y);
+          ctx.closePath();
+          ctx.fillStyle = pillBg;
+          ctx.fill();
+          ctx.strokeStyle = borderCol;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = fgCol;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, box.x + 5, box.y + box.h / 2 + 0.5);
+        }
+        const bDry = placeWaveCallout('3. Dry Bitters', function (p, cy) { return cy > p.yB && cy < B1; }, 260, 144);
+        const bSugars = placeWaveCallout('2. Caramel Sugars', function (p, cy) { return cy > p.yS && cy < p.yB; }, 220, 114);
+        const bAcids = placeWaveCallout('1. Fruit Acids', function (p, cy) { return cy > p.yA && cy < Math.max(p.yS, p.yA + 16); }, 160, 80);
+        drawWavePill(bAcids, '1. Fruit Acids', isDark ? '#F6B95E' : '#9B5F0D', isDark ? 'rgba(246, 185, 94, 0.35)' : 'rgba(155, 95, 13, 0.28)');
+        drawWavePill(bSugars, '2. Caramel Sugars', isDark ? '#F09148' : '#8F4210', isDark ? 'rgba(240, 145, 72, 0.35)' : 'rgba(143, 66, 16, 0.28)');
+        drawWavePill(bDry, '3. Dry Bitters', isDark ? '#E8736D' : '#881F1A', isDark ? 'rgba(232, 115, 109, 0.35)' : 'rgba(136, 31, 26, 0.28)');
+        ctx.restore();
+
         /* Lower Band: Laminar Sweet-Spot Flow Ribbon + dM/dt */
         ctx.fillStyle = isDark ? 'rgba(66, 184, 128, 0.16)' : 'rgba(46, 125, 79, 0.16)';
         ctx.fillRect(L, fy(6.5), PW, fy(3.0) - fy(6.5));
@@ -5375,16 +5667,19 @@
 
         /* Axis Captions & Time X-Axis Ticks */
         ctx.fillStyle = isDark ? '#CEBDA1' : '#534034';
-        ctx.font = '600 9.5px ui-monospace, monospace';
-        ctx.fillText(Math.round(sim.maxM) + 'g', 4, T1 + 9);
+        ctx.font = '600 12px ui-monospace, monospace';
+        ctx.fillText(Math.round(sim.maxM) + 'g', 4, T1 + 11);
         ctx.fillText('0g', 16, B1);
-        ctx.fillText(fmtTempPref(98, 0), R - 34, T1 + 9);
-        ctx.fillText('g/s', 12, T2 + 11);
+        ctx.save();
+        ctx.textAlign = 'right';
+        ctx.fillText(fmtTempPref(98, 0), R - 4, T1 - 4);
+        ctx.restore();
+        ctx.fillText('g/s', 12, T2 + 12);
         const tickStep = sim.maxT > 200 ? 60 : 45;
         ctx.textAlign = 'center';
         for (let tTick = 0; tTick <= sim.maxT; tTick += tickStep) {
-          const tickX = clamp(tx(tTick), L + 12, R - 12, tx(tTick));
-          ctx.fillText(fmtMmSs(tTick), tickX, B2 + 14);
+          const tickX = clamp(tx(tTick), L + 16, R - 16, tx(tTick));
+          ctx.fillText(fmtMmSs(tTick), tickX, B2 + 16);
         }
         ctx.textAlign = 'left';
         ctx.restore();
@@ -5409,8 +5704,6 @@
         knotsG.appendChild(g);
       });
 
-      const endDrainSec = w.knots[w.knots.length - 1].t;
-      const cutSec = clamp(Math.round(w.cutoffSec || (endDrainSec - 15)), 60, Math.round(endDrainSec), Math.max(60, Math.round(endDrainSec) - 15));
       const spEnd = sim.samples[clamp(Math.round(endDrainSec), 0, sim.samples.length - 1, sim.samples.length - 1)];
       const spCut = sim.samples[cutSec];
       const pullCarafeG = Math.round(spCut.carafeG || 210);
@@ -5418,19 +5711,18 @@
       const sugarsKeptPct = spEnd.yS > 0.005 ? Math.min(100, Math.round((spCut.yS / spEnd.yS) * 100)) : 100;
       const earlyDeltaSec = Math.max(0, Math.round(endDrainSec - cutSec));
 
-      /* Tactile Draggable Emerald Cutoff Gate Handle right on the chart (shifted 14px lower & clamped clear of axis labels) */
+      /* Tactile Draggable Emerald Cutoff Gate Handle right on the chart (positioned cleanly clear of plateau & diamond knots) */
+      const sweetLblY = plateauY >= T1 + 32 ? (T1 + 12) : Math.max(T1 + 12, plateauY - 14);
       const sweetZoneLbl = CK.svgEl('text', {
         x: (L + PW * 0.48).toFixed(1),
-        y: (T1 + 14).toFixed(1),
+        y: sweetLblY.toFixed(1),
         'text-anchor': 'middle',
         class: 'bt-chart-zone-lbl is-good'
       });
       sweetZoneLbl.textContent = 'Sweet Spot Band (Wave 2 Sugars)';
       cutoffHandleG.appendChild(sweetZoneLbl);
 
-      const cutHandleX = txSvg(cutSec);
-      const cutPillX = clamp(cutHandleX, L + 46, R - 48, cutHandleX);
-      const cutKnob = CK.svgEl('g', { transform: 'translate(' + cutPillX.toFixed(1) + ',' + (T1 + 42).toFixed(1) + ')', style: 'touch-action:none' });
+      const cutKnob = CK.svgEl('g', { transform: 'translate(' + cutPillX.toFixed(1) + ',' + cutKnobY.toFixed(1) + ')', style: 'touch-action:none' });
       cutKnob.appendChild(CK.createHitHalo(0, 0, 14, 28, 1));
       cutKnob.appendChild(CK.svgEl('rect', { x: '-44', y: '-11', width: '88', height: '22', rx: '11', class: 'bt-wave-cutoff-pill', style: 'pointer-events:none' }));
       const cutKnobTxt = CK.svgEl('text', { x: '0', y: '3.8', 'text-anchor': 'middle', class: 'bt-wave-cutoff-pill-txt num-tab', style: 'pointer-events:none' });
@@ -5517,7 +5809,9 @@
             const endSec = Math.round(w.knots[w.knots.length - 1].t);
             const cSec = clamp(Math.round(w.cutoffSec || 150), 60, endSec, 150);
             const rawX = L + (cSec / cachedSim.maxT) * PW;
-            return { x: clamp(rawX, L + 46, R - 48, rawX), y: T1 + 42 };
+            const cutPillX = clamp(rawX, L + 46, R - 48, rawX);
+            const plateauY = B1 - (w.knots[w.knots.length - 1].m / cachedSim.maxM) * PH1;
+            return { x: cutPillX, y: resolveCutKnobY(w.knots, cachedSim, plateauY, cutPillX) };
           },
           onMove: function (p) {
             const endSec = Math.round(w.knots[w.knots.length - 1].t);
@@ -5667,7 +5961,7 @@
     card.appendChild(domH('div', { class: 'bt-lab-chip-row' },
       domH('span', { class: 'bt-lab-inline-lbl', text: 'Preheat:' }),
       prePills,
-      CK.vernierPill({
+      CK.buildSliderStepperPair({
         label: 'Kettle',
         title: 'Water temperature leaving your kettle — hotter water extracts faster and pulls late bitters sooner',
         value: w.kettleC,
@@ -5675,12 +5969,16 @@
         max: 100,
         step: 0.5,
         decimals: 1,
-        unit: 'C',
-        formatValue: function (v) { return fmtTempPref(v, 1); },
+        unit: '°C',
+        formatValue: function (v) {
+          return getPrefTempUnit() === 'F'
+            ? (Number(v).toFixed(1) + ' °C · ' + cToF(v).toFixed(1) + ' °F')
+            : (Number(v).toFixed(1) + ' °C');
+        },
         compact: true,
         onChange: function (v) { w.kettleC = v; renderWaveCanvasAndOverlay(); }
       }),
-      CK.vernierPill({
+      CK.buildSliderStepperPair({
         label: 'Grind D50',
         title: 'Median coffee particle width in microns (µm) — finer (<500 µm) slows flow and boosts extraction; coarser (>700 µm) drains faster',
         value: w.d50Um,
@@ -6021,7 +6319,7 @@
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('spark-star', { size: 22 }),
+        ic('mug-rescue', { size: 24 }),
         domH('div', null,
           domH('h3', { text: 'In-Mug Emergency Rescue — Save This Cup Right Now' }),
           domH('p', {
@@ -6043,8 +6341,9 @@
       { text: 'Follow the instant fix', title: 'Apply hot bypass water, saline drops, or save the next-brew adjustment' }
     ]));
     card.appendChild(domH('div', { class: 'bt-lab-chip-row' }, symBtns));
-    tdsRescuePill = CK.vernierPill({
+    tdsRescuePill = CK.buildSliderStepperPair({
       label: 'Est. %TDS',
+      helpKey: 'rescue',
       title: 'Estimated coffee strength (% Total Dissolved Solids) — auto-adjusted for your chosen taste symptom',
       value: mr.tdsPct,
       min: 0.70,
@@ -6056,10 +6355,9 @@
       onChange: function (v) { mr.tdsPct = v; paintMugRescue(); }
     });
     card.appendChild(domH('div', { class: 'bt-lab-inline-inputs' },
-      domH('label', { class: 'bt-lab-field-lbl', title: 'How much brewed coffee is currently sitting in your mug (typical mug ≈ 220–250 g)' },
-        domH('span', { text: 'Cup in Mug (g)' }),
-        mugWeightIn
-      ),
+      makeToolFieldBlock('Cup in Mug (g)', mugWeightIn, 'rescue', {
+        title: 'How much brewed coffee is currently sitting in your mug (typical mug ≈ 220–250 g)'
+      }),
       tdsRescuePill,
       milkToggle
     ));
@@ -6084,7 +6382,7 @@
     const pk = labState.pk;
     const card = domH('section', { class: 'bt-studio-card', id: 'bt-studio-caffeine' });
 
-    const P = { L: 44, T: 24, PW: 398, PH: 202, R: 442, B: 226 };
+    const P = { L: 44, T: 24, PW: 354, PH: 202, R: 398, B: 226 };
     const TRACK_Y = 256;
 
     const svg = CK.svgEl('svg', {
@@ -6199,7 +6497,6 @@
       return lo;
     }
 
-    let pendingDeleteCupId = null;
     let cafCupReady = false;
 
     /* Spring animation state for 1-Tap Auto-Slide */
@@ -6277,6 +6574,26 @@
       const pkYZeroLbl = CK.svgEl('text', { x: (P.L - 5).toFixed(1), y: P.B.toFixed(1), 'text-anchor': 'end', class: 'bt-chart-tick' });
       pkYZeroLbl.textContent = '0';
       bgG.appendChild(pkYZeroLbl);
+
+      /* Right Y-Axis: Plain-English Alertness Scale (Quiet / Steady / Peak / Wired) */
+      const alHdr = CK.svgEl('text', { x: (P.R + 4).toFixed(1), y: (P.T + 8).toFixed(1), 'text-anchor': 'start', class: 'bt-chart-tick' });
+      alHdr.textContent = 'Alertness';
+      bgG.appendChild(alHdr);
+      [
+        { v: 88, lbl: 'Wired' },
+        { v: 66, lbl: 'Peak' },
+        { v: 42, lbl: 'Steady' },
+        { v: 14, lbl: 'Quiet' }
+      ].forEach(function (alTick) {
+        const atEl = CK.svgEl('text', {
+          x: (P.R + 4).toFixed(1),
+          y: (mapAlertY(alTick.v) + 4).toFixed(1),
+          'text-anchor': 'start',
+          class: 'bt-chart-tick'
+        });
+        atEl.textContent = alTick.lbl;
+        bgG.appendChild(atEl);
+      });
 
       /* GMT Day / Night Horological 24-Tick Solar-Lunar Bezel Strip */
       const wakeX = P.L + clamp((pk.wakeHour - t0) / 24, 0, 1, 0.05) * P.PW;
@@ -6457,15 +6774,14 @@
       gl.textContent = (gatePass ? 'Sleep Safe (' : 'Above Deep-Sleep Limit (') + Math.round(bedMg) + '/' + pk.swsGateMg + ' mg)';
       gateG.appendChild(gl);
 
-      /* Timeline Cup Track & Tokens */
+      /* Timeline Cup Track & Tokens (tap to select, drag horizontally; use Remove Cup button to delete) */
       tokensG.appendChild(CK.svgEl('rect', { x: P.L, y: TRACK_Y - 14, width: P.PW, height: 28, rx: '14', class: 'bt-pk-track-bar' }));
       pk.cups.forEach(function (cup, idx) {
         const cx = mapHourX(cup.hour);
-        const isDeleting = pendingDeleteCupId === cup.id;
         const g = CK.svgEl('g', {
-          transform: 'translate(' + cx.toFixed(1) + ',' + (isDeleting ? (TRACK_Y - 22) : TRACK_Y) + ')',
-          class: 'bt-pk-cup-token' + (pk.selectedCupIdx === idx ? ' is-selected' : '') + (isDeleting ? ' is-deleting' : ''),
-          style: 'touch-action:none;' + (isDeleting ? 'opacity:0.45;' : '')
+          transform: 'translate(' + cx.toFixed(1) + ',' + TRACK_Y + ')',
+          class: 'bt-pk-cup-token' + (pk.selectedCupIdx === idx ? ' is-selected' : ''),
+          style: 'touch-action:none;'
         });
         g.appendChild(CK.createHitHalo(0, 0, 16, 26, 1));
         g.appendChild(CK.svgEl('rect', { x: '-22', y: '-13', width: '44', height: '26', rx: '13', class: 'bt-pk-token-pill', 'pointer-events': 'none' }));
@@ -6509,23 +6825,32 @@
         class: 'bt-pk-sched-item',
         style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
       },
-        domH('span', { style: 'font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted, #6E5849);', text: 'Wake & Budget' }),
-        domH('strong', { style: 'font-size:0.84rem;line-height:1.25;color:var(--ink, #1C130E);', text: 'Wake ' + wakeShort + ' · ' + budgetRemainingMg + ' mg left' })
+        domH('div', { style: 'display:flex;align-items:center;gap:5px' },
+          ic('time-morning', { size: 16 }),
+          domH('span', { style: 'font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted, #6E5849);', text: 'Wake & Budget' })
+        ),
+        domH('strong', { style: 'font-size:0.88rem;line-height:1.25;color:var(--ink, #1C130E);', text: 'Wake ' + wakeShort + ' · ' + budgetRemainingMg + ' mg left' })
       ));
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
         style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
       },
-        domH('span', { style: 'font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted, #6E5849);', text: 'Peak Window' }),
-        domH('strong', { style: 'font-size:0.84rem;line-height:1.25;color:var(--good, #1B6341);', text: peakWinText })
+        domH('div', { style: 'display:flex;align-items:center;gap:5px' },
+          ic('time-afternoon', { size: 16 }),
+          domH('span', { style: 'font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted, #6E5849);', text: 'Peak Window' })
+        ),
+        domH('strong', { style: 'font-size:0.88rem;line-height:1.25;color:var(--good, #1B6341);', text: peakWinText })
       ));
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
         style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
       },
-        domH('span', { style: 'font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted, #6E5849);', text: 'Cutoff Time' }),
+        domH('div', { style: 'display:flex;align-items:center;gap:5px' },
+          ic('time-afternoon', { size: 16 }),
+          domH('span', { style: 'font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted, #6E5849);', text: 'Cutoff Time' })
+        ),
         domH('strong', {
-          style: 'font-size:0.84rem;line-height:1.25;color:' + (cutoffRefFlag == null ? 'var(--bad, #A1231F)' : 'var(--primary, #1B4D38)') + ';',
+          style: 'font-size:0.88rem;line-height:1.25;color:' + (cutoffRefFlag == null ? 'var(--bad, #A1231F)' : 'var(--primary, #1B4D38)') + ';',
           text: cutoffText
         })
       ));
@@ -6533,9 +6858,12 @@
         class: 'bt-pk-sched-item',
         style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
       },
-        domH('span', { style: 'font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted, #6E5849);', text: 'Bedtime Gate (' + fmtClock(bed) + ')' }),
+        domH('div', { style: 'display:flex;align-items:center;gap:5px' },
+          ic('time-night', { size: 16 }),
+          domH('span', { style: 'font-size:0.75rem;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:var(--ink-muted, #6E5849);', text: 'Bedtime Gate (' + fmtClock(bed) + ')' })
+        ),
         domH('strong', {
-          style: 'font-size:0.84rem;line-height:1.25;color:' + (gatePass ? 'var(--good, #1B6341)' : 'var(--bad, #A1231F)') + ';',
+          style: 'font-size:0.88rem;line-height:1.25;color:' + (gatePass ? 'var(--good, #1B6341)' : 'var(--bad, #A1231F)') + ';',
           text: gateRemainingText
         })
       ));
@@ -6617,7 +6945,7 @@
 
       inspectorRow.appendChild(domH('div', { class: 'bt-pk-inspector-top' },
         domH('strong', { text: sel.label + ' @ ' + fmtClock(sel.hour) + ' (' + sel.mg + ' mg)' }),
-        CK.vernierPill({
+        CK.buildSliderStepperPair({
           label: 'Dry Dose',
           value: sel.doseG,
           min: 5,
@@ -6659,7 +6987,6 @@
             hitRadiusPx: 30,
             getPos: function () { return { x: mapHourX(cup.hour), y: TRACK_Y }; },
             onStart: function () {
-              pendingDeleteCupId = null;
               const liveIdx = pk.cups.findIndex(function (c) { return c.id === cup.id; });
               pk.selectedCupIdx = liveIdx >= 0 ? liveIdx : idx;
               paintCupInspector();
@@ -6667,38 +6994,13 @@
             onMove: function (p) {
               const liveIdx = pk.cups.findIndex(function (c) { return c.id === cup.id; });
               if (liveIdx < 0) return {};
-              if (p.uy < TRACK_Y - 56) {
-                /* Preview drag-to-delete; commit single deletion only on release (onEnd)! */
-                if (pendingDeleteCupId !== cup.id) {
-                  pendingDeleteCupId = cup.id;
-                  CK.haptic('tick');
-                  redrawPk();
-                }
-                return { loupe: 'Release to remove ' + cup.label + ' (drag down to keep)' };
-              }
-              if (pendingDeleteCupId === cup.id) {
-                pendingDeleteCupId = null;
-              }
               const rawH = invHourX(p.ux);
               cup.hour = Math.round(clamp(rawH, pk.wakeHour, getBedAdj(), cup.hour) * 12) / 12;
               persistCaffeinePrefs();
               redrawPk();
               return { detentValue: cup.hour, loupe: cup.label + ': ' + fmtClock(cup.hour) + ' (' + cup.mg + ' mg)' };
             },
-            onEnd: function (p) {
-              const shouldDelete = pendingDeleteCupId === cup.id || (p && p.phase === 'end' && p.uy < TRACK_Y - 56);
-              pendingDeleteCupId = null;
-              if (shouldDelete) {
-                const delIdx = pk.cups.findIndex(function (c) { return c.id === cup.id; });
-                if (delIdx >= 0) {
-                  pk.deletedCup = pk.cups.splice(delIdx, 1)[0];
-                  pk.selectedCupIdx = Math.max(0, Math.min(pk.selectedCupIdx, pk.cups.length - 1));
-                  CK.haptic('snap');
-                  persistCaffeinePrefs();
-                  redrawPk();
-                  return { loupe: 'Removed ' + cup.label + ' (Tap Undo below)' };
-                }
-              }
+            onEnd: function () {
               persistCaffeinePrefs();
               redrawPk();
               return null;
@@ -6736,10 +7038,6 @@
         return list;
       },
       onDragEnd: function () {
-        if (pendingDeleteCupId) {
-          pendingDeleteCupId = null;
-          redrawPk();
-        }
         persistCaffeinePrefs();
       },
       onKeyStep: function (k) {
@@ -6960,14 +7258,17 @@
       domH('strong', { text: 'Scoop vs Scale Trap' }),
       ' to see why 2 scoops of dense light-roast beans pack +41% more caffeine than dark roast.'
     ]));
-    cafCupCard.appendChild(domH('div', { class: 'bt-lab-inline-inputs' }, drinkSel, scoopToggle));
+    cafCupCard.appendChild(domH('div', { class: 'bt-lab-inline-inputs' },
+      makeToolFieldBlock('Drink Selection', drinkSel, 'caffeine', { title: 'Pick a cafe or home drink to calculate caffeine mg' }),
+      scoopToggle
+    ));
     cafCupCard.appendChild(domH('div', { class: 'bt-lab-chip-row' }, roastDensityBtns));
     cafCupCard.appendChild(cafCupOut);
     paintCafCup();
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('moon-dark', { size: 22 }),
+        ic('calc-caffeine', { size: 24 }),
         domH('div', null,
           domH('h3', { text: '24-Hour Caffeine Body Curve & Last Safe Sip' }),
           domH('p', {
@@ -6992,6 +7293,7 @@
     card.appendChild(scheduleSummaryPill);
     card.appendChild(domH('div', { class: 'bt-lab-chip-row' },
       domH('span', { class: 'bt-lab-inline-lbl', title: 'CYP1A2 liver gene speed — sets your caffeine half-life (hours to drop by 50%)' }, 'Metabolism Speed (', labAbbr('CYP1A2', 'Fast / Normal / Slow caffeine gene metabolism'), '):'),
+      makeFieldHelpBtn('caffeine'),
       cypBtns,
       steadyBtn
     ));
@@ -7700,6 +8002,12 @@
         : (spec.scaleRisk === 'safe' ? 'Kettle & Boiler Safe' : (spec.scaleRisk === 'warn' ? 'Moderate Kettle Scale' : 'High Limescale — Filter or Blend RO'));
 
       impactMeterBox.textContent = '';
+      if (wt.everydayKey === 'essentia' || /essentia/i.test(wt.activeWaterLabel || '')) {
+        impactMeterBox.appendChild(domH('div', { class: 'bt-milk-verdict is-warn', id: 'bt-water-alkaline-trap-warning', style: 'margin-bottom:8px' },
+          domH('strong', { text: 'ALKALINE TRAP WARNING: Essentia Ionized pH 9.5 (~68 ppm KH buffer)' }),
+          domH('p', { text: 'High-pH ionized alkaline water neutralizes bright coffee acids, making light and medium roasts taste flat and papery. Switch to Crystal Geyser (Mt. Shasta), Volvic, or filtered tap instead.' })
+        ));
+      }
       impactMeterBox.appendChild(domH('div', { class: 'bt-wim-head' },
         domH('strong', { text: 'Water Impact Meter: ' + (wt.activeWaterLabel || 'Selected Water') }),
         domH('span', { class: 'bt-wim-scale-pill is-' + spec.scaleRisk, text: scaleBadgeTxt })
@@ -7794,6 +8102,27 @@
       }
     }, ic('water-drop', { size: 16 }), useWaterBtnSpan);
 
+    const quickBrandStrip = domH('div', { class: 'bt-lab-chip-row', style: 'margin-top:6px;' },
+      domH('span', { class: 'bt-lab-inline-lbl', text: 'Quick Check:' }),
+      [
+        { key: 'crystal_shasta', label: 'Crystal Geyser (Mt. Shasta)' },
+        { key: 'volvic', label: 'Volvic Spring' },
+        { key: 'essentia', label: 'Essentia (Alkaline pH 9+)' },
+        { key: 'tww_classic', label: 'Third Wave Water' }
+      ].map(function (qb) {
+        return domH('button', {
+          type: 'button',
+          class: 'bt-lab-chip' + (qb.key === 'essentia' ? ' is-warn' : ''),
+          onclick: function () {
+            wt.sourceMode = 'named_18';
+            wt.everydayKey = qb.key;
+            bottleSel.value = qb.key;
+            bottleSel.dispatchEvent(new Event('change'));
+          }
+        }, qb.label);
+      })
+    );
+
     selector4WayCard.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
         ic('water-drop', { size: 18 }),
@@ -7801,10 +8130,12 @@
           domH('strong', { text: 'Step 1: Pick Your Everyday Water (Tap, Filtered, Bottled, or 18 Brands)' }),
           domH('p', { class: 'bt-lab-sub', text: 'Hardness (GH) pulls flavor & sweetness · Acid Buffer (KH) controls fruit brightness vs smoothness' })
         )
-      )
+      ),
+      makeFieldHelpBtn('water')
     ));
     selector4WayCard.appendChild(modePillsWrap);
     selector4WayCard.appendChild(subPillsWrap);
+    selector4WayCard.appendChild(quickBrandStrip);
     selector4WayCard.appendChild(everydayBox);
     selector4WayCard.appendChild(impactMeterBox);
     selector4WayCard.appendChild(domH('div', { class: 'bt-chart-cta-bar' }, useWaterCtaBtn));
@@ -7813,8 +8144,8 @@
       domH('div', { class: 'bt-lab-title-group' },
         ic('water-drop', { size: 22 }),
         domH('div', null,
-          domH('h3', { text: 'Everyday Water Studio, 2-Bottle Mix & Mineral Pad (Hardness GH × Buffer KH)' }),
-          domH('p', { class: 'bt-lab-sub', text: 'Regular Tap, Brita/Fridge/RO, Generic Bottled, 18 Named Brands/Cities & US Gallon DIY' })
+          domH('h3', { text: 'Water Recipe Helper & Mineral Pad (Hardness GH x Buffer KH)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Regular Tap, Brita/Fridge/RO, Generic Bottled, 18 Named Brands/Cities & Optional DIY Minerals' })
         )
       ),
       domH('div', { class: 'bt-head-actions' }, waterHow.trigger, epistemicBadge('verified_physics'))
@@ -7824,15 +8155,14 @@
       labAbbr('GH', 'Total Hardness (Ca²⁺ + Mg²⁺ in ppm) — minerals that grip and pull sweet, fruity flavor compounds out of coffee'),
       ' (Total Hardness — Ca²⁺ / Mg²⁺) pulls sweet, fruity flavor, while ',
       labAbbr('KH', 'Carbonate Hardness / Alkalinity Buffer (ppm) — neutralizes sharp acids; too much makes coffee flat and chalky'),
-      ' (Carbonate Buffer) tames sharp sourness. Pick your home water, blend ',
-      labAbbr('Tap vs RO %', 'Diluting hard tap water with 0-ppm Reverse Osmosis / ZeroWater to hit the sweet spot'),
-      ', or drag the droplet on the 2D pad for exact drop/salt recipes.'
+      ' (Carbonate Buffer) tames sharp sourness. Pick your everyday water above first, or expand DIY minerals below.'
     ]));
     card.appendChild(waterHow.panel);
     card.appendChild(selector4WayCard);
     card.appendChild(domH('div', { class: 'bt-lab-chip-row' }, vibePresets, tapToggle));
-    mgSharePill = CK.vernierPill({
+    mgSharePill = CK.buildSliderStepperPair({
       label: 'Mg2+ Share',
+      helpKey: 'water',
       title: 'Percent of Total Hardness coming from Magnesium (Mg²⁺ highlights bright fruit/berries; Calcium Ca²⁺ adds creamy body)',
       value: Math.round(wt.mgShare * 100),
       min: 0,
@@ -7842,37 +8172,43 @@
       compact: true,
       onChange: function (v) { wt.mgShare = v / 100; if (!wt.tapBlendOn) wt.isDiyRecipe = true; syncWaterStateToAppLive({ markCustom: true }); redrawWater(); paintEverydayWater(); paint4WayAndImpact(); }
     });
-    card.appendChild(domH('div', { class: 'bt-vernier-row' },
-      mgSharePill,
-      CK.vernierPill({
-        label: 'Batch Vol',
-        title: 'Total liters of brewing water you want to blend or mineralize (1.0 L ≈ 3–4 pour-overs)',
-        value: wt.batchL,
-        min: 0.25,
-        max: 5.0,
-        step: 0.25,
-        decimals: 2,
-        unit: 'L',
-        compact: true,
-        onChange: function (v) { wt.batchL = v; redrawWater(); paintEverydayWater(); }
-      }),
-      CK.vernierPill({
-        label: 'Boiler Temp',
-        title: 'Kettle or espresso boiler temperature — hotter boilers scale faster when Calcium & KH are high',
-        value: wt.brewTempC,
-        min: 80,
-        max: 100,
-        step: 1,
-        unit: '',
-        formatValue: function (v) { return fmtTempPref(v, 0); },
-        compact: true,
-        onChange: function (v) { wt.brewTempC = v; redrawWater(); paint4WayAndImpact(); }
-      })
-    ));
-    card.appendChild(domH('div', { class: 'bt-lab-chip-row' },
-      domH('span', { class: 'bt-lab-inline-lbl', text: 'Buffer Reagent:' }),
-      khSaltPills
-    ));
+    const advancedWaterDetails = domH('details', { class: 'bt-lab-details', style: 'margin-top:10px' },
+      domH('summary', { class: 'bt-lesson-summary', text: 'Advanced DIY Mineral Salts & 10,000 ppm Drops (Optional)' }),
+      domH('div', { class: 'bt-lab-stack', style: 'padding-top:10px' },
+        domH('div', { class: 'bt-vernier-row' },
+          mgSharePill,
+          CK.buildSliderStepperPair({
+            label: 'Batch Vol',
+            title: 'Total liters of brewing water you want to blend or mineralize (1.0 L ≈ 3–4 pour-overs)',
+            value: wt.batchL,
+            min: 0.25,
+            max: 5.0,
+            step: 0.25,
+            decimals: 2,
+            unit: 'L',
+            compact: true,
+            onChange: function (v) { wt.batchL = v; redrawWater(); paintEverydayWater(); }
+          }),
+          CK.buildSliderStepperPair({
+            label: 'Boiler Temp',
+            title: 'Kettle or espresso boiler temperature — hotter boilers scale faster when Calcium & KH are high',
+            value: wt.brewTempC,
+            min: 80,
+            max: 100,
+            step: 1,
+            unit: '',
+            formatValue: function (v) { return fmtTempPref(v, 0); },
+            compact: true,
+            onChange: function (v) { wt.brewTempC = v; redrawWater(); paint4WayAndImpact(); }
+          })
+        ),
+        domH('div', { class: 'bt-lab-chip-row' },
+          domH('span', { class: 'bt-lab-inline-lbl', text: 'Buffer Reagent:' }),
+          khSaltPills
+        ),
+        recipeDeck
+      )
+    );
     card.appendChild(domH('div', { class: 'bt-chart-stage' }, svg));
     card.appendChild(buildAxisCaption([
       { kicker: 'X-Axis (KH Buffer)', text: 'Left: Bright & Tart (Low Buffer) \u2194 Right: Smooth \u2192 Flat/Chalky (High Buffer)' },
@@ -7880,7 +8216,7 @@
     ], { ariaLabel: 'Water Pad Axis Guide' }));
     card.appendChild(readoutBanner);
     card.appendChild(waterTakeaway.el);
-    card.appendChild(recipeDeck);
+    card.appendChild(advancedWaterDetails);
     card.appendChild(domH('div', { class: 'bt-lab-btn-row' },
       domH('button', {
         type: 'button',
@@ -8072,7 +8408,7 @@
       }, m.lbl);
     });
     const mkSvgHost = domH('div', { class: 'bt-chart-stage' });
-    const milkMassPill = CK.vernierPill({
+    const milkMassPill = CK.buildSliderStepperPair({
       label: 'Milk Mass',
       title: 'Cold milk weight poured into your steaming pitcher before steaming',
       value: vs.milkG,
@@ -8083,7 +8419,7 @@
       compact: true,
       onChange: function (v) { vs.milkG = v; redrawMilkLab(); }
     });
-    const steamTempPill = CK.vernierPill({
+    const steamTempPill = CK.buildSliderStepperPair({
       label: 'Steam Temp',
       title: 'Stop-steaming pitcher temperature — 55–65 °C is peak sweetness; 68 °C+ denatures whey protein and scalds milk',
       value: vs.steamTempC,
@@ -8095,7 +8431,7 @@
       compact: true,
       onChange: function (v) { vs.steamTempC = v; redrawMilkLab(); }
     });
-    const thawDrawPill = CK.vernierPill({
+    const thawDrawPill = CK.buildSliderStepperPair({
       label: 'Thaw Draw',
       title: 'Percent of frozen milk thawed and collected — lower draw % concentrates lactose & fat even more',
       value: Math.round(vs.thawFrac * 100),
@@ -8348,7 +8684,7 @@
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('ice-cube', { size: 22 }),
+        ic('iced', { size: 24 }),
         domH('div', null,
           domH('h3', { text: 'Tactile Carafe Visualizer, Flash-Ice & Milk Steaming Lab' }),
           domH('p', { class: 'bt-lab-sub', text: 'Drag liquid level directly on the carafe; toggle Flash-Iced, 48g Chilling Sphere & Milk Sweetness Lab' })
@@ -8366,8 +8702,9 @@
       ') and check how much ice melts.'
     ]));
     card.appendChild(vesselHow.panel);
-    const vesselDosePill = CK.vernierPill({
+    const vesselDosePill = CK.buildSliderStepperPair({
       label: 'Dose',
+      helpKey: 'dose',
       title: 'Dry coffee beans weighed in grams before brewing',
       value: vs.doseG,
       min: 6,
@@ -8378,8 +8715,9 @@
       compact: true,
       onChange: function (v) { vs.doseG = v; redrawVessel(); }
     });
-    const vesselRatioPill = CK.vernierPill({
+    const vesselRatioPill = CK.buildSliderStepperPair({
       label: 'Ratio 1:',
+      helpKey: 'ratio',
       title: 'Total water (hot pour + ice) per 1 g dry coffee',
       value: vs.ratio,
       min: 2.0,
@@ -8395,8 +8733,9 @@
       paragonBtn,
       vesselDosePill,
       vesselRatioPill,
-      CK.vernierPill({
+      CK.buildSliderStepperPair({
         label: 'Ice Share',
+        helpKey: 'yield',
         title: 'Percent of total water placed as solid ice in the carafe — only melted ice dilutes cup strength',
         value: Math.round(vs.iceShare * 100),
         min: 15,
@@ -8459,9 +8798,19 @@
     const card = domH('section', { class: 'bt-studio-card', id: 'bt-studio-ratio-yield' });
     const outBox = domH('div', { class: 'bt-ratio4-out' });
     const r4Takeaway = createTakeawayBox('bt-ratio4-takeaway');
+    r4.ratioError = '';
 
     function solveFromAnchor(changedKey, val) {
       const eyFrac = clamp(r4.eyPct, 2, 36, 20.4) / 100;
+      r4.ratioError = '';
+      if (changedKey === 'ratio' && Number.isFinite(val) && val <= Math.max(2.1, r4.rw)) {
+        r4.ratio = val;
+        r4.waterG = Math.max(10, Math.round(r4.doseG * val));
+        r4.mugG = 0;
+        r4.tdsPct = 0;
+        r4.ratioError = 'Too low: Ratio 1:' + Number(val).toFixed(1) + ' is at or below grounds water retention (' + r4.rw.toFixed(2) + ' g/g). Minimum ratio must be greater than ' + r4.rw.toFixed(2) + ' so liquid coffee can drain into your mug.';
+        return;
+      }
       if (changedKey === 'dose') {
         r4.doseG = clamp(val, 4, 400, r4.doseG);
         r4.waterG = clamp(Math.round(r4.doseG * r4.ratio), 20, 6000, r4.waterG);
@@ -8496,6 +8845,12 @@
         } else {
           r4.waterG = clamp(Math.round(r4.doseG * r4.ratio), 20, 6000, r4.waterG);
         }
+      }
+      if (r4.ratio <= Math.max(2.1, r4.rw)) {
+        r4.mugG = 0;
+        r4.tdsPct = 0;
+        r4.ratioError = 'Too low: Ratio 1:' + Number(r4.ratio).toFixed(1) + ' cannot exceed grounds water retention (' + r4.rw.toFixed(2) + ' g/g).';
+        return;
       }
       const dissG = r4.doseG * eyFrac;
       r4.mugG = Math.max(10, Math.round(r4.waterG - r4.rw * r4.doseG + dissG));
@@ -8599,6 +8954,14 @@
       const cbWaterOrMilkMl = Math.max(0, r4.coldBrewServeG - cbConcMl);
       const darcyShiftClicks = Math.round((Math.pow(r4.doseG / 18.0, 0.20) - 1) * 20);
       outBox.textContent = '';
+      if (r4.ratioError) {
+        outBox.appendChild(domH('div', { class: 'bt-milk-verdict is-warn', id: 'bt-lab-ratio4-error', role: 'alert', style: 'margin-bottom:8px' },
+          domH('strong', { text: 'Physical Water-Retention Limit' }),
+          domH('p', { text: r4.ratioError })
+        ));
+        r4Takeaway.set(r4.ratioError, 'warn');
+        return;
+      }
       outBox.appendChild(domH('div', { class: 'bt-studio-readout-banner' },
         domH('div', { class: 'bt-studio-human-line num-tab', id: 'bt-lab-ratio4-live-readout' },
           domH('strong', {
@@ -8700,22 +9063,22 @@
       batchBtns
     ));
     card.appendChild(domH('div', { class: 'bt-ratio4-grid' },
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Dry whole-bean coffee weighed in grams before grinding' }, domH('span', { text: '1. Dry Dose (g)' }), doseIn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Total hot water poured from your kettle into the brewer' }, domH('span', { text: '2. Pour Water (g)' }), waterIn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Drinkable liquid coffee in your mug after wet grounds absorb ~2× their weight' }, domH('span', { text: '3. Beverage Mug Yield (g)' }), mugIn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Water-to-coffee ratio (e.g. 1:16 means 16 g water per 1 g coffee)' }, domH('span', { text: '4. Ratio (1:X)' }), ratioIn)
+      makeToolFieldBlock('1. Dry Dose (g)', doseIn, 'dose', { title: 'Dry whole-bean coffee weighed in grams before grinding' }),
+      makeToolFieldBlock('2. Pour Water (g)', waterIn, 'water', { title: 'Total hot water poured from your kettle into the brewer' }),
+      makeToolFieldBlock('3. Beverage Mug Yield (g)', mugIn, 'yield', { title: 'Drinkable liquid coffee in your mug after wet grounds absorb ~2× their weight' }),
+      makeToolFieldBlock('4. Ratio (1:X)', ratioIn, 'ratio', { title: 'Water-to-coffee ratio (e.g. 1:16 means 16 g water per 1 g coffee)' })
     ));
     card.appendChild(domH('div', { class: 'bt-lab-inline-inputs' },
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Optional refractometer strength reading to back-calculate Extraction Yield (%EY)' },
-        domH('span', null, '5. Measured ', labAbbr('%TDS', 'Total Dissolved Solids — cup strength')),
-        tdsIn
-      ),
+      makeToolFieldBlock(domH('span', null, '5. Measured ', labAbbr('%TDS', 'Total Dissolved Solids — cup strength')), tdsIn, 'brewchart', {
+        title: 'Optional refractometer strength reading to back-calculate Extraction Yield (%EY)'
+      }),
       domH('label', { class: 'bt-lab-field-lbl', title: 'Weigh your drained wet coffee bed once after brewing to measure exact water absorption (g/g)' },
         domH('span', { text: '1-Brew Sponge Check: Wet Grounds Wt (g)' }),
         wetBedIn
       ),
-      CK.vernierPill({
+      CK.buildSliderStepperPair({
         label: 'Cold Brew Cut 1:',
+        helpKey: 'ratio',
         title: 'Parts water or milk added per 1 part cold brew concentrate (e.g. 1:2.5 = 1 part concentrate + 2.5 parts water/milk)',
         value: r4.coldBrewDiluteRatio,
         min: 1.5,
@@ -8761,16 +9124,15 @@
    * ========================================================================== */
   let agtronUid = 0;
 
-  function buildStudioAgtronAndFreshness() {
+  function buildOmniAgtronMeterCard() {
     const rf = labState.roastFresh;
     const card = domH('section', { class: 'bt-studio-card', id: 'bt-studio-agtron' });
     const gradId = 'bt_cutaway_grad_' + (++agtronUid);
 
-    /* ---- Part A: CutawayAgtronRibbon ---- */
     const agSvg = CK.svgEl('svg', {
-      viewBox: '0 0 460 286',
+      viewBox: '0 0 460 338',
       class: 'bt-chart-svg bt-agtron-svg',
-      'aria-label': 'Interactive 5-Scale Cutaway Agtron Roast Colorimeter Ribbon'
+      'aria-label': 'Interactive 5-Scale Dual-Rail Agtron Roast Colorimeter'
     });
     const defs = CK.svgEl('defs');
     const radGrad = CK.svgEl('radialGradient', { id: gradId, cx: '0.5', cy: '0.5', r: '0.5' });
@@ -8790,15 +9152,62 @@
     const agReadout = domH('div', { class: 'bt-studio-readout-banner' });
     const agtronTakeaway = createTakeawayBox('bt-agtron-takeaway', 'What this result means \u2192');
 
-    const AX_L = 44, AX_R = 428, AX_W = 384;
+    const AX_L = 56, AX_R = 428, AX_W = 372;
+    const RAIL_B_Y = 144;
+    const RAIL_G_Y = 200;
     function mapG(g) { return AX_L + ((clamp(g, 25, 105, 65) - 25) / 80) * AX_W; }
     function invG(ux) { return 25 + clamp((ux - AX_L) / AX_W, 0, 1, 0.5) * 80; }
 
+    const beanAgtronIn = domH('input', {
+      type: 'number',
+      inputmode: 'decimal',
+      class: 'bt-lab-text-in bt-lab-num-in',
+      id: 'bt-agtron-bean-input',
+      min: '25',
+      max: '105',
+      step: '0.5',
+      value: String(rf.beanG),
+      'aria-label': 'Whole Bean Agtron',
+      oninput: function () {
+        const v = parseFloat(beanAgtronIn.value);
+        if (Number.isFinite(v)) {
+          rf.beanG = clamp(v, 25, 105, rf.beanG);
+          redrawAgtron();
+        }
+      }
+    });
+    const groundAgtronIn = domH('input', {
+      type: 'number',
+      inputmode: 'decimal',
+      class: 'bt-lab-text-in bt-lab-num-in',
+      id: 'bt-agtron-ground-input',
+      min: '25',
+      max: '105',
+      step: '0.5',
+      value: String(rf.groundG),
+      'aria-label': 'Ground Agtron',
+      oninput: function () {
+        const v = parseFloat(groundAgtronIn.value);
+        if (Number.isFinite(v)) {
+          rf.groundG = clamp(v, 25, 105, rf.groundG);
+          redrawAgtron();
+        }
+      }
+    });
+
     function redrawAgtron() {
       stageG.textContent = '';
+      if (typeof document === 'undefined' || document.activeElement !== beanAgtronIn) {
+        beanAgtronIn.value = String(rf.beanG);
+      }
+      if (typeof document === 'undefined' || document.activeElement !== groundAgtronIn) {
+        groundAgtronIn.value = String(rf.groundG);
+      }
       const beanHex = agtronDiscHex(rf.beanG);
       const groundHex = agtronDiscHex(rf.groundG);
       const delta = +(rf.groundG - rf.beanG).toFixed(1);
+      const deltaTextVal = Number.isInteger(delta) ? String(delta) : delta.toFixed(1);
+      const deltaSigned = (delta >= 0 ? '+' : '') + deltaTextVal;
 
       stopCore.setAttribute('stop-color', groundHex);
       stopMid.setAttribute('stop-color', groundHex);
@@ -8806,53 +9215,64 @@
       stopEdge.setAttribute('stop-color', beanHex);
 
       /* Left Dish: Whole Bean, Center: Cutaway Cross-Section, Right Dish: Ground */
-      stageG.appendChild(CK.svgEl('circle', { cx: '96', cy: '76', r: '46', fill: beanHex, class: 'bt-ag-dish' }));
-      const l1 = CK.svgEl('text', { x: '96', y: '136', 'text-anchor': 'middle', class: 'bt-chart-tick' });
+      stageG.appendChild(CK.svgEl('circle', { cx: '96', cy: '64', r: '40', fill: beanHex, class: 'bt-ag-dish' }));
+      const l1 = CK.svgEl('text', { x: '96', y: '118', 'text-anchor': 'middle', class: 'bt-chart-tick' });
       l1.textContent = 'Whole Bean (' + rf.beanG.toFixed(1) + ')';
       stageG.appendChild(l1);
 
-      stageG.appendChild(CK.svgEl('ellipse', { cx: '230', cy: '76', rx: '36', ry: '48', fill: 'url(#' + gradId + ')', class: 'bt-ag-cutaway' }));
-      const lc = CK.svgEl('text', { x: '230', y: '136', 'text-anchor': 'middle', class: 'bt-chart-tick' });
-      lc.textContent = 'Cutaway Delta ' + (delta >= 0 ? '+' : '') + delta;
+      stageG.appendChild(CK.svgEl('ellipse', { cx: '230', cy: '64', rx: '32', ry: '42', fill: 'url(#' + gradId + ')', class: 'bt-ag-cutaway' }));
+      const lc = CK.svgEl('text', { x: '230', y: '118', 'text-anchor': 'middle', class: 'bt-chart-tick' });
+      lc.textContent = 'Delta ' + deltaSigned;
       stageG.appendChild(lc);
 
-      stageG.appendChild(CK.svgEl('circle', { cx: '364', cy: '76', r: '46', fill: groundHex, class: 'bt-ag-dish' }));
-      const l2 = CK.svgEl('text', { x: '364', y: '136', 'text-anchor': 'middle', class: 'bt-chart-tick' });
+      stageG.appendChild(CK.svgEl('circle', { cx: '364', cy: '64', r: '40', fill: groundHex, class: 'bt-ag-dish' }));
+      const l2 = CK.svgEl('text', { x: '364', y: '118', 'text-anchor': 'middle', class: 'bt-chart-tick' });
       l2.textContent = 'Ground Core (' + rf.groundG.toFixed(1) + ')';
       stageG.appendChild(l2);
 
-      /* Multi-Stop Spectrum Bar */
-      stageG.appendChild(CK.svgZoneLabel((AX_L + AX_R) * 0.5, 150, 'Roast Color Map (25 Dark \u2194 65 Medium \u2194 105 Nordic)', { anchor: 'middle' }));
+      /* Dual-Rail Whole Bean (B) y=148 & Ground (G) y=188 — physically separated horizontal tracks */
+      const railBLabel = CK.svgEl('text', { x: '10', y: (RAIL_B_Y + 4).toFixed(1), class: 'bt-chart-tick' });
+      railBLabel.textContent = 'Bean';
+      stageG.appendChild(railBLabel);
+      const railGLabel = CK.svgEl('text', { x: '10', y: (RAIL_G_Y + 4).toFixed(1), class: 'bt-chart-tick' });
+      railGLabel.textContent = 'Grd';
+      stageG.appendChild(railGLabel);
+
       for (let i = 0; i < 24; i++) {
         const g0 = 25 + (i / 24) * 80;
-        stageG.appendChild(CK.svgEl('rect', {
-          x: (AX_L + (i / 24) * AX_W).toFixed(1),
-          y: '154',
-          width: (AX_W / 24 + 0.8).toFixed(1),
-          height: '18',
-          fill: agtronDiscHex(g0)
-        }));
+        const rx = (AX_L + (i / 24) * AX_W).toFixed(1);
+        const rw = (AX_W / 24 + 0.8).toFixed(1);
+        stageG.appendChild(CK.svgEl('rect', { x: rx, y: String(RAIL_B_Y - 7), width: rw, height: '14', fill: agtronDiscHex(g0) }));
+        stageG.appendChild(CK.svgEl('rect', { x: rx, y: String(RAIL_G_Y - 7), width: rw, height: '14', fill: agtronDiscHex(g0) }));
       }
 
-      /* Delta Caliper Bridge + (B) & (G) Draggable Pucks */
       const bx = mapG(rf.beanG);
       const gx = mapG(rf.groundG);
-      stageG.appendChild(CK.svgEl('line', { x1: bx.toFixed(1), y1: '163', x2: gx.toFixed(1), y2: '163', class: 'bt-ag-caliper' }));
+      stageG.appendChild(CK.svgEl('line', {
+        x1: bx.toFixed(1), y1: String(RAIL_B_Y),
+        x2: gx.toFixed(1), y2: String(RAIL_G_Y),
+        class: 'bt-ag-caliper'
+      }));
 
       [
-        { x: bx, tag: 'B' },
-        { x: gx, tag: 'G' }
+        { x: bx, y: RAIL_B_Y, tag: 'B', cls: 'bt-agtron-b' },
+        { x: gx, y: RAIL_G_Y, tag: 'G', cls: 'bt-agtron-g' }
       ].forEach(function (pk) {
-        const pg = CK.svgEl('g', { transform: 'translate(' + pk.x.toFixed(1) + ',163)', style: 'touch-action:none' });
+        const pg = CK.svgEl('g', {
+          transform: 'translate(' + pk.x.toFixed(1) + ',' + pk.y + ')',
+          class: pk.cls,
+          'data-agtron-rail': pk.tag,
+          style: 'touch-action:none'
+        });
         pg.appendChild(CK.createHitHalo(0, 0, 10, 26, 1));
         pg.appendChild(CK.svgEl('circle', { r: '10', class: 'bt-ag-puck', 'pointer-events': 'none' }));
-        const t = CK.svgEl('text', { x: '0', y: '3.5', 'text-anchor': 'middle', class: 'bt-ag-puck-lbl', 'pointer-events': 'none' });
+        const t = CK.svgEl('text', { x: '0', y: '4', 'text-anchor': 'middle', class: 'bt-ag-puck-lbl', 'pointer-events': 'none' });
         t.textContent = pk.tag;
         pg.appendChild(t);
         stageG.appendChild(pg);
       });
 
-      /* 5 Synchronized Live Ruler Scales (Gourmet <-> Commercial <-> Tonino <-> Lighttells <-> Colorette) */
+      /* 5 Synchronized Live Ruler Scales */
       const scales = [
         { name: 'SCA Gourmet / Omni', valB: rf.beanG.toFixed(1), valG: rf.groundG.toFixed(1) },
         { name: 'Commercial M-Basic', valB: commercialFromGourmet(rf.beanG).toFixed(1), valG: commercialFromGourmet(rf.groundG).toFixed(1) },
@@ -8861,7 +9281,7 @@
         { name: 'Probat Colorette', valB: coloretteFromGourmet(rf.beanG).toFixed(1), valG: coloretteFromGourmet(rf.groundG).toFixed(1) }
       ];
       scales.forEach(function (sc, idx) {
-        const ry = 196 + idx * 17;
+        const ry = 236 + idx * 19;
         const nl = CK.svgEl('text', { x: AX_L, y: ry, class: 'bt-ag-ruler-name' });
         nl.textContent = sc.name;
         stageG.appendChild(nl);
@@ -8870,19 +9290,17 @@
         stageG.appendChild(vl);
       });
 
-      const deltaStr = (delta > 0 ? '+' : '') + delta;
       const scorchMsg = delta >= 12
-        ? ('High Radial Gradient (Delta ' + deltaStr + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -1.5 °C to avoid phenylindane bitterness!')
+        ? ('High Radial Gradient (Delta ' + deltaSigned + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -1.5 \u00B0C to avoid bitterness.')
         : (delta < 0
-          ? ('Inverted Core Gradient (Delta ' + deltaStr + '): Ground interior reads darker than bean surface.')
-          : (delta <= 6 ? ('Uniform Convective Core (Delta ' + deltaStr + ' <= 6): Even cellular solubility from rim to center.') : ('Balanced Drum Development (Delta ' + deltaStr + ').')));
+          ? ('Inverted Core Gradient (Delta ' + deltaSigned + '): Ground interior reads darker than bean surface.')
+          : (delta <= 6 ? ('Uniform Convective Core (Delta ' + deltaSigned + ' <= 6): Even cellular solubility from rim to center.') : ('Balanced Drum Development (Delta ' + deltaSigned + ').')));
 
       agReadout.textContent = '';
-      agReadout.appendChild(domH('div', { class: 'bt-studio-human-line' },
+      agReadout.appendChild(domH('div', { class: 'bt-studio-human-line num-tab' },
         domH('strong', {
-          text: 'Gourmet ' + rf.groundG.toFixed(1) + '  ·  Commercial ' +
-            commercialFromGourmet(rf.groundG).toFixed(1) + '  ·  Tonino ' + toninoFromGourmet(rf.groundG).toFixed(1) +
-            '  ·  Colorette ' + coloretteFromGourmet(rf.groundG).toFixed(1)
+          text: 'Bean ' + rf.beanG.toFixed(1) + '  |  Ground ' + rf.groundG.toFixed(1) + '  |  Delta ' + deltaSigned +
+            '  (Tonino ' + toninoFromGourmet(rf.groundG).toFixed(1) + ' · Commercial ' + commercialFromGourmet(rf.groundG).toFixed(1) + ')'
         })
       ));
       agReadout.appendChild(domH('p', { class: 'bt-studio-xray-line', text: scorchMsg }));
@@ -8893,25 +9311,24 @@
       const recBrewTemp = rf.groundG >= 80 ? 95 : (rf.groundG >= 65 ? 93 : (rf.groundG >= 52 ? 90 : 87));
       if (delta >= 12) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ') with a large +' + delta + ' shell-to-core gap: the bean exterior roasted much darker than the inside. Brew gentler (~' + (recBrewTemp - 2) + ' \u00B0C) to keep roasty bitterness out of your cup.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): bean exterior roasted much darker than the inside. Brew gentler (~' + (recBrewTemp - 2) + ' \u00B0C).',
           'warn'
         );
       } else if (delta < 0) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ') reads darker inside than outside (Delta ' + deltaStr + ') — re-check your whole-bean vs ground scan or start around ' + recBrewTemp + ' \u00B0C kettle temp.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): re-check whole-bean vs ground scan or start around ' + recBrewTemp + ' \u00B0C.',
           'warn'
         );
       } else {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', even Delta ' + deltaStr + '): start your kettle near ' + recBrewTemp + ' \u00B0C' +
-            (rf.groundG >= 75 ? ' and grind slightly finer for full sweetness.' : (rf.groundG <= 52 ? ' and coarsen a touch so it stays chocolaty, not ashy.' : ' for balanced sweetness and clarity.')),
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): start your kettle near ' + recBrewTemp + ' \u00B0C.',
           'good'
         );
       }
     }
 
     const agSurfCtrl = CK.bindChartSurface(agSvg, {
-      ariaLabel: '5-Scale Agtron Whole-Bean and Ground Pucks',
+      ariaLabel: '5-Scale Dual-Rail Agtron Whole-Bean and Ground Pucks',
       ariaMin: 25,
       ariaMax: 105,
       ariaNow: rf.groundG,
@@ -8921,23 +9338,21 @@
         return [
           {
             id: 'bean',
-            hitRadiusPx: 28,
-            getPos: function () { return { x: mapG(rf.beanG), y: 163 }; },
+            hitRadiusPx: 26,
+            getPos: function () { return { x: mapG(rf.beanG), y: RAIL_B_Y }; },
             onMove: function (p) {
               rf.beanG = +invG(p.ux).toFixed(1);
               redrawAgtron();
-              redrawFreshness();
               return { detentValue: rf.beanG, ariaNow: rf.beanG, ariaText: 'Whole Bean ' + rf.beanG.toFixed(1) + ' Gourmet', loupe: 'Whole Bean: ' + rf.beanG.toFixed(1) + ' Gourmet' };
             }
           },
           {
             id: 'ground',
-            hitRadiusPx: 28,
-            getPos: function () { return { x: mapG(rf.groundG), y: 163 }; },
+            hitRadiusPx: 26,
+            getPos: function () { return { x: mapG(rf.groundG), y: RAIL_G_Y }; },
             onMove: function (p) {
               rf.groundG = +invG(p.ux).toFixed(1);
               redrawAgtron();
-              redrawFreshness();
               return { detentValue: rf.groundG, ariaNow: rf.groundG, ariaText: 'Ground Core ' + rf.groundG.toFixed(1) + ' Gourmet', loupe: 'Ground Core: ' + rf.groundG.toFixed(1) + ' (Tonino ' + toninoFromGourmet(rf.groundG).toFixed(0) + ')' };
             }
           }
@@ -8946,230 +9361,17 @@
       onKeyStep: function (k) {
         rf.groundG = clamp(rf.groundG + k.dx * 0.5, 25, 105, rf.groundG);
         redrawAgtron();
-        redrawFreshness();
         return { ariaNow: rf.groundG, ariaText: 'Ground Core ' + rf.groundG.toFixed(1) + ' Gourmet' };
       }
     });
 
-    /* ---- Part B: FreshnessFreezerCurve (-18C 12.3x Arrhenius) & 2-Bag Bulk-Trap Silos ---- */
-    const frSvg = CK.svgEl('svg', {
-      viewBox: '0 0 440 258',
-      class: 'bt-chart-svg bt-fresh-svg',
-      'aria-label': 'Arrhenius -18C Cryo-Vault Freshness Curve and Freeze Split'
-    });
-    const frG = CK.svgEl('g');
-    frSvg.appendChild(frG);
-    const siloBox = domH('div', { class: 'bt-silo-race-box' });
-    const freshTakeaway = createTakeawayBox('bt-freshness-takeaway', 'What this result means \u2192');
-
-    const FP = { L: 44, T: 20, PW: 378, PH: 184, R: 422, B: 204 };
-    const MAX_DAYS = 60;
-
-    function vitalityAt(effDay, groundG) {
-      const u = clamp((groundG - 28) / 70, 0, 1, 0.7);
-      const peakStart = 3 + 5 * u;
-      const peakEnd = 14 + 16 * u;
-      if (effDay < peakStart) return 72 + 28 * (effDay / Math.max(1, peakStart));
-      if (effDay <= peakEnd) return 100 - 4 * ((effDay - peakStart) / Math.max(1, peakEnd - peakStart));
-      return Math.max(18, 96 * Math.exp(-0.042 * (effDay - peakEnd)));
-    }
-
-    function redrawFreshness() {
-      frG.textContent = '';
-      frG.appendChild(CK.svgEl('rect', { x: FP.L, y: FP.T, width: FP.PW, height: FP.PH, rx: '12', class: 'bt-chart-plot-bg' }));
-
-      const fx = function (d) { return FP.L + (clamp(d, 0, MAX_DAYS, 0) / MAX_DAYS) * FP.PW; };
-      const fy = function (v) { return FP.B - (clamp(v, 0, 100, 50) / 100) * FP.PH; };
-
-      /* Y-Axis (Freshness %) & X-Axis (Days Off Roast) Ticks */
-      [100, 50, 0].forEach(function (pct) {
-        const yt = CK.svgEl('text', { x: (FP.L - 6).toFixed(1), y: (fy(pct) + 3.5).toFixed(1), 'text-anchor': 'end', class: 'bt-chart-tick' });
-        yt.textContent = pct + '%';
-        frG.appendChild(yt);
-      });
-      const yUnitLbl = CK.svgEl('text', { x: (FP.L + 4).toFixed(1), y: (FP.T - 6).toFixed(1), class: 'bt-chart-tick' });
-      yUnitLbl.textContent = 'Aroma Freshness (%) \u2191';
-      frG.appendChild(yUnitLbl);
-
-      [0, 15, 30, 45, 60].forEach(function (dayTick) {
-        const xt = CK.svgEl('text', {
-          x: fx(dayTick).toFixed(1),
-          y: (FP.B + 13).toFixed(1),
-          'text-anchor': dayTick === 0 ? 'start' : (dayTick === 60 ? 'end' : 'middle'),
-          class: 'bt-chart-tick'
-        });
-        xt.textContent = dayTick + 'd';
-        frG.appendChild(xt);
-      });
-
-      const ambPts = [];
-      const cryoPts = [];
-      for (let d = 0; d <= MAX_DAYS; d += 1.5) {
-        ambPts.push([fx(d), fy(vitalityAt(d, rf.groundG))]);
-        if (d >= rf.freezeDay) {
-          /* Unified -18C Cryo-Vault Ea = 40.1 kJ/mol -> 12.3x aging slowdown */
-          const effD = rf.freezeDay + (d - rf.freezeDay) / 12.3;
-          cryoPts.push([fx(d), fy(vitalityAt(effD, rf.groundG))]);
-        }
-      }
-      frG.appendChild(CK.svgEl('path', { d: CK.monotoneCubicPath(ambPts), fill: 'none', class: 'bt-fr-amb-curve' }));
-      if (rf.freezeOn && cryoPts.length >= 2) {
-        frG.appendChild(CK.svgEl('path', { d: CK.monotoneCubicPath(cryoPts), fill: 'none', class: 'bt-fr-cryo-curve' }));
-      }
-
-      /* Remaining Grams Descent Line */
-      const emptyDay = clamp(rf.bagG / Math.max(2, rf.paceGPerDay), 2, MAX_DAYS, 15);
-      frG.appendChild(CK.svgEl('line', {
-        x1: FP.L, y1: (FP.T + 14).toFixed(1),
-        x2: fx(emptyDay).toFixed(1), y2: FP.B,
-        class: 'bt-fr-mass-line'
-      }));
-
-      /* Freeze Pin & Today Bead */
-      const fpx = fx(rf.freezeDay);
-      const fpy = fy(vitalityAt(rf.freezeDay, rf.groundG));
-      const fPin = CK.svgEl('g', { transform: 'translate(' + fpx.toFixed(1) + ',' + fpy.toFixed(1) + ')', style: 'touch-action:none' });
-      fPin.appendChild(CK.createHitHalo(0, 0, 9, 26, 1));
-      fPin.appendChild(CK.svgEl('circle', { r: '8', class: 'bt-fr-freeze-pin', 'pointer-events': 'none' }));
-      frG.appendChild(fPin);
-
-      const tEffToday = rf.freezeOn && rf.daysToday > rf.freezeDay
-        ? rf.freezeDay + (rf.daysToday - rf.freezeDay) / 12.3
-        : rf.daysToday;
-      const tpx = fx(rf.daysToday);
-      const tpy = fy(vitalityAt(tEffToday, rf.groundG));
-      const tPin = CK.svgEl('g', { transform: 'translate(' + tpx.toFixed(1) + ',' + tpy.toFixed(1) + ')', style: 'touch-action:none' });
-      tPin.appendChild(CK.createHitHalo(0, 0, 9, 26, 1));
-      tPin.appendChild(CK.svgEl('circle', { r: '7.5', class: 'bt-fr-today-pin', 'pointer-events': 'none' }));
-      frG.appendChild(tPin);
-
-      const flbl = CK.svgEl('text', { x: (FP.L + 2).toFixed(1), y: (FP.B + 32).toFixed(1), class: 'bt-chart-tick' });
-      flbl.textContent = isScienceXray()
-        ? ('Day ' + Math.round(rf.daysToday) + ' (Eff. Biological Age: ' + tEffToday.toFixed(1) + 'd @ 12.3x -18 °C Arrhenius  ·  +12 um coarser frozen grind)')
-        : ('Day ' + Math.round(rf.daysToday) + ' off roast (Freezer Age: ' + tEffToday.toFixed(1) + 'd @ -18 °C · 12× slower aging)');
-      frG.appendChild(flbl);
-
-      /* 2-Bag Bulk-Trap Silo Cost / Freshness Race */
-      siloBox.textContent = '';
-      const dose = 18;
-      const u = clamp((rf.groundG - 28) / 70, 0, 1, 0.7);
-      const freshCutoffDays = Math.round(18 + 16 * u);
-
-      function calcBagStats(grams, price, freezeExcess) {
-        const totalCups = Math.max(1, Math.floor(grams / dose));
-        const maxFreshGrams = freshCutoffDays * rf.paceGPerDay;
-        const peakGrams = freezeExcess ? grams : Math.min(grams, maxFreshGrams);
-        const peakCups = Math.max(1, Math.floor(peakGrams / dose));
-        const staleCups = Math.max(0, totalCups - peakCups);
-        return {
-          totalCups: totalCups,
-          peakCups: peakCups,
-          staleCups: staleCups,
-          costRaw: price / totalCups,
-          costPerPeakCup: price / peakCups
-        };
-      }
-
-      const bagA = calcBagStats(rf.bagAGrams, rf.bagAPrice, false);
-      const bagB = calcBagStats(rf.bagBGrams, rf.bagBPrice, rf.freezeBulk);
-
-      siloBox.appendChild(domH('div', { class: 'bt-silo-head' },
-        domH('strong', { text: '2-Bag "Bulk Trap" Silo Cost / Freshness Race' }),
-        domH('button', {
-          type: 'button',
-          class: 'bt-lab-chip' + (rf.freezeBulk ? ' is-active' : ''),
-          title: 'Toggle whether you freeze the extra portion of a 1 kg bulk bag airtight at -18 °C',
-          onclick: function () { rf.freezeBulk = !rf.freezeBulk; CK.haptic('tick'); redrawFreshness(); }
-        }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeBulk ? 'Freeze Bulk Excess ON (-18C)' : 'Countertop Only (No Freezer)' }))
-      ));
-
-      const silosRow = domH('div', { class: 'bt-silos-grid' });
-      [
-        { title: 'Retail Bag (' + rf.bagAGrams + 'g · $' + rf.bagAPrice.toFixed(2) + ')', st: bagA },
-        { title: 'Bulk Silo (' + rf.bagBGrams + 'g · $' + rf.bagBPrice.toFixed(2) + ')', st: bagB }
-      ].forEach(function (item) {
-        const freshPct = Math.round((item.st.peakCups / item.st.totalCups) * 100);
-        const bar = domH('div', { class: 'bt-silo-bar' },
-          domH('div', { class: 'bt-silo-fresh', style: 'width:' + freshPct + '%' }),
-          domH('div', { class: 'bt-silo-stale', style: 'width:' + (100 - freshPct) + '%' })
-        );
-        silosRow.appendChild(domH('div', { class: 'bt-silo-card' },
-          domH('span', { class: 'bt-silo-title', text: item.title }),
-          bar,
-          domH('strong', {
-            class: 'num-tab',
-            text: '$' + item.st.costPerPeakCup.toFixed(2) + ' / Peak Cup  (' + item.st.peakCups + ' fresh, ' + item.st.staleCups + ' stale)'
-          })
-        ));
-      });
-      siloBox.appendChild(silosRow);
-
-      const curVitality = Math.round(vitalityAt(tEffToday, rf.groundG));
-      const bulkWins = bagB.costPerPeakCup < bagA.costPerPeakCup;
-      const bulkMsg = bulkWins
-        ? ('Bulk bag wins at $' + bagB.costPerPeakCup.toFixed(2) + '/peak cup vs $' + bagA.costPerPeakCup.toFixed(2) + ' retail' + (rf.freezeBulk ? ' (with freezer protection ON).' : '.'))
-        : ('Bulk trap alert: without freezing, ' + bagB.staleCups + ' cups go stale so the 1 kg bag costs $' + bagB.costPerPeakCup.toFixed(2) + '/peak cup vs $' + bagA.costPerPeakCup.toFixed(2) + ' retail — toggle Freeze Bulk Excess ON to save.');
-      freshTakeaway.set(
-        'On Day ' + Math.round(rf.daysToday) + ', your beans are at ~' + curVitality + '% peak aroma' +
-          (rf.freezeOn && rf.daysToday > rf.freezeDay ? (' (frozen since Day ' + rf.freezeDay + ', aging 12\u00D7 slower)') : '') +
-          '. ' + bulkMsg,
-        (curVitality >= 80 && bulkWins) ? 'good' : (curVitality < 60 || !bulkWins ? 'warn' : 'info')
-      );
-    }
-
-    const frSurfCtrl = CK.bindChartSurface(frSvg, {
-      ariaLabel: 'Freshness Curve Freeze Day and Today Handles',
-      ariaMin: 0,
-      ariaMax: MAX_DAYS,
-      ariaNow: rf.daysToday,
-      ariaText: 'Day ' + rf.daysToday + (rf.freezeOn ? (', frozen day ' + rf.freezeDay) : ''),
-      detentStep: 1,
-      getHandles: function () {
-        const fx = function (d) { return FP.L + (clamp(d, 0, MAX_DAYS, 0) / MAX_DAYS) * FP.PW; };
-        const fy = function (v) { return FP.B - (clamp(v, 0, 100, 50) / 100) * FP.PH; };
-        return [
-          {
-            id: 'freeze_pin',
-            hitRadiusPx: 28,
-            getPos: function () { return { x: fx(rf.freezeDay), y: fy(vitalityAt(rf.freezeDay, rf.groundG)) }; },
-            onMove: function (p) {
-              rf.freezeDay = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 1, 45, rf.freezeDay));
-              redrawFreshness();
-              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (-18C 12.3x slower)' };
-            }
-          },
-          {
-            id: 'today_pin',
-            hitRadiusPx: 28,
-            getPos: function () {
-              const tEff = rf.freezeOn && rf.daysToday > rf.freezeDay
-                ? rf.freezeDay + (rf.daysToday - rf.freezeDay) / 12.3
-                : rf.daysToday;
-              return { x: fx(rf.daysToday), y: fy(vitalityAt(tEff, rf.groundG)) };
-            },
-            onMove: function (p) {
-              rf.daysToday = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 0, MAX_DAYS, rf.daysToday));
-              redrawFreshness();
-              return { detentValue: rf.daysToday, ariaNow: rf.daysToday, ariaText: 'Calendar Day ' + rf.daysToday, loupe: 'Calendar Day ' + rf.daysToday };
-            }
-          }
-        ];
-      },
-      onKeyStep: function (k) {
-        rf.daysToday = clamp(rf.daysToday + k.dx, 0, MAX_DAYS, rf.daysToday);
-        redrawFreshness();
-        return { ariaNow: rf.daysToday, ariaText: 'Calendar Day ' + rf.daysToday };
-      }
-    });
-
     const agtronHow = CK.createExplainer({
-      title: 'Cutaway 5-Scale Roast Color & Freezer Freshness',
-      whatItDoes: 'Synchronizes Gourmet, M-Basic II Commercial, Tonino, Omni, and CM-100 roast color scales with -18 °C freezer storage.',
-      howToUse: 'Drag Whole-Bean (B) and Ground (G) pucks on the color bar, and slide the Freeze Day pin on the freshness curve.',
-      proTip: 'Freezing beans airtight at -18 °C slows aging ~12× — grind straight from frozen (+1 step coarser for ultra-uniform grounds)!'
+      title: 'Dual-Rail 5-Scale Agtron Meter',
+      whatItDoes: 'Synchronizes Gourmet, M-Basic II Commercial, Tonino, Omni, and CM-100 roast color scales on separate Whole Bean (B) and Ground (G) rails.',
+      howToUse: 'Type Whole Bean & Ground Agtron numbers or drag the (B) and (G) pucks on their separate horizontal rails.',
+      proTip: 'Ground minus Whole Bean (+Delta) measures roast development from shell to core.'
     });
 
-    /* Live DiFluid Omni Roast Colorimeter Sync Strip */
     const omniAgBadge = domH('span', {
       class: 'bt-epistemic-pill is-research num-tab',
       id: 'bt-agtron-omni-live-badge',
@@ -9235,60 +9437,6 @@
       style: 'flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;'
     }, omniAgBadge, omniAgPairRow, omniAgConnRow);
 
-    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
-      domH('div', { class: 'bt-lab-title-group' },
-        ic('omni-nir', { size: 22 }),
-        domH('div', null,
-          domH('h3', {
-            text: isScienceXray()
-              ? 'Cutaway 5-Scale Agtron Ribbon & -18 \u00B0C Arrhenius Freezer Curve'
-              : 'Cutaway 5-Scale Roast Color & Freezer Storage (-18 \u00B0C \u00B7 12\u00D7 Slower Aging)'
-          }),
-          domH('p', {
-            class: 'bt-lab-sub',
-            text: isScienceXray()
-              ? 'Official M-Basic II Commercial & Tonino(63)=105 + Arrhenius 12.3x freezer curve & Bulk-Trap Silos'
-              : 'Compare Whole-Bean vs Ground roast color, Bean Rest & Freezer Freshness Timeline, and Retail vs Bulk bag value'
-          })
-        )
-      ),
-      domH('div', { class: 'bt-head-actions' }, agtronHow.trigger, epistemicBadge('verified_physics'))
-    ));
-    card.appendChild(agtronHow.panel);
-    card.appendChild(buildWhatBox('What this tool does', [
-      'Converts ',
-      labAbbr('Agtron #', 'Infrared roast color score from 25 to 105 — higher numbers mean lighter roasts, lower numbers mean darker roasts'),
-      ' across 5 meters, compares ',
-      domH('strong', { text: 'Whole Bean (B)' }),
-      ' vs ',
-      domH('strong', { text: 'Ground Core (G)' }),
-      ' roast evenness, and models ',
-      domH('strong', { text: '-18 \u00B0C freezer storage (~12\u00D7 slower staling)' }),
-      ' against buying a 1 kg bulk bag.'
-    ]));
-    card.appendChild(omniAgBar);
-    card.appendChild(domH('div', { class: 'bt-chart-stage' }, agSvg));
-    card.appendChild(buildAxisCaption([
-      { kicker: 'Color Bar (Agtron #)', text: 'Left (25): Very Dark / French \u2194 Center (65): Medium \u2194 Right (105): Nordic Ultra-Light' },
-      { kicker: 'Draggers', text: '(B) = Whole Bean exterior \u00B7 (G) = Ground interior core' }
-    ]));
-    card.appendChild(agReadout);
-    card.appendChild(agtronTakeaway.el);
-    const freezeCurveBtn = domH('button', {
-      type: 'button',
-      class: 'bt-lab-chip' + (rf.freezeOn ? ' is-active' : ''),
-      'aria-pressed': String(!!rf.freezeOn),
-      title: 'Show or hide the -18 °C airtight freezer curve (12× slower staling)',
-      onclick: function () {
-        rf.freezeOn = !rf.freezeOn;
-        freezeCurveBtn.classList.toggle('is-active', !!rf.freezeOn);
-        freezeCurveBtn.setAttribute('aria-pressed', String(!!rf.freezeOn));
-        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF';
-        CK.haptic('tick');
-        redrawFreshness();
-      }
-    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF' }));
-
     function inferRoastFromAgtron(gVal) {
       if (gVal >= 76) return 'light';
       if (gVal >= 63) return 'medium-light';
@@ -9296,8 +9444,30 @@
       return 'dark';
     }
 
+    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
+      domH('div', { class: 'bt-lab-title-group' },
+        ic('roast-medium', { size: 24 }),
+        domH('div', null,
+          domH('h3', { text: 'Omni / Agtron Dual-Rail Roast Meter (5 Scales)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Separate Whole-Bean (B) & Ground (G) rails with instant Commercial / Tonino / Colorette conversion' })
+        )
+      ),
+      domH('div', { class: 'bt-head-actions' }, agtronHow.trigger, epistemicBadge('verified_physics'))
+    ));
+    card.appendChild(agtronHow.panel);
+    card.appendChild(omniAgBar);
+    card.appendChild(domH('div', { class: 'bt-lab-inline-inputs' },
+      makeToolFieldBlock('Whole Bean Agtron (B)', beanAgtronIn, 'agtron_bean', { forId: 'bt-agtron-bean-input' }),
+      makeToolFieldBlock('Ground Agtron (G)', groundAgtronIn, 'agtron_ground', { forId: 'bt-agtron-ground-input' })
+    ));
+    card.appendChild(domH('div', { class: 'bt-chart-stage' }, agSvg));
+    card.appendChild(buildAxisCaption([
+      { kicker: 'Top Rail (B)', text: 'Whole Bean exterior Agtron (25 Dark \u2194 105 Nordic)' },
+      { kicker: 'Bottom Rail (G)', text: 'Ground interior core Agtron (separate track so B and G never collide)' }
+    ]));
+    card.appendChild(agReadout);
+    card.appendChild(agtronTakeaway.el);
     card.appendChild(domH('div', { class: 'bt-lab-btn-row' },
-      freezeCurveBtn,
       domH('button', {
         type: 'button',
         class: 'bt-lab-btn is-primary',
@@ -9313,8 +9483,8 @@
             a.brew.customizedNote = 'Agtron ' + rf.groundG.toFixed(0) + ' (' + fmtTempPref(recTemp, 0) + ' kettle)';
           }, {
             targetStep: 'brew',
-            returnRoute: 'agtron',
-            toast: 'Applied Agtron ' + rf.beanG.toFixed(1) + '/' + rf.groundG.toFixed(1) + ' & matched roast/brew temp to your recipe!'
+            returnRoute: 'hardware',
+            toast: 'Applied Agtron ' + rf.beanG.toFixed(1) + '/' + rf.groundG.toFixed(1) + ' to your recipe!'
           });
         }
       }, ic('check-seal', { size: 15 }), domH('span', { text: 'Apply Roast Color & Temp to My Recipe \u2192' })),
@@ -9333,9 +9503,282 @@
           CK.haptic('celebrate');
           notify('Saved Agtron ' + rf.beanG.toFixed(1) + '/' + rf.groundG.toFixed(1) + ' (' + a.coffee.roast + ') to active coffee!');
         }
-      }, 'Save to Active Bag Only'),
-      CK.vernierPill({
+      }, 'Save to Active Bag Only')
+    ));
+
+    redrawAgtron();
+    const agtronHook = function (opts) {
+      if (!card.isConnected) return false;
+      syncOmniAgtronBar();
+      if (!(opts && opts.metaOnly)) redrawAgtron();
+      return true;
+    };
+    agtronHook._root = card;
+    _labLiveHooks.studioAgtron = agtronHook;
+    registerLabCleanup(card, function () {
+      if (_labLiveHooks.studioAgtron === agtronHook) _labLiveHooks.studioAgtron = null;
+      try { if (agSurfCtrl && agSurfCtrl.destroy) agSurfCtrl.destroy(); } catch (_) {}
+    });
+    return card;
+  }
+
+  function buildFreshnessCalendarCard() {
+    const rf = labState.roastFresh;
+    const card = domH('section', { class: 'bt-studio-card', id: 'bt-studio-freshness' });
+    const bagsHost = domH('div', { class: 'bt-fresh-bags-list' });
+    const frSvg = CK.svgEl('svg', {
+      viewBox: '0 0 460 264',
+      class: 'bt-chart-svg bt-fresh-svg',
+      'aria-label': 'Arrhenius -18C Cryo-Vault Freshness and Remaining Grams Curve'
+    });
+    const frG = CK.svgEl('g');
+    frSvg.appendChild(frG);
+    const freshTakeaway = createTakeawayBox('bt-freshness-takeaway', 'What this result means \u2192');
+
+    const FP = { L: 48, T: 22, PW: 344, PH: 184, R: 392, B: 206 };
+    const MAX_DAYS = 60;
+
+    function readCellarBags() {
+      const st = window.BTStorage || {};
+      const pr = typeof st.getPrices === 'function' ? st.getPrices() : null;
+      const list = (pr && Array.isArray(pr.list)) ? pr.list : [];
+      const now = new Date();
+      const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      return list.filter(function (b) { return b && (b.coffee || b.name); }).map(function (b) {
+        const sizeG = parseFloat(b.size) > 0 ? parseFloat(b.size) : 250;
+        const remG = parseFloat(b.rem_g) >= 0 ? parseFloat(b.rem_g) : sizeG;
+        const rd = String(b.roast_date || b.roast || '').trim();
+        let daysOff = null;
+        let peakWindowTxt = 'Set roast date on My Beans';
+        if (rd) {
+          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rd);
+          const dtMs = m
+            ? Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10))
+            : new Date(rd).getTime();
+          if (Number.isFinite(dtMs)) {
+            daysOff = Math.max(0, Math.round((todayUtcMs - dtMs) / 86400000));
+            const pStart = new Date(dtMs + 7 * 86400000);
+            const pEnd = new Date(dtMs + 30 * 86400000);
+            peakWindowTxt = 'Peak: ' + pStart.toISOString().slice(0, 10) + ' to ' + pEnd.toISOString().slice(0, 10);
+          }
+        }
+        return {
+          name: String(b.coffee || b.name || 'Coffee Bag'),
+          roaster: String(b.roaster || ''),
+          roastDate: rd || 'No roast date',
+          sizeG: sizeG,
+          remG: remG,
+          daysOff: daysOff != null ? daysOff : 10,
+          peakWindowTxt: peakWindowTxt
+        };
+      });
+    }
+
+    function vitalityAt(effDay, groundG) {
+      const u = clamp((groundG - 28) / 70, 0, 1, 0.7);
+      const peakStart = 3 + 5 * u;
+      const peakEnd = 14 + 16 * u;
+      if (effDay < peakStart) return 72 + 28 * (effDay / Math.max(1, peakStart));
+      if (effDay <= peakEnd) return 100 - 4 * ((effDay - peakStart) / Math.max(1, peakEnd - peakStart));
+      return Math.max(18, 96 * Math.exp(-0.042 * (effDay - peakEnd)));
+    }
+
+    function redrawFreshness() {
+      frG.textContent = '';
+      frG.appendChild(CK.svgEl('rect', { x: FP.L, y: FP.T, width: FP.PW, height: FP.PH, rx: '12', class: 'bt-chart-plot-bg' }));
+
+      const fx = function (d) { return FP.L + (clamp(d, 0, MAX_DAYS, 0) / MAX_DAYS) * FP.PW; };
+      const fy = function (v) { return FP.B - (clamp(v, 0, 100, 50) / 100) * FP.PH; };
+
+      [100, 50, 0].forEach(function (pct) {
+        const yt = CK.svgEl('text', { x: (FP.L - 6).toFixed(1), y: (fy(pct) + 4).toFixed(1), 'text-anchor': 'end', class: 'bt-chart-tick' });
+        yt.textContent = pct + '%';
+        frG.appendChild(yt);
+
+        const gVal = Math.round((pct / 100) * (rf.bagG || 250));
+        const rt = CK.svgEl('text', { x: (FP.R + 6).toFixed(1), y: (fy(pct) + 4).toFixed(1), 'text-anchor': 'start', class: 'bt-chart-tick' });
+        rt.textContent = gVal + 'g';
+        frG.appendChild(rt);
+      });
+      const yUnitLbl = CK.svgEl('text', { x: (FP.L + 4).toFixed(1), y: (FP.T - 6).toFixed(1), class: 'bt-chart-tick' });
+      yUnitLbl.textContent = 'Aroma Freshness (%) \u2191';
+      frG.appendChild(yUnitLbl);
+      const rUnitLbl = CK.svgEl('text', { x: (FP.R + 4).toFixed(1), y: (FP.T - 6).toFixed(1), 'text-anchor': 'start', class: 'bt-chart-tick' });
+      rUnitLbl.textContent = 'Rem. g';
+      frG.appendChild(rUnitLbl);
+
+      [0, 15, 30, 45, 60].forEach(function (dayTick) {
+        const xt = CK.svgEl('text', {
+          x: fx(dayTick).toFixed(1),
+          y: (FP.B + 16).toFixed(1),
+          'text-anchor': dayTick === 0 ? 'start' : (dayTick === 60 ? 'end' : 'middle'),
+          class: 'bt-chart-tick'
+        });
+        xt.textContent = dayTick + 'd';
+        frG.appendChild(xt);
+      });
+
+      const ambPts = [];
+      const cryoPts = [];
+      for (let d = 0; d <= MAX_DAYS; d += 1.5) {
+        ambPts.push([fx(d), fy(vitalityAt(d, rf.groundG))]);
+        if (d >= rf.freezeDay) {
+          const effD = rf.freezeDay + (d - rf.freezeDay) / 12.3;
+          cryoPts.push([fx(d), fy(vitalityAt(effD, rf.groundG))]);
+        }
+      }
+      frG.appendChild(CK.svgEl('path', { d: CK.monotoneCubicPath(ambPts), fill: 'none', class: 'bt-fr-amb-curve' }));
+      if (rf.freezeOn && cryoPts.length >= 2) {
+        frG.appendChild(CK.svgEl('path', { d: CK.monotoneCubicPath(cryoPts), fill: 'none', class: 'bt-fr-cryo-curve' }));
+      }
+
+      const emptyDay = clamp(rf.bagG / Math.max(2, rf.paceGPerDay), 2, MAX_DAYS, 15);
+      frG.appendChild(CK.svgEl('line', {
+        x1: FP.L, y1: (FP.T + 14).toFixed(1),
+        x2: fx(emptyDay).toFixed(1), y2: FP.B,
+        class: 'bt-fr-mass-line'
+      }));
+
+      const fpx = fx(rf.freezeDay);
+      const fpy = fy(vitalityAt(rf.freezeDay, rf.groundG));
+      const fPin = CK.svgEl('g', { transform: 'translate(' + fpx.toFixed(1) + ',' + fpy.toFixed(1) + ')', style: 'touch-action:none' });
+      fPin.appendChild(CK.createHitHalo(0, 0, 9, 26, 1));
+      fPin.appendChild(CK.svgEl('circle', { r: '8', class: 'bt-fr-freeze-pin', 'pointer-events': 'none' }));
+      frG.appendChild(fPin);
+
+      const tEffToday = rf.freezeOn && rf.daysToday > rf.freezeDay
+        ? rf.freezeDay + (rf.daysToday - rf.freezeDay) / 12.3
+        : rf.daysToday;
+      const tpx = fx(rf.daysToday);
+      const tpy = fy(vitalityAt(tEffToday, rf.groundG));
+      const tPin = CK.svgEl('g', { transform: 'translate(' + tpx.toFixed(1) + ',' + tpy.toFixed(1) + ')', style: 'touch-action:none' });
+      tPin.appendChild(CK.createHitHalo(0, 0, 9, 26, 1));
+      tPin.appendChild(CK.svgEl('circle', { r: '7.5', class: 'bt-fr-today-pin', 'pointer-events': 'none' }));
+      frG.appendChild(tPin);
+
+      const flbl = CK.svgEl('text', { x: '230', y: (FP.B + 36).toFixed(1), 'text-anchor': 'middle', class: 'bt-chart-tick' });
+      flbl.textContent = (rf.freezeOn && rf.daysToday > rf.freezeDay)
+        ? ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Freezer Age ' + tEffToday.toFixed(1) + 'd (-18 \u00B0C)')
+        : ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Room-Temp Aging');
+      frG.appendChild(flbl);
+
+      const curVitality = Math.round(vitalityAt(tEffToday, rf.groundG));
+      freshTakeaway.set(
+        'On Day ' + Math.round(rf.daysToday) + ', your beans are at ~' + curVitality + '% peak aroma' +
+          (rf.freezeOn && rf.daysToday > rf.freezeDay ? (' (frozen since Day ' + rf.freezeDay + ', aging 12\u00D7 slower)') : '') +
+          ' at ' + rf.paceGPerDay + ' g/day (~' + Math.round(rf.bagG / Math.max(1, rf.paceGPerDay)) + ' days to finish a ' + rf.bagG + ' g bag).',
+        curVitality >= 80 ? 'good' : (curVitality < 60 ? 'warn' : 'info')
+      );
+    }
+
+    function paintCellarBags() {
+      bagsHost.textContent = '';
+      const bags = readCellarBags();
+      if (!bags.length) {
+        bagsHost.appendChild(domH('p', {
+          class: 'bt-lab-hint',
+          text: 'No open bags on My Beans yet — add a bag with a roast date on Tab 2 (My Beans) to track live peak windows here.'
+        }));
+        return;
+      }
+      bagsHost.appendChild(domH('div', { class: 'bt-lab-subcard' },
+        domH('strong', { text: 'Your Open & Resting Bags (' + bags.length + ')' }),
+        domH('div', { class: 'bt-lab-stack', style: 'gap:6px;margin-top:6px' },
+          bags.slice(0, 6).map(function (b) {
+            return domH('button', {
+              type: 'button',
+              class: 'bt-lab-btn is-sm',
+              style: 'justify-content:space-between;width:100%;text-align:left',
+              onclick: function () {
+                rf.daysToday = clamp(b.daysOff, 0, MAX_DAYS, 11);
+                rf.bagG = b.sizeG;
+                redrawFreshness();
+                CK.haptic('tick');
+              }
+            },
+              domH('span', { text: b.name + (b.roaster ? (' (' + b.roaster + ')') : '') + ' · Roasted ' + b.roastDate + ' · ' + b.peakWindowTxt }),
+              domH('strong', { class: 'num-tab', text: Math.round(b.remG) + ' / ' + Math.round(b.sizeG) + 'g left' })
+            );
+          })
+        )
+      ));
+    }
+
+    const frSurfCtrl = CK.bindChartSurface(frSvg, {
+      ariaLabel: 'Freshness Curve Freeze Day and Today Handles',
+      ariaMin: 0,
+      ariaMax: MAX_DAYS,
+      ariaNow: rf.daysToday,
+      ariaText: 'Day ' + rf.daysToday + (rf.freezeOn ? (', frozen day ' + rf.freezeDay) : ''),
+      detentStep: 1,
+      getHandles: function () {
+        const fx = function (d) { return FP.L + (clamp(d, 0, MAX_DAYS, 0) / MAX_DAYS) * FP.PW; };
+        const fy = function (v) { return FP.B - (clamp(v, 0, 100, 50) / 100) * FP.PH; };
+        return [
+          {
+            id: 'freeze_pin',
+            hitRadiusPx: 28,
+            getPos: function () { return { x: fx(rf.freezeDay), y: fy(vitalityAt(rf.freezeDay, rf.groundG)) }; },
+            onMove: function (p) {
+              rf.freezeDay = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 1, 45, rf.freezeDay));
+              redrawFreshness();
+              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (-18C 12.3x slower)' };
+            }
+          },
+          {
+            id: 'today_pin',
+            hitRadiusPx: 28,
+            getPos: function () {
+              const tEff = rf.freezeOn && rf.daysToday > rf.freezeDay
+                ? rf.freezeDay + (rf.daysToday - rf.freezeDay) / 12.3
+                : rf.daysToday;
+              return { x: fx(rf.daysToday), y: fy(vitalityAt(tEff, rf.groundG)) };
+            },
+            onMove: function (p) {
+              rf.daysToday = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 0, MAX_DAYS, rf.daysToday));
+              redrawFreshness();
+              return { detentValue: rf.daysToday, ariaNow: rf.daysToday, ariaText: 'Calendar Day ' + rf.daysToday, loupe: 'Calendar Day ' + rf.daysToday };
+            }
+          }
+        ];
+      },
+      onKeyStep: function (k) {
+        rf.daysToday = clamp(rf.daysToday + k.dx, 0, MAX_DAYS, rf.daysToday);
+        redrawFreshness();
+        return { ariaNow: rf.daysToday, ariaText: 'Calendar Day ' + rf.daysToday };
+      }
+    });
+
+    const freezeCurveBtn = domH('button', {
+      type: 'button',
+      class: 'bt-lab-chip' + (rf.freezeOn ? ' is-active' : ''),
+      'aria-pressed': String(!!rf.freezeOn),
+      onclick: function () {
+        rf.freezeOn = !rf.freezeOn;
+        freezeCurveBtn.classList.toggle('is-active', !!rf.freezeOn);
+        freezeCurveBtn.setAttribute('aria-pressed', String(!!rf.freezeOn));
+        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF';
+        CK.haptic('tick');
+        redrawFreshness();
+      }
+    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF' }));
+
+    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
+      domH('div', { class: 'bt-lab-title-group' },
+        ic('calc-freshness', { size: 24 }),
+        domH('div', null,
+          domH('h3', { text: 'Bean Freshness & Freezer Calendar (-18 \u00B0C \u00B7 12x Slower Aging)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Track peak rest windows and remaining grams across your My Beans shelf' })
+        )
+      ),
+      epistemicBadge('verified_physics')
+    ));
+    card.appendChild(bagsHost);
+    card.appendChild(domH('div', { class: 'bt-lab-btn-row' },
+      freezeCurveBtn,
+      CK.buildSliderStepperPair({
         label: 'Daily Pace',
+        helpKey: 'freshness',
         title: 'Grams of whole beans you brew per day (e.g. 18 g = 1 cup/day, 36 g = 2 cups/day)',
         value: rf.paceGPerDay,
         min: 7,
@@ -9345,54 +9788,58 @@
         compact: true,
         onChange: function (v) { rf.paceGPerDay = v; redrawFreshness(); }
       }),
-      CK.vernierPill({
-        label: 'Bulk Price',
-        title: 'Price of a 1 kg bulk bag to compare fresh cups per dollar against a 250 g retail bag',
-        value: rf.bagBPrice,
-        min: 18,
-        max: 120,
-        step: 1,
-        decimals: 0,
-        unit: 'USD',
+      CK.buildSliderStepperPair({
+        label: 'Bag Size',
+        helpKey: 'freshness',
+        title: 'Starting bag weight in grams for remaining-grams drawdown line',
+        value: rf.bagG,
+        min: 100,
+        max: 1000,
+        step: 25,
+        unit: 'g',
         compact: true,
-        onChange: function (v) { rf.bagBPrice = v; redrawFreshness(); }
+        onChange: function (v) { rf.bagG = v; redrawFreshness(); }
       })
     ));
     card.appendChild(domH('div', { class: 'bt-chart-stage' }, frSvg));
     card.appendChild(buildAxisCaption([
       { kicker: 'X-Axis', text: 'Days Off Roast (0d = roast day \u2192 60d)' },
-      { kicker: 'Y-Axis', text: 'Peak Aroma Vitality (0\u2013100%)' },
-      { kicker: 'Pins', text: 'Drag Freeze Day & Today pins to simulate -18 \u00B0C storage' }
+      { kicker: 'Left / Right Axes', text: 'Left: Aroma Freshness (0\u2013100%) \u00B7 Right: Remaining Grams (0\u2013' + rf.bagG + ' g)' }
     ]));
-    card.appendChild(siloBox);
     card.appendChild(freshTakeaway.el);
 
-    redrawAgtron();
+    paintCellarBags();
     redrawFreshness();
-    const agtronHook = function (opts) {
-      if (!card.isConnected) return false;
-      syncOmniAgtronBar();
-      if (!(opts && opts.metaOnly)) {
-        redrawAgtron();
-        redrawFreshness();
-      }
-      return true;
-    };
-    agtronHook._root = card;
-    _labLiveHooks.studioAgtron = agtronHook;
     registerLabCleanup(card, function () {
-      if (_labLiveHooks.studioAgtron === agtronHook) _labLiveHooks.studioAgtron = null;
-      try { if (agSurfCtrl && agSurfCtrl.destroy) agSurfCtrl.destroy(); } catch (_) {}
       try { if (frSurfCtrl && frSurfCtrl.destroy) frSurfCtrl.destroy(); } catch (_) {}
     });
     return card;
   }
 
+  function buildStudioAgtronAndFreshness() {
+    const wrap = domH('div', { class: 'bt-studio-stack' });
+    wrap.appendChild(buildFreshnessCalendarCard());
+    wrap.appendChild(buildOmniAgtronMeterCard());
+    return wrap;
+  }
+
   /* ---- Compare 2 Bags Head-to-Head + True Cup Cost, Cafe Savings & Gear Break-Even ROI ---- */
   function buildBagCompareAndRoiCard() {
     const bc = labState.bagCmp;
+    if (!bc.aUnit) bc.aUnit = 'g';
+    if (!bc.bUnit) bc.bUnit = 'g';
+    if (!Number.isFinite(bc.aDispVal)) bc.aDispVal = bc.aGrams || 250;
+    if (!Number.isFinite(bc.bDispVal)) bc.bDispVal = bc.bGrams || 340;
     const roi = labState.roi;
     const wrap = domH('div', { class: 'bt-studio-stack' });
+
+    function unitToGrams(val, unit) {
+      const n = parseFloat(val);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      if (unit === 'lb') return n * 453.59237;
+      if (unit === 'oz') return n * 28.349523;
+      return n;
+    }
 
     /* 1. Compare 2 Bags Head-to-Head */
     const cmpCard = domH('section', { class: 'bt-studio-card', id: 'bt-studio-bagcmp' });
@@ -9400,83 +9847,182 @@
     const cmpTakeaway = createTakeawayBox('bt-bagcmp-takeaway');
 
     const aNameIn = domH('input', { type: 'text', class: 'bt-lab-text-in', value: bc.aName, 'aria-label': 'Bag A name', oninput: function () { bc.aName = aNameIn.value; paintCmp(); } });
-    const aPriceIn = domH('input', { type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '0.5', value: String(bc.aPrice), 'aria-label': 'Bag A price', oninput: function () { const v = parseFloat(aPriceIn.value); if (Number.isFinite(v)) { bc.aPrice = Math.max(0, v); paintCmp(); } } });
-    const aGramsIn = domH('input', { type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '10', value: String(bc.aGrams), 'aria-label': 'Bag A weight grams', oninput: function () { const v = parseFloat(aGramsIn.value); if (Number.isFinite(v) && v >= 1) { bc.aGrams = Math.max(10, v); paintCmp(); } } });
+    const aPriceIn = domH('input', {
+      type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '0.5', value: bc.aPrice != null ? String(bc.aPrice) : '', 'aria-label': 'Bag A price $',
+      oninput: function () {
+        const raw = String(aPriceIn.value || '').trim();
+        const v = parseFloat(raw);
+        bc.aPrice = (raw !== '' && Number.isFinite(v) && v >= 0) ? v : null;
+        paintCmp();
+      }
+    });
+    const aUnitSel = domH('select', {
+      class: 'bt-lab-select',
+      'aria-label': 'Bag A unit',
+      onchange: function () {
+        bc.aUnit = aUnitSel.value;
+        bc.aGrams = (Number.isFinite(bc.aDispVal) && bc.aDispVal > 0) ? unitToGrams(bc.aDispVal, bc.aUnit) : 0;
+        paintCmp();
+      }
+    }, ['g', 'oz', 'lb'].map(function (u) {
+      const opt = domH('option', { value: u, text: u });
+      if (bc.aUnit === u) opt.selected = true;
+      return opt;
+    }));
+    const aGramsIn = domH('input', {
+      type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: 'any', value: bc.aDispVal != null ? String(bc.aDispVal) : '', 'aria-label': 'Bag A bag size',
+      oninput: function () {
+        const raw = String(aGramsIn.value || '').trim();
+        const v = parseFloat(raw);
+        bc.aDispVal = (raw !== '' && Number.isFinite(v)) ? v : null;
+        bc.aGrams = (raw !== '' && Number.isFinite(v) && v > 0) ? unitToGrams(v, bc.aUnit) : 0;
+        paintCmp();
+      }
+    });
 
     const bNameIn = domH('input', { type: 'text', class: 'bt-lab-text-in', value: bc.bName, 'aria-label': 'Bag B name', oninput: function () { bc.bName = bNameIn.value; paintCmp(); } });
-    const bPriceIn = domH('input', { type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '0.5', value: String(bc.bPrice), 'aria-label': 'Bag B price', oninput: function () { const v = parseFloat(bPriceIn.value); if (Number.isFinite(v)) { bc.bPrice = Math.max(0, v); paintCmp(); } } });
-    const bGramsIn = domH('input', { type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '10', value: String(bc.bGrams), 'aria-label': 'Bag B weight grams', oninput: function () { const v = parseFloat(bGramsIn.value); if (Number.isFinite(v) && v >= 1) { bc.bGrams = Math.max(10, v); paintCmp(); } } });
+    const bPriceIn = domH('input', {
+      type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: '0.5', value: bc.bPrice != null ? String(bc.bPrice) : '', 'aria-label': 'Bag B price $',
+      oninput: function () {
+        const raw = String(bPriceIn.value || '').trim();
+        const v = parseFloat(raw);
+        bc.bPrice = (raw !== '' && Number.isFinite(v) && v >= 0) ? v : null;
+        paintCmp();
+      }
+    });
+    const bUnitSel = domH('select', {
+      class: 'bt-lab-select',
+      'aria-label': 'Bag B unit',
+      onchange: function () {
+        bc.bUnit = bUnitSel.value;
+        bc.bGrams = (Number.isFinite(bc.bDispVal) && bc.bDispVal > 0) ? unitToGrams(bc.bDispVal, bc.bUnit) : 0;
+        paintCmp();
+      }
+    }, ['g', 'oz', 'lb'].map(function (u) {
+      const opt = domH('option', { value: u, text: u });
+      if (bc.bUnit === u) opt.selected = true;
+      return opt;
+    }));
+    const bGramsIn = domH('input', {
+      type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: 'any', value: bc.bDispVal != null ? String(bc.bDispVal) : '', 'aria-label': 'Bag B bag size',
+      oninput: function () {
+        const raw = String(bGramsIn.value || '').trim();
+        const v = parseFloat(raw);
+        bc.bDispVal = (raw !== '' && Number.isFinite(v)) ? v : null;
+        bc.bGrams = (raw !== '' && Number.isFinite(v) && v > 0) ? unitToGrams(v, bc.bUnit) : 0;
+        paintCmp();
+      }
+    });
 
     function paintCmp() {
+      const gramsA = (Number.isFinite(bc.aDispVal) && bc.aDispVal > 0) ? unitToGrams(bc.aDispVal, bc.aUnit) : 0;
+      const gramsB = (Number.isFinite(bc.bDispVal) && bc.bDispVal > 0) ? unitToGrams(bc.bDispVal, bc.bUnit) : 0;
+      bc.aGrams = gramsA;
+      bc.bGrams = gramsB;
+      const aOk = Number.isFinite(bc.aPrice) && bc.aPrice >= 0 && gramsA > 0;
+      const bOk = Number.isFinite(bc.bPrice) && bc.bPrice >= 0 && gramsB > 0;
       const dose = Math.max(8, roi.doseG || 18);
       const pace = Math.max(6, labState.roastFresh.paceGPerDay || 18);
-      const cupsA = Math.max(1, bc.aGrams / dose);
-      const cupsB = Math.max(1, bc.bGrams / dose);
-      const rawPerCupA = bc.aPrice / cupsA;
-      const rawPerCupB = bc.bPrice / cupsB;
-      const freshWinG = 26 * pace;
-      const peakCupsA = Math.max(1, Math.min(bc.aGrams, freshWinG) / dose);
-      const peakCupsB = Math.max(1, Math.min(bc.bGrams, freshWinG) / dose);
-      const effPeakA = bc.aPrice / peakCupsA;
-      const effPeakB = bc.bPrice / peakCupsB;
-      const winner = effPeakA <= effPeakB ? (bc.aName || 'Bag A') : (bc.bName || 'Bag B');
+      const freshWinG = 35 * pace;
 
       cmpOut.textContent = '';
+      if (!aOk || !bOk) {
+        const msgA = aOk
+          ? ('$' + (bc.aPrice / Math.max(1, gramsA / dose)).toFixed(2) + '/cup \u00B7 $' + ((bc.aPrice / gramsA) * 100).toFixed(2) + '/100g')
+          : 'Enter price & size (> 0)';
+        const msgB = bOk
+          ? ('$' + (bc.bPrice / Math.max(1, gramsB / dose)).toFixed(2) + '/cup \u00B7 $' + ((bc.bPrice / gramsB) * 100).toFixed(2) + '/100g')
+          : 'Enter price & size (> 0)';
+        cmpOut.appendChild(domH('div', { class: 'bt-lab-metric-strip' },
+          domH('div', { class: 'bt-lab-kpi' },
+            domH('span', { text: 'Bag A' + (gramsA > 0 ? (' (' + Math.round(gramsA) + ' g)') : '') }),
+            domH('strong', { class: 'num-tab', text: msgA })
+          ),
+          domH('div', { class: 'bt-lab-kpi' },
+            domH('span', { text: 'Bag B' + (gramsB > 0 ? (' (' + Math.round(gramsB) + ' g)') : '') }),
+            domH('strong', { class: 'num-tab', text: msgB })
+          ),
+          domH('div', { class: 'bt-lab-kpi' },
+            domH('span', { text: 'Best Value' }),
+            domH('strong', { text: 'Waiting for valid bag inputs' })
+          )
+        ));
+        cmpTakeaway.set('Enter a valid price and bag size (> 0) for both Bag A and Bag B to compare $/100g and $/cup.', 'info');
+        return;
+      }
+
+      const cupsA = Math.max(1, gramsA / dose);
+      const cupsB = Math.max(1, gramsB / dose);
+      const rawPerCupA = bc.aPrice / cupsA;
+      const rawPerCupB = bc.bPrice / cupsB;
+      const per100gA = (bc.aPrice / gramsA) * 100;
+      const per100gB = (bc.bPrice / gramsB) * 100;
+      const peakCupsA = Math.max(1, Math.min(gramsA, freshWinG) / dose);
+      const peakCupsB = Math.max(1, Math.min(gramsB, freshWinG) / dose);
+      const effPeakA = bc.aPrice / peakCupsA;
+      const effPeakB = bc.bPrice / peakCupsB;
+      const winnerSlot = rawPerCupB <= rawPerCupA ? 'Bag B' : 'Bag A';
+      const winnerName = rawPerCupB <= rawPerCupA ? (bc.bName || 'Bag B') : (bc.aName || 'Bag A');
+      const savePerCup = Math.abs(rawPerCupA - rawPerCupB);
+
       cmpOut.appendChild(domH('div', { class: 'bt-lab-metric-strip' },
         domH('div', { class: 'bt-lab-kpi' },
-          domH('span', { text: bc.aName || 'Bag A' }),
-          domH('strong', { class: 'num-tab', text: '$' + rawPerCupA.toFixed(2) + '/cup ($' + effPeakA.toFixed(2) + ' fresh)' })
+          domH('span', { text: 'Bag A (' + Math.round(gramsA) + ' g)' }),
+          domH('strong', { class: 'num-tab', text: '$' + rawPerCupA.toFixed(2) + '/cup \u00B7 $' + per100gA.toFixed(2) + '/100g ($' + effPeakA.toFixed(2) + ' fresh)' })
         ),
         domH('div', { class: 'bt-lab-kpi' },
-          domH('span', { text: bc.bName || 'Bag B' }),
-          domH('strong', { class: 'num-tab', text: '$' + rawPerCupB.toFixed(2) + '/cup ($' + effPeakB.toFixed(2) + ' fresh)' })
+          domH('span', { text: 'Bag B (' + Math.round(gramsB) + ' g)' }),
+          domH('strong', { class: 'num-tab', text: '$' + rawPerCupB.toFixed(2) + '/cup \u00B7 $' + per100gB.toFixed(2) + '/100g ($' + effPeakB.toFixed(2) + ' fresh)' })
         ),
         domH('div', { class: 'bt-lab-kpi' },
-          domH('span', { text: 'Value Winner (@ ' + pace + 'g/d)' }),
-          domH('strong', { text: winner })
+          domH('span', { text: 'Best Value' }),
+          domH('strong', { text: winnerSlot + ' is cheaper' })
         )
       ));
-      const diffPeak = Math.abs(effPeakA - effPeakB);
-      const staleNoteA = bc.aGrams > freshWinG ? (' (' + Math.round(bc.aGrams - freshWinG) + ' g risks staling past 26d unless frozen)') : '';
-      const staleNoteB = bc.bGrams > freshWinG ? (' (' + Math.round(bc.bGrams - freshWinG) + ' g risks staling past 26d unless frozen)') : '';
+      const staleNoteA = gramsA > freshWinG ? (' (' + Math.round(gramsA - freshWinG) + ' g risks staling unless frozen)') : '';
+      const staleNoteB = gramsB > freshWinG ? (' (' + Math.round(gramsB - freshWinG) + ' g risks staling unless frozen)') : '';
       cmpTakeaway.set(
-        winner + ' is the better fresh-cup value by $' + diffPeak.toFixed(2) + '/cup at ' + pace + ' g/day (' + dose + ' g dose)' +
-        (effPeakA <= effPeakB ? staleNoteA : staleNoteB) + '.',
+        winnerSlot + ' (' + winnerName + ') is cheaper and the best value — save $' + savePerCup.toFixed(2) + '/cup at a ' + dose + ' g dose' +
+        (rawPerCupB <= rawPerCupA ? staleNoteB : staleNoteA) + '.',
         'good'
       );
     }
 
     cmpCard.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('scale-deck', { size: 20 }),
+        ic('calc-cost', { size: 22 }),
         domH('div', null,
-          domH('h3', { text: 'Compare 2 Bags Head-to-Head' }),
-          domH('p', { class: 'bt-lab-sub', text: 'Normalizes 200g / 250g / 12oz (340g) / 1kg bags by $/cup AND peak-freshness consumption pace' })
+          domH('h3', { text: 'Cost & 2-Bag Compare (g / oz / lb)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Normalizes g, oz, and lb bags by $/100g, $/cup, and stale bulk waste' })
         )
       )
     ));
     cmpCard.appendChild(buildWhatBox('What this tool does', [
-      'Roasters sell different bag weights (200 g, 250 g, 12 oz / 340 g, 1 kg). Enter two bags to compare both raw ',
+      'Roasters sell different bag weights (250 g, 12 oz, 1 lb, 2 lb, 1 kg). Enter two bags with any unit (g, oz, or lb) to compare exact ',
+      domH('strong', { text: '$/100g' }),
+      ', ',
       domH('strong', { text: '$/cup' }),
-      ' and ',
+      ', and ',
       domH('strong', { text: 'fresh $/cup' }),
-      ' — catching when a big bulk bag goes stale before you can finish it.'
+      '.'
     ]));
     cmpCard.appendChild(domH('div', { class: 'bt-bagcmp-grid' },
       domH('div', { class: 'bt-lab-subcard' },
-        domH('strong', { text: 'Bag A' }),
+        domH('div', { class: 'bt-lab-field-head' }, domH('strong', { text: 'Bag A' }), makeFieldHelpBtn('bagcmp')),
         aNameIn,
         domH('div', { class: 'bt-lab-inline-inputs' },
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Price ($)' }), aPriceIn),
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Size (g)' }), aGramsIn)
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag A Price ($)' }), aPriceIn),
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag A Size' }), aGramsIn),
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), aUnitSel)
         )
       ),
       domH('div', { class: 'bt-lab-subcard' },
-        domH('strong', { text: 'Bag B' }),
+        domH('div', { class: 'bt-lab-field-head' }, domH('strong', { text: 'Bag B' }), makeFieldHelpBtn('bagcmp')),
         bNameIn,
         domH('div', { class: 'bt-lab-inline-inputs' },
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Price ($)' }), bPriceIn),
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Size (g)' }), bGramsIn)
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag B Price ($)' }), bPriceIn),
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag B Size' }), bGramsIn),
+          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), bUnitSel)
         )
       )
     ));
@@ -9550,7 +10096,7 @@
 
     roiCard.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('spark-star', { size: 20 }),
+        ic('calc-cost', { size: 24 }),
         domH('div', null,
           domH('h3', { text: 'True Cup Cost, Cafe Savings & Gear Break-Even ROI' }),
           domH('p', { class: 'bt-lab-sub', text: 'Exact beans + dial-in waste + filter + water + milk cost per cup vs cafe spend & grinder/brewer payback' })
@@ -9567,11 +10113,12 @@
       ' break-even against cafe coffee.'
     ]));
     roiCard.appendChild(domH('div', { class: 'bt-ratio4-grid' },
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Retail price of your 250 g coffee bag' }, domH('span', { text: '250g Bag ($)' }), rBagPriceIn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'What you would otherwise pay at a coffee shop for one drink' }, domH('span', { text: 'Cafe Cup ($)' }), rCafePriceIn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Total spent on your grinder, kettle, scale, and brewer' }, domH('span', { text: 'Gear Spend ($)' }), rGearIn),
-      CK.vernierPill({
+      makeToolFieldBlock('250g Bag ($)', rBagPriceIn, 'cost', { title: 'Retail price of your 250 g coffee bag' }),
+      makeToolFieldBlock('Cafe Cup ($)', rCafePriceIn, 'cost', { title: 'What you would otherwise pay at a coffee shop for one drink' }),
+      makeToolFieldBlock('Gear Spend ($)', rGearIn, 'cost', { title: 'Total spent on your grinder, kettle, scale, and brewer' }),
+      CK.buildSliderStepperPair({
         label: 'Cups / Day',
+        helpKey: 'cost',
         title: 'How many cups you brew at home on an average day',
         value: roi.cupsPerDay,
         min: 0.5,
@@ -9582,7 +10129,7 @@
         compact: true,
         onChange: function (v) { roi.cupsPerDay = v; paintRoi(); }
       }),
-      CK.vernierPill({
+      CK.buildSliderStepperPair({
         label: 'Dial-In Waste',
         title: 'Grams of coffee lost per bag to grinder purging or sink-shot dial-in tries (e.g. 18 g = 1 wasted cup per bag)',
         value: roi.dialInWasteG != null ? roi.dialInWasteG : 18,
@@ -9632,23 +10179,53 @@
             : ((typeof GRINDERS !== 'undefined' && Array.isArray(GRINDERS) && GRINDERS.length)
                 ? GRINDERS
                 : (window.GRINDERS && Array.isArray(window.GRINDERS) ? window.GRINDERS : null)));
-      if (!src) return fallbackGrinders;
-      return src.filter(function (g) { return g && g.kind !== 'preground'; }).map(function (g) {
-        const mn = Number.isFinite(g.min) ? g.min : 1;
-        const mx = Number.isFinite(g.max) ? g.max : 40;
-        const uLo = Number.isFinite(g.umMin) ? g.umMin : 200;
-        const uHi = Number.isFinite(g.umMax) ? g.umMax : 1000;
-        return {
-          key: g.key || g.id || g.name,
-          name: g.name || g.key,
+      const curves = (typeof window !== 'undefined' && window.GRINDER_CURVES) ? window.GRINDER_CURVES : (typeof GRINDER_CURVES !== 'undefined' ? GRINDER_CURVES : null);
+      const pgMap = (typeof window !== 'undefined' && window.PREGROUND_PROFILES) ? window.PREGROUND_PROFILES : {};
+      const out = [];
+      const seenKeys = new Set();
+      (src || fallbackGrinders).forEach(function (g) {
+        if (!g) return;
+        const k = g.key || g.id || g.name;
+        if (!k || seenKeys.has(k)) return;
+        seenKeys.add(k);
+        const isPg = g.kind === 'preground' || /^preground/.test(String(k));
+        const mn = Number.isFinite(g.min) ? g.min : (isPg ? 1 : 1);
+        const mx = Number.isFinite(g.max) ? g.max : (isPg ? 1 : 40);
+        const cv = curves && (curves[g.key] || curves[g.id]);
+        const uLo = Number.isFinite(g.umMin) ? g.umMin : (cv && Number.isFinite(cv.minUm) ? cv.minUm : (isPg ? 600 : 200));
+        const uHi = Number.isFinite(g.umMax) ? g.umMax : (cv && Number.isFinite(cv.maxUm) ? cv.maxUm : (isPg ? 600 : 1000));
+        const rawName = String(g.name || k);
+        const dispName = k === 'fellow-ode-gen2' ? 'Fellow Ode Gen 2 (Brew Grinder)' : rawName;
+        out.push({
+          key: k,
+          name: dispName,
           unit: g.unit || 'steps',
+          isPreground: isPg,
           min: mn,
           max: mx,
           umZero: uLo - mn * ((uHi - uLo) / Math.max(1, mx - mn)),
           umPerStep: (uHi - uLo) / Math.max(0.5, mx - mn),
           raw: g
-        };
+        });
       });
+      Object.keys(pgMap).forEach(function (pgKey) {
+        if (seenKeys.has(pgKey)) return;
+        seenKeys.add(pgKey);
+        const pg = pgMap[pgKey] || {};
+        const d50 = Number(pg.d50Um || pg.medianUm || 620);
+        out.push({
+          key: pgKey,
+          name: pg.label || pg.name || ('Preground: ' + pgKey.replace(/^preground-/, '').replace(/-/g, ' ')),
+          unit: 'fixed',
+          isPreground: true,
+          min: 1,
+          max: 1,
+          umZero: d50,
+          umPerStep: 0,
+          raw: pg
+        });
+      });
+      return out.length ? out : fallbackGrinders;
     }
 
     const gList = getGrinderList();
@@ -9656,24 +10233,40 @@
     if (!gList.some(function (g) { return g.key === gl.toKey; })) gl.toKey = (gList[5] || gList[1] || gList[0]).key;
 
     const fromSel = domH('select', {
+      id: 'bt-grinder-from-sel',
       class: 'bt-lab-select',
       style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
       'aria-label': 'Source grinder'
     });
     const toSel = domH('select', {
+      id: 'bt-grinder-to-sel',
       class: 'bt-lab-select',
       style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
       'aria-label': 'Target grinder',
       onchange: function () { gl.toKey = toSel.value; paintGrinder(); }
     });
-    gList.forEach(function (g) {
-      const o1 = domH('option', { value: g.key, text: g.name });
-      if (g.key === gl.fromKey) o1.selected = true;
-      fromSel.appendChild(o1);
-      const o2 = domH('option', { value: g.key, text: g.name });
-      if (g.key === gl.toKey) o2.selected = true;
-      toSel.appendChild(o2);
-    });
+    const realGrinders = gList.filter(function (g) { return !g.isPreground; });
+    const pgGrinders = gList.filter(function (g) { return g.isPreground; });
+    function populateGrinderSelect(selEl, selectedKey) {
+      const grpMain = domH('optgroup', { label: 'Grinders (' + realGrinders.length + ')' });
+      realGrinders.forEach(function (g) {
+        const o = domH('option', { value: g.key, text: g.name });
+        if (g.key === selectedKey) o.selected = true;
+        grpMain.appendChild(o);
+      });
+      selEl.appendChild(grpMain);
+      if (pgGrinders.length) {
+        const grpPg = domH('optgroup', { label: 'Preground Profiles (' + pgGrinders.length + ')' });
+        pgGrinders.forEach(function (g) {
+          const o = domH('option', { value: g.key, text: g.name });
+          if (g.key === selectedKey) o.selected = true;
+          grpPg.appendChild(o);
+        });
+        selEl.appendChild(grpPg);
+      }
+    }
+    populateGrinderSelect(fromSel, gl.fromKey);
+    populateGrinderSelect(toSel, gl.toKey);
 
     const gInitFrom = gList.find(function (x) { return x.key === gl.fromKey; }) || gList[0];
     const fromSetIn = domH('input', {
@@ -9730,7 +10323,8 @@
 
     function settingToUm(g, setting, opts) {
       const aNow = getApp() || {};
-      const mKey = 'v60';
+      const normProg = (setting - g.min) / Math.max(1, g.max - g.min);
+      const mKey = normProg <= 0.30 ? 'espresso' : (normProg >= 0.72 ? 'press' : 'v60');
       const customCal = (opts && opts.ignoreCustom) ? null : getCustomCalibFor(g.key);
       if (customCal) {
         return clamp(customCal.d0OffsetUm + setting * customCal.slopeM, 120, 1400, 580);
@@ -9750,8 +10344,11 @@
     }
 
     function umToSettingInfo(g, um) {
+      if (g.isPreground) {
+        return { num: 1, display: 'Fixed Preground (~' + Math.round(g.umZero) + ' \u00B5m)', preground: true };
+      }
       const aNow = getApp() || {};
-      const mKey = um < 320 ? 'espresso' : (um > 820 ? 'french_press' : 'v60');
+      const mKey = um < 320 ? 'espresso' : (um > 820 ? 'press' : 'v60');
       const customCal = getCustomCalibFor(g.key);
       const normGKey = String(g.key || '').toLowerCase().replace(/_/g, '-');
       const calib = customCal || resolveGrinderCalib(aNow, normGKey);
@@ -9760,7 +10357,7 @@
           const res = window.BTCoreV6.psd.mapMicronsToGrinder(um, g.key, calib, mKey);
           if (res) {
             if (res.incompatible) {
-              return { num: null, display: res.display || res.shortDisplay || 'Incompatible', incompatible: true };
+              return { num: null, display: res.display || res.shortDisplay || 'Incompatible (filter-only burr floor)', incompatible: true };
             }
             const num = res.clicks != null ? res.clicks : res.setting;
             const uLbl = fmtGrinderUnit(g.unit, num);
@@ -10154,6 +10751,10 @@
       }
 
       outBox.appendChild(domH('div', { class: 'bt-studio-readout-banner' },
+        targetInfo.incompatible ? domH('div', { class: 'bt-milk-verdict is-warn', id: 'bt-grinder-incompatible-card', style: 'margin-bottom:8px' },
+          domH('strong', { text: 'Incompatible (filter-only burr floor)' }),
+          domH('p', { text: '~' + d50Um + ' \u00B5m is finer than ' + gTo.name + '\u2019s burr floor (' + targetDisp + '). Select a finer espresso-capable grinder or raise your source setting.' })
+        ) : null,
         domH('div', { class: 'bt-lab-chip-row', style: 'margin-bottom:6px' },
           domH('span', {
             class: 'bt-epistemic-pill is-verified num-tab bt-grinder-band-pill',
@@ -10170,8 +10771,9 @@
           domH('strong', {
             text: sameGrinder
               ? ('Same Grinder (' + gFrom.name + ' @ ' + (hasInput ? (gl.fromSetting + ' ' + fmtGrinderUnit(gFrom.unit, gl.fromSetting)) : 'Omni D50') + ' · ~' + d50Um + ' \u00B5m) — select a different grinder to translate.')
-              : (gFrom.name + ' @ ' + (hasInput ? (gl.fromSetting + ' ' + fmtGrinderUnit(gFrom.unit, gl.fromSetting)) : 'Omni D50') + ' (~' + d50Um + ' \u00B5m D50)  \u2192  ' +
-                  gTo.name + ' @ ' + targetDisp)
+              : (targetInfo.incompatible
+                ? ('Incompatible (filter-only burr floor): ' + gFrom.name + ' @ ' + (hasInput ? (gl.fromSetting + ' ' + fmtGrinderUnit(gFrom.unit, gl.fromSetting)) : 'Omni D50') + ' (~' + d50Um + ' \u00B5m) \u2192 ' + gTo.name)
+                : (gFrom.name + ' @ ' + (hasInput ? (gl.fromSetting + ' ' + fmtGrinderUnit(gFrom.unit, gl.fromSetting)) : 'Omni D50') + ' (~' + d50Um + ' \u00B5m D50)  \u2192  ' + gTo.name + ' @ ' + targetDisp))
           })
         ),
         domH('p', {
@@ -10227,7 +10829,7 @@
         ic('grinder-burr', { size: 22 }),
         domH('div', null,
           domH('h3', { text: 'Cross-Grinder Click Translator & DiFluid Omni D50 Calibration' }),
-          domH('p', { class: 'bt-lab-sub', text: 'Translate any recipe click/dial or live Omni D50 micron scan across ' + gList.length + ' grinders' })
+          domH('p', { class: 'bt-lab-sub', text: 'Translate any recipe click/dial or live Omni D50 micron scan across ' + realGrinders.length + ' grinders + ' + pgGrinders.length + ' preground profiles' })
         )
       ),
       epistemicBadge('calibrated_biophysics')
@@ -10243,10 +10845,18 @@
       class: 'bt-lab-inline-inputs bt-grinder-translator-grid',
       style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end;'
     },
-      domH('label', { class: 'bt-lab-field-lbl', title: 'The grinder that your recipe or current click number came from' }, domH('span', { text: 'From Grinder' }), fromSel),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'Current click, dial, or step number on the From Grinder' }, domH('span', { text: 'Setting' }), fromSetIn),
+      makeToolFieldBlock('From Grinder', fromSel, 'grinder', {
+        forId: 'bt-grinder-from-sel',
+        title: 'The grinder that your recipe or current click number came from'
+      }),
+      makeToolFieldBlock('Setting', fromSetIn, 'grind', {
+        title: 'Current click, dial, or step number on the From Grinder'
+      }),
       domH('div', { class: 'bt-lab-field-lbl', title: 'Flip source and target grinders while preserving particle size' }, domH('span', { text: 'Direction' }), swapGrindersBtn),
-      domH('label', { class: 'bt-lab-field-lbl', title: 'The grinder on your counter that you want the equivalent setting for' }, domH('span', { text: 'Translate To' }), toSel)
+      makeToolFieldBlock('Translate To', toSel, 'grinder', {
+        forId: 'bt-grinder-to-sel',
+        title: 'The grinder on your counter that you want the equivalent setting for'
+      })
     ));
     card.appendChild(outBox);
     card.appendChild(grinderTakeaway.el);
@@ -10292,276 +10902,745 @@
     const wrap = domH('div', { class: 'bt-studio-stack' });
     wrap.appendChild(renderHardwareBench(true, 'studio'));
     wrap.appendChild(buildGrinderTranslatorCard());
-    wrap.appendChild(buildStudioAgtronAndFreshness());
+    wrap.appendChild(buildOmniAgtronMeterCard());
     return wrap;
   }
 
   /* ==========================================================================
-   * TAB 3 ('lab') & SHEET ('ble-devices') RENDERERS
-   *   - 52px Compact Hardware Status Bar (ZERO 1,250px BLE header above Studio 1!)
-   *   - Single-row horizontal 5-Studio Pill Bar
+   * MULTI-BOWL CUPPING TABLE (Moved cleanly from Learn 11 to Tools 09)
+   *   - Starts 100% BLANK (no 84.25 pre-score, 0 disabled lockouts)
+   *   - 5 Bowls: Bowl 1 (A) .. Bowl 5 (E), 1-9 CVA scale & 8 trait sliders
    * ========================================================================== */
-  const STUDIO_TABS = [
-    {
-      id: 'ey',
-      label: '1. Touch-to-Brew Chart',
-      icon: 'refract-prism',
-      kicker: 'Studio 1 of 5 · Extraction & Strength',
-      intro: 'Tap or drag your target %EY x %TDS sweet spot, read DiFluid R2 %TDS, and load the exact dose & water straight to Step 3.',
-      jumps: [{ id: 'bt-studio-ey', label: 'Sweet-Spot Chart' }, { id: 'bt-lab-r2-live-bar', label: 'R2 %TDS & %EY' }],
-      build: buildStudioBrewControl
-    },
-    {
-      id: 'rescue',
-      label: '2. Rescue & Mug Fix',
-      icon: 'spark-star',
-      kicker: 'Studio 2 of 5 · Cup Rescue & Pour Waves',
-      intro: 'Fix a bitter, sour, or watery mug right now — or tune 3-Wave extraction timing & carafe cutoff gate for your next pour.',
-      jumps: [{ id: 'bt-studio-mug-rescue', label: 'In-Mug Rescue' }, { id: 'bt-studio-waves', label: '3-Wave Cutoff' }],
-      build: buildStudioRescueHub
-    },
-    {
-      id: 'water',
-      label: '3. Water & Ratio',
-      icon: 'water-drop',
-      kicker: 'Studio 3 of 5 · Water, Ratio & Vessel',
-      intro: 'Dial in GH/KH water chemistry, solve 4-anchor dose/water/yield ratios, and plan Flash-Iced or steamed milk drinks.',
-      jumps: [{ id: 'bt-studio-water', label: 'Water & Minerals' }, { id: 'bt-studio-ratio-yield', label: '4-Anchor Ratio' }, { id: 'bt-studio-vessel', label: 'Carafe & Milk' }],
-      build: buildStudioWaterAndRatioHub
-    },
-    {
-      id: 'caffeine',
-      label: '4. Caffeine & Cost',
-      icon: 'moon-dark',
-      kicker: 'Studio 4 of 5 · Circadian PK & Cost ROI',
-      intro: 'Protect deep sleep with your daily caffeine budget & cutoff time, compare bag freshness/value, and track gear payback.',
-      jumps: [{ id: 'bt-studio-caffeine', label: 'Caffeine & Cutoff' }, { id: 'bt-studio-bagcmp', label: 'Compare 2 Bags' }, { id: 'bt-studio-cost-roi', label: 'True Cup ROI' }],
-      build: buildStudioCaffeineAndCostHub
-    },
-    {
-      id: 'devices',
-      label: '5. Bluetooth & Grinder Lab',
-      icon: 'ble-wave',
-      kicker: 'Studio 5 of 5 · BLE Gear, Grinder & Agtron',
-      intro: 'Connect 15+ WebBLE scales, refractometers & kettles, swap & translate clicks across grinders, and check Agtron roast freshness.',
-      jumps: [{ id: 'bt-studio-grinder-lab', label: 'Grinder Translator' }, { id: 'bt-studio-agtron', label: 'Agtron & Freshness' }],
-      build: buildStudioBluetoothAndGrinderHub
-    }
+  const CUP_TRAITS_09 = [
+    { key: 'fragrance', name: 'Fragrance (Dry)' },
+    { key: 'aroma', name: 'Aroma (Wet)' },
+    { key: 'flavor', name: 'Flavor' },
+    { key: 'aftertaste', name: 'Aftertaste' },
+    { key: 'acidity', name: 'Acidity' },
+    { key: 'sweetness', name: 'Sweetness' },
+    { key: 'mouthfeel', name: 'Mouthfeel' },
+    { key: 'overall', name: 'Overall' }
   ];
 
-  function normalizeStudioId(rawId) {
-    if (rawId === 'waves') return 'rescue';
-    if (rawId === 'vessel') return 'water';
-    if (rawId === 'agtron') return 'devices';
-    return rawId || 'ey';
+  function makeBlankCupBowl(idx) {
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    return {
+      idx: idx,
+      num: idx + 1,
+      letter: letters[idx] || String(idx + 1),
+      coffee: '',
+      roaster: '',
+      notes: '',
+      hVals: [null, null, null, null, null, null, null, null],
+      touched: false,
+      score: null
+    };
   }
 
-  function buildCompactHardwareBar(onJumpDevices) {
-    const ble = window.BTBle || {};
-    const statusDot = domH('span', { class: 'bt-hw-dot' });
-    const statusTxt = domH('span', { class: 'bt-hw-status-txt num-tab', text: 'Bluetooth Ready' });
-    const quickReadR2Btn = domH('button', {
-      type: 'button',
-      id: 'bt-hw-bar-r2-read-btn',
-      class: 'bt-hw-sim-pill',
-      hidden: true,
-      title: 'Trigger DiFluid R2 Refractometer Reading',
-      onclick: function () {
-        const b = window.BTBle || ble;
-        if (typeof b.triggerRefractometerRead === 'function') {
-          Promise.resolve(b.triggerRefractometerRead()).catch(function () {});
-        }
-      }
-    }, 'Read R2 Now');
+  const cupToolState = {
+    activeIdx: 0,
+    bowlSizeMl: 200,
+    quickSca: false,
+    bowls: [0, 1, 2, 3, 4].map(makeBlankCupBowl),
+    saveBanner: ''
+  };
 
-    function syncHwStatus() {
-      const st = getBleStateSafe();
-      const simOn = !!st.simulatorActive;
-      const scOn = !!(st.scaleConnected || (st.scale && st.scale.connected));
-      const prOn = !!(st.pressureConnected || (st.pressure && st.pressure.connected));
-      const r2On = !!(st.refractometerConnected || (st.refractometer && st.refractometer.connected));
-      const omOn = !!(st.omniConnected || (st.omni && st.omni.connected));
-      const ktOn = !!st.kettleConnected;
-      const xbOn = !!st.xbloomConnected;
-      const r2Tds = (st.refractometer && st.refractometer.tds) || st.lastTds || labState.bc.measTds;
-      const anyLive = scOn || prOn || r2On || omOn || ktOn || xbOn || simOn || r2Tds > 0;
-      setClassIfChanged(statusDot, 'bt-hw-dot' + (anyLive ? ' is-live' : ''));
-      const parts = [];
-      if (scOn) parts.push(Number((st.scale && st.scale.weightG != null ? st.scale.weightG : st.weightG) || 0).toFixed(1) + ' g');
-      if (prOn && (st.pressureConnected || +st.pressureBar > 0.1)) parts.push(Number((st.pressure && st.pressure.bar != null ? st.pressure.bar : st.pressureBar) || 0).toFixed(1) + ' bar');
-      if (r2Tds > 0) parts.push(Number(r2Tds).toFixed(2) + '% TDS');
-      else if (r2On) parts.push('R2 Ready');
-      if (omOn || labState.omniLive.d50Um) {
-        parts.push(labState.omniLive.d50Um ? ('D50 ' + Math.round(labState.omniLive.d50Um) + ' \u00B5m') : 'Omni Live');
+  function readAcademySafe09() {
+    try {
+      if (typeof window.readAcademyState === 'function') return window.readAcademyState();
+      if (window.BTStorage && typeof window.BTStorage.readAcademyState === 'function') return window.BTStorage.readAcademyState();
+    } catch (_) {}
+    return null;
+  }
+
+  function writeAcademySafe09(st) {
+    try {
+      if (typeof window.writeAcademyState === 'function') return window.writeAcademyState(st);
+      if (window.BTStorage && typeof window.BTStorage.writeAcademyState === 'function') return window.BTStorage.writeAcademyState(st);
+    } catch (_) {}
+    return null;
+  }
+
+  function fmtCvaVal09(v) {
+    return Number(v).toFixed(2).replace(/\.?0+$/, '');
+  }
+
+  function hydrateCupToolState() {
+    const ac = readAcademySafe09();
+    const ct = ac && ac.cuppingTable && typeof ac.cuppingTable === 'object' ? ac.cuppingTable : null;
+    if (!ct) return;
+    cupToolState.activeIdx = clamp(parseInt(ct.activeIdx, 10) || 0, 0, 4, 0);
+    const ml = Number(ct.bowlSizeMl);
+    cupToolState.bowlSizeMl = (ml === 150 || ml === 200 || ml === 250) ? ml : 200;
+    cupToolState.quickSca = !!ct.quickSca;
+    const rawBowls = Array.isArray(ct.bowls) ? ct.bowls : [];
+    cupToolState.bowls = [0, 1, 2, 3, 4].map(function (i) {
+      const base = makeBlankCupBowl(i);
+      const src = rawBowls[i] && typeof rawBowls[i] === 'object' ? rawBowls[i] : null;
+      if (!src) return base;
+      base.coffee = typeof src.coffee === 'string' ? src.coffee.slice(0, 80) : '';
+      base.roaster = typeof src.roaster === 'string' ? src.roaster.slice(0, 80) : '';
+      base.notes = typeof src.notes === 'string' ? src.notes.slice(0, 240) : '';
+      const hv = Array.isArray(src.hVals) ? src.hVals : [];
+      let any = false;
+      base.hVals = [0, 1, 2, 3, 4, 5, 6, 7].map(function (k) {
+        const val = hv[k];
+        if (val != null && Number.isFinite(Number(val))) {
+          any = true;
+          return clamp(Math.round(Number(val) * 4) / 4, 1, 9, 5);
+        }
+        return null;
+      });
+      base.touched = !!(src.touched || any);
+      base.score = base.touched ? computeBlankSafeCvaScore(base) : null;
+      return base;
+    });
+  }
+
+  function persistCupToolState(forceClear) {
+    const prev = readAcademySafe09() || {};
+    const nextCt = forceClear ? null : {
+      activeIdx: cupToolState.activeIdx,
+      bowlSizeMl: cupToolState.bowlSizeMl,
+      quickSca: !!cupToolState.quickSca,
+      bowls: cupToolState.bowls.map(function (bw) {
+        return {
+          idx: bw.idx,
+          num: bw.num,
+          letter: bw.letter,
+          coffee: String(bw.coffee || '').slice(0, 80),
+          roaster: String(bw.roaster || '').slice(0, 80),
+          notes: String(bw.notes || '').slice(0, 240),
+          hVals: bw.hVals.slice(0, 8),
+          touched: !!bw.touched,
+          score: bw.touched ? computeBlankSafeCvaScore(bw) : null
+        };
+      })
+    };
+    writeAcademySafe09(Object.assign({}, prev, { cuppingTable: nextCt }));
+  }
+
+  function computeBlankSafeCvaScore(bowl) {
+    if (!bowl || !Array.isArray(bowl.hVals)) return null;
+    const vals = bowl.hVals.filter(function (v) { return Number.isFinite(v) && v >= 1 && v <= 9; });
+    if (!vals.length) return null;
+    const avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+    return +clamp(60 + ((avg - 1) / 8) * 40, 60, 100, 60).toFixed(2);
+  }
+
+  function buildMultiBowlCuppingToolCard() {
+    hydrateCupToolState();
+    const card = domH('section', { class: 'bt-studio-card', id: 'bt-studio-cupping' });
+    const tabBar = domH('div', { class: 'bt-lab-chip-row', role: 'tablist', 'aria-label': 'Cupping Bowls 1 to 5' });
+    const bowlBody = domH('div', { class: 'bt-cupping-bowl-body' });
+    const histBody = domH('div', { class: 'bt-cupping-hist-body' });
+
+    function paintBowlUI() {
+      tabBar.textContent = '';
+      cupToolState.bowls.forEach(function (b, bi) {
+        const active = cupToolState.activeIdx === bi;
+        const badge = b.touched && b.score != null ? (' \u00B7 ' + b.score.toFixed(1)) : '';
+        tabBar.appendChild(domH('button', {
+          type: 'button',
+          role: 'tab',
+          class: 'bt-lab-chip' + (active ? ' is-active' : ''),
+          'aria-selected': String(active),
+          'data-bowl': String(b.num),
+          onclick: function () {
+            cupToolState.activeIdx = bi;
+            CK.haptic('tick');
+            persistCupToolState();
+            paintBowlUI();
+          }
+        }, 'Bowl ' + b.num + ' (' + b.letter + ')' + badge));
+      });
+
+      const b = cupToolState.bowls[cupToolState.activeIdx] || cupToolState.bowls[0];
+      const liveScore = b.touched ? computeBlankSafeCvaScore(b) : null;
+      b.score = liveScore;
+
+      const scoreReadout = domH('div', { class: 'bt-studio-readout-banner', id: 'bt-cupping-total-readout' },
+        domH('div', { class: 'bt-studio-human-line num-tab' },
+          domH('strong', {
+            text: liveScore != null
+              ? ('Bowl ' + b.num + ' (' + b.letter + ') Total Score: ' + liveScore.toFixed(2) + ' / 100')
+              : ('Bowl ' + b.num + ' (' + b.letter + ') Total Score: Not scored yet — tap 1 to 9 below')
+          })
+        ),
+        domH('p', {
+          class: 'bt-lab-hint',
+          text: cupToolState.quickSca
+            ? 'Quick SCA mode: tap 1–9 or ±0.25 to score overall impression fast (toggle Quick SCA off for all 8 traits).'
+            : 'SCA CVA 1–9 affective intensity (0.25 precision). Leave untouched bowls blank; each bowl scores independently.'
+        })
+      );
+
+      const validTraitVals = b.hVals.filter(function (v) { return Number.isFinite(v) && v >= 1 && v <= 9; });
+      const curOverallAvg = validTraitVals.length
+        ? (validTraitVals.reduce(function (acc, v) { return acc + v; }, 0) / validTraitVals.length)
+        : null;
+
+      function stepOverallQuarter(delta) {
+        const base = curOverallAvg != null ? curOverallAvg : 5.0;
+        b.touched = true;
+        if (!validTraitVals.length) {
+          const nextInit = clamp(Math.round((base + delta) * 4) / 4, 1, 9, 5);
+          b.hVals = b.hVals.map(function () { return nextInit; });
+        } else {
+          b.hVals = b.hVals.map(function (v) {
+            const seed = v != null ? v : base;
+            return clamp(Math.round((seed + delta) * 4) / 4, 1, 9, 5);
+          });
+        }
+        b.score = computeBlankSafeCvaScore(b);
+        CK.haptic('tick');
+        persistCupToolState();
+        paintBowlUI();
       }
-      if (ktOn) parts.push('Kettle ' + (st.kettleTempC != null ? fmtTempPref(+st.kettleTempC, 0) : 'On'));
-      if (xbOn) parts.push('xBloom ' + (st.xbloomStage || 'Ready'));
-      const vwNow = (typeof window !== 'undefined' && window.innerWidth > 0) ? window.innerWidth : 1024;
-      const idleStatusTxt = vwNow < 580
-        ? 'BLE Standby'
-        : (vwNow < 780 ? 'Scale / R2 / Omni Standby' : 'Scale / Pressure / R2 / Omni / Kettle Standby');
-      setTextIfChanged(statusTxt, parts.length ? ('Live: ' + parts.join(' \u00B7 ')) : idleStatusTxt);
-      quickReadR2Btn.hidden = !(r2On || simOn);
-      return barRoot && barRoot.isConnected;
+
+      const quickScoreRow = domH('div', { class: 'bt-lab-chip-row', role: 'group', 'aria-label': 'Quick Score 1 to 9 for Bowl ' + b.num },
+        [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) {
+          const allSame = b.touched && b.hVals.every(function (v) { return v != null && Math.abs(v - n) < 0.01; });
+          return domH('button', {
+            type: 'button',
+            class: 'bt-lab-chip bt-cupping-score-pill' + (allSame ? ' is-active' : ''),
+            'data-score': String(n),
+            'aria-label': 'Score ' + n + ' out of 9',
+            'aria-pressed': String(allSame),
+            onclick: function () {
+              b.touched = true;
+              b.hVals = b.hVals.map(function () { return n; });
+              b.score = computeBlankSafeCvaScore(b);
+              CK.haptic('tick');
+              persistCupToolState();
+              paintBowlUI();
+            }
+          }, String(n));
+        }),
+        domH('div', { class: 'bt-cupping-quarter-row' },
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-sm',
+            'data-overall-step': '-0.25',
+            'aria-label': 'Decrease Overall Score by 0.25',
+            onclick: function () { stepOverallQuarter(-0.25); }
+          }, '-0.25'),
+          domH('strong', {
+            class: 'num-tab',
+            style: 'min-width:52px;text-align:center',
+            text: curOverallAvg != null ? (fmtCvaVal09(Math.round(curOverallAvg * 4) / 4) + ' / 9') : '--'
+          }),
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-sm',
+            'data-overall-step': '+0.25',
+            'aria-label': 'Increase Overall Score by 0.25',
+            onclick: function () { stepOverallQuarter(0.25); }
+          }, '+0.25')
+        )
+      );
+
+      const nameIn = domH('input', {
+        type: 'text',
+        class: 'bt-lab-text-in',
+        value: b.coffee,
+        placeholder: 'Coffee name for Bowl ' + b.num + ' (' + b.letter + ') (optional)...',
+        'aria-label': 'Bowl ' + b.num + ' coffee name',
+        oninput: function () {
+          b.coffee = nameIn.value;
+          persistCupToolState();
+        }
+      });
+
+      const traitsGrid = domH('div', { class: 'bt-cupping-traits-grid' },
+        CUP_TRAITS_09.map(function (tr, ti) {
+          const curVal = b.hVals[ti];
+          const valSpan = domH('strong', { class: 'num-tab', text: curVal != null ? (fmtCvaVal09(curVal) + ' / 9') : '--' });
+          const rng = domH('input', {
+            type: 'range',
+            class: 'bt-slider-range',
+            min: '1',
+            max: '9',
+            step: '0.25',
+            value: curVal != null ? String(curVal) : '5',
+            'aria-label': 'Bowl ' + b.num + ' ' + tr.name,
+            oninput: function () {
+              const nv = parseFloat(rng.value);
+              if (Number.isFinite(nv)) {
+                applyTraitVal(nv);
+              }
+            }
+          });
+          function applyTraitVal(nv) {
+            b.touched = true;
+            b.hVals[ti] = clamp(Math.round(nv * 4) / 4, 1, 9, 5);
+            b.score = computeBlankSafeCvaScore(b);
+            rng.value = String(b.hVals[ti]);
+            valSpan.textContent = fmtCvaVal09(b.hVals[ti]) + ' / 9';
+            const strong = scoreReadout.querySelector('strong');
+            if (strong && b.score != null) {
+              strong.textContent = 'Bowl ' + b.num + ' (' + b.letter + ') Total Score: ' + b.score.toFixed(2) + ' / 100';
+            }
+            const activeTab = tabBar.querySelector('[data-bowl="' + b.num + '"]');
+            if (activeTab && b.score != null) {
+              activeTab.textContent = 'Bowl ' + b.num + ' (' + b.letter + ') \u00B7 ' + b.score.toFixed(1);
+            }
+            persistCupToolState();
+          }
+          function stepTrait(delta) {
+            const base = b.hVals[ti] != null ? b.hVals[ti] : 5.0;
+            CK.haptic('tick');
+            applyTraitVal(base + delta);
+          }
+          return domH('div', { class: 'bt-cupping-trait-row', 'data-trait': tr.key },
+            domH('div', { class: 'bt-cupping-trait-head' },
+              domH('span', { class: 'bt-stepper-pair-lhs' },
+                domH('span', { text: tr.name }),
+                makeFieldHelpBtn('cva_' + tr.key)
+              ),
+              valSpan
+            ),
+            domH('div', { class: 'bt-cupping-quarter-row' },
+              domH('button', {
+                type: 'button',
+                class: 'bt-lab-btn is-sm',
+                'data-trait-step': tr.key + ':-0.25',
+                'aria-label': 'Decrease ' + tr.name + ' by 0.25',
+                onclick: function () { stepTrait(-0.25); }
+              }, '-0.25'),
+              domH('div', { style: 'flex:1 1 90px;min-width:0' }, rng),
+              domH('button', {
+                type: 'button',
+                class: 'bt-lab-btn is-sm',
+                'data-trait-step': tr.key + ':+0.25',
+                'aria-label': 'Increase ' + tr.name + ' by 0.25',
+                onclick: function () { stepTrait(0.25); }
+              }, '+0.25')
+            )
+          );
+        })
+      );
+      if (cupToolState.quickSca) traitsGrid.hidden = true;
+
+      const quickScaChip = domH('button', {
+        type: 'button',
+        class: 'bt-lab-chip bt-quick-sca-chip' + (cupToolState.quickSca ? ' is-active' : ''),
+        'aria-pressed': String(!!cupToolState.quickSca),
+        onclick: function () {
+          cupToolState.quickSca = !cupToolState.quickSca;
+          CK.haptic('tick');
+          persistCupToolState();
+          paintBowlUI();
+        }
+      }, 'Quick SCA');
+
+      const bowlWrap = domH('div', { class: 'bt-bowl-card bt-lab-subcard', 'data-bowl': String(b.num) },
+        domH('div', { class: 'bt-lab-card-head' },
+          domH('strong', { text: 'Bowl ' + b.num + ' (' + b.letter + ')' }),
+          domH('div', { class: 'bt-lab-chip-row' },
+            [150, 200, 250].map(function (ml) {
+              return domH('button', {
+                type: 'button',
+                class: 'bt-lab-chip' + (cupToolState.bowlSizeMl === ml ? ' is-active' : ''),
+                onclick: function () {
+                  cupToolState.bowlSizeMl = ml;
+                  persistCupToolState();
+                  paintBowlUI();
+                }
+              }, ml + ' mL (' + (ml * 0.055).toFixed(1) + ' g)');
+            }),
+            quickScaChip
+          )
+        ),
+        nameIn,
+        scoreReadout,
+        domH('div', { class: 'bt-lab-field-lbl' },
+          domH('div', { class: 'bt-lab-field-head' },
+            domH('span', { text: 'Overall Quick Score (1\u20139 Scale)' }),
+            makeFieldHelpBtn('cupping')
+          ),
+          quickScoreRow
+        ),
+        traitsGrid,
+        domH('div', { class: 'bt-lab-btn-row', style: 'margin-top:8px' },
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-primary',
+            onclick: function () {
+              const scored = cupToolState.bowls.filter(function (bw) { return bw.touched && computeBlankSafeCvaScore(bw) != null; });
+              if (!scored.length) {
+                notify('Score at least 1 bowl (1–9) before saving to your Journal.');
+                return;
+              }
+              const st = window.BTStorage || {};
+              if (typeof st.buildRow === 'function' && typeof st.keepInBrowser === 'function') {
+                scored.forEach(function (bw) {
+                  const sc = computeBlankSafeCvaScore(bw);
+                  const row = st.buildRow({
+                    id: 'cup_' + Date.now() + '_' + bw.num,
+                    coffee_name: bw.coffee || ('Cupping Bowl ' + bw.num + ' (' + bw.letter + ')'),
+                    brew_method: 'cupping',
+                    score_kind: 'cva_affective',
+                    total_score: sc,
+                    general_notes: bw.notes || ('CVA 1-9 multi-bowl session (' + cupToolState.bowlSizeMl + ' mL)')
+                  });
+                  st.keepInBrowser(row);
+                });
+              }
+              cupToolState.saveBanner = 'Saved ' + scored.length + ' scored cupping bowl(s) to Journal!';
+              CK.haptic('celebrate');
+              notify(cupToolState.saveBanner);
+              persistCupToolState();
+              paintBowlUI();
+            }
+          }, 'Save Scored Bowls to Journal'),
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn',
+            onclick: function () {
+              cupToolState.bowls = [0, 1, 2, 3, 4].map(makeBlankCupBowl);
+              cupToolState.activeIdx = 0;
+              cupToolState.bowlSizeMl = 200;
+              cupToolState.quickSca = false;
+              cupToolState.saveBanner = '';
+              persistCupToolState(true);
+              paintBowlUI();
+            }
+          }, 'Clear All 5 Bowls')
+        ),
+        cupToolState.saveBanner ? domH('p', { class: 'bt-lab-hint', text: cupToolState.saveBanner }) : null
+      );
+
+      bowlBody.textContent = '';
+      bowlBody.appendChild(bowlWrap);
+
+      histBody.textContent = '';
+      const stH = window.BTStorage || {};
+      const hist = typeof stH.getHistory === 'function' ? stH.getHistory() : null;
+      const cupRows = (hist && Array.isArray(hist.objs) ? hist.objs : []).filter(function (r) {
+        return r && (String(r.brew_method || '').toLowerCase() === 'cupping' || String(r.score_kind || '').toLowerCase() === 'cva_affective');
+      });
+      if (cupRows.length) {
+        histBody.appendChild(domH('div', { class: 'bt-lab-subcard', style: 'margin-top:8px' },
+          domH('strong', { text: 'Logged Cuppings (' + cupRows.length + ')' }),
+          domH('div', { class: 'bt-lab-stack', style: 'gap:4px;margin-top:6px' },
+            cupRows.slice(-5).reverse().map(function (r) {
+              return domH('div', { class: 'bt-lab-hint num-tab', style: 'margin:0' },
+                (r.coffee_name || 'Cupped Sample') + ' — Score: ' + (parseFloat(r.total_score) || 0).toFixed(2)
+              );
+            })
+          )
+        ));
+      }
     }
 
-    const connectBtn = domH('button', {
-      type: 'button',
-      class: 'bt-hw-connect-btn',
-      onclick: function () {
-        const shell = sh();
-        CK.haptic('tick');
-        if (typeof shell.openSheet === 'function') {
-          shell.openSheet('ble-devices', null, { detent: 'full', title: 'Bluetooth Scale, R2 & Omni Bench' });
-        } else if (typeof onJumpDevices === 'function') {
-          onJumpDevices();
-        }
-      }
-    }, ic('ble-wave', { size: 15 }), domH('span', { text: 'Connect BLE' }));
-
-    const simBtn = domH('button', {
-      type: 'button',
-      class: 'bt-hw-sim-pill',
-      title: 'Simulate 10Hz Scale + DiFluid R2 + Omni',
-      onclick: function () {
-        const b = window.BTBle || ble;
-        const st = getBleStateSafe();
-        if (st.simulatorActive && typeof b.stopSimulator === 'function') {
-          b.stopSimulator();
-          notify('Stopped 10Hz BLE Simulator.');
-        } else if (typeof b.startSimulator === 'function') {
-          b.startSimulator();
-          notify('10Hz Scale + R2 + Omni Simulator active!');
-        } else {
-          labState.bc.measTds = 1.42;
-          labState.bc.measTempC = 23.4;
-          notify('Simulated 1.42% TDS (' + fmtTempPref(23.4, 1) + ') & 10Hz Scale!');
-        }
-        CK.haptic('snap');
-        syncHwStatus();
-      }
-    }, '10Hz Sim');
-
-    const barRoot = domH('div', { class: 'bt-lab-hw-bar', role: 'region', 'aria-label': 'Compact Bluetooth Hardware Bar' },
-      domH('div', { class: 'bt-hw-bar-left' }, statusDot, statusTxt),
-      domH('div', { class: 'bt-hw-bar-right' }, quickReadR2Btn, connectBtn, simBtn)
-    );
-    syncHwStatus();
-    syncHwStatus._root = barRoot;
-    _labLiveHooks.hwBar = syncHwStatus;
-    registerLabCleanup(barRoot, function () {
-      if (_labLiveHooks.hwBar === syncHwStatus) _labLiveHooks.hwBar = null;
-    });
-    return barRoot;
+    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
+      domH('div', { class: 'bt-lab-title-group' },
+        ic('salami-cups', { size: 24 }),
+        domH('div', null,
+          domH('h3', { text: 'Multi-Bowl Cupping (5 Bowls, Blank Start)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Side-by-side SCA CVA 1–9 table for Bowls 1–5 (A–E) with zero forced defaults' })
+        )
+      ),
+      epistemicBadge('verified_science')
+    ));
+    card.appendChild(tabBar);
+    card.appendChild(bowlBody);
+    card.appendChild(histBody);
+    paintBowlUI();
+    return card;
   }
+
+  /* ==========================================================================
+   * BUILD 145 WHEELS (5 Wheels: Smell, Taste, Finish, Mouthfeel, Fix) & FOLKLORE
+   * ========================================================================== */
+  function buildToolsWheelsCard() {
+    const wheelsAll = (typeof window !== 'undefined' && Array.isArray(window.WHEEL_LIST)) ? window.WHEEL_LIST : [];
+    const fiveWheels = wheelsAll.filter(function (w) { return w && !w.chart && w.key !== 'kit'; }).slice(0, 5);
+    const card = domH('section', { class: 'bt-studio-card', id: 'bt-tools-wheels' });
+    const tabsRow = domH('div', { class: 'bt-lab-chip-row' });
+    const stage = domH('div', { class: 'bt-lab-stack', style: 'gap:10px;margin-top:10px' });
+    const active = { key: (fiveWheels[0] && fiveWheels[0].key) || 'smell', famIdx: 0, fixKey: '' };
+
+    function paintWheel() {
+      tabsRow.textContent = '';
+      stage.textContent = '';
+      const cur = fiveWheels.find(function (w) { return w.key === active.key; }) || fiveWheels[0];
+      fiveWheels.forEach(function (w) {
+        const on = w.key === (cur && cur.key);
+        tabsRow.appendChild(domH('button', {
+          type: 'button',
+          class: 'bt-lab-chip' + (on ? ' is-active' : ''),
+          'aria-pressed': String(on),
+          onclick: function () { active.key = w.key; active.famIdx = 0; active.fixKey = ''; CK.haptic('tick'); paintWheel(); }
+        }, w.center + ' — ' + w.title));
+      });
+      if (!cur || !Array.isArray(cur.data)) {
+        stage.appendChild(domH('p', { class: 'bt-lab-hint', text: 'Tasting wheels loaded from encyclopedia database.' }));
+        return;
+      }
+      stage.appendChild(domH('p', { class: 'bt-lab-hint', text: (cur.blurb || '') + (cur.guide ? (' — ' + cur.guide) : '') }));
+      const famBar = domH('div', { class: 'bt-lab-chip-row' });
+      const detailBox = domH('div', { class: 'bt-lab-subcard' });
+      cur.data.forEach(function (fam, fi) {
+        const on = active.famIdx === fi;
+        famBar.appendChild(domH('button', {
+          type: 'button',
+          class: 'bt-lab-chip' + (on ? ' is-active' : ''),
+          onclick: function () { active.famIdx = fi; paintWheel(); }
+        }, fam.name || fam.short || ('Group ' + (fi + 1))));
+      });
+      const selFam = cur.data[active.famIdx] || cur.data[0];
+      if (selFam) {
+        detailBox.appendChild(domH('strong', { text: selFam.name || selFam.short || 'Family' }));
+        const groups = Array.isArray(selFam.groups) ? selFam.groups : [];
+        if (cur.key === 'fix' && typeof window.fixWheelPanel === 'function') {
+          const fixBtns = domH('div', { class: 'bt-lab-chip-row', style: 'margin-top:6px' });
+          const fixOut = domH('div', { style: 'margin-top:8px' });
+          groups.forEach(function (g) {
+            const sym = g[2] || String(g[0] || '').toLowerCase();
+            const lbl = g[3] || g[0] || sym;
+            fixBtns.appendChild(domH('button', {
+              type: 'button',
+              class: 'bt-lab-chip' + (active.fixKey === sym ? ' is-active' : ''),
+              onclick: function () { active.fixKey = sym; paintWheel(); }
+            }, lbl));
+          });
+          const pickedFix = active.fixKey || (groups[0] && (groups[0][2] || 'sour'));
+          const panel = pickedFix ? window.fixWheelPanel(pickedFix, pickedFix) : null;
+          if (panel) {
+            fixOut.appendChild(domH('p', { style: 'margin:0 0 4px', text: panel.primary }));
+            if (panel.secondary) fixOut.appendChild(domH('p', { class: 'bt-lab-hint', text: panel.secondary }));
+            if (panel.why) fixOut.appendChild(domH('p', { class: 'bt-lab-hint', text: 'Why: ' + panel.why }));
+          }
+          detailBox.appendChild(fixBtns);
+          detailBox.appendChild(fixOut);
+        } else {
+          const listWrap = domH('div', { class: 'bt-lab-stack', style: 'gap:6px;margin-top:6px' });
+          groups.forEach(function (g) {
+            const grpName = Array.isArray(g) ? g[0] : (g && g.name ? g.name : '');
+            const notes = Array.isArray(g) && Array.isArray(g[1]) ? g[1] : [];
+            listWrap.appendChild(domH('div', null,
+              grpName ? domH('strong', { style: 'margin-right:6px', text: grpName + ':' }) : null,
+              domH('span', { text: notes.length ? notes.join(', ') : (Array.isArray(g) && g[3] ? g[3] : '') })
+            ));
+          });
+          detailBox.appendChild(listWrap);
+        }
+      }
+      stage.appendChild(famBar);
+      stage.appendChild(detailBox);
+    }
+
+    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
+      domH('div', { class: 'bt-lab-title-group' },
+        ic('flavor-wheel', { size: 24 }),
+        domH('div', null,
+          domH('h3', { text: '5 Interactive Tasting & Fix Wheels (Smell, Taste, Finish, Mouthfeel, Fix)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Tap any wheel to name aromas, finishes, body weight, or taste-based brew fixes.' })
+        )
+      )
+    ));
+    card.appendChild(tabsRow);
+    card.appendChild(stage);
+    paintWheel();
+    return card;
+  }
+
+  function buildToolsFolkloreCard() {
+    const claims = (typeof window !== 'undefined' && Array.isArray(window.FOLK_CLAIMS)) ? window.FOLK_CLAIMS : [];
+    const card = domH('section', { class: 'bt-studio-card', id: 'bt-tools-folklore' });
+    const st = { idx: 0, guess: '' };
+    const body = domH('div', { class: 'bt-lab-stack', style: 'gap:10px' });
+
+    function paintClaim() {
+      body.textContent = '';
+      if (!claims.length) {
+        body.appendChild(domH('p', { class: 'bt-lab-hint', text: 'Myth-busters database loading.' }));
+        return;
+      }
+      const cur = claims[((st.idx % claims.length) + claims.length) % claims.length];
+      body.appendChild(domH('div', { class: 'bt-lab-subcard' },
+        domH('span', { class: 'bt-kicker', text: 'CLAIM #' + (st.idx + 1) + ' OF ' + claims.length }),
+        domH('h3', { style: 'margin:6px 0', text: '"' + cur.claim + '"' }),
+        domH('div', { class: 'bt-lab-chip-row' },
+          [
+            { k: 'solid', lbl: 'Solid Science' },
+            { k: 'partly', lbl: 'Partly Supported' },
+            { k: 'practice', lbl: 'Craft Convention' },
+            { k: 'not', lbl: 'Folklore / Myth' }
+          ].map(function (btn) {
+            return domH('button', {
+              type: 'button',
+              class: 'bt-lab-chip' + (st.guess === btn.k ? ' is-active' : ''),
+              onclick: function () { st.guess = btn.k; CK.haptic('tick'); paintClaim(); }
+            }, btn.lbl);
+          })
+        ),
+        st.guess ? domH('div', { class: 'bt-milk-verdict', style: 'margin-top:8px' },
+          domH('strong', { text: 'Verdict: ' + (cur.verdict || '') }),
+          Array.isArray(cur.found) ? domH('ul', { class: 'bt-lab-list' }, cur.found.slice(0, 3).map(function (f) { return domH('li', { text: f }); })) : null
+        ) : null,
+        domH('div', { class: 'bt-lab-btn-row', style: 'margin-top:8px' },
+          domH('button', { type: 'button', class: 'bt-lab-btn is-sm', onclick: function () { st.idx = (st.idx - 1 + claims.length) % claims.length; st.guess = ''; paintClaim(); } }, '\u2190 Prev'),
+          domH('button', { type: 'button', class: 'bt-lab-btn is-sm is-primary', onclick: function () { st.idx = (st.idx + 1) % claims.length; st.guess = ''; paintClaim(); } }, 'Next Claim \u2192')
+        )
+      ));
+    }
+
+    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
+      domH('div', { class: 'bt-lab-title-group' },
+        ic('learn-myth', { size: 24 }),
+        domH('div', null,
+          domH('h3', { text: 'Solid or Folklore? (' + claims.length + ' Peer-Reviewed Checks)' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Alton Brown style reality checks on popular coffee rules and myths' })
+        )
+      )
+    ));
+    card.appendChild(body);
+    paintClaim();
+    return card;
+  }
+
+  /* ==========================================================================
+   * TOOLS HUB (F22 Calculators, Helpers, Charts & Wheels) & MENU -> HARDWARE (F23)
+   * ========================================================================== */
+  const TOOL_CATALOG = [
+    /* Category 1: Calculators (2x3 Grid) */
+    { id: 'ratio', category: 'calculators', title: 'Ratio & Dose', sub: 'Solve beans, water, mug yield & retention', icon: 'calc-ratio', helpKey: 'ratio', build: buildRatio4AndYieldLabCard },
+    { id: 'yield', category: 'calculators', title: 'Cup Yield & Flash-Iced', sub: 'Carafe volume & ice-melt dilution math', icon: 'calc-yield', helpKey: 'yield', build: buildStudioVesselAlchemist },
+    { id: 'cost', category: 'calculators', title: 'Cost & 2-Bag Compare', sub: 'g / oz / lb $/100g, $/cup & gear ROI', icon: 'calc-cost', helpKey: 'cost', build: buildBagCompareAndRoiCard },
+    { id: 'freshness', category: 'calculators', title: 'Bean Freshness Calendar', sub: 'Peak rest dates & -18 \u00B0C freezer timeline', icon: 'calc-freshness', helpKey: 'freshness', build: buildFreshnessCalendarCard },
+    { id: 'caffeine', category: 'calculators', title: 'Daily Caffeine & Cutoff', sub: 'Alertness curve & Last Safe Sip before bed', icon: 'calc-caffeine', helpKey: 'caffeine', build: buildStudioCircadianCaffeine },
+    { id: 'grinder', category: 'calculators', title: 'Grinder Click Converter', sub: 'Translate settings across 52 grinders + 3 preground', icon: 'grinder-burr', helpKey: 'grinder', build: buildGrinderTranslatorCard },
+    /* Category 2: Tasting & Brew Helpers */
+    { id: 'cupping', category: 'tasting', title: 'Multi-Bowl Cupping', sub: '5-bowl SCA CVA 1\u20139 tasting table (blank start)', icon: 'salami-cups', helpKey: 'cupping', build: buildMultiBowlCuppingToolCard },
+    { id: 'water', category: 'tasting', title: 'Water Helper', sub: 'Everyday tap/bottled safety + GH/KH mineral mix', icon: 'water-drop', helpKey: 'water', build: buildStudioWaterPad },
+    { id: 'rescue', category: 'tasting', title: 'In-Mug Rescue & Milk Guide', sub: 'Fix sour, bitter, or weak coffee right in your cup', icon: 'mug-rescue', helpKey: 'rescue', build: buildInMugRescueCard },
+    /* Category 3: Readable Charts & Guides */
+    { id: 'ey', category: 'charts', title: 'Brew Chart (Strength x Extraction)', sub: 'Explore %EY vs %TDS zones & logged brews', icon: 'brew-chart', helpKey: 'brewchart', build: buildStudioBrewControl },
+    { id: 'waves', category: 'charts', title: '3-Wave Pour Extraction', sub: 'Acids, sugars & bitter tail timing visualizer', icon: 'brew-chart', helpKey: 'rescue', build: buildStudioExtractionWaves },
+    { id: 'wheels', category: 'charts', title: 'Tasting Wheels (5 Wheels)', sub: 'Smell, Taste, Finish, Mouthfeel & Fix wheels', icon: 'flavor-wheel', helpKey: 'wheels', build: buildToolsWheelsCard },
+    { id: 'folklore', category: 'charts', title: 'Solid or Folklore?', sub: '32 peer-reviewed coffee myth-busters', icon: 'learn-myth', helpKey: 'folklore', build: buildToolsFolkloreCard }
+  ];
+
+  const STUDIO_TABS = TOOL_CATALOG;
+
+  function normalizeStudioId(rawId) {
+    if (!rawId || rawId === 'hub' || rawId === 'all') return 'hub';
+    if (rawId === 'vessel' || rawId === 'iced' || rawId === 'milk') return 'yield';
+    if (rawId === 'sca' || rawId === 'blind' || rawId === 'tastes') return 'cupping';
+    if (rawId === 'chart') return 'ey';
+    if (rawId === 'bagcmp') return 'cost';
+    if (rawId === 'fresh') return 'freshness';
+    return TOOL_CATALOG.some(function (t) { return t.id === rawId; }) ? rawId : 'hub';
+  }
+
+  let _lastRenderedShellTab = '';
+  let _pendingToolJump = false;
 
   function renderLabTab(mountEl, ctx) {
     ensureLabBleListeners();
     ensureLabPruneObserver();
     hydrateLabStateFromPrefs();
     pruneDetachedLabResources(false);
-    const page = domH('div', {
-      class: 'bt-tab-page bt-lab-page',
-      style: 'min-width:0;max-width:100%;box-sizing:border-box;'
-    });
+
     const a = getApp();
     a.tabSegments = a.tabSegments || {};
-    if (ctx && ctx.segment) {
-      labState.activeStudio = normalizeStudioId(ctx.segment);
-    } else if (a.tabSegments.lab) {
-      labState.activeStudio = normalizeStudioId(a.tabSegments.lab);
+    const shApi = sh();
+    const curScreen = String(a.screen || 'tools');
+    let chosenTool = 'hub';
+    if (_pendingToolJump) {
+      chosenTool = normalizeStudioId(labState.activeStudio);
+      _pendingToolJump = false;
+    } else if (curScreen.indexOf('tool:') === 0) {
+      chosenTool = normalizeStudioId(curScreen.slice(5));
+    } else if (ctx && ctx.segment && ctx.segment !== 'ey' && ctx.segment !== 'hub' && curScreen !== 'tools') {
+      chosenTool = normalizeStudioId(ctx.segment);
     } else {
-      labState.activeStudio = normalizeStudioId(labState.activeStudio);
-    }
-    a.tabSegments.lab = labState.activeStudio;
-
-    const studioIntroBanner = domH('div', {
-      class: 'bt-lab-studio-intro',
-      id: 'bt-lab-studio-intro',
-      role: 'region',
-      'aria-label': 'Active Lab Studio Summary',
-      style: 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 14px;border-radius:16px;background:var(--surface, #FFFFFF);border:1px solid var(--line, #DCCDBE);border-left:3.5px solid var(--primary, #1B4D38);min-width:0;max-width:100%;box-sizing:border-box;'
-    });
-    const studioStage = domH('div', { class: 'bt-lab-studios-stage', style: 'min-width:0;max-width:100%;' });
-    const navBar = domH('nav', {
-      class: 'bt-studio-pill-nav',
-      'aria-label': 'Lab & Rescue Studios',
-      style: 'max-width:100%;box-sizing:border-box;'
-    });
-    let pillBtns = [];
-
-    function paintStudioIntro(activeId) {
-      const st = STUDIO_TABS.find(function (t) { return t.id === activeId; }) || STUDIO_TABS[0];
-      studioIntroBanner.textContent = '';
-      const copyWrap = domH('div', { style: 'flex:1 1 230px;min-width:0;' },
-        domH('span', {
-          class: 'bt-kicker',
-          style: 'display:block;font-size:0.7rem;font-weight:800;letter-spacing:0.05em;text-transform:uppercase;color:var(--accent, #9A4212);margin-bottom:2px;',
-          text: st.kicker || st.label
-        }),
-        domH('p', {
-          class: 'bt-lab-sub',
-          style: 'margin:0;font-size:0.82rem;line-height:1.4;color:var(--ink-secondary, #534034);',
-          text: st.intro || ''
-        })
-      );
-      studioIntroBanner.appendChild(copyWrap);
-      if (Array.isArray(st.jumps) && st.jumps.length > 1) {
-        const jumpRow = domH('div', {
-          class: 'bt-lab-chip-row',
-          style: 'gap:6px;flex:0 1 auto;'
-        });
-        st.jumps.forEach(function (jp) {
-          jumpRow.appendChild(domH('button', {
-            type: 'button',
-            class: 'bt-lab-chip',
-            style: 'min-height:36px;padding:5px 11px;font-size:0.78rem;',
-            onclick: function () {
-              const target = document.getElementById(jp.id);
-              if (target && typeof target.scrollIntoView === 'function') {
-                try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
-              }
-            }
-          }, jp.label));
-        });
-        studioIntroBanner.appendChild(jumpRow);
-      }
+      chosenTool = 'hub';
+      labState.hasPickedTool = false;
     }
 
-    function selectStudio(nextId) {
-      const id = normalizeStudioId(nextId);
-      labState.activeStudio = id;
+    labState.activeStudio = chosenTool;
+    labState.hasPickedTool = chosenTool !== 'hub';
+    a.screen = chosenTool === 'hub' ? 'tools' : ('tool:' + chosenTool);
+    a.tabSegments.lab = chosenTool;
+    a.tabSegments.tools = chosenTool;
+
+    const page = domH('div', {
+      class: 'bt-tab-page bt-lab-page bt-tools-page',
+      style: 'min-width:0;max-width:100%;box-sizing:border-box;'
+    });
+    const hubStage = domH('div', { class: 'bt-lab-studios-stage', style: 'min-width:0;max-width:100%;' });
+
+    function openTool(toolId) {
+      const nextId = normalizeStudioId(toolId);
+      labState.activeStudio = nextId;
+      labState.hasPickedTool = nextId !== 'hub';
       const appNow = getApp();
+      appNow.screen = nextId === 'hub' ? 'tools' : ('tool:' + nextId);
       appNow.tabSegments = appNow.tabSegments || {};
-      appNow.tabSegments.lab = id;
-      if (typeof sh().setTabSegment === 'function') {
-        sh().setTabSegment('lab', id);
-      } else {
-        saveDraftSoon();
-      }
-      pillBtns.forEach(function (b, bi) {
-        const on = STUDIO_TABS[bi].id === id;
-        b.classList.toggle('is-active', on);
-        b.setAttribute('aria-pressed', String(on));
-      });
-      paintStudioIntro(id);
-      mountActiveStudio();
+      appNow.tabSegments.lab = nextId;
+      appNow.tabSegments.tools = nextId;
+      CK.haptic('tick');
+      paintToolsView();
     }
 
-    /* Sleek 52px Compact Hardware Status Bar (Replaces the old 1,250px BLE header!) */
-    page.appendChild(buildCompactHardwareBar(function () { selectStudio('devices'); }));
+    function makeToolCardButton(tool) {
+      return domH('button', {
+        type: 'button',
+        class: 'bt-tool-hub-card',
+        'data-tool-id': tool.id,
+        onclick: function () { openTool(tool.id); }
+      },
+        domH('div', { class: 'bt-tool-hub-ico' }, ic(tool.icon, { size: 36 })),
+        domH('div', { class: 'bt-tool-hub-copy' },
+          domH('strong', { class: 'bt-tool-hub-title', text: tool.title }),
+          domH('span', { class: 'bt-tool-hub-sub', text: tool.sub })
+        )
+      );
+    }
 
-    function mountActiveStudio() {
-      studioStage.textContent = '';
+    function paintToolsView() {
+      hubStage.textContent = '';
       pruneDetachedLabResources(true);
-      if (labState.activeStudio === 'all') {
-        STUDIO_TABS.forEach(function (st) {
-          if (st.build) studioStage.appendChild(st.build());
+
+      if (labState.activeStudio === 'hub') {
+        if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
+          const ovTools = shApi.buildScreenOverviewCard('tools', { compact: true, inlineMascot: true });
+          if (ovTools) hubStage.appendChild(ovTools);
+        }
+
+        const cats = [
+          { key: 'calculators', title: 'Calculators', cls: 'bt-tools-calc-grid' },
+          { key: 'tasting', title: 'Tasting & Brew Helpers', cls: 'bt-tools-helper-grid' },
+          { key: 'charts', title: 'Readable Charts & Guides', cls: 'bt-tools-helper-grid' }
+        ];
+        cats.forEach(function (cat) {
+          const items = TOOL_CATALOG.filter(function (t) { return t.category === cat.key; });
+          hubStage.appendChild(domH('section', { class: 'bt-tools-cat-section' },
+            domH('h3', { class: 'bt-tools-cat-title', text: cat.title }),
+            domH('div', { class: cat.cls }, items.map(makeToolCardButton))
+          ));
         });
       } else {
-        const chosen = STUDIO_TABS.find(function (st) { return st.id === labState.activeStudio && st.build; }) || STUDIO_TABS[0];
-        studioStage.appendChild(chosen.build());
+        const toolObj = TOOL_CATALOG.find(function (t) { return t.id === labState.activeStudio; }) || TOOL_CATALOG[0];
+        const helpBtn = (shApi && typeof shApi.buildFieldHelpButton === 'function')
+          ? shApi.buildFieldHelpButton(toolObj.helpKey || toolObj.id, { label: 'Help' })
+          : null;
+        hubStage.appendChild(domH('div', { class: 'bt-tool-detail-topbar no-print' },
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-sm bt-tool-back-btn',
+            onclick: function () { openTool('hub'); }
+          }, '\u2190 All Tools'),
+          domH('strong', { class: 'bt-tool-detail-title', text: toolObj.title }),
+          helpBtn
+        ));
+        hubStage.appendChild(toolObj.build());
       }
+
       if (labState.focusSubcard) {
         const targetId = labState.focusSubcard;
         labState.focusSubcard = '';
@@ -10572,48 +11651,45 @@
           }
         }, 30);
       }
+      if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
+        window.BTBeanjaminAnim.enforceSinglePerViewport(page);
+      }
     }
 
-    pillBtns = STUDIO_TABS.map(function (st) {
-      return domH('button', {
-        type: 'button',
-        class: 'bt-studio-nav-pill' + (labState.activeStudio === st.id ? ' is-active' : ''),
-        'aria-pressed': String(labState.activeStudio === st.id),
-        onclick: function () {
-          CK.haptic('tick');
-          selectStudio(st.id);
-        }
-      }, ic(st.icon, { size: 15 }), domH('span', { text: st.label }));
+    page.appendChild(hubStage);
+    paintToolsView();
+
+    if (mountEl && mountEl.nodeType === 1) {
+      mountEl.textContent = '';
+      mountEl.appendChild(page);
+    }
+    return page;
+  }
+
+  /* ==========================================================================
+   * MENU -> HARDWARE TAB (Dedicated Bluetooth Scales, R2, Smart Machines & Agtron)
+   * ========================================================================== */
+  function renderHardwareTab(mountEl) {
+    ensureLabBleListeners();
+    ensureLabPruneObserver();
+    hydrateLabStateFromPrefs();
+    pruneDetachedLabResources(false);
+
+    const shApi = sh();
+    const page = domH('div', {
+      class: 'bt-tab-page bt-hardware-page',
+      style: 'min-width:0;max-width:100%;box-sizing:border-box;'
     });
-    pillBtns.forEach(function (b) { navBar.appendChild(b); });
+    if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
+      const ovHw = shApi.buildScreenOverviewCard('hardware', { compact: true, inlineMascot: true });
+      if (ovHw) page.appendChild(ovHw);
+    }
+    page.appendChild(renderHardwareBench(true, 'page'));
+    page.appendChild(buildOmniAgtronMeterCard());
 
-    page.appendChild(navBar);
-    paintStudioIntro(labState.activeStudio);
-    page.appendChild(studioIntroBanner);
-    page.appendChild(studioStage);
-    mountActiveStudio();
-
-    page.appendChild(domH('div', {
-      class: 'bt-lab-bottom-actions no-print',
-      style: 'display:flex;justify-content:center;padding:8px 0 4px;'
-    },
-      domH('button', {
-        type: 'button',
-        id: 'bt-lab-back-to-top-btn',
-        class: 'bt-lab-btn is-sm',
-        'aria-label': 'Back to top of Lab & Tools',
-        onclick: function () {
-          CK.haptic('tick');
-          if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { window.scrollTo(0, 0); }
-          }
-          if (navBar && typeof navBar.scrollIntoView === 'function') {
-            try { navBar.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
-          }
-        }
-      }, 'Back to Top \u2191')
-    ));
-
+    if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
+      window.BTBeanjaminAnim.enforceSinglePerViewport(page);
+    }
     if (mountEl && mountEl.nodeType === 1) {
       mountEl.textContent = '';
       mountEl.appendChild(page);
@@ -10631,10 +11707,10 @@
       style: 'min-width:0;max-width:100%;box-sizing:border-box;'
     },
       domH('div', { class: 'bt-sheet-head-sub' },
-        ic('ble-wave', { size: 22 }),
+        ic('hardware-ble', { size: 22 }),
         domH('div', { style: 'min-width:0;' },
-          domH('h2', { text: '5-Slot Bluetooth Bench & Pocket Micron Lens' }),
-          domH('p', { class: 'bt-lab-sub', text: 'Concurrent WebBLE GATT across 15+ hardware families + Live Packet Inspector' })
+          domH('h2', { text: 'Bluetooth & Smart Gear Bench' }),
+          domH('p', { class: 'bt-lab-sub', text: 'Scales, DiFluid R2, Smart Machine setups & Live Packet Inspector' })
         )
       ),
       renderHardwareBench(true, 'sheet')
@@ -10646,66 +11722,111 @@
     return box;
   }
 
-  /* ---- Register Tab 3 ('lab'), Sheet & Legacy Routes ---- */
   function jumpToLabStudio(studioId, focusId) {
-    const normId = normalizeStudioId(studioId || 'ey');
+    const normId = normalizeStudioId(studioId || 'hub');
     labState.activeStudio = normId;
+    labState.hasPickedTool = normId !== 'hub';
+    _pendingToolJump = true;
     if (focusId) labState.focusSubcard = focusId;
     const shell = sh();
     if (shell.app) {
       shell.app.tabSegments = shell.app.tabSegments || {};
       shell.app.tabSegments.lab = normId;
+      shell.app.tabSegments.tools = normId;
       if (typeof shell.switchTab === 'function') {
-        shell.switchTab('lab', { segment: normId });
+        shell.switchTab('tools', { segment: normId });
         return;
       }
-      shell.app.activeTab = 'lab';
+      shell.app.activeTab = 'tools';
     }
-    if (typeof shell.render === 'function') {
-      shell.render();
-    } else if (typeof render === 'function') {
-      render();
+    if (typeof shell.render === 'function') shell.render();
+    else if (typeof render === 'function') render();
+  }
+
+  function jumpToHardware() {
+    const shell = sh();
+    if (shell.app && typeof shell.switchTab === 'function') {
+      shell.switchTab('hardware');
+      return;
     }
+    if (typeof shell.render === 'function') shell.render();
   }
 
   function registerAllLabBindings() {
     const shell = sh();
     if (typeof shell.registerTab === 'function') {
       shell.registerTab('lab', renderLabTab);
+      shell.registerTab('tools', renderLabTab);
+      shell.registerTab('hardware', renderHardwareTab);
     }
     if (typeof shell.registerSheet === 'function') {
       shell.registerSheet('ble-devices', renderBleDevicesSheet);
     }
     if (typeof shell.registerRoute === 'function') {
-      /* Note: 'devices' is mapped directly in 02-shell-router-state.js ROUTE_MAP with sheet:'ble-devices';
-         avoid a duplicate registerRoute('devices') that would double-open the sheet. */
-      shell.registerRoute('calculators', function () { jumpToLabStudio('ey', ''); });
-      shell.registerRoute('tools', function () { jumpToLabStudio('rescue', ''); });
-      shell.registerRoute('waves', function () { jumpToLabStudio('rescue', 'bt-studio-waves'); });
-      shell.registerRoute('ey', function () { jumpToLabStudio('ey', ''); });
-      shell.registerRoute('chart', function () { jumpToLabStudio('ey', ''); });
-      shell.registerRoute('water', function () { jumpToLabStudio('water', 'bt-studio-water'); });
-      shell.registerRoute('ratio', function () { jumpToLabStudio('water', 'bt-studio-ratio-yield'); });
-      shell.registerRoute('yield', function () { jumpToLabStudio('water', 'bt-studio-ratio-yield'); });
-      shell.registerRoute('vessel', function () { jumpToLabStudio('water', 'bt-studio-vessel'); });
-      shell.registerRoute('iced', function () { labState.vessel.flashOn = true; jumpToLabStudio('water', 'bt-studio-vessel'); });
-      shell.registerRoute('milk', function () { jumpToLabStudio('water', 'bt-studio-vessel'); });
+      shell.registerRoute('tools', function () { jumpToLabStudio('hub', ''); });
+      shell.registerRoute('calculators', function () { jumpToLabStudio('hub', ''); });
+      shell.registerRoute('ratio', function () { jumpToLabStudio('ratio', 'bt-studio-ratio-yield'); });
+      shell.registerRoute('yield', function () { jumpToLabStudio('yield', 'bt-studio-vessel'); });
+      shell.registerRoute('vessel', function () { jumpToLabStudio('yield', 'bt-studio-vessel'); });
+      shell.registerRoute('iced', function () { labState.vessel.flashOn = true; jumpToLabStudio('yield', 'bt-studio-vessel'); });
+      shell.registerRoute('milk', function () { jumpToLabStudio('yield', 'bt-studio-vessel'); });
+      shell.registerRoute('cost', function () { jumpToLabStudio('cost', 'bt-studio-bagcmp'); });
+      shell.registerRoute('bagcmp', function () { jumpToLabStudio('cost', 'bt-studio-bagcmp'); });
+      shell.registerRoute('freshness', function () { jumpToLabStudio('freshness', 'bt-studio-freshness'); });
+      shell.registerRoute('fresh', function () { jumpToLabStudio('freshness', 'bt-studio-freshness'); });
       shell.registerRoute('caffeine', function () { jumpToLabStudio('caffeine', 'bt-studio-caffeine'); });
       shell.registerRoute('cafdrink', function () { jumpToLabStudio('caffeine', 'bt-sub-cafcup'); });
       shell.registerRoute('cafresult', function () { jumpToLabStudio('caffeine', 'bt-studio-caffeine'); });
       shell.registerRoute('cafcup', function () { jumpToLabStudio('caffeine', 'bt-sub-cafcup'); });
-      shell.registerRoute('bagcmp', function () { jumpToLabStudio('caffeine', 'bt-studio-bagcmp'); });
-      shell.registerRoute('cost', function () { jumpToLabStudio('caffeine', 'bt-studio-cost-roi'); });
-      shell.registerRoute('agtron', function () { jumpToLabStudio('devices', 'bt-studio-agtron'); });
-      shell.registerRoute('freshness', function () { jumpToLabStudio('devices', 'bt-studio-agtron'); });
-      shell.registerRoute('fresh', function () { jumpToLabStudio('devices', 'bt-studio-agtron'); });
+      shell.registerRoute('grinder', function () { jumpToLabStudio('grinder', 'bt-studio-grinder-lab'); });
+      shell.registerRoute('cupping', function () { jumpToLabStudio('cupping', 'bt-studio-cupping'); });
+      shell.registerRoute('sca', function () { jumpToLabStudio('cupping', 'bt-studio-cupping'); });
+      shell.registerRoute('blind', function () { jumpToLabStudio('cupping', 'bt-studio-cupping'); });
+      shell.registerRoute('tastes', function () { jumpToLabStudio('cupping', 'bt-studio-cupping'); });
+      shell.registerRoute('water', function () { jumpToLabStudio('water', 'bt-studio-water'); });
+      shell.registerRoute('rescue', function () { jumpToLabStudio('rescue', 'bt-studio-mug-rescue'); });
+      shell.registerRoute('ey', function () { jumpToLabStudio('ey', 'bt-studio-ey'); });
+      shell.registerRoute('chart', function () { jumpToLabStudio('ey', 'bt-studio-ey'); });
+      shell.registerRoute('waves', function () { jumpToLabStudio('waves', 'bt-studio-waves'); });
+      shell.registerRoute('tasting-wheels', function () { jumpToLabStudio('wheels', 'bt-tools-wheels'); });
+      shell.registerRoute('folklore', function () { jumpToLabStudio('folklore', 'bt-tools-folklore'); });
+      shell.registerRoute('hardware', function () { jumpToHardware(); });
+      shell.registerRoute('agtron', function () { jumpToHardware(); });
+      shell.registerRoute('ble', function () { jumpToHardware(); });
     }
   }
 
   registerAllLabBindings();
 
+  /* Normalize shorthand { bedMin, drinks: [{ min, mg }] } payloads for genuine core cafAnalyze PK solver */
+  if (typeof window !== 'undefined' && typeof window.cafAnalyze === 'function' && !window.cafAnalyze.__btWrapped) {
+    const _coreCafAnalyze = window.cafAnalyze;
+    const wrappedCafAnalyze = function (day) {
+      if (day && typeof day === 'object' && Array.isArray(day.drinks) && !Array.isArray(day.entries)) {
+        const norm = Object.assign({}, day, {
+          bed: day.bed != null ? day.bed : day.bedMin,
+          wake: day.wake != null ? day.wake : day.wakeMin,
+          entries: day.drinks.map(function (dr) {
+            if (!dr || typeof dr !== 'object') return dr;
+            if (dr.kind && ['pod', 'home', 'shop', 'other'].indexOf(dr.kind) >= 0) return dr;
+            return {
+              kind: 'other',
+              t: dr.t != null ? dr.t : (dr.min != null ? dr.min : 480),
+              mg: dr.mg != null ? dr.mg : 145
+            };
+          })
+        });
+        return _coreCafAnalyze(norm);
+      }
+      return _coreCafAnalyze(day);
+    };
+    wrappedCafAnalyze.__btWrapped = true;
+    window.cafAnalyze = wrappedCafAnalyze;
+  }
+
   window.BTLabDevices = {
     renderLabTab: renderLabTab,
+    renderHardwareTab: renderHardwareTab,
     renderBleDevicesSheet: renderBleDevicesSheet,
     buildStudioBrewControl: buildStudioBrewControl,
     buildStudioExtractionWaves: buildStudioExtractionWaves,
@@ -10718,6 +11839,9 @@
     buildStudioCaffeineAndCostHub: buildStudioCaffeineAndCostHub,
     buildStudioBluetoothAndGrinderHub: buildStudioBluetoothAndGrinderHub,
     buildStudioAgtronAndFreshness: buildStudioAgtronAndFreshness,
+    buildOmniAgtronMeterCard: buildOmniAgtronMeterCard,
+    buildFreshnessCalendarCard: buildFreshnessCalendarCard,
+    buildMultiBowlCuppingToolCard: buildMultiBowlCuppingToolCard,
     state: labState
   };
 })();

@@ -328,6 +328,11 @@ foreach ($m in $modules) {
 
 $assembledHtml = $assembledSb.ToString()
 
+$preStampSha = [System.Security.Cryptography.SHA256]::Create()
+$preHashBytes = $preStampSha.ComputeHash($utf8NoBom.GetBytes($assembledHtml))
+$buildId = ([System.BitConverter]::ToString($preHashBytes) -replace '-', '').Substring(0, 12).ToLowerInvariant()
+$assembledHtml = $assembledHtml.Replace('__BT_BUILD_ID__', $buildId)
+
 if (-not $SkipSyntaxCheck) {
   $rxScriptOpen = [regex]::new('<script\b[^>]*>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
   $rxScriptClose = [regex]::new('</script\s*>', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
@@ -359,15 +364,28 @@ $sha256 = (Get-FileHash -LiteralPath $outFull -Algorithm SHA256).Hash
 $shortHash = $sha256.Substring(0, 12).ToLowerInvariant()
 $byteLen = (Get-Item -LiteralPath $outFull).Length
 
+$appVersion = if ($manifest.version) { [string]$manifest.version } else { '8.0.0' }
+$versionJsonObj = [ordered]@{
+  name = 'BeanTelligence'
+  version = $appVersion
+  build = $buildId
+}
+$versionJsonText = ($versionJsonObj | ConvertTo-Json -Depth 4) + "`n"
+$defaultIndexFull = [System.IO.Path]::GetFullPath((Join-Path $root 'index.html'))
+if ($outFull -eq $defaultIndexFull) {
+  [System.IO.File]::WriteAllText((Join-Path $root 'version.json'), $versionJsonText, $utf8NoBom)
+}
+
 if ($EmitCapacitorWww) {
   $wwwFull = [System.IO.Path]::GetFullPath($WwwDir)
   if (-not (Test-Path -LiteralPath $wwwFull)) { New-Item -ItemType Directory -Path $wwwFull -Force | Out-Null }
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'styles.css'), $bundleMap['styles'].ToString(), $utf8NoBom)
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-core.js'), $bundleMap['core'].ToString(), $utf8NoBom)
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-platform.js'), $bundleMap['platform'].ToString(), $utf8NoBom)
-  [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-ui.js'), $bundleMap['ui'].ToString(), $utf8NoBom)
+  [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-ui.js'), $bundleMap['ui'].ToString().Replace('__BT_BUILD_ID__', $buildId), $utf8NoBom)
+  [System.IO.File]::WriteAllText((Join-Path $wwwFull 'version.json'), $versionJsonText, $utf8NoBom)
 
-  $wwwHead = $bundleMap['headHtml'] -replace '<style>\s*$', "<link rel=`"stylesheet`" href=`"./styles.css`">`n"
+  $wwwHead = $bundleMap['headHtml'].Replace('__BT_BUILD_ID__', $buildId) -replace '<style>\s*$', "<link rel=`"stylesheet`" href=`"./styles.css`">`n"
   $wwwShell = $bundleMap['shellHtml'] -replace '^\s*</style>', ''
   $wwwShell = $wwwShell -replace '<script>\s*$', "<script src=`"./bt-core.js`"></script>`n<script src=`"./bt-platform.js`"></script>`n<script src=`"./bt-ui.js`"></script>`n</body>`n</html>`n"
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'index.html'), ($wwwHead + $wwwShell), $utf8NoBom)
@@ -392,6 +410,12 @@ if ($EmitCapacitorWww) {
     $iconsDst = Join-Path $wwwFull 'icons'
     if (-not (Test-Path -LiteralPath $iconsDst)) { New-Item -ItemType Directory -Path $iconsDst -Force | Out-Null }
     Copy-Item -Path (Join-Path $iconsSrc '*') -Destination $iconsDst -Recurse -Force
+  }
+  $audioSrc = Join-Path $root 'audio'
+  if (Test-Path -LiteralPath $audioSrc) {
+    $audioDst = Join-Path $wwwFull 'audio'
+    if (-not (Test-Path -LiteralPath $audioDst)) { New-Item -ItemType Directory -Path $audioDst -Force | Out-Null }
+    Copy-Item -Path (Join-Path $audioSrc '*') -Destination $audioDst -Recurse -Force
   }
   Write-Output "Emitted Capacitor www bundle at $wwwFull"
 }

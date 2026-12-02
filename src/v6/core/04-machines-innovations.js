@@ -33,6 +33,12 @@ function _quantHalf(v, lo, hi){
   const q = Math.round(_clamp(v, lo, hi, lo) * 2) / 2;
   return _clamp(q, lo, hi, lo);
 }
+function _roundHalfG(v){
+  return _rnd(Math.round((+v || 0) * 2) / 2, 1);
+}
+function _round5G(v){
+  return Math.round((+v || 0) / 5) * 5;
+}
 
 /* ============================================================================
    1. SPOT-ON PHILIPS 5500 LATTEGO (EP5500 / EP5547) — 22 DRINKS & PH1-PH6
@@ -270,15 +276,30 @@ function philipsSetup(coffee, sel, now){
   };
 
   const mk = PHILIPS_MILKS.find(x => x.v === (sel.milk || sel.milkType)) || PHILIPS_MILKS[0];
+  const snap = snapshotMachine({
+    drink:d.v,
+    profile:sel.profile || 'blue',
+    strength:useStrength,
+    extra:!!st.extra,
+    twoX:!!st.twoX,
+    scoopMode:!!st.scoopMode,
+    hopperStep:st.hopperStep,
+    globalTemp:useTempLevel || 2,
+    travelSizeMl:sel.travelSizeMl,
+    coffeeBar:sel.coffeeBar,
+    waterBar:sel.waterBar,
+    milkBar:sel.milkBar,
+    milkType:mk.v
+  }, coffee);
   const steps = [];
   steps.push(d.none ? 'Fill tank with carbon-filtered water.' : 'Fill hopper with dry non-oily whole beans and tank with filtered water (~40-70 ppm KH).');
-  if (d.iced) steps.push('Fill a tall glass 2/3 full (~140-160 g) with large freezer ice cubes.');
+  if (d.iced) steps.push('Fill a tall glass 2/3 full (~' + snap.recommendedIceG + ' g) with large freezer ice cubes.');
   if (d.milk) steps.push(sel.coldMilkHack && d.venturiWarmFoam
     ? 'Cold-Milk Barista Hack: Pour chilled (~4 C) ' + mk.label.toLowerCase() + ' straight over ice, then run Iced Espresso on top.'
     : 'Pour cold (~4 C) ' + mk.label.toLowerCase() + ' into the two-piece LatteGo carafe and click onto front mount.');
   if (d.coffee){
     steps.push('Select ' + d.label + ' (' + (d.panel === 'front' ? 'Front Touch Icon' : 'More Drinks Menu') + '). ' +
-      (st.scoopMode ? 'Pre-ground Scoop Mode active (1 level scoop in bypass chute; ExtraShot & 2x disabled).' : ('Set Aroma Strength ' + useStrength + (st.extra ? ' + ExtraShot (+25 mL Ristretto)' : '') + (st.twoX ? ' (2x Cups)' : '') + '.')) +
+      (st.scoopMode ? ('Pre-ground Scoop Mode active (~' + PHILIPS_SCOOP_DOSE_G + ' g level scoop in bypass chute; ExtraShot & 2x disabled).') : ('Set Aroma Strength ' + useStrength + (st.extra ? ' + ExtraShot (+25 mL Ristretto)' : '') + (st.twoX ? ' (2x Cups)' : '') + '.')) +
       (d.iced ? ' Firmware runs Auto Cool Pulse automatically.' : (' Verify Settings \u2192 Temperature is Level ' + useTempLevel + ' (' + PHILIPS_GLOBAL_TEMPS_C[useTempLevel] + ' C).')));
   }
 
@@ -293,8 +314,18 @@ function philipsSetup(coffee, sel, now){
     twoX:!!st.twoX,
     scoopMode:!!st.scoopMode,
     thermalMode:d.thermalMode,
-    estimatedBrewTempC:d.iced ? 78 : (PHILIPS_GLOBAL_TEMPS_C[useTempLevel] || 91),
-    recommendedIceG:d.venturiWarmFoam ? 160 : (d.iced ? 120 : 0),
+    doseG:snap.doseG,
+    waterG:snap.waterG,
+    milkMl:snap.milkMl,
+    bevMl:snap.bevMl,
+    ratio:snap.ratio,
+    tempC:snap.tempC,
+    inCupTempC:snap.inCupTempC,
+    hopperStep:snap.hopperStep,
+    grindUm:snap.grindUm,
+    estimatedBrewTempC:snap.tempC,
+    recommendedIceG:snap.recommendedIceG,
+    snapshot:snap,
     rec:{ strength:recStrength, temp:d.iced ? null : recTempLevel },
     use:{ strength:useStrength, temp:useTempLevel },
     why:{ strength:(st.scoopMode ? ('Pre-ground bypass scoop ~' + PHILIPS_SCOOP_DOSE_G + ' g') : ('SAS dose ~' + (SAS_DOSE_BY_STRENGTH[useStrength || 3] || 9.3) + ' g')) + (st.extra ? ' + ~' + PHILIPS_EXTRA_DOSE_G + ' g ExtraShot cycle' : '') + '.', temp:thermalWhy },
@@ -320,72 +351,153 @@ function philipsMeasure(range, measured){
 function philipsFix(sym, used, ctx){
   used = used || { strength:3, temp:2 };
   ctx = ctx || {};
-  const d = philipsDrink(ctx.drink) || {};
-  const isIced = !!d.iced || !!ctx.iced;
-  const sCur = _clamp(+used.strength || 3, 1, 5, 3);
-  const tCur = _clamp(+used.temp || 2, 1, 3, 2);
+  const d = philipsDrink(ctx.drink || used.drink || used.drinkId || ctx.drinkId) || {};
+  const isIced = !!d.iced || !!ctx.iced || !!ctx.isIced || !!used.iced || !!used.isIced || /iced/i.test(String(ctx.subMode || used.subMode || ''));
+  const sCur = _clamp(Math.round(+(used.strength != null ? used.strength : 3)), 1, 5, 3);
+  const tCur = _clamp(Math.round(+(used.temp != null ? used.temp : (used.tempLevel != null ? used.tempLevel : (used.globalTemp != null ? used.globalTemp : 2)))), 1, 3, 2);
+  const hCur = _clamp(Math.round(+(used.hopperStep != null ? used.hopperStep : (used.grinderStep != null ? used.grinderStep : (ctx.hopperStep != null ? ctx.hopperStep : 4)))), 1, 12, 4);
 
-  if (sym === 'sour'){
+  if (sym === 'sour' || sym === 'way_sour' || sym === 'slightly_sour'){
     if (!isIced && tCur < 3){
+      const nextT = tCur + 1;
       return {
-        primary:'Raise Global Menu Temperature to Level ' + (tCur + 1) + ' (' + PHILIPS_GLOBAL_TEMPS_C[tCur + 1] + ' C).',
+        lever:'temp',
+        strengthDelta:0,
+        tempDelta:1,
+        hopperDelta:0,
+        coffeeBarDelta:0,
+        nextStrength:sCur,
+        nextTempLevel:nextT,
+        nextHopperStep:hCur,
+        primary:'Raise Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
         why:'Dense beans under-extracted in short super-auto contact; hotter water accelerates pore diffusion.',
         secondary:'Still sour? Step coffee volume down 1 bar or turn ceramic burr 1 notch FINER ONLY WHILE GRINDING (wait 3-5 SAS shots).',
         change:{ strength:0, temp:1 }
       };
     }
+    const nextH = Math.max(1, hCur - 1);
+    const hDelta = nextH - hCur;
     return {
+      lever:'grind',
+      strengthDelta:0,
+      tempDelta:0,
+      hopperDelta:hDelta,
+      coffeeBarDelta:hDelta === 0 ? -1 : 0,
+      nextStrength:sCur,
+      nextTempLevel:isIced ? null : tCur,
+      nextHopperStep:nextH,
       primary:isIced
-        ? 'Iced drinks use fixed Auto Cool Pulse temp: step coffee volume down 1 bar or turn ceramic burr 1 notch FINER ONLY WHILE GRINDING.'
-        : 'Menu Temp is already High (3): turn ceramic burr 1 notch FINER ONLY WHILE ACTIVELY GRINDING.',
+        ? 'Iced drinks use fixed Auto Cool Pulse temp: step coffee volume down 1 bar or turn ceramic burr 1 notch FINER (' + hCur + ' -> ' + nextH + ') ONLY WHILE GRINDING.'
+        : 'Menu Temp is already High (3): turn ceramic burr 1 notch FINER (' + hCur + ' -> ' + nextH + ') ONLY WHILE ACTIVELY GRINDING.',
       why:'Increases particle surface area and slows puck flow to lift extraction yield.',
       secondary:'Brew 3-5 shots after a burr click so Philips SAS dose adaptation stabilizes.',
       change:{ strength:0, temp:0 }
     };
   }
-  if (sym === 'bitter' || sym === 'burnt'){
+  if (sym === 'bitter' || sym === 'burnt' || sym === 'way_bitter' || sym === 'slightly_bitter'){
     if (!isIced && tCur > 1){
+      const nextT = tCur - 1;
       return {
-        primary:'Lower Global Menu Temperature to Level ' + (tCur - 1) + ' (' + PHILIPS_GLOBAL_TEMPS_C[tCur - 1] + ' C).',
+        lever:'temp',
+        strengthDelta:0,
+        tempDelta:-1,
+        hopperDelta:0,
+        coffeeBarDelta:0,
+        nextStrength:sCur,
+        nextTempLevel:nextT,
+        nextHopperStep:hCur,
+        primary:'Lower Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
         why:'Cooler brew water throttles high-Ea (48 kJ/mol) bitter phenylindanes and chlorogenic lactones.',
         secondary:'Prefer Americano (clean bypass) over Lungo, or turn ceramic burr 1 notch COARSER while grinding.',
         change:{ strength:0, temp:-1 }
       };
     }
+    const nextH = Math.min(12, hCur + 1);
+    const hDelta = nextH - hCur;
+    const nextS = hDelta === 0 ? Math.max(1, sCur - 1) : sCur;
     return {
-      primary:'Lower Aroma Strength to ' + Math.max(1, sCur - 1) + ' or turn ceramic burr 1 notch COARSER ONLY WHILE GRINDING.',
+      lever:hDelta !== 0 ? 'grind' : 'strength',
+      strengthDelta:nextS - sCur,
+      tempDelta:0,
+      hopperDelta:hDelta,
+      coffeeBarDelta:0,
+      nextStrength:nextS,
+      nextTempLevel:isIced ? null : tCur,
+      nextHopperStep:nextH,
+      primary:isIced
+        ? ('Iced drinks lock Auto Cool Pulse temp: turn ceramic burr 1 notch COARSER (' + hCur + ' -> ' + nextH + ') ONLY WHILE GRINDING (or lower Aroma Strength to ' + Math.max(1, sCur - 1) + ').')
+        : ('Lower Aroma Strength to ' + Math.max(1, sCur - 1) + ' or turn ceramic burr 1 notch COARSER (' + hCur + ' -> ' + nextH + ') ONLY WHILE GRINDING.'),
       why:'Reduces dissolved bitter solids concentration and puck residence time.',
       secondary:'Switch Lungo to Americano if brewing dark roasts.',
-      change:{ strength:-1, temp:0 }
+      change:{ strength:nextS - sCur, temp:0 }
     };
   }
-  if (sym === 'astringent' || sym === 'muddy'){
+  if (sym === 'astringent' || sym === 'muddy' || sym === 'uneven' || sym === 'sour_bitter'){
+    const nextH = Math.min(12, hCur + 1);
     return {
-      primary:'Turn ceramic burr 1 notch COARSER ONLY WHILE ACTIVELY GRINDING, and switch Lungo to Americano.',
+      lever:'grind',
+      strengthDelta:0,
+      tempDelta:0,
+      hopperDelta:nextH - hCur,
+      coffeeBarDelta:0,
+      nextStrength:sCur,
+      nextTempLevel:isIced ? null : tCur,
+      nextHopperStep:nextH,
+      primary:'Turn ceramic burr 1 notch COARSER (' + hCur + ' -> ' + nextH + ') ONLY WHILE ACTIVELY GRINDING' + (d.v === 'lungo' ? ', and switch Lungo to Americano.' : '.'),
       why:'Coarser grind reduces <60 um fines carryover and localized puck channeling.',
       secondary:'Rinse removable brew group under lukewarm tap water.',
       change:{ strength:0, temp:0 }
     };
   }
-  if (sym === 'flat' || sym === 'thin' || sym === 'weak'){
+  if (sym === 'flat' || sym === 'thin' || sym === 'weak' || sym === 'watery' || sym === 'really_watery' || sym === 'slightly_weak'){
+    const nextS = Math.min(5, sCur + 1);
+    const sDelta = nextS - sCur;
     return {
-      primary:sCur < 5
-        ? ('Raise Aroma Strength to Level ' + (sCur + 1) + ' (~' + SAS_DOSE_BY_STRENGTH[sCur + 1] + ' g SAS dose).')
+      lever:sDelta > 0 ? 'strength' : 'volume',
+      strengthDelta:sDelta,
+      tempDelta:0,
+      hopperDelta:0,
+      coffeeBarDelta:sDelta === 0 ? -1 : 0,
+      nextStrength:nextS,
+      nextTempLevel:isIced ? null : tCur,
+      nextHopperStep:hCur,
+      primary:sDelta > 0
+        ? ('Raise Aroma Strength to Level ' + nextS + ' (~' + SAS_DOSE_BY_STRENGTH[nextS] + ' g SAS dose).')
         : (d.supportsExtra ? 'Enable ExtraShot (+25 mL Ristretto cycle) or shorten coffee volume 1 bar.' : 'Shorten coffee volume 1 bar to concentrate TDS.'),
       why:'Higher coffee-to-water dose ratio directly increases cup TDS and crema viscosity.',
       secondary:'Ensure hopper beans are within 7-28 days off roast.',
-      change:{ strength:sCur < 5 ? 1 : 0, temp:0 }
+      change:{ strength:sDelta, temp:0 }
     };
   }
-  if (sym === 'strong'){
+  if (sym === 'strong' || sym === 'heavy' || sym === 'really_strong'){
+    const nextS = Math.max(1, sCur - 1);
+    const sDelta = nextS - sCur;
     return {
-      primary:'Lower Aroma Strength to Level ' + Math.max(1, sCur - 1) + ' or raise water/milk volume 1 bar.',
+      lever:sDelta < 0 ? 'strength' : 'volume',
+      strengthDelta:sDelta,
+      tempDelta:0,
+      hopperDelta:0,
+      coffeeBarDelta:sDelta === 0 ? 1 : 0,
+      nextStrength:nextS,
+      nextTempLevel:isIced ? null : tCur,
+      nextHopperStep:hCur,
+      primary:sDelta < 0
+        ? ('Lower Aroma Strength to Level ' + nextS + ' or raise water/milk volume 1 bar.')
+        : 'Raise water/milk volume 1 bar to dilute cup strength smoothly.',
       why:'Dilutes beverage TDS while keeping balanced extraction flavor.',
       secondary:'',
-      change:{ strength:-1, temp:0 }
+      change:{ strength:sDelta, temp:0 }
     };
   }
   return {
+    lever:'hold',
+    strengthDelta:0,
+    tempDelta:0,
+    hopperDelta:0,
+    coffeeBarDelta:0,
+    nextStrength:sCur,
+    nextTempLevel:isIced ? null : tCur,
+    nextHopperStep:hCur,
     primary:'Allow 3-5 consecutive shots for Philips SAS self-adaptation to lock in, or hold settings steady.',
     why:'Changing settings every single cup fights the SAS volumetric dosing controller.',
     secondary:'',
@@ -394,19 +506,34 @@ function philipsFix(sym, used, ctx){
 }
 
 /* PH6 Non-Empty Physical Machine Snapshot for Journal / CSV / Palate Twin */
-function snapshotMachine(machineState, coffee){
-  const m = enforcePhilipsInterlocks(Object.assign({}, machineState || {}));
+function snapshotMachine(machineState, coffee, extraArg){
+  let rawState = machineState;
+  let beanArg = coffee;
+  if (typeof machineState === 'string'){
+    rawState = coffee || {};
+    beanArg = extraArg;
+  }
+  const stIn = Object.assign({}, rawState || {});
+  if (stIn.drink == null && stIn.drinkId != null) stIn.drink = stIn.drinkId;
+  if (stIn.strength == null && stIn.aromaLevel != null) stIn.strength = stIn.aromaLevel;
+  if (stIn.coffeeBar == null && stIn.coffeeLevel != null) stIn.coffeeBar = stIn.coffeeLevel;
+  if (stIn.waterBar == null && stIn.waterLevel != null) stIn.waterBar = stIn.waterLevel;
+  if (stIn.milkBar == null && stIn.milkLevel != null) stIn.milkBar = stIn.milkLevel;
+  if (stIn.globalTemp == null && stIn.tempLevel != null) stIn.globalTemp = stIn.tempLevel;
+  if (stIn.hopperStep == null && stIn.grinderStep != null) stIn.hopperStep = stIn.grinderStep;
+  const m = enforcePhilipsInterlocks(stIn);
   const d = philipsDrink(m.drink) || PHILIPS_DRINKS_V6[0];
   const baseDose = d.coffee ? (m.scoopMode ? PHILIPS_SCOOP_DOSE_G : (SAS_DOSE_BY_STRENGTH[m.strength || 3] || 9.3)) : 0;
   const extraDose = (d.coffee && m.extra) ? PHILIPS_EXTRA_DOSE_G : 0;
   const mult2x = (d.coffee && m.twoX) ? 2 : 1;
   const doseG = _rnd((baseDose + extraDose) * mult2x, 1);
 
+  const travMl = m.travelSizeMl > 0 ? Math.max(180, Math.min(420, Math.round(+m.travelSizeMl))) : 240;
   const cMl = d.v === 'travelmug'
-    ? (m.travelSizeMl === 360 ? 300 : 200)
+    ? (travMl === 360 ? 300 : travMl === 240 ? 200 : Math.round(travMl * 0.833))
     : (d.coffeeBarsMl ? philipsBarMl(d.coffeeBarsMl, m.coffeeBar || 3) : 0);
   const wMl = d.v === 'travelmug'
-    ? (m.travelSizeMl === 360 ? 60 : 40)
+    ? (travMl === 360 ? 60 : travMl === 240 ? 40 : (travMl - cMl))
     : (d.waterBarsMl ? philipsBarMl(d.waterBarsMl, m.waterBar || 3) : 0);
   const mMl = d.milkBarsMl ? philipsBarMl(d.milkBarsMl, m.milkBar || 3) : 0;
   const extraMl = (d.coffee && m.extra) ? PHILIPS_EXTRA_ML : 0;
@@ -418,7 +545,9 @@ function snapshotMachine(machineState, coffee){
   const inCupTempC = d.iced ? 8 : (PHILIPS_INCUP_TEMPS_C[m.globalTemp || 2] || 78);
   const tempF = Math.round(tempC * 9 / 5 + 32);
   const ratio = doseG > 0 ? _rnd(coffeeAndWaterMl / doseG, 2) : 0;
-  const grindSetting = 'Ceramic Step ' + (m.hopperStep || 4) + '/12';
+  const hopperStep = m.hopperStep || 4;
+  const grindUm = 230 + (hopperStep - 1) * 20;
+  const grindSetting = 'Ceramic Step ' + hopperStep + '/12';
   const detail = [
     d.label,
     d.coffee ? (m.scoopMode ? 'pre-ground scoop' : ('strength ' + m.strength + (m.extra ? ' + ExtraShot' : '') + (m.twoX ? ' (2x)' : ''))) : 'utility',
@@ -436,6 +565,8 @@ function snapshotMachine(machineState, coffee){
     panel:d.panel,
     profile:m.profile || 'blue',
     doseG,
+    coffeeMl:(cMl + extraMl) * mult2x,
+    waterMl:wMl * mult2x,
     waterG:coffeeAndWaterMl,
     milkMl:mMl,
     recommendedIceG,
@@ -444,9 +575,11 @@ function snapshotMachine(machineState, coffee){
     tempC,
     inCupTempC,
     tempF,
+    timeS:d.iced ? 42 : 30,
     thermalMode:d.thermalMode,
     grindSetting,
-    hopperStep:m.hopperStep || 4,
+    grindUm,
+    hopperStep,
     strength:m.strength,
     extraShot:!!m.extra,
     twoX:!!m.twoX,
@@ -531,11 +664,13 @@ function quantizeXBloomTemp(tempVal){
   return Math.max(40, Math.min(95, Math.round(c)));
 }
 
-/* Exact Integer Largest-Remainder Pour Rebalancer: guarantees sum(V_k) === round(D * R)! */
-function rebalanceXBloomPours(pours, doseG, ratio){
+/* Exact Integer Largest-Remainder Pour Rebalancer: guarantees sum(V_k) === targetMl! */
+function rebalanceXBloomPours(pours, doseG, ratio, exactTargetMl){
   const safeDose = _clamp(doseG, 4, 60, 15);
-  const safeRatio = _clamp(ratio, 6, 25, 16);
-  const targetMl = Math.max(30, Math.min(500, Math.round(safeDose * safeRatio)));
+  const safeRatio = _clamp(ratio, 4, 25, 16);
+  const targetMl = exactTargetMl > 0
+    ? Math.max(30, Math.min(500, Math.round(exactTargetMl)))
+    : Math.max(30, Math.min(500, Math.round(safeDose * safeRatio)));
   const srcRaw = Array.isArray(pours) && pours.length ? pours : [{ volumeMl:targetMl, temp:93, pattern:'spiral', flowRateMls:3.3, pauseS:0, agitation:'none' }];
   const src = srcRaw.length > targetMl ? srcRaw.slice(0, targetMl) : srcRaw;
   const minFloor = src.length > targetMl ? 0 : Math.min(10, Math.max(1, Math.floor(targetMl / src.length)));
@@ -580,20 +715,54 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
   const boilC = G.BTCoreV6 ? G.BTCoreV6.thermo.boilingPointC(elevM) : 100.0;
   const maxPidC = _quantHalf(Math.min(99.0, boilC - 0.5), 50.0, 99.0);
 
-  const styleKey = String(b.style || (r.style && r.style.key) || 'aiden_declining');
-  const isIced = styleKey === 'aiden_flash_iced' || b.tech === 'flash';
+  const styleKey = String(b.style || (r.style && r.style.key) || r.subMode || 'aiden_declining');
+  const isIced = styleKey === 'aiden_flash_iced' || b.tech === 'flash' || !!b.isFlashIced || !!r.isFlashIced;
   const drinkRatio = _quantHalf(+r.ratio > 0 ? +r.ratio : (+b.ratio > 0 ? +b.ratio : 16.5), 14.0, 20.0);
 
-  const rawWater = _clamp(Math.round(+r.waterMl || +r.waterG || +r.water || +b.waterMl || +b.water || 300), 150, 1500, 300);
-  const totalBeverageWaterG = isIced ? Math.max(240, rawWater) : rawWater;
-  const iceG = isIced ? Math.round(totalBeverageWaterG * 0.375) : 0;
-  const waterMl = isIced ? _clamp(totalBeverageWaterG - iceG, 150, 1500, 200) : rawWater;
+  let totalBeverageWaterG = 0, iceG = 0, waterMl = 0, doseG = 0;
+  const hasHotAndIce = +r.hotWaterG > 0 && r.iceG != null && +r.iceG >= 0;
+  const hasExplicitWater = +r.waterMl > 0 || +r.waterG > 0 || +r.water > 0 || +b.waterMl > 0 || +b.water > 0;
+  if (hasHotAndIce){
+    waterMl = _clamp(Math.round(+r.hotWaterG), 100, 1500, 200);
+    iceG = isIced ? Math.max(0, Math.round(+r.iceG)) : 0;
+    totalBeverageWaterG = waterMl + iceG;
+    doseG = +r.doseG > 0 ? _clamp(_roundHalfG(+r.doseG), 6, 120, 18) : _clamp(_roundHalfG(totalBeverageWaterG / drinkRatio), 6, 120, 18);
+  } else if (+r.doseG > 0 && !hasExplicitWater){
+    doseG = _clamp(_roundHalfG(+r.doseG), 6, 120, 18);
+    totalBeverageWaterG = _round5G(_clamp(Math.round(doseG * drinkRatio), 150, 1500, 300));
+    if (isIced) totalBeverageWaterG = Math.max(240, totalBeverageWaterG);
+  } else {
+    const rawWater = _clamp(_round5G(+r.waterMl || +r.waterG || +r.water || +b.waterMl || +b.water || 300), 150, 1500, 300);
+    totalBeverageWaterG = isIced ? Math.max(240, rawWater) : rawWater;
+    doseG = +r.doseG > 0
+      ? _clamp(_roundHalfG(+r.doseG), 6, 120, 18)
+      : _clamp(_roundHalfG(totalBeverageWaterG / drinkRatio), 6, 120, 18);
+  }
+  if (!hasHotAndIce){
+    if (isIced){
+      let iceShare = 0.375;
+      if (G.BTCoreV6 && G.BTCoreV6.thermo && typeof G.BTCoreV6.thermo.solveFlashIcedEnthalpy === 'function'){
+        const enth = G.BTCoreV6.thermo.solveFlashIcedEnthalpy({
+          hotBrewMassG:totalBeverageWaterG * 0.625,
+          iceMassG:totalBeverageWaterG * 0.375,
+          hotBrewTempC:76,
+          hotTdsPct:2.2
+        });
+        if (enth && enth.optimalIceShare > 0) iceShare = enth.optimalIceShare;
+      }
+      iceG = Math.max(40, _round5G(totalBeverageWaterG * iceShare));
+      waterMl = _clamp(totalBeverageWaterG - iceG, 120, 1500, 200);
+      iceG = Math.max(0, totalBeverageWaterG - waterMl);
+    } else {
+      iceG = 0;
+      waterMl = totalBeverageWaterG;
+    }
+  }
 
   /* Dual-Basket Geometry Threshold: <= 450 mL Green SS Cone vs > 450 mL Blue Batch Flat (62 cm^2) */
   const basketMode = (waterMl <= 450 && b.aidenBasket !== 'batch') ? 'ss' : 'batch';
-  const doseG = _rnd(totalBeverageWaterG / drinkRatio, 1);
-  /* Iced firmware ratio reflects actual hot-water-to-dose ratio (waterMl / doseG), NOT inflated 14.0! */
-  const firmwareRatio = isIced ? _quantHalf(waterMl / Math.max(1, doseG), 8.0, 20.0) : drinkRatio;
+  /* Firmware ratio reflects actual hot-water-to-dose ratio (waterMl / doseG), even when bounds clamp hot/batch brews */
+  const firmwareRatio = _quantHalf(waterMl / Math.max(1, doseG), isIced ? 8.0 : 12.0, 20.0);
   const maxSafeDose = basketMode === 'ss' ? (isDark ? 26 : 30) : (isDark ? 75 : 85);
   const overflowWarning = doseG > maxSafeDose
     ? ('Dry-dose overflow guard: ' + doseG + ' g exceeds safe ' + maxSafeDose + ' g limit for ' + (basketMode === 'ss' ? 'Green SS Cone (switch to Blue Batch Basket)' : 'Blue Batch Flat Basket') + '.')
@@ -633,13 +802,15 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
   const activePulsesNumber = basketMode === 'ss' ? ssPulsesNumber : batchPulsesNumber;
   const activePulsesInterval = basketMode === 'ss' ? ssPulsesInterval : batchPulsesInterval;
   const activePulseTemperatures = basketMode === 'ss' ? ssPulseTemperatures : batchPulseTemperatures;
-  /* Smooth C1 Hermite grind transition across 400..560 mL (zero 450->451 mL cliff) & unified +5% decaf coarsen */
+  /* Smooth C1 Hermite grind transition across 400..560 mL (zero 450->451 mL cliff) & unified +5% decaf coarsen;
+     honor Core-provided d50Um/grindUm when present so roast/process/filter/altitude match 1:1! */
   const decafMult = bSum.isDecaf ? 1.05 : 1.0;
   const ssUm = 580 * Math.pow(Math.max(120, waterMl) / 300, 0.20);
   const batchUm = 840 * Math.pow(Math.max(300, waterMl) / 750, 0.25);
   const blendT = _clamp((waterMl - 400) / 160, 0, 1, 0);
   const smoothW = blendT * blendT * (3 - 2 * blendT);
-  const d50Um = Math.round((((1 - smoothW) * ssUm + smoothW * batchUm) * decafMult) / 5) * 5;
+  const hermiteUm = Math.round((((1 - smoothW) * ssUm + smoothW * batchUm) * decafMult) / 5) * 5;
+  const d50Um = (+r.d50Um > 0 || +r.grindUm > 0) ? Math.round((+r.d50Um || +r.grindUm) / 5) * 5 : hermiteUm;
 
   /* Exact integer pour conservation: bloomWaterMl + sum(pulseVolumesMl) === waterMl */
   const bloomWaterMl = Math.min(waterMl, Math.round(doseG * bloomRatio));
@@ -650,6 +821,66 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
   const pulseVolumesMl = [];
   for (let pi = 0; pi < nP; pi++) pulseVolumesMl.push(basePulseMl + (pi < extraPulseCount ? 1 : 0));
   const smoothTotalSecs = Math.round(175 + 105 * _clamp((waterMl - 250) / 750, 0, 1, 0));
+
+  /* Monotonic steps[] synced 1:1 with Aiden Bloom + Pulse Schedule */
+  const aidenSteps = [];
+  if (iceG > 0){
+    aidenSteps.push({
+      t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0,
+      targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE',
+      label:'Prep: Place ' + iceG + ' g Ice in Carafe',
+      title:'Prepare Server Ice (' + iceG + ' g)',
+      human:'Place ' + iceG + ' g ice in the server carafe below the Fellow Aiden basket before pressing Start.',
+      scientist:'Enthalpy balance chills ' + waterMl + ' g hot brew with ' + iceG + ' g ice.',
+      epistemicTier:'verified_science', citations:'Enthalpy Conservation'
+    });
+  }
+  const bloomPourEnd = Math.min(bloomDuration, 12);
+  aidenSteps.push({
+    t:0, pourStartS:0, pourEndS:bloomPourEnd, holdUntilS:bloomDuration, fromG:0, toG:bloomWaterMl,
+    targetG:bloomWaterMl, scale:bloomWaterMl, targetFlowGs:_rnd(bloomWaterMl / Math.max(1, bloomPourEnd), 1),
+    targetTempC:bloomTemperature, actionKind:'machine_bloom', valveState:null, phase:'AIDEN BLOOM',
+    label:'Step 1: ' + (basketMode === 'ss' ? '1-Dot Green Cone' : '3-Dot Blue Batch') + ' Bloom (' + bloomTemperature + ' C) \u2192 ' + bloomWaterMl + ' g',
+    title:'Aiden Bloom · ' + bloomWaterMl + ' mL @ ' + bloomTemperature + ' C',
+    human:'Load ' + doseG + ' g (' + d50Um + ' um) into ' + (basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat Basket') + '. Aiden blooms ' + bloomWaterMl + ' mL at ' + bloomTemperature + ' C for ' + bloomDuration + 's.',
+    scientist:'PID bloom dispersion saturates bed at ' + bloomTemperature + ' C (' + (styleKey === 'aiden_samo_bloom' ? '60 C Samo low-volatilization bloom' : 'thermal-matched bloom') + ').',
+    epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec'
+  });
+  let cumAidenG = bloomWaterMl;
+  let curAidenT = bloomDuration;
+  for (let pi = 0; pi < pulseVolumesMl.length; pi++){
+    const pv = pulseVolumesMl[pi];
+    const pTemp = activePulseTemperatures[pi] != null ? activePulseTemperatures[pi] : tPeak;
+    const pPourDur = Math.max(6, Math.min(18, Math.round(pv / 6.0)));
+    const isLastP = pi === pulseVolumesMl.length - 1;
+    const holdUntil = isLastP ? (curAidenT + pPourDur) : (curAidenT + Math.max(pPourDur, activePulsesInterval));
+    const fromG = cumAidenG;
+    cumAidenG += pv;
+    aidenSteps.push({
+      t:curAidenT, pourStartS:curAidenT, pourEndS:curAidenT + pPourDur, holdUntilS:holdUntil,
+      fromG, toG:cumAidenG, targetG:cumAidenG, scale:cumAidenG,
+      targetFlowGs:_rnd(pv / Math.max(1, pPourDur), 1),
+      targetTempC:pTemp, actionKind:'machine_pulses', valveState:null,
+      phase:'PULSE ' + (pi + 1) + ' OF ' + pulseVolumesMl.length,
+      label:'Pulse ' + (pi + 1) + ': +' + pv + ' mL @ ' + pTemp + ' C \u2192 ' + cumAidenG + ' g',
+      title:'Pulse ' + (pi + 1) + ' · +' + pv + ' mL @ ' + pTemp + ' C',
+      human:'Pulse ' + (pi + 1) + ' delivers +' + pv + ' mL at ' + pTemp + ' C (to ' + cumAidenG + ' g)' + (isLastP ? '.' : (' then rests until ' + activePulsesInterval + 's interval.')),
+      scientist:'PID temperature staircase (' + pTemp + ' C) refreshes concentration gradient while throttling late bitters.',
+      epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec; Batali et al. 2020'
+    });
+    curAidenT = holdUntil;
+  }
+  const finalEndS = Math.max(curAidenT + 25, smoothTotalSecs);
+  aidenSteps.push({
+    t:curAidenT, pourStartS:curAidenT, pourEndS:finalEndS, holdUntilS:finalEndS,
+    fromG:cumAidenG, toG:cumAidenG, targetG:cumAidenG, scale:cumAidenG, targetFlowGs:0,
+    actionKind:'machine_finish', valveState:null, phase:'DRAWDOWN & SERVE',
+    label:'Final Drawdown (~' + Math.floor(finalEndS / 60) + ':' + String(finalEndS % 60).padStart(2, '0') + ')',
+    title:'Drawdown & Serve',
+    human:'Allow drawdown to finish around ' + Math.floor(finalEndS / 60) + ':' + String(finalEndS % 60).padStart(2, '0') + (iceG > 0 ? ' over ' + iceG + ' g ice and swirl.' : ' and swirl carafe gently before pouring.'),
+    scientist:'Homogenizes stratified concentration layers in server.',
+    epistemicTier:'verified_science', citations:'SCA Brewing Handbook'
+  });
 
   const title = ('BT ' + (c.name ? String(c.name).trim().slice(0, 20) : roast) + (isIced ? ' Iced' : ' PID')).slice(0, 35);
   const json = {
@@ -680,6 +911,7 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     basketLabel:basketMode === 'ss' ? 'Green Single-Serve Cone (<=450 mL)' : 'Blue Batch Flat Basket (>450 mL, 62 cm2)',
     showerhead:basketMode === 'ss' ? '1-Dot Green (Single-Serve)' : '3-Dot Blue (Batch)',
     waterMl,
+    hotWaterG:waterMl,
     bloomWaterMl,
     perPulseWaterMl:pulseVolumesMl[0] || 0,
     pulseVolumesMl,
@@ -687,10 +919,11 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     retentionPerG:2.10,
     iceG,
     totalBeverageWaterG,
+    totalWaterG:totalBeverageWaterG,
     doseG,
     d50Um,
     ratio:firmwareRatio,
-    drinkRatio,
+    drinkRatio:_quantHalf(totalBeverageWaterG / Math.max(1, doseG), 12.0, 20.0),
     bloomRatio,
     bloomDuration,
     bloomTemperature,
@@ -704,7 +937,8 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     batchPulsesInterval,
     batchPulseTemperatures,
     overflowWarning,
-    totalSecs:smoothTotalSecs,
+    totalSecs:finalEndS,
+    steps:aidenSteps,
     summaryText:(basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat') + ' · 1:' + firmwareRatio + ' · Bloom 1:' + bloomRatio + ' @ ' + bloomTemperature + ' C · Pulses: ' + activePulseTemperatures.join('\u2192') + ' C',
     json
   };
@@ -725,32 +959,60 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const isDark = roast === 'dark' || roast === 'medium-dark' || agtron < 50;
   const isFermented = typeof G.isFerment === 'function' && G.isFerment(c.process || '');
 
-  const model = String(b.xbModel || 'studio').toLowerCase() === 'original' ? 'original' : 'studio';
-  const rawVessel = String(b.xbVessel || b.vessel || 'omni2').toLowerCase();
+  const model = String(b.xbModel || b.model || r.xbModel || r.model || 'studio').toLowerCase() === 'original' ? 'original' : 'studio';
+  const rawVessel = String(b.xbVessel || b.vessel || r.xbVessel || r.vessel || 'omni2').toLowerCase();
   const vessel = (rawVessel === 'xpod' || rawVessel === 'third_party') ? rawVessel : 'omni2';
   const agitationLockedOff = vessel === 'third_party';
+  const preGround = !!(b.preGround || r.preGround || b.useExternalGrinder || r.grindMode === 'preground' || r.grindStep === 0xFE || r.grindStep === 0);
 
-  const styleKey = String(b.style || b.recipeId || (r.style && r.style.key) || r.recipeId || 'xb_clarity_3p');
-  const isIced = styleKey === 'xb_iced' || b.tech === 'flash';
-  const defaultRatio = styleKey === 'xb_hyperflow_body' ? 15.5 : 16.0;
+  const styleKey = String(b.style || b.recipeId || (r.style && r.style.key) || r.recipeId || r.subMode || 'xb_clarity_3p');
+  const isIced = styleKey === 'xb_iced' || b.tech === 'flash' || !!b.isFlashIced || !!r.isFlashIced;
+  const defaultRatio = styleKey === 'xb_hyperflow_body' ? 15.5 : (styleKey === 'xb_kasuya_46' ? 15.0 : 16.0);
   const totalRatio = _quantHalf(+r.ratio > 0 ? +r.ratio : (+b.ratio > 0 ? +b.ratio : defaultRatio), 10.0, 20.0);
-  const machinePourRatio = isIced ? _quantHalf(Math.max(10.0, totalRatio * 0.625), 10.0, 15.0) : totalRatio;
 
   const maxDose = vessel === 'xpod' ? 16.0 : vessel === 'omni2' ? 20.0 : 25.0;
-  let doseG = _clamp(_rnd(+r.doseG || +r.dose || +b.dose || 15.0, 1), 8.0, maxDose, 15.0);
-  if (Math.round(doseG * machinePourRatio) > 500){
-    doseG = _rnd(Math.floor((500 / machinePourRatio) * 10) / 10, 1);
+  let doseG = _clamp(_roundHalfG(+r.doseG || +r.dose || +b.dose || 15.0), 8.0, maxDose, 15.0);
+
+  let targetPourMl = 0, iceG = 0, totalWaterG = 0, machinePourRatio = totalRatio;
+  if (isIced && +r.hotWaterG > 0 && r.iceG != null && +r.iceG >= 0){
+    targetPourMl = Math.max(60, Math.min(500, Math.round(+r.hotWaterG)));
+    iceG = Math.max(0, Math.round(+r.iceG));
+    totalWaterG = targetPourMl + iceG;
+    machinePourRatio = _rnd(targetPourMl / Math.max(1, doseG), 2);
+  } else if (isIced){
+    totalWaterG = _round5G(doseG * totalRatio);
+    let iceShare = 0.375;
+    if (G.BTCoreV6 && G.BTCoreV6.thermo && typeof G.BTCoreV6.thermo.solveFlashIcedEnthalpy === 'function'){
+      const enth = G.BTCoreV6.thermo.solveFlashIcedEnthalpy({
+        hotBrewMassG:totalWaterG * 0.625,
+        iceMassG:totalWaterG * 0.375,
+        hotBrewTempC:75,
+        hotTdsPct:2.2
+      });
+      if (enth && enth.optimalIceShare > 0) iceShare = enth.optimalIceShare;
+    }
+    iceG = Math.max(40, _round5G(totalWaterG * iceShare));
+    targetPourMl = Math.max(60, Math.min(500, totalWaterG - iceG));
+    iceG = Math.max(0, totalWaterG - targetPourMl);
+    machinePourRatio = _rnd(targetPourMl / Math.max(1, doseG), 2);
+  } else {
+    if (Math.round(doseG * totalRatio) > 500){
+      doseG = _clamp(_roundHalfG(Math.floor((500 / totalRatio) * 2) / 2), 8.0, maxDose, 15.0);
+    }
+    targetPourMl = Math.max(60, Math.min(500, +r.hotWaterG > 0 ? Math.round(+r.hotWaterG) : Math.round(doseG * totalRatio)));
+    totalWaterG = targetPourMl;
+    machinePourRatio = _rnd(targetPourMl / Math.max(1, doseG), 2);
   }
-  const targetPourMl = Math.round(doseG * machinePourRatio);
-  const iceG = isIced ? Math.max(40, Math.round(doseG * totalRatio) - targetPourMl) : 0;
 
   /* FIXES BUG C7: xBloom Studio 48mm Conical RPM Physics!
      - 60-70 RPM: Low-fines clarity & gentle feed for Ethiopian landraces, Decaf, Dark roasts, Ferments & Clarity profiles!
      - 80-90 RPM: Balanced sweetness & clarity for Medium / Honey / Natural lots!
      - 100-120 RPM: Higher fine surface area & body/sweetness boost on fast-draining washed lots when body is requested! */
   let grindRpm = null;
-  let rpmWhy = 'xBloom Original fixed ~85 RPM drive.';
-  if (model === 'studio'){
+  let rpmWhy = preGround ? 'Pre-ground / external grinder mode: integrated burr OFF (0 RPM).' : 'xBloom Original fixed ~85 RPM drive.';
+  if (preGround){
+    grindRpm = 0;
+  } else if (model === 'studio'){
     const wantsBody = styleKey === 'xb_hyperflow_body' || b.goal === 'body';
     const needsLowFinesClarity = bSum.isEthLandrace || bSum.isDecaf || isDark || isFermented || bSum.isGesha || styleKey === 'xb_clarity_3p' || b.goal === 'clarity';
     if (b.grindRpm != null && isFinite(+b.grindRpm)){
@@ -772,11 +1034,12 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const d50Um = _clamp(+r.d50Um || +r.grindUm || (isIced ? 535 : 600), 350, 980, 600);
   const stCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-studio', d50Um, 'xbloom') : null;
   const ogCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-original', d50Um, 'xbloom') : null;
-  const studioStep = (stCurve && stCurve.clicks != null) ? Math.round(stCurve.clicks) : _clamp(Math.round(18 + (d50Um - 350) * (58 / 550)), 1, 80, 45);
-  const originalStep = (ogCurve && ogCurve.clicks != null) ? Math.round(ogCurve.clicks) : _clamp(Math.round((studioStep - 28) / 1.65), 1, 30, 12);
-  const grindStep = model === 'studio' ? studioStep : originalStep;
+  const studioStep = preGround ? 0xFE : ((stCurve && stCurve.clicks != null) ? _clamp(Math.round(stCurve.clicks), 1, 80, 45) : _clamp(Math.round(18 + (d50Um - 350) * (58 / 550)), 1, 80, 45));
+  const originalStep = preGround ? 0xFE : ((ogCurve && ogCurve.clicks != null) ? _clamp(Math.round(ogCurve.clicks), 1, 30, 12) : _clamp(Math.round((studioStep - 28) / 1.65), 1, 30, 12));
+  const grindStep = preGround ? 0xFE : (model === 'studio' ? studioStep : originalStep);
+  const opcode = preGround ? 0x44 : 0x41;
 
-  const peakC = _clamp(+r.tempC || (isDark ? 87 : 93), 40, 98, 93);
+  const peakC = _clamp(+r.tempC || +r.kettleTempC || (isDark ? 87 : 93), 40, 98, 93);
   const dropC = (bSum.isDecaf || isDark || isFermented) ? 4.0 : 2.0;
   const safeShake = val => agitationLockedOff ? 'none' : val;
 
@@ -816,15 +1079,76 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     ];
   }
 
-  /* Enforce 3rd-party cradle agitation lock & exact integer sum(V_k) === round(D * R)! */
-  rawPours.forEach(p => { if (agitationLockedOff) p.agitation = 'none'; });
-  const bal = rebalanceXBloomPours(rawPours, doseG, machinePourRatio);
+  /* Enforce canonical patterns, quantized temps, 3rd-party cradle agitation lock & exact integer sum(V_k) === targetPourMl! */
+  rawPours.forEach(p => {
+    if (p.pattern === 'river') p.pattern = 'circular';
+    if (p.pattern !== 'center' && p.pattern !== 'circular' && p.pattern !== 'spiral') p.pattern = 'spiral';
+    p.temp = quantizeXBloomTemp(p.temp);
+    if (agitationLockedOff) p.agitation = 'none';
+  });
+  const bal = rebalanceXBloomPours(rawPours, doseG, machinePourRatio, targetPourMl);
+
+  let curT = 0, cumMl = 0;
+  const xbSteps = [];
+  if (iceG > 0){
+    xbSteps.push({
+      t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0,
+      targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE',
+      label:'Prep: Place ' + iceG + ' g Ice in Carafe Below Dripper',
+      title:'Prepare Server Ice (' + iceG + ' g)',
+      human:'Place ' + iceG + ' g ice cubes in the xBloom carafe below the dripper before starting.',
+      scientist:'Flash-iced enthalpy balance chills ' + bal.sumMl + ' g hot brew with ' + iceG + ' g ice.',
+      epistemicTier:'verified_science', citations:'Enthalpy Conservation'
+    });
+  }
+  bal.pours.forEach((p, idx) => {
+    const pourDur = Math.max(5, Math.round(p.volumeMl / (p.flowRateMls || 3.2)));
+    const pStart = curT;
+    const pEnd = pStart + pourDur;
+    const hEnd = pEnd + Math.max(0, Math.round(p.pauseS || 0));
+    const fromG = cumMl;
+    cumMl += p.volumeMl;
+    const tempDisp = p.temp === 'RT' ? 'Room Temp' : (p.temp === 'BP' ? '100 C' : (p.temp + ' C'));
+    xbSteps.push({
+      t:pStart, pourStartS:pStart, pourEndS:pEnd, holdUntilS:hEnd,
+      fromG, toG:cumMl, targetG:cumMl, scale:cumMl,
+      targetFlowGs:_rnd(p.flowRateMls || 3.2, 1),
+      targetTempC:p.temp === 'RT' ? 22 : (p.temp === 'BP' ? 100 : +p.temp),
+      pattern:p.pattern,
+      agitation:p.agitation,
+      actionKind:idx === 0 ? 'bloom' : 'machine_pulses',
+      valveState:null,
+      phase:idx === 0 ? 'XBLOOM BLOOM' : ('POUR ' + (idx + 1)),
+      label:'Step ' + (idx + 1) + ': ' + (idx === 0 ? 'Bloom' : ('Pour ' + (idx + 1))) + ' (' + p.pattern + ', ' + tempDisp + ') \u2192 ' + cumMl + ' g',
+      title:(idx === 0 ? 'Bloom' : ('Pour ' + (idx + 1))) + ' · ' + p.volumeMl + ' mL @ ' + tempDisp,
+      human:(idx === 0 ? 'Bloom ' : 'Pour ') + p.volumeMl + ' mL (' + p.pattern + ' @ ' + tempDisp + ', ' + _rnd(p.flowRateMls || 3.2, 1) + ' mL/s' + (p.agitation && p.agitation !== 'none' ? ', shake ' + p.agitation : '') + ') to ' + cumMl + ' g' + (p.pauseS > 0 ? ', then pause ' + p.pauseS + 's.' : '.'),
+      scientist:'xBloom kinematic nozzle (' + p.pattern + ', ' + _rnd(p.flowRateMls || 3.2, 1) + ' mL/s) at ' + tempDisp + (p.agitation && p.agitation !== 'none' ? ' + shaker agitation' : '') + '.',
+      epistemicTier:'verified_science', citations:'xBloom Studio Protocol'
+    });
+    curT = hEnd;
+  });
+  const totalSecs = curT + 28;
+  xbSteps.push({
+    t:curT, pourStartS:curT, pourEndS:totalSecs, holdUntilS:totalSecs,
+    fromG:cumMl, toG:cumMl, targetG:cumMl, scale:cumMl, targetFlowGs:0,
+    actionKind:'machine_finish', valveState:null, phase:'DRAWDOWN & SERVE',
+    label:'Final Drawdown (~' + Math.floor(totalSecs / 60) + ':' + String(totalSecs % 60).padStart(2, '0') + ')',
+    title:'Drawdown & Serve',
+    human:'Allow final drawdown to finish (~' + Math.floor(totalSecs / 60) + ':' + String(totalSecs % 60).padStart(2, '0') + ')' + (iceG > 0 ? ' over ' + iceG + ' g ice and swirl.' : ' and swirl carafe gently before serving.'),
+    scientist:'Final gravitational drainage completes extraction equilibrium.',
+    epistemicTier:'verified_science', citations:'SCA Brewing Handbook'
+  });
 
   return {
     brewer:'xbloom',
     model,
     vessel,
     agitationLockedOff,
+    preGround,
+    wholeBean:!preGround,
+    grinderOn:!preGround,
+    useExternalGrinder:!!(b.useExternalGrinder || r.useExternalGrinder),
+    opcode,
     styleKey,
     templateId:styleKey,
     doseG,
@@ -832,8 +1156,10 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     totalRatio,
     pourWaterMl:bal.targetMl,
     waterG:bal.targetMl,
+    hotWaterG:bal.targetMl,
     sumVolumeMl:bal.sumMl,
     iceG,
+    totalWaterG,
     d50Um,
     grindStep,
     studioStep,
@@ -842,8 +1168,142 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     rpm:grindRpm,
     rpmWhy,
     pours:bal.pours,
-    totalSecs:175,
-    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : '') + ' · Sum ' + bal.sumMl + ' mL'
+    steps:xbSteps,
+    totalSecs,
+    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · ' + (preGround ? 'Pre-Ground (0xFE)' : ('Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : ''))) + ' · Sum ' + bal.sumMl + ' mL'
+  };
+}
+
+/* Single-Lever xBloom Dial-In Fixer (Studio 1-80 + RPM vs Original 1-30 vs Pre-Ground) */
+function xbloomFix(sym, used, ctx){
+  used = used || {};
+  ctx = ctx || {};
+  const model = (
+    String(used.xbModel || used.model || ctx.xbModel || '').toLowerCase() === 'original' ||
+    String(used.grinderKey || ctx.grinderKey || '').toLowerCase() === 'xbloom-original'
+  ) ? 'original' : 'studio';
+  const rawVessel = String(used.vessel || ctx.xbVessel || 'omni2').toLowerCase();
+  const vessel = (rawVessel === 'xpod' || rawVessel === 'third_party') ? rawVessel : 'omni2';
+  const maxGrind = model === 'original' ? 30 : 80;
+  const maxDose = vessel === 'xpod' ? 16.0 : vessel === 'omni2' ? 20.0 : 25.0;
+  const gKeyIn = String(used.grinderKey || ctx.grinderKey || '').trim().toLowerCase().replace(/_/g, '-');
+  const extOrPgIn = !!(gKeyIn && (/^preground/.test(gKeyIn) || (gKeyIn !== 'xbloom-studio' && gKeyIn !== 'xbloom-original' && gKeyIn !== 'other')));
+  const preGround = !!(used.preGround || ctx.preGround || used.useExternalGrinder || ctx.useExternalGrinder || extOrPgIn || used.grindStep === 0xFE || used.grindStep === 0);
+  let rawStepIn = (used.grindStep != null && isFinite(+used.grindStep)) ? +used.grindStep : null;
+  const usedUmIn = +used.d50Um > 0 ? +used.d50Um : (+used.grindUm > 0 ? +used.grindUm : 0);
+  if (!preGround && rawStepIn == null && usedUmIn > 0 && typeof G.grinderSettingForMicrons === 'function'){
+    const gSet = G.grinderSettingForMicrons(model === 'original' ? 'xbloom-original' : 'xbloom-studio', usedUmIn, 'xbloom');
+    if (gSet && gSet.clicks != null && isFinite(+gSet.clicks)) rawStepIn = +gSet.clicks;
+  }
+  const grindStep = preGround ? 0xFE : _clamp(Math.round(rawStepIn != null ? rawStepIn : (model === 'original' ? 12 : 45)), 1, maxGrind, model === 'original' ? 12 : 45);
+  const curRpm = preGround ? 0 : (model === 'original' ? null : _clamp(Math.round((+used.rpm || +used.grindRpm || 80) / 10) * 10, 60, 120, 80));
+  const curTempC = _clamp(Math.round(+used.tempC || +used.kettleTempC || 93), 40, 98, 93);
+  const curRatio = _quantHalf(+used.ratio || 16.0, 10.0, 20.0);
+  const curDoseG = _clamp(_roundHalfG(+used.doseG || 15.0), 8.0, maxDose, 15.0);
+  const deltaStep = model === 'original' ? 1 : 2;
+  const basePours = Array.isArray(used.pours) && used.pours.length ? used.pours.map(p => Object.assign({}, p)) : [{ volumeMl:Math.round(curDoseG * curRatio), temp:curTempC, pattern:'spiral', flowRateMls:3.2, pauseS:0, agitation:'none' }];
+  if (vessel === 'third_party') basePours.forEach(p => { p.agitation = 'none'; });
+
+  const s = String(sym || '').toLowerCase();
+  if (s === 'sour' || s === 'way_sour' || s === 'slightly_sour'){
+    if (!preGround && grindStep > 1){
+      const nextStep = Math.max(1, grindStep - deltaStep);
+      return {
+        lever:'grind', model, vessel, preGround:false,
+        grindStep:nextStep, rpm:curRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:basePours,
+        primary:'Step xBloom ' + (model === 'studio' ? 'Studio' : 'Original') + ' grind finer: ' + grindStep + ' -> ' + nextStep + '/' + maxGrind + '.',
+        why:'Finer particle size increases surface area and contact time to dissolve sweet caramel sugars.'
+      };
+    }
+    if (curTempC < 95){
+      const qNext = quantizeXBloomTemp(Math.min(95, curTempC + 2));
+      const nextT = qNext === 'BP' ? 100 : (qNext === 'RT' ? curTempC : +qNext);
+      const nextPours = basePours.map(p => Object.assign({}, p, { temp:p.temp === 'RT' ? 'RT' : quantizeXBloomTemp((+p.temp || curTempC) + 2) }));
+      return {
+        lever:'temp', model, vessel, preGround,
+        grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
+        primary:'Raise xBloom pour temperature +2 C (-> ' + nextT + ' C).',
+        why:(preGround ? 'Pre-ground mode locks burr step (0xFE); ' : 'Burr is at finest limit; ') + 'hotter water accelerates pore diffusion.'
+      };
+    }
+    if (model === 'studio' && !preGround && curRpm < 110){
+      const nextRpm = Math.min(120, curRpm + 10);
+      return {
+        lever:'rpm', model, vessel, preGround:false,
+        grindStep, rpm:nextRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:basePours,
+        primary:'Raise xBloom Studio burr speed: ' + curRpm + ' -> ' + nextRpm + ' RPM.',
+        why:'Higher RPM boosts fine surface area to lift extraction and body.'
+      };
+    }
+  }
+  if (s === 'bitter' || s === 'astringent' || s === 'burnt' || s === 'way_bitter' || s === 'slightly_bitter'){
+    if (!preGround && grindStep < maxGrind){
+      const nextStep = Math.min(maxGrind, grindStep + deltaStep);
+      return {
+        lever:'grind', model, vessel, preGround:false,
+        grindStep:nextStep, rpm:curRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:basePours,
+        primary:'Step xBloom ' + (model === 'studio' ? 'Studio' : 'Original') + ' grind coarser: ' + grindStep + ' -> ' + nextStep + '/' + maxGrind + '.',
+        why:'Coarser grind speeds drawdown and trims late bitter polyphenol extraction.'
+      };
+    }
+    if (model === 'studio' && !preGround && curRpm > 60){
+      const nextRpm = Math.max(60, curRpm - 10);
+      return {
+        lever:'rpm', model, vessel, preGround:false,
+        grindStep, rpm:nextRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:basePours,
+        primary:'Lower xBloom Studio burr speed: ' + curRpm + ' -> ' + nextRpm + ' RPM for low-fines clarity.',
+        why:'Slower 60-70 RPM shear cuts brittle micro-fines and astringency.'
+      };
+    }
+    const qTail = quantizeXBloomTemp(Math.max(82, curTempC - 2));
+    const nextT = qTail === 'BP' ? 100 : (qTail === 'RT' ? curTempC : +qTail);
+    const nextPours = basePours.map((p, idx) => idx === 0 ? p : Object.assign({}, p, { temp:p.temp === 'RT' ? 'RT' : quantizeXBloomTemp(Math.max(80, (+p.temp || curTempC) - 2)) }));
+    return {
+      lever:'temp', model, vessel, preGround,
+      grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
+      primary:'Step down xBloom tail pour temps -2 C (-> ' + nextT + ' C).',
+      why:'Cooler tail water suppresses late high-Ea bitter lactones.'
+    };
+  }
+  if (s === 'uneven' || s === 'sour_bitter'){
+    const nextStep = preGround ? 0xFE : Math.min(maxGrind, grindStep + deltaStep);
+    const nextPours = basePours.map((p, idx) => Object.assign({}, p, {
+      pattern:idx === 0 ? 'spiral' : 'center',
+      agitation:vessel === 'third_party' ? 'none' : 'none'
+    }));
+    return {
+      lever:'channeling', model, vessel, preGround,
+      grindStep:nextStep, rpm:curRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:nextPours,
+      primary:(preGround ? 'Switch main pours to center-only' : ('Coarsen grind ' + grindStep + ' -> ' + nextStep + '/' + maxGrind + ' & switch main pours to center-only')) + ' (agitation off).',
+      why:'Eliminates uneven channeling bypass across the dripper bed.'
+    };
+  }
+  if (s === 'weak' || s === 'thin' || s === 'watery' || s === 'really_watery' || s === 'slightly_weak'){
+    const nextRatio = _quantHalf(Math.max(10.0, curRatio - 1.0), 10.0, 20.0);
+    const reb = rebalanceXBloomPours(basePours, curDoseG, nextRatio);
+    return {
+      lever:'ratio', model, vessel, preGround,
+      grindStep, rpm:curRpm, tempC:curTempC, ratio:nextRatio, doseG:curDoseG, pours:reb.pours,
+      primary:'Tighten xBloom ratio: 1:' + curRatio + ' -> 1:' + nextRatio + ' (' + reb.sumMl + ' mL total).',
+      why:'Less water per gram concentrates beverage TDS and texture.'
+    };
+  }
+  if (s === 'strong' || s === 'heavy' || s === 'really_strong'){
+    const maxR = Math.min(20.0, Math.floor((500 / curDoseG) * 2) / 2);
+    const nextRatio = _quantHalf(Math.min(maxR, curRatio + 1.0), 10.0, 20.0);
+    const reb = rebalanceXBloomPours(basePours, curDoseG, nextRatio);
+    return {
+      lever:'ratio', model, vessel, preGround,
+      grindStep, rpm:curRpm, tempC:curTempC, ratio:nextRatio, doseG:curDoseG, pours:reb.pours,
+      primary:'Open xBloom ratio: 1:' + curRatio + ' -> 1:' + nextRatio + ' (' + reb.sumMl + ' mL total).',
+      why:'More water per gram lowers TDS to open floral clarity.'
+    };
+  }
+  return {
+    lever:'hold', model, vessel, preGround,
+    grindStep, rpm:curRpm, tempC:curTempC, ratio:curRatio, doseG:curDoseG, pours:basePours,
+    primary:'Hold xBloom recipe steady.',
+    why:'Extraction and strength sit on target.'
   };
 }
 
@@ -2164,6 +2624,8 @@ const BTInnovate = {
   PHILIPS_DRINKS:PHILIPS_DRINKS_V6,
   PHILIPS_PROFILES,
   PHILIPS_MILKS,
+  PHILIPS_SCOOP_DOSE_G,
+  PHILIPS_GLOBAL_TEMPS_C,
   SAS_DOSE_BY_STRENGTH,
   enforcePhilipsInterlocks,
   philipsSetup,
@@ -2178,6 +2640,7 @@ const BTInnovate = {
 
   synthesizeAidenProfile,
   synthesizeXBloomProfile,
+  xbloomFix,
   rebalanceXBloomPours,
   quantizeXBloomTemp,
 
@@ -2221,6 +2684,8 @@ const INNOVATE_GLOBALS = {
   PHILIPS_MILKS,
   PHILIPS_PROFILES,
   PHILIPS_CUPS,
+  PHILIPS_SCOOP_DOSE_G,
+  PHILIPS_GLOBAL_TEMPS_C,
   SAS_DOSE_BY_STRENGTH,
   philipsDrink,
   enforcePhilipsInterlocks,
@@ -2235,6 +2700,7 @@ const INNOVATE_GLOBALS = {
   snapshotMachine,
   synthesizeAidenProfile,
   synthesizeXBloomProfile,
+  xbloomFix,
   rebalanceXBloomPours,
   quantizeXBloomTemp,
   stepExtractionWaves,

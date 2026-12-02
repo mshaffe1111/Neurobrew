@@ -646,10 +646,11 @@ function mapMicronsToGrinder(a, b, calib, methodKey){
       const maxRaw = c && c.maxRaw != null ? c.maxRaw : (gObj && gObj.max != null ? gObj.max : 500);
       const dispTxt = res.display || (isSteplessTaste ? 'Stepless / Calibrate by taste' : '');
       const shortTxt = res.shortDisplay || dispTxt || (Math.round(targetUm) + ' um');
+      const resolvedSetting = res.clicks != null ? res.clicks : res.raw;
       return Object.assign({}, res, {
         um:res.fixedUm || targetUm,
-        setting:res.raw,
-        clicks:res.raw,
+        setting:resolvedSetting,
+        clicks:resolvedSetting,
         calibMode:isSteplessTaste ? 'taste' : (res.calibMode || null),
         stepless:isSteplessTaste || !!res.stepless,
         fmt:(c && c.fmt) || res.fmt || null,
@@ -1150,6 +1151,56 @@ function simulateBrew(cfg){
     };
   }
 
+  /* Instant Specialty Coffee: 100% soluble freeze-dried dissolution (rWater = 0) */
+  if (methodKey === 'instant'){
+    const subListInst = Array.isArray(mPhys.subModes) ? mPhys.subModes : [];
+    const subKeyInst = String(cfg.subMode || cfg.style || '').toLowerCase();
+    const subObjInst = subListInst.find(sm => String(sm.id || sm.key || '').toLowerCase() === subKeyInst) || null;
+    const tS = _clamp(cfg.brewTimeS != null ? cfg.brewTimeS : (cfg.totalTimeS != null ? cfg.totalTimeS : (cfg.subModeTimeS || (subObjInst && subObjInst.timeS) || 15)), 5, 120, 15);
+    const kT = _clamp(cfg.kettleTempC != null ? cfg.kettleTempC : (cfg.tempC != null ? cfg.tempC : (subObjInst && subObjInst.tempC != null ? subObjInst.tempC : 88)), 2, 100, 88);
+    const cupSolidsG = doseG;
+    const bevG = waterG + bypassG + doseG;
+    const tdsPct = bevG > 0 ? (cupSolidsG / bevG) * 100.0 : 0;
+    return {
+      ok:true,
+      insufficientWater:false,
+      methodKey,
+      doseG:_rnd(doseG, 2),
+      waterG:_rnd(waterG, 1),
+      bypassG:_rnd(bypassG, 1),
+      bevG:_rnd(bevG, 1),
+      tdsPct:_rnd(tdsPct, 3),
+      eyPct:100.0,
+      eyCupPct:100.0,
+      eyTotalPct:100.0,
+      brewTimeS:_rnd(tS, 1),
+      d50Um:500,
+      d32Um:500,
+      psd:computeBimodalPSD({ grinderKey:cfg.grinderKey || 'comandante-c40', d50Um:500, agtron:65 }),
+      slurryMeanC:_rnd(kT, 2),
+      kettleTempC:_rnd(kT, 2),
+      cappedByBoil:false,
+      vocSurvivalPct:96.0,
+      channelingFrac:0,
+      cupPh:5.05,
+      oilPassFrac:mPhys.oilPassFrac != null ? mPhys.oilPassFrac : 0.10,
+      trpm5:{ peakWindowC:[55, 62], waitMinutesForSweetPeak:kT > 58 ? _rnd(Math.log((Math.max(22, kT - 4) - 21) / 37) / 0.038, 1) : 0 },
+      waveFracs:{ acid:0.26, sweet:0.48, bitter:0.26 },
+      speciesYieldPct:{ acid:26.0, sweet:48.0, bitter:26.0 },
+      waterBalanceResidualG:0,
+      speciesBalanceResidualG:0,
+      trajectory:[
+        { t:0, eyPct:0, acidG:0, sweetG:0, bitterG:0, slurryC:kT },
+        { t:tS, eyPct:100.0, acidG:_rnd(doseG * 0.26, 3), sweetG:_rnd(doseG * 0.48, 3), bitterG:_rnd(doseG * 0.26, 3), slurryC:kT }
+      ],
+      thermal:{
+        boilC:100, kettleTempC:kT, cappedByBoil:false, boilDeficitC:0,
+        meanSlurryC:kT, peakSlurryC:kT, endSlurryC:kT,
+        trajectory:[{ t:0, slurryC:kT, slurryWaterG:waterG }, { t:tS, slurryC:kT, slurryWaterG:waterG }]
+      }
+    };
+  }
+
   const agtron = _clamp(cfg.agtron, 22, 108, 68);
   const isDecaf = !!cfg.isDecaf || (cfg.coffee && cfg.coffee.decaf === 'yes');
   const isEth = !!cfg.isEthLandrace || (cfg.coffee && /ethiopia/i.test(cfg.coffee.origin || ''));
@@ -1184,27 +1235,41 @@ function simulateBrew(cfg){
 
   let brewTimeS = _clamp(cfg.brewTimeS != null ? cfg.brewTimeS : cfg.totalTimeS, 0, 172800, 0);
   if (!(brewTimeS > 0)){
+    const subModesSim = Array.isArray(mPhys.subModes) ? mPhys.subModes : [];
+    const subKeySim = String(cfg.subMode || cfg.style || '').toLowerCase();
+    const subObjSim = subKeySim ? subModesSim.find(sm => String(sm.id || sm.key || '').toLowerCase() === subKeySim) : null;
+    const subTimeS = cfg.subModeTimeS > 0 ? +cfg.subModeTimeS : (subObjSim && subObjSim.timeS > 0 ? +subObjSim.timeS : 0);
     const typ = mPhys.typicalTimeS || [150, 210];
     const midTyp = 0.5 * (typ[0] + typ[1]);
-    if (mPhys.chiRet >= 0.85){
-      brewTimeS = midTyp;
+    if (subTimeS > 0 && (mPhys.chiRet >= 0.85 || methodKey === 'cold' || methodKey === 'cold_drip' || methodKey === 'pod' || subKeySim === 'switch-steep')){
+      brewTimeS = subTimeS;
     } else if (methodKey === 'espresso' || methodKey === 'lever_espresso'){
-      /* Darcy-driven shot duration sensitive to d32, puck depth (L ~ doseG), pressure, and CO2 gas saturation! */
+      /* Darcy-driven shot duration sensitive to d32/d50, puck depth (L ~ doseG), pressure, and CO2 gas saturation! */
       const refD32 = 135.0e-6;
       const pEffBar = Math.max(1.2, pressureBar || 9.0);
       const puckDepthScale = Math.pow(Math.max(5.0, doseG) / 18.0, 0.70);
-      const hydScale = Math.pow(refD32 / d32M, 1.85) * puckDepthScale * Math.pow(9.0 / pEffBar, 0.65) * (waterG / Math.max(12, doseG * 2.0)) / Math.pow((1 - gasSat) / 0.91, 2.0);
-      brewTimeS = _clamp(28.0 * hydScale, 9.0, 95.0, 28.5);
-    } else if (methodKey === 'moka' || methodKey === 'philips5500' || methodKey === 'cold_drip' || methodKey === 'phin'){
+      const dHydM = d50Um > 280 ? (0.45 * d32M + 0.55 * (d50Um * 1e-6) * 0.65) : d32M;
+      const hydScale = Math.pow(refD32 / dHydM, 1.85) * puckDepthScale * Math.pow(9.0 / pEffBar, 0.65) * (waterG / Math.max(12, doseG * 2.0)) / Math.pow((1 - gasSat) / 0.91, 2.0);
+      if (subTimeS > 0){
+        const anchorEsp = (subObjSim && subObjSim.d50Um > 0) ? subObjSim.d50Um : (mPhys.d50AnchorUm || 230);
+        const devScale = _clamp(Math.pow(anchorEsp / Math.max(100, d50Um), 1.45), 0.35, 1.85, 1.0);
+        brewTimeS = _clamp(subTimeS * devScale, 9.0, 95.0, subTimeS);
+      } else {
+        brewTimeS = _clamp(28.0 * hydScale, 9.0, 95.0, 28.5);
+      }
+    } else if (mPhys.chiRet >= 0.85){
       brewTimeS = midTyp;
+    } else if (methodKey === 'moka' || methodKey === 'philips5500' || methodKey === 'cold_drip' || methodKey === 'phin' || methodKey === 'pod'){
+      brewTimeS = subTimeS > 0 ? subTimeS : midTyp;
     } else {
-      const refAnchor = mPhys.d50AnchorUm || 580;
+      const refAnchor = (subObjSim && subObjSim.d50Um > 0) ? subObjSim.d50Um : (mPhys.d50AnchorUm || 580);
       const depthScale = Math.pow(doseG / Math.max(8, mPhys.dose || 18), 0.22);
       const relK = (fInfo.kRel || 1.0) / Math.max(0.2, fDefault.kRel || 1.0);
       const defBeta = fDefault.betaBlind != null ? fDefault.betaBlind : 1.0;
       const blindAnchor = 1.0 + defBeta * 14.5 * Math.pow(0.085, 1.45) * ((mPhys.dose || 18) / 18.0);
       const permScale = Math.pow(refAnchor / psd.d50Um, 1.25) * Math.pow(blindFactor / Math.max(1.05, blindAnchor), 0.72) / relK;
-      brewTimeS = _clamp(midTyp * depthScale * permScale, typ[0] * 0.72, typ[1] * 2.1, midTyp);
+      const basePercolationS = subTimeS > 0 ? subTimeS : midTyp;
+      brewTimeS = _clamp(basePercolationS * depthScale * permScale, Math.min(typ[0] * 0.72, basePercolationS * 0.78), Math.max(typ[1] * 2.1, basePercolationS * 1.45), basePercolationS);
     }
   }
 
@@ -1321,17 +1386,17 @@ function simulateBrew(cfg){
       const vantHoffEq = _clamp(Math.exp(-(1000.0 * SPECIES_DH_DES_KJ[m] / R_GAS) * (invTK - invRefK)), 0.08, 1.15, 1.0);
       const sEq = _clamp(vantHoffEq * (1.0 - cBulk / cSat93), 0.0, 1.12, 0.8);
 
-      /* Continuous piecewise-smooth pressure transport boost (zero discontinuity at 1.2 bar or 4.0 bar) */
+      /* Continuous piecewise-smooth pressure transport boost (calibrated for 1:2.2 light espresso ~20.5-21.8% EY) */
       const pressBoostFast = pressureBar <= 1.5
-        ? (1.0 + 0.35 * (pressureBar / 1.5))
+        ? (1.0 + 0.16 * (pressureBar / 1.5))
         : (pressureBar <= 6.0
-          ? (1.35 + 1.50 * ((pressureBar - 1.5) / 4.5))
-          : (2.85 + 0.10 * _clamp((pressureBar - 6.0) / 6.0, 0, 1, 0)));
+          ? (1.16 + 0.40 * ((pressureBar - 1.5) / 4.5))
+          : (1.56 + 0.05 * _clamp((pressureBar - 6.0) / 6.0, 0, 1, 0)));
       const pressBoostSlow = pressureBar <= 1.5
-        ? (1.0 + 0.25 * (pressureBar / 1.5))
+        ? (1.0 + 0.12 * (pressureBar / 1.5))
         : (pressureBar <= 6.0
-          ? (1.25 + 1.35 * ((pressureBar - 1.5) / 4.5))
-          : (2.60 + 0.10 * _clamp((pressureBar - 6.0) / 6.0, 0, 1, 0)));
+          ? (1.12 + 0.16 * ((pressureBar - 1.5) / 4.5))
+          : (1.28 + 0.04 * _clamp((pressureBar - 6.0) / 6.0, 0, 1, 0)));
       const baseKFast = SPECIES_K_FAST_93[m] * arrRate * hendonK[m] * phiWet * pressBoostFast;
       const baseKSlow = SPECIES_K_SLOW_93[m] * arrRate * hendonK[m] * phiWet * pressBoostSlow;
 
@@ -1879,11 +1944,108 @@ function _extractRowParams(h, mPhys){
   return { doseG, waterG, ratio, tempC, d50Um, bevG, agitation, style, filterId };
 }
 
+function _pickFirstFinite(list){
+  for (let i = 0; i < list.length; i++){
+    const v = list[i];
+    if (v != null && v !== '' && isFinite(+v)) return +v;
+  }
+  return null;
+}
+
+function _extractMeasuredTelemetry(obj, prevRec, opts){
+  opts = opts || {};
+  const empty = { measured:false, tdsMeasured:false, tdsPct:null, eyPct:null, hasTds:false, hasEy:false, source:'none' };
+  if (!obj || typeof obj !== 'object') return empty;
+
+  const adMeta = _parseAdaptationMeta(obj);
+  const v6Meta = adMeta && adMeta.v6 && typeof adMeta.v6 === 'object' ? adMeta.v6 : null;
+  let explicitFlag = null;
+  if (obj.tdsMeasured === true || obj.tdsMeasured === false) explicitFlag = obj.tdsMeasured;
+  else if (adMeta && (adMeta.tdsMeasured === true || adMeta.tdsMeasured === false)) explicitFlag = adMeta.tdsMeasured;
+  else if (v6Meta && (v6Meta.tdsMeasured === true || v6Meta.tdsMeasured === false)) explicitFlag = v6Meta.tdsMeasured;
+
+  if (explicitFlag === false){
+    return Object.assign({}, empty, { source:'explicit_false' });
+  }
+
+  const isSimRecipeObj = obj.expectedTds != null || obj.expectedEy != null || (obj.simulation && typeof obj.simulation === 'object');
+  const explicitMeasTds = _pickFirstPosNum([obj.measuredTdsPct, obj.measuredTds]);
+  const explicitMeasEy  = _pickFirstPosNum([obj.measuredEyPct, obj.measuredEy]);
+  const csvTds = !isSimRecipeObj ? _pickFirstPosNum([obj.brew_tds_pct]) : 0;
+  const csvEy  = (!isSimRecipeObj && csvTds > 0) ? _pickFirstPosNum([obj.brew_ey_pct, obj.brew_ey_total_pct]) : 0;
+
+  let rawTds = 0;
+  let rawEy = 0;
+  let source = 'none';
+
+  if (explicitFlag === true){
+    rawTds = _pickFirstPosNum([obj.measuredTdsPct, obj.measuredTds, obj.tdsPct, obj.tds, obj.brew_tds_pct]);
+    rawEy  = _pickFirstPosNum([obj.measuredEyPct, obj.measuredEy, obj.eyPct, obj.ey, obj.brew_ey_pct, obj.brew_ey_total_pct]);
+    /* Guard against Object.assign({}, rec0, { tdsMeasured:true, tdsPct:1.55 }) retaining stale rec0.eyPct === rec0.expectedEy */
+    if (rawTds > 0 && rawEy > 0 && obj.measuredEyPct == null && obj.measuredEy == null &&
+        obj.expectedEy != null && Math.abs(rawEy - +obj.expectedEy) < 1e-4 &&
+        obj.expectedTds != null && Math.abs(rawTds - +obj.expectedTds) > 1e-4){
+      rawEy = 0;
+    }
+    if (rawTds > 0 || rawEy > 0) source = 'explicit_true';
+  } else if (explicitMeasTds > 0){
+    rawTds = explicitMeasTds;
+    rawEy  = explicitMeasEy; /* Never mix explicit measuredTdsPct with unverified obj.eyPct */
+    source = 'explicit_measured_tds';
+  } else if (csvTds > 0){
+    rawTds = csvTds;
+    rawEy  = csvEy > 0 ? csvEy : explicitMeasEy;
+    source = 'csv_brew_tds';
+  } else if (explicitMeasEy > 0){
+    rawEy = explicitMeasEy;
+    source = 'explicit_measured_ey';
+  }
+
+  if (!(rawTds > 0) && !(rawEy > 0)) return empty;
+
+  if (opts.deriveEy && rawTds > 0 && !(rawEy > 0)){
+    const mPhys = opts.mPhys || (typeof G.methodPhysicsFor === 'function'
+      ? G.methodPhysicsFor(_normMethodKey((prevRec && (prevRec.methodKey || prevRec.method)) || obj.methodKey || obj.method || obj.brew_method || 'v60'))
+      : null);
+    const isEsp = !!(mPhys && mPhys.outRatio);
+    const doseG = _pickFirstPosNum([prevRec && prevRec.doseG, prevRec && prevRec.dose, obj.doseG, obj.dose, obj.brew_dose_g]) || (mPhys ? mPhys.dose : 15);
+    const waterG = _pickFirstPosNum([prevRec && prevRec.waterG, prevRec && prevRec.water, obj.waterG, obj.water, obj.brew_water_g]) || (doseG * (mPhys ? mPhys.ratio : (isEsp ? 2 : 16)));
+    const bevG = _pickFirstPosNum([prevRec && prevRec.bevG, prevRec && prevRec.outG, obj.bevOutG, obj.outG, obj.bevG, obj.brew_out_g]);
+    const mb = solveContinuumMassBalance({
+      methodKey:(mPhys && mPhys.key) || 'v60',
+      doseG,
+      waterG,
+      bypassG:_pickFirstPosNum([prevRec && prevRec.bypassG, obj.bypassG]) || 0,
+      bevG:bevG > 0 ? bevG : undefined,
+      tdsPct:rawTds,
+      rWater:prevRec && prevRec.rWater,
+      immersionBasis:prevRec && prevRec.immersionBasis
+    });
+    if (mb && mb.ok && mb.eyPrimaryPct > 0){
+      rawEy = _clamp(_rnd(mb.eyPrimaryPct, 2), 4.0, 34.0, 0);
+    } else if (doseG > 0){
+      const estBevG = bevG > 0 ? bevG : Math.max(12, isEsp ? waterG : (waterG - ((mPhys && mPhys.lrr) || 2.0) * doseG));
+      rawEy = _clamp(_rnd((rawTds * estBevG) / doseG, 2), 4.0, 34.0, 0);
+    }
+  }
+
+  const hasTds = rawTds > 0;
+  const hasEy = rawEy > 0;
+  return {
+    measured:hasTds || hasEy,
+    tdsMeasured:hasTds || (explicitFlag === true && hasEy),
+    tdsPct:hasTds ? rawTds : null,
+    eyPct:hasEy ? rawEy : null,
+    hasTds,
+    hasEy,
+    source
+  };
+}
+
 function _extractObsFromRow(h, mPhys, prevRec){
   h = h || {};
   const stars = _extractRowStars5(h);
-  const measTds = _pickFirstPosNum([h.measuredTdsPct, h.tdsPct, h.tds, h.brew_tds_pct]);
-  const measEy = _pickFirstPosNum([h.measuredEyPct, h.eyPct, h.ey, h.brew_ey_pct, h.brew_ey_total_pct]);
+  const tel = _extractMeasuredTelemetry(h, prevRec, { deriveEy:false, mPhys });
   const cvaMeta = _parseCvaJsonMeta(h);
   const adMeta = _parseAdaptationMeta(h);
   let dx = null, dy = null;
@@ -1908,8 +2070,9 @@ function _extractObsFromRow(h, mPhys, prevRec){
   const waterKh = _pickFirstPosNum([h.waterKhPpm, h.water_alkalinity_mgl]);
   return {
     stars,
-    measuredTdsPct:measTds > 0 ? measTds : null,
-    measuredEyPct:measEy > 0 ? measEy : null,
+    tdsMeasured:tel.tdsMeasured,
+    measuredTdsPct:tel.tdsPct,
+    measuredEyPct:tel.eyPct,
     dx,
     dy,
     symptom:sym,
@@ -1930,22 +2093,21 @@ function _extractObsFromRow(h, mPhys, prevRec){
 
 function _extractRowEResid(h, mPhys, prevRec){
   if (!h || typeof h !== 'object') return NaN;
-  if (h.eResid != null && isFinite(+h.eResid)) return +h.eResid;
-  const targetEy = (prevRec && prevRec.targetEyPct) || (mPhys && mPhys.targetRef ? mPhys.targetRef.eyPct : 20.0);
-  const measEy = _pickFirstPosNum([h.measuredEyPct, h.eyPct, h.ey, h.brew_ey_pct, h.brew_ey_total_pct]);
-  if (measEy > 0) return (measEy - targetEy) / 2.0;
-  const measTds = _pickFirstPosNum([h.measuredTdsPct, h.tdsPct, h.tds, h.brew_tds_pct]);
-  const doseG = _pickFirstPosNum([h.doseG, h.dose, h.brew_dose_g]);
-  const waterG = _pickFirstPosNum([h.waterG, h.water, h.brew_water_g]);
-  const bevG = _pickFirstPosNum([h.bevG, h.outG, h.brew_out_g]);
-  if (measTds > 0 && doseG > 0 && (waterG > 0 || bevG > 0)){
-    const mb = solveContinuumMassBalance({ methodKey:(mPhys && mPhys.key) || 'v60', doseG, waterG, bevG, tdsPct:measTds });
-    if (mb && mb.ok && mb.eyPrimaryPct > 0) return (mb.eyPrimaryPct - targetEy) / 2.0;
+  const tel = _extractMeasuredTelemetry(h, prevRec, { deriveEy:true, mPhys });
+  const sym = String(h.fix_symptom || h.symptom || h.dial_symptom || '').toLowerCase();
+  const isSimRecipeObj = h.expectedTds != null || h.expectedEy != null || (h.simulation && typeof h.simulation === 'object');
+  if (h.eResid != null && isFinite(+h.eResid) && (tel.measured || (!isSimRecipeObj && h.tdsMeasured !== false && !(/sour/.test(sym) && +h.eResid > 0)))){
+    return +h.eResid;
   }
+  const targetEy = (prevRec && prevRec.targetEyPct) || (mPhys && mPhys.targetRef ? mPhys.targetRef.eyPct : 20.0);
+  if (tel.eyPct != null && tel.eyPct > 0){
+    return (tel.eyPct - targetEy) / 2.0;
+  }
+  const rawDx = _pickFirstFinite([h.dx, h.tasteDx, h.padX]);
+  if (rawDx != null && Math.abs(rawDx) > 0.05) return _clamp(rawDx, -1, 1, 0) * 1.65;
   const cvaMeta = _parseCvaJsonMeta(h);
   const xy = Array.isArray(h.pad_xy) ? h.pad_xy : (cvaMeta && Array.isArray(cvaMeta.pad_xy) ? cvaMeta.pad_xy : (cvaMeta && cvaMeta.v6 && Array.isArray(cvaMeta.v6.padXY) ? cvaMeta.v6.padXY : null));
-  if (xy && xy.length >= 1 && isFinite(+xy[0]) && Math.abs(+xy[0]) > 0.05) return +xy[0] * 1.65;
-  const sym = String(h.fix_symptom || h.symptom || h.dial_symptom || '').toLowerCase();
+  if (xy && xy.length >= 1 && isFinite(+xy[0]) && Math.abs(+xy[0]) > 0.05) return _clamp(+xy[0], -1, 1, 0) * 1.65;
   if (/sour/.test(sym) && !/bitter|uneven/.test(sym)) return -1.0;
   if (/bitter|astringent|harsh/.test(sym) && !/sour|uneven/.test(sym)) return +1.0;
   return NaN;
@@ -2025,33 +2187,35 @@ function _isTruthyBlendFlag(v){
 
 function _blendCompIsValid(c){
   if (!c || typeof c !== 'object') return false;
-  return !!(String(c.name || c.coffee_name || '').trim() || String(c.coffeeId || c.coffee_id || c.id || '').trim() ||
-    String(c.roast || c.roast_level || '').trim() || (c.agtron != null && c.agtron !== '') || String(c.process || '').trim());
+  const x = (c.coffee && typeof c.coffee === 'object') ? Object.assign({}, c.coffee, c) : c;
+  return !!(String(x.name || x.coffee_name || '').trim() || String(x.coffeeId || x.coffee_id || x.id || '').trim() ||
+    String(x.roast || x.roast_level || '').trim() || (x.agtron != null && x.agtron !== '') || String(x.process || '').trim() || String(x.origin || '').trim());
 }
 
 function _blendCompToCoffee(c, parent){
   parent = parent || {};
+  const x = (c && c.coffee && typeof c.coffee === 'object') ? Object.assign({}, c.coffee, c) : (c || {});
   return {
-    id:c.coffeeId || c.coffee_id || c.id || '',
-    name:c.name || c.coffee_name || '',
-    roaster:c.roaster || '',
-    roast:c.roast || c.roast_level || '',
-    agtron:c.agtron != null ? c.agtron : '',
-    process:c.process || '',
-    origin:c.origin || '',
-    elevation_m:c.elevation_m != null ? c.elevation_m : '',
-    varietal:c.varietal || '',
-    decaf:_isTruthyBlendFlag(c.decaf) ? 'yes' : '',
-    decaf_process:c.decaf === 'half-caf' ? 'half-caf' : (c.decaf_process || ''),
-    species:c.species || 'arabica',
-    roast_date:c.roast_date || parent.roast_date || '',
-    is_frozen:c.is_frozen != null ? c.is_frozen : (parent.is_frozen || ''),
-    frozen_date:c.frozen_date || parent.frozen_date || '',
-    bag_notes:c.bag_notes || c.notes || ''
+    id:x.coffeeId || x.coffee_id || x.id || '',
+    name:x.name || x.coffee_name || '',
+    roaster:x.roaster || '',
+    roast:x.roast || x.roast_level || '',
+    agtron:x.agtron != null ? x.agtron : '',
+    process:x.process || '',
+    origin:x.origin || '',
+    elevation_m:x.elevation_m != null ? x.elevation_m : (x.altitude_m != null ? x.altitude_m : ''),
+    varietal:x.varietal || '',
+    decaf:_isTruthyBlendFlag(x.decaf) ? 'yes' : '',
+    decaf_process:x.decaf === 'half-caf' ? 'half-caf' : (x.decaf_process || ''),
+    species:x.species || 'arabica',
+    roast_date:x.roast_date || parent.roast_date || '',
+    is_frozen:x.is_frozen != null ? x.is_frozen : (parent.is_frozen || ''),
+    frozen_date:x.frozen_date || parent.frozen_date || '',
+    bag_notes:x.bag_notes || x.notes || ''
   };
 }
 
-/* Resolve a 2-coffee weighted blend context (null when not a valid 2-bag blend) */
+/* Resolve a continuous 2-3+ coffee weighted blend context (null when < 2 valid components) */
 function _resolveBlendCtx(bean, input){
   input = input || {};
   bean = bean || {};
@@ -2062,91 +2226,167 @@ function _resolveBlendCtx(bean, input){
     if (Array.isArray(ib.blendComponents)) comps = ib.blendComponents;
     else if (Array.isArray(ib.components)) comps = ib.components;
   }
-  if (!comps && _isTruthyBlendFlag(bean.isBlend) && Array.isArray(bean.blendComponents)) comps = bean.blendComponents;
+  const beanIsBlend = _isTruthyBlendFlag(bean.isBlend != null ? bean.isBlend : bean.is_blend);
+  if (!comps && beanIsBlend && Array.isArray(bean.blendComponents)) comps = bean.blendComponents;
+  if (!comps && beanIsBlend && Array.isArray(bean.components)) comps = bean.components;
   if (!comps) return null;
-  const valid = comps.filter(_blendCompIsValid).slice(0, 2);
+  const valid = comps.filter(_blendCompIsValid);
   if (valid.length < 2) return null;
-  const A = valid[0], B = valid[1];
-  const gOf = c => { const g = parseFloat(c.weightG != null ? c.weightG : c.grams); return isFinite(g) && g > 0 ? g : 0; };
-  const pOf = c => { const p = parseFloat(c.ratioPct != null ? c.ratioPct : c.pct); return isFinite(p) && p > 0 ? p : 0; };
-  let rawA = gOf(A), rawB = gOf(B);
-  const sumWeightG = (rawA > 0 && rawB > 0) ? rawA + rawB : 0;
-  if (!(rawA > 0 && rawB > 0)){ rawA = pOf(A); rawB = pOf(B); }
-  if (!(rawA > 0 && rawB > 0)){ rawA = 1; rawB = 1; }
-  const wA = _clamp(rawA / (rawA + rawB), 0.01, 0.99, 0.5);
-  const wB = 1 - wA;
 
-  const cA = _blendCompToCoffee(A, bean), cB = _blendCompToCoffee(B, bean);
-  const fbSum = c => ({ roastObj:_roastObjForKey(String(c.roast || 'medium').toLowerCase(), 58), agtron:null, isDecaf:c.decaf === 'yes', isEthLandrace:/ethiopia/i.test(c.origin || ''), isGesha:/gei?sha/i.test((c.varietal || '') + ' ' + (c.name || '')), isFloralTea:false, isChocolateNut:false, isFermentFruit:false, procObj:{ v:String(c.process || 'washed').toLowerCase() }, sp:{ v:String(c.species || 'arabica').toLowerCase() }, age:{ effectiveDays:10, isFrozen:false }, caffeineMgG:c.decaf === 'yes' ? 0.4 : 12.0 });
-  const sA = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(cA) : fbSum(cA);
-  const sB = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(cB) : fbSum(cB);
+  const gOf = c => { const g = parseFloat(c.weightG != null ? c.weightG : (c.weight_g != null ? c.weight_g : c.grams)); return isFinite(g) && g > 0 ? g : 0; };
+  const pOf = c => { const p = parseFloat(c.ratioPct != null ? c.ratioPct : c.pct); return isFinite(p) && p > 0 ? p : 0; };
+  const gArr = valid.map(gOf);
+  const pArr = valid.map(pOf);
+  const allG = gArr.every(v => v > 0);
+  const allP = pArr.every(v => v > 0);
+  const sumWeightG = allG ? gArr.reduce((a, v) => a + v, 0) : 0;
+  const rawArr = allG ? gArr : (allP ? pArr : valid.map(() => 1));
+  const rawSum = Math.max(1e-9, rawArr.reduce((a, v) => a + v, 0));
+  const weights = rawArr.map(v => v / rawSum);
+
+  const fbSum = c => ({
+    roastObj:_roastObjForKey(String(c.roast || 'medium').toLowerCase(), 58),
+    agtron:null,
+    isDecaf:c.decaf === 'yes',
+    isEthLandrace:/ethiopia/i.test(c.origin || ''),
+    isGesha:/gei?sha/i.test((c.varietal || '') + ' ' + (c.name || '')),
+    isFloralTea:false,
+    isChocolateNut:false,
+    isFermentFruit:false,
+    procObj:{ v:String(c.process || 'washed').toLowerCase() },
+    sp:{ v:String(c.species || 'arabica').toLowerCase() },
+    age:{ effectiveDays:10, isFrozen:false },
+    caffeineMgG:c.decaf === 'yes' ? 0.4 : 12.0
+  });
   const agOf = s => (s.agtron != null && isFinite(+s.agtron)) ? +s.agtron : ((s.roastObj && (s.roastObj.agMid || s.roastObj.agtronMid)) || 58);
-  const agA = agOf(sA), agB = agOf(sB);
-  const effAgtron = _rnd(wA * agA + wB * agB, 1);
-  const effRoastKey = _roastKeyForAgtron(effAgtron);
   const halfOf = (c, s) => s.isDecaf ? 1 : (c.decaf_process === 'half-caf' ? 0.5 : 0);
-  const decafFrac = _clamp(wA * halfOf(cA, sA) + wB * halfOf(cB, sB), 0, 1, 0);
-  const wFlag = key => (wA * (sA[key] ? 1 : 0) + wB * (sB[key] ? 1 : 0)) >= 0.5;
-  const pA = String((sA.procObj && sA.procObj.v) || cA.process || 'washed').toLowerCase();
-  const pB = String((sB.procObj && sB.procObj.v) || cB.process || 'washed').toLowerCase();
-  const procTempDelta = _rnd(wA * _procTempDeltaFor(pA, sA.isFermentFruit) + wB * _procTempDeltaFor(pB, sB.isFermentFruit), 2);
-  const procGrindMult = wA * _procGrindMultFor(pA) + wB * _procGrindMultFor(pB);
   const elOf = c => { let e = parseFloat(c.elevation_m); if (isFinite(e) && e > 3500) e = Math.round(e * 0.3048); return (isFinite(e) && e >= 200 && e <= 3500) ? e : null; };
-  const eA = elOf(cA), eB = elOf(cB);
-  const elevMasl = (eA != null && eB != null) ? Math.round(wA * eA + wB * eB) : (eA != null ? eA : (eB != null ? eB : NaN));
   const effDaysOf = s => (s.age && s.age.effectiveDays != null && isFinite(+s.age.effectiveDays)) ? +s.age.effectiveDays : 10;
-  const effectiveDays = _rnd(wA * effDaysOf(sA) + wB * effDaysOf(sB), 1);
   const cafOf = (c, s) => {
     if (s.caffeineMgG != null && isFinite(+s.caffeineMgG)) return +s.caffeineMgG;
     if (typeof G.beanCaffeineMgPerG === 'function'){ const r = G.beanCaffeineMgPerG(c); if (r && isFinite(+r.mid)) return +r.mid; }
     return c.decaf === 'yes' ? 0.4 : 12.0;
   };
-  const cafA = cafOf(cA, sA), cafB = cafOf(cB, sB);
-  const domIsA = wA >= wB;
-  const sDom = domIsA ? sA : sB;
-  const cDom = domIsA ? cA : cB;
+
+  let effAgtronSum = 0, decafFracSum = 0, procTempSum = 0, procGrindSum = 0, effDaysSum = 0, cafSum = 0;
+  let elevWSum = 0, elevDen = 0;
+  let ethFrac = 0, geshaFrac = 0, floralFrac = 0, chocNutFrac = 0, fermentFrac = 0;
+  let robustaFrac = 0, libericaFrac = 0, eugenioidesFrac = 0, stenophyllaFrac = 0;
+  let allRoastAssumed = true, domIdx = 0;
+
+  const compInfos = valid.map((orig, i) => {
+    const w = weights[i];
+    if (w > weights[domIdx]) domIdx = i;
+    const c = _blendCompToCoffee(orig, bean);
+    const s = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(c) : fbSum(c);
+    if (!s.roastAssumed) allRoastAssumed = false;
+    const ag = agOf(s);
+    const p = String((s.procObj && s.procObj.v) || c.process || 'washed').toLowerCase();
+    const sp = String((s.sp && s.sp.v) || c.species || 'arabica').toLowerCase();
+    const df = halfOf(c, s);
+    const el = elOf(c);
+    const ed = effDaysOf(s);
+    const caf = cafOf(c, s);
+
+    effAgtronSum += w * ag;
+    decafFracSum += w * df;
+    procTempSum += w * _procTempDeltaFor(p, s.isFermentFruit);
+    procGrindSum += w * _procGrindMultFor(p);
+    effDaysSum += w * ed;
+    cafSum += w * caf;
+    if (el != null){ elevWSum += w * el; elevDen += w; }
+    if (s.isEthLandrace) ethFrac += w;
+    if (s.isGesha) geshaFrac += w;
+    if (s.isFloralTea) floralFrac += w;
+    if (s.isChocolateNut) chocNutFrac += w;
+    if (s.isFermentFruit) fermentFrac += w;
+    if (sp === 'robusta') robustaFrac += w;
+    else if (sp === 'liberica' || sp === 'excelsa') libericaFrac += w;
+    else if (sp === 'eugenioides') eugenioidesFrac += w;
+    else if (sp === 'stenophylla') stenophyllaFrac += w;
+
+    return {
+      index:i,
+      w,
+      weightG:allG ? gArr[i] : 0,
+      ratioPct:_rnd(w * 100, 1),
+      orig,
+      coffee:c,
+      s,
+      agtron:_rnd(ag, 1),
+      process:p,
+      species:sp,
+      decafFrac:df,
+      cafMgG:caf,
+      name:String(orig.name || orig.coffee_name || ('Coffee ' + (i + 1))),
+      coffeeId:String(orig.coffeeId || orig.coffee_id || orig.id || '')
+    };
+  });
+
+  const effAgtron = _rnd(effAgtronSum, 1);
+  const effRoastKey = _roastKeyForAgtron(effAgtron);
+  const decafFrac = _clamp(decafFracSum, 0, 1, 0);
+  const procTempDelta = _rnd(procTempSum, 2);
+  const procGrindMult = procGrindSum;
+  const elevMasl = elevDen > 0 ? Math.round(elevWSum / elevDen) : NaN;
+  const effectiveDays = _rnd(effDaysSum, 1);
+  const sDom = compInfos[domIdx].s;
+  const cDom = compInfos[domIdx].coffee;
   const bSum = Object.assign({}, sDom, {
     roastObj:_roastObjForKey(effRoastKey, effAgtron),
-    roastAssumed:!!(sA.roastAssumed && sB.roastAssumed),
+    roastAssumed:allRoastAssumed,
     agtron:effAgtron,
     roastDelta:null,
-    isDecaf:decafFrac >= 0.5,
-    isEthLandrace:wFlag('isEthLandrace'),
-    isGesha:wFlag('isGesha'),
-    isFloralTea:wFlag('isFloralTea'),
-    isChocolateNut:wFlag('isChocolateNut'),
-    isFermentFruit:wFlag('isFermentFruit'),
+    isDecaf:decafFrac >= 0.35,
+    isEthLandrace:ethFrac >= 0.35,
+    isGesha:geshaFrac >= 0.35,
+    isFloralTea:floralFrac >= 0.35,
+    isChocolateNut:chocNutFrac >= 0.35,
+    isFermentFruit:fermentFrac >= 0.35,
     age:Object.assign({}, sDom.age || {}, { effectiveDays }),
-    caffeineMgG:_rnd(wA * cafA + wB * cafB, 3),
+    caffeineMgG:_rnd(cafSum, 3),
     isBlend:true
   });
+
+  const ci0 = compInfos[0], ci1 = compInfos[1];
   return {
     isBlend:true,
-    wA, wB,
+    count:compInfos.length,
+    components:compInfos,
+    wA:ci0.w, wB:ci1.w,
     sumWeightG:_rnd(sumWeightG, 1),
-    compA:A, compB:B,
-    coffeeA:cA, coffeeB:cB,
-    sA, sB,
-    agA, agB,
+    compA:ci0.orig, compB:ci1.orig,
+    coffeeA:ci0.coffee, coffeeB:ci1.coffee,
+    sA:ci0.s, sB:ci1.s,
+    agA:ci0.agtron, agB:ci1.agtron,
     effAgtron,
     effRoastKey,
     decafFrac,
-    procA:pA, procB:pB,
+    ethFrac:_rnd(ethFrac, 4),
+    geshaFrac:_rnd(geshaFrac, 4),
+    floralFrac:_rnd(floralFrac, 4),
+    chocNutFrac:_rnd(chocNutFrac, 4),
+    fermentFrac:_rnd(fermentFrac, 4),
+    robustaFrac:_rnd(robustaFrac, 4),
+    libericaFrac:_rnd(libericaFrac, 4),
+    eugenioidesFrac:_rnd(eugenioidesFrac, 4),
+    stenophyllaFrac:_rnd(stenophyllaFrac, 4),
+    procA:ci0.process, procB:ci1.process,
     procTempDelta,
     procGrindMult,
     elevMasl,
     effectiveDays,
-    cafA, cafB,
+    cafA:ci0.cafMgG, cafB:ci1.cafMgG,
     isEthLandrace:bSum.isEthLandrace,
     isFloralTea:bSum.isFloralTea,
     isChocNut:bSum.isChocolateNut,
     isGesha:bSum.isGesha,
     domCoffee:cDom,
     bSum,
-    nameA:String(A.name || A.coffee_name || 'Coffee A'),
-    nameB:String(B.name || B.coffee_name || 'Coffee B'),
-    coffeeIdA:String(A.coffeeId || A.coffee_id || A.id || ''),
-    coffeeIdB:String(B.coffeeId || B.coffee_id || B.id || '')
+    nameA:ci0.name,
+    nameB:ci1.name,
+    coffeeIdA:ci0.coffeeId,
+    coffeeIdB:ci1.coffeeId
   };
 }
 
@@ -2203,7 +2443,7 @@ function _crossBagWinnerStats(rows, procKey, roastKey, mPhys){
     if (mRoast) byRoast++;
     const p = _extractRowParams(h, hPhys || mPhys);
     if (p.tempC > 60 && p.tempC < 102){ nT++; sumT += p.tempC; }
-    const tds = _pickFirstPosNum([h.measuredTdsPct, h.tdsPct, h.tds, h.brew_tds_pct]);
+    const tds = _extractMeasuredTelemetry(h, null, { deriveEy:false, mPhys:hPhys || mPhys }).tdsPct || 0;
     if (tds > 0 && (wantEsp ? (tds >= 5 && tds <= 16) : (tds >= 0.9 && tds <= 2.2))){ nTds++; sumTds += tds; }
   }
   if (!nWin) return null;
@@ -2354,8 +2594,11 @@ function synthesizeRecipe(input){
   let elevMasl = blendCtx ? blendCtx.elevMasl : parseFloat(bean.elevation_m || bean.elevation_masl || String(bean.elevText || '').replace(/[^\d.]/g, ''));
   if (!blendCtx && isFinite(elevMasl) && (/\b(ft|feet)\b/i.test(String(bean.elevText || '')) || elevMasl > 3500)) elevMasl = Math.round(elevMasl * 0.3048);
   const densKey = String((blendCtx && isFinite(elevMasl) ? '' : (bean.density || bean.elevation_class)) || (isFinite(elevMasl) && !isSubtropical ? (elevMasl >= 1950 ? 'very-high' : elevMasl >= 1550 ? 'high' : elevMasl < 1100 ? 'low' : 'mid') : 'mid')).toLowerCase();
-  const grinderKey = (input.grinderKey || 'comandante-c40').trim().toLowerCase().replace(/_/g, '-');
+  const hasExplicitGrinder = !!(input.grinderKey && String(input.grinderKey).trim());
+  const grinderKey = (hasExplicitGrinder ? String(input.grinderKey) : 'comandante-c40').trim().toLowerCase().replace(/_/g, '-');
   const pgProf = (G.PREGROUND_PROFILES && G.PREGROUND_PROFILES[grinderKey]) || null;
+  const isPregroundKey = !!(pgProf || /^preground/.test(grinderKey));
+  const isExternalXbGrinder = !!(hasExplicitGrinder && !isPregroundKey && grinderKey !== 'xbloom-studio' && grinderKey !== 'xbloom-original' && grinderKey !== 'other');
   const pgComp = pgProf ? pgProf.forMethod(methodKey) : null;
   const subModes = Array.isArray(mPhys.subModes) ? mPhys.subModes : [];
   const subModeKey = String(input.subMode || input.style || (subModes[0] && (subModes[0].id || subModes[0].key)) || '').toLowerCase();
@@ -2409,8 +2652,9 @@ function synthesizeRecipe(input){
     const gL = mapMicronsToGrinder(prevUmL, grinderKey, input.calib || null, methodKey);
     const tryN = +lockedRow.brew_attempt > 0 ? +lockedRow.brew_attempt : sameBagHist.length;
     const lStars = _extractRowStars5(lockedRow);
-    const lTds = _pickFirstPosNum([lockedRow.tdsPct, lockedRow.tds, lockedRow.brew_tds_pct]) || null;
-    const lEy = _pickFirstPosNum([lockedRow.eyPct, lockedRow.ey, lockedRow.brew_ey_pct, lockedRow.brew_ey_total_pct]) || null;
+    const lTel = _extractMeasuredTelemetry(lockedRow, null, { deriveEy:false, mPhys });
+    const lTds = lTel.tdsPct;
+    const lEy = lTel.eyPct;
     dialAdaptation = {
       locked:true,
       adapted:false,
@@ -2588,26 +2832,38 @@ function synthesizeRecipe(input){
   const isDistinctSubModeRatio = !!(isExplicitSubMode && subModeObj && subModeObj.ratio > 0 && subModeIdx > 0);
   const isDefaultSubModeRatioEcho = !preserveInputs && !!(subModeObj && subModeIdx === 0 && input.ratio > 0 && Math.abs(+input.ratio - subModeObj.ratio) < 1e-6 && !(input.doseG > 0 || input.dose > 0) && !(input.waterG > 0 || input.water > 0));
   const hasExplicitInputRatio = !isDefaultSubModeRatioEcho && input.ratio > 0;
-  const shouldSolveRatioFromTds = !(preserveInputs && input.ratio > 0) && !hasExplicitInputRatio && !hasLockedRatio && !hasAdaptedRatio && !isDistinctSubModeRatio &&
-    methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'turkish' && methodKey !== 'moka' && methodKey !== 'philips5500' && methodKey !== 'phin' && subModeKey !== 'ap-concentrate';
+  const isFixedSubModeMass = !!(subModeObj && subModeObj.dose > 0 && subModeObj.water > 0);
+  const isConcentrateBypassSub = subModeKey === 'ap-concentrate' || subModeKey === 'ap-prismo';
+  const shouldSolveRatioFromTds = !(preserveInputs && input.ratio > 0) && !hasExplicitInputRatio && !hasLockedRatio && !hasAdaptedRatio && !isDistinctSubModeRatio && !isFixedSubModeMass &&
+    methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'turkish' && methodKey !== 'moka' && methodKey !== 'philips5500' && methodKey !== 'phin' && methodKey !== 'pod' && methodKey !== 'instant' && !isConcentrateBypassSub;
+
+  const philipsInit = (methodKey === 'philips5500' && G.BTInnovate && typeof G.BTInnovate.philipsSetup === 'function' && !preserveInputs)
+    ? G.BTInnovate.philipsSetup(bean, Object.assign({ drink:input.drinkId || (input.machine && input.machine.drink) || (input.philips && input.philips.drink) || input.style || 'cappuccino', strength:input.strength }, input.machine || input.philips || {}), input.now)
+    : null;
+
+  const robustaW = blendCtx ? blendCtx.robustaFrac : (spKey === 'robusta' ? 1 : 0);
+  const libericaW = blendCtx ? blendCtx.libericaFrac : ((spKey === 'liberica' || spKey === 'excelsa') ? 1 : 0);
+  const eugenioidesW = blendCtx ? blendCtx.eugenioidesFrac : (spKey === 'eugenioides' ? 1 : 0);
+  const stenophyllaW = blendCtx ? blendCtx.stenophyllaFrac : (spKey === 'stenophylla' ? 1 : 0);
 
   let ratio = (preserveInputs && input.ratio > 0) ? +input.ratio
     : (hasLockedRatio ? lockedParams.ratio
     : (hasAdaptedRatio ? adaptedClosedLoop.ratio
     : (hasExplicitInputRatio ? +input.ratio
-    : (isDistinctSubModeRatio ? subModeObj.ratio : mPhys.ratio))));
+    : (isFixedSubModeMass ? subModeObj.ratio
+    : (isDistinctSubModeRatio ? subModeObj.ratio : (philipsInit && philipsInit.ratio > 0 ? philipsInit.ratio : mPhys.ratio))))));
   if (shouldSolveRatioFromTds){
     if (mPhys.outRatio){
-      ratio = _rnd(1.75 + 0.55 * uRoast + (spKey === 'robusta' ? -0.25 : 0), 2);
+      ratio = _rnd(1.85 + 0.42 * uRoast - 0.20 * robustaW, 2);
     } else {
       ratio = mPhys.ratio + (pgComp && pgComp.ratioDelta ? pgComp.ratioDelta : 0);
     }
     ratio = _clamp(_rnd(ratio, mPhys.outRatio ? 2 : 1), mPhys.ratioBounds[0], mPhys.ratioBounds[1], mPhys.ratio);
-  } else if (!(preserveInputs && input.ratio > 0) && !hasExplicitInputRatio && !hasLockedRatio && !hasAdaptedRatio){
+  } else if (!(preserveInputs && input.ratio > 0) && !hasExplicitInputRatio && !hasLockedRatio && !hasAdaptedRatio && !isFixedSubModeMass && !philipsInit){
     if (!isDistinctSubModeRatio){
-      if (!mPhys.outRatio && methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'turkish' && methodKey !== 'moka'){
+      if (!mPhys.outRatio && methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'turkish' && methodKey !== 'moka' && methodKey !== 'pod' && methodKey !== 'instant'){
         ratio += (uRoast - 0.5) * (methodKey === 'phin' ? 0.6 : 1.1);
-        if (spKey === 'robusta') ratio -= 1.0;
+        ratio -= 1.0 * robustaW;
       }
       if (pgComp && pgComp.ratioDelta) ratio += pgComp.ratioDelta;
     }
@@ -2618,23 +2874,29 @@ function synthesizeRecipe(input){
     : (input.doseG > 0 ? +input.doseG
     : (input.dose > 0 ? +input.dose
     : (lockedParams && lockedParams.doseG > 0 ? lockedParams.doseG
-    : (adaptedClosedLoop && adaptedClosedLoop.doseG > 0 ? adaptedClosedLoop.doseG : mPhys.dose))));
+    : (adaptedClosedLoop && adaptedClosedLoop.doseG > 0 ? adaptedClosedLoop.doseG
+    : (philipsInit && philipsInit.doseG > 0 ? philipsInit.doseG
+    : (isFixedSubModeMass ? subModeObj.dose : mPhys.dose))))));
   let waterG = (preserveInputs && (input.waterG > 0 || input.water > 0)) ? +(input.waterG > 0 ? input.waterG : input.water)
     : (input.waterG > 0 ? +input.waterG
     : (input.water > 0 ? +input.water
     : ((!(input.doseG > 0 || input.dose > 0) && lockedParams && lockedParams.waterG > 0) ? lockedParams.waterG
     : ((!(input.doseG > 0 || input.dose > 0) && adaptedClosedLoop && adaptedClosedLoop.waterG > 0) ? adaptedClosedLoop.waterG
-    : _rnd(doseG * ratio, 1)))));
+    : ((!(input.doseG > 0 || input.dose > 0) && philipsInit && philipsInit.waterG > 0) ? philipsInit.waterG
+    : ((!(input.doseG > 0 || input.dose > 0) && isFixedSubModeMass) ? subModeObj.water
+    : _rnd(doseG * ratio, 1)))))));
   if (input.waterG > 0 && !(input.doseG > 0 || input.dose > 0)){
     doseG = _rnd(waterG / ratio, 1);
   } else if ((input.doseG > 0 || input.dose > 0) && !(input.waterG > 0 || input.water > 0)){
     waterG = _rnd(doseG * ratio, 1);
   }
-  /* 2-Coffee blend: component grams define total dose when no explicit / locked / adapted dose exists */
-  if (blendCtx && blendCtx.sumWeightG > 0 && !(input.doseG > 0 || input.dose > 0) && !(input.waterG > 0 || input.water > 0) &&
-      !(lockedParams && lockedParams.doseG > 0) && !(adaptedClosedLoop && adaptedClosedLoop.doseG > 0)){
-    doseG = _clamp(_rnd(blendCtx.sumWeightG, 1), 3, 300, doseG);
-    waterG = _rnd(doseG * ratio, 1);
+  if (!preserveInputs && methodKey !== 'philips5500'){
+    doseG = _clamp(_rnd(Math.round(doseG * 2) / 2, 1), 3, 500, doseG);
+    if (input.waterG > 0 && !(input.doseG > 0 || input.dose > 0)){
+      ratio = _rnd(waterG / Math.max(0.5, doseG), mPhys.outRatio ? 2 : 1);
+    } else if (!isFixedSubModeMass && !(input.waterG > 0 || input.water > 0)){
+      waterG = _rnd(doseG * ratio, 1);
+    }
   }
 
   /* 2. Target Temperature + Altitude Boil Cap + Spillover */
@@ -2648,15 +2910,16 @@ function synthesizeRecipe(input){
     : (hasLockedTemp ? lockedParams.tempC
     : (hasAdaptedTemp ? adaptedClosedLoop.tempC
     : (input.tempC > 0 ? +input.tempC
-    : (isExplicitSubMode && subModeObj && subModeObj.tempC != null ? subModeObj.tempC : (mPhys.tempByRoastC[roastKey] != null ? mPhys.tempByRoastC[roastKey] : 93)))));
+    : (philipsInit && philipsInit.tempC > 0 ? philipsInit.tempC
+    : (isExplicitSubMode && subModeObj && subModeObj.tempC != null ? subModeObj.tempC : (subModeObj && subModeObj.tempC != null && methodKey === 'instant' ? subModeObj.tempC : (mPhys.tempByRoastC[roastKey] != null ? mPhys.tempByRoastC[roastKey] : 93)))))));
   let waterKhBaseDeltaC = 0;
-  if (!(preserveInputs && input.tempC > 0) && !(input.tempC > 0) && !hasLockedTemp && !hasAdaptedTemp && !isColdMethod){
+  if (!(preserveInputs && input.tempC > 0) && !(input.tempC > 0) && !hasLockedTemp && !hasAdaptedTemp && !isColdMethod && !(subModeObj && subModeObj.tempC != null && methodKey === 'instant') && !philipsInit){
     if (bSum.agtron != null && methodKey !== 'moka' && methodKey !== 'turkish'){
       const tDark = mPhys.tempByRoastC && mPhys.tempByRoastC.dark != null ? mPhys.tempByRoastC.dark : 89.5;
       const tUL   = mPhys.tempByRoastC && mPhys.tempByRoastC['ultra-light'] != null ? mPhys.tempByRoastC['ultra-light'] : 99.5;
       baseTempC = _rnd(tDark + uRoast * (tUL - tDark), 1);
     }
-    if (subModeKey === 'ap-concentrate') baseTempC = Math.min(baseTempC, 85.0);
+    if (subModeKey === 'ap-concentrate' || subModeKey === 'ap-prismo') baseTempC = Math.min(baseTempC, 85.0);
     if (bSum.roastDelta && bSum.roastDelta.tempCompC && methodKey !== 'moka' && methodKey !== 'turkish'){
       baseTempC += bSum.roastDelta.tempCompC;
     }
@@ -2664,13 +2927,16 @@ function synthesizeRecipe(input){
       const procTempDelta = blendCtx ? blendCtx.procTempDelta : _procTempDeltaFor(procKey, bSum.isFermentFruit);
       if (procTempDelta !== 0){
         baseTempC += procTempDelta;
-        const procLbl = blendCtx ? ('blend ' + Math.round(blendCtx.wA * 100) + '% ' + blendCtx.procA + ' / ' + Math.round(blendCtx.wB * 100) + '% ' + blendCtx.procB) : procKey;
+        const procLbl = blendCtx ? blendCtx.components.map(cp => Math.round(cp.w * 100) + '% ' + cp.process).join(' / ') : procKey;
         explanations.push(makeScienceAtom('process-thermal', 'Process Solubility (' + procLbl + ')', procTempDelta + ' C', 'Extended fermentation/fruit mucilage opens cell-wall porosity, so lowering water by ' + Math.abs(procTempDelta) + ' C prevents boozy or bitter over-extraction.', 'Microbial pectinase hydrolysis elevates effective intraparticle diffusivity D_eff; lower T suppresses high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) polyphenol tailing.', 'active_research', 'Batali et al. 2020; Zhang et al. 2019'));
       }
-      if (spKey === 'robusta'){ baseTempC -= 3.5; explanations.push(makeScienceAtom('species-robusta', 'Canephora CGA Guard', '-3.5 C', 'Robusta carries ~2x chlorogenic acids and caffeine, so cooler water keeps cocoa body smooth.', 'C. canephora contains 7-10% dry-mass CGA and 2.2% caffeine; lower T throttles high-Ea CGA-lactone extraction.', 'verified_science', 'Farah & Donangelo 2006; Campa et al. 2005')); }
-      else if (spKey === 'liberica' || spKey === 'excelsa'){ baseTempC -= 2.0; explanations.push(makeScienceAtom('species-liberica', 'Liberica/Excelsa Pachycarpous Guard', '-2.0 C', 'Large thick-walled Liberica/Excelsa beans extract sweetest with slightly gentler heat.', 'Lower thermal stress preserves sweet jackfruit/berry esters while moderating woody phenolic extraction.', 'sensory_craft', 'Davis et al. 2022 Kew Gardens')); }
-      else if (spKey === 'eugenioides'){ baseTempC -= 1.5; explanations.push(makeScienceAtom('species-eugenioides', 'Eugenioides Ultra-Low-Bitterness Frame', '-1.5 C', 'Naturally ~0.2% caffeine Eugenioides tastes like spun sugar when brewed gently.', 'Diploid maternal progenitor of Arabica (~0.20% caffeine) exhibits ultra-low TAS2R agonist content.', 'verified_science', 'Lashermes et al. 1999; Campa et al. 2005')); }
-      else if (spKey === 'stenophylla'){ baseTempC += 0.5; }
+      if (robustaW >= 0.5){ baseTempC -= 3.5 * robustaW; explanations.push(makeScienceAtom('species-robusta', 'Canephora CGA Guard', _rnd(-3.5 * robustaW, 1) + ' C', 'Robusta carries ~2x chlorogenic acids and caffeine, so cooler water keeps cocoa body smooth.', 'C. canephora contains 7-10% dry-mass CGA and 2.2% caffeine; lower T throttles high-Ea CGA-lactone extraction.', 'verified_science', 'Farah & Donangelo 2006; Campa et al. 2005')); }
+      else if (robustaW > 0){ baseTempC -= 3.5 * robustaW; }
+      if (libericaW >= 0.5){ baseTempC -= 2.0 * libericaW; explanations.push(makeScienceAtom('species-liberica', 'Liberica/Excelsa Pachycarpous Guard', _rnd(-2.0 * libericaW, 1) + ' C', 'Large thick-walled Liberica/Excelsa beans extract sweetest with slightly gentler heat.', 'Lower thermal stress preserves sweet jackfruit/berry esters while moderating woody phenolic extraction.', 'sensory_craft', 'Davis et al. 2022 Kew Gardens')); }
+      else if (libericaW > 0){ baseTempC -= 2.0 * libericaW; }
+      if (eugenioidesW >= 0.5){ baseTempC -= 1.5 * eugenioidesW; explanations.push(makeScienceAtom('species-eugenioides', 'Eugenioides Ultra-Low-Bitterness Frame', _rnd(-1.5 * eugenioidesW, 1) + ' C', 'Naturally ~0.2% caffeine Eugenioides tastes like spun sugar when brewed gently.', 'Diploid maternal progenitor of Arabica (~0.20% caffeine) exhibits ultra-low TAS2R agonist content.', 'verified_science', 'Lashermes et al. 1999; Campa et al. 2005')); }
+      else if (eugenioidesW > 0){ baseTempC -= 1.5 * eugenioidesW; }
+      if (stenophyllaW > 0){ baseTempC += 0.5 * stenophyllaW; }
       if ((densKey === 'very-high' || densKey === 'ultra-high') && !isSubtropical) baseTempC += 1.0;
       else if (densKey === 'high' && !isSubtropical) baseTempC += 0.5;
       else if (densKey === 'low' && !isSubtropical) baseTempC -= 1.2;
@@ -2694,7 +2960,7 @@ function synthesizeRecipe(input){
 
   /* v7.4 Separators 1, 3, 5 (temperature leg): palate/cross-bag shift, brewer wall heat-sink boost, KH x bean pairing.
      Applied AFTER the boil cap so they never inflate boilDeficitC / altitude grind spillover. */
-  const v74TempAdjOk = !preserveInputs && !(input.tempC > 0) && !hasLockedTemp && !hasAdaptedTemp && !isColdMethod && methodKey !== 'moka' && methodKey !== 'turkish';
+  const v74TempAdjOk = !preserveInputs && !(input.tempC > 0) && !hasLockedTemp && !hasAdaptedTemp && !isColdMethod && methodKey !== 'moka' && methodKey !== 'turkish' && methodKey !== 'instant' && methodKey !== 'pod' && !philipsInit;
   const isMachineDrip = methodKey === 'aiden' || methodKey === 'xbloom' || methodKey === 'drip' || methodKey === 'philips5500';
   const waterSupplied = !!(waterCfg && (waterCfg.kh != null || waterCfg.khPpm != null || waterCfg.presetKey || waterCfg.reagentsGPerL));
   const isBrightBean = uRoast >= 0.55 || procKey === 'washed' || !!bSum.isFloralTea || !!bSum.isGesha;
@@ -2744,6 +3010,9 @@ function synthesizeRecipe(input){
     }
   }
 
+  if (!preserveInputs && !isColdMethod && !(subModeObj && subModeObj.tempC != null && methodKey === 'instant')){
+    kettleTempC = Math.round(kettleTempC);
+  }
   explanations.push(makeScienceAtom(
     'temp-roast',
     'Thermal Kinetics (' + kettleTempC + ' C)',
@@ -2772,6 +3041,9 @@ function synthesizeRecipe(input){
   const effAgeDays = (bSum.age && bSum.age.effectiveDays != null) ? bSum.age.effectiveDays : 10;
   const hasLockedUm = !!(lockedParams && lockedParams.d50Um > 0);
   const hasAdaptedUm = !!(adaptedClosedLoop && adaptedClosedLoop.d50Um > 0);
+  const isFlashIced = !isSealedEsp && !isColdMethod && !!((subModeObj && subModeObj.isFlashIced) || input.tech === 'flash' || input.isFlashIced || /iced|flash/i.test(subModeKey));
+  const canSynthesizeGrindUm = !(preserveInputs && (input.grindUm > 0 || input.d50Um > 0)) && !(input.grindUm > 0 || input.d50Um > 0) && !hasLockedUm && !hasAdaptedUm && !(pgProf && pgProf.fixedUm > 0) && !(philipsInit && philipsInit.grindUm > 0);
+  let finalizeAutoD50Um = null;
   let d50Um = (preserveInputs && (input.grindUm > 0 || input.d50Um > 0)) ? +(input.grindUm > 0 ? input.grindUm : input.d50Um)
     : (hasLockedUm ? lockedParams.d50Um
     : (hasAdaptedUm ? adaptedClosedLoop.d50Um
@@ -2780,14 +3052,16 @@ function synthesizeRecipe(input){
   if (pgProf && pgProf.fixedUm > 0 && !(preserveInputs && (input.grindUm > 0 || input.d50Um > 0))){
     d50Um = pgProf.fixedUm;
     explanations.push(makeScienceAtom('preground-lock', 'Pre-Ground Fixed PSD (' + d50Um + ' um)', 'Fixed ' + d50Um + ' um', pgComp ? pgComp.note : 'Grind is fixed, so we tuned temperature, ratio, and pour gentleness around it.', 'Fixed exogenous PSD locks d50; contact time, T, and liquid-to-solid ratio absorb extraction targeting.', 'verified_science', 'Moroney et al. 2015'));
-  } else if (!(preserveInputs && (input.grindUm > 0 || input.d50Um > 0)) && !(input.grindUm > 0 || input.d50Um > 0) && !hasLockedUm && !hasAdaptedUm){
-    let mult = 1.0;
+  } else if (philipsInit && philipsInit.grindUm > 0 && !(preserveInputs && (input.grindUm > 0 || input.d50Um > 0)) && !(input.grindUm > 0 || input.d50Um > 0) && !hasLockedUm && !hasAdaptedUm){
+    d50Um = philipsInit.grindUm;
+  } else if (canSynthesizeGrindUm){
+    let staticBeanMult = 1.0;
     if (methodKey !== 'turkish'){
-      mult *= (1.07 - 0.14 * uRoast);
+      staticBeanMult *= (1.035 - 0.105 * uRoast);
     }
     if (!(isExplicitSubMode && subModeObj && subModeObj.d50Um > 0)){
-      if (subModeKey === 'fp-classic') mult *= 1.12;
-      else if (subModeKey === 'sw-water-first') mult *= 0.96;
+      if (subModeKey === 'press-classic' || subModeKey === 'fp-classic') staticBeanMult *= 1.07;
+      else if (subModeKey === 'clever-water-first' || subModeKey === 'sw-water-first') staticBeanMult *= 0.97;
     }
     if (decafW > 0.001){
       const invWeight = decafW;
@@ -2795,72 +3069,83 @@ function synthesizeRecipe(input){
       const decafNoun = blendCtx ? ('This blend (' + Math.round(decafW * 100) + '% decaf by weight)') : (isHalfCaf ? 'Half-caf' : 'Decaf');
       if (methodKey === 'espresso' || methodKey === 'lever_espresso'){
         const espFactor = 1.0 - 0.055 * invWeight;
-        mult *= espFactor;
+        staticBeanMult *= espFactor;
         explanations.push(makeScienceAtom('decaf-espresso-inversion', decafLbl + '9-Bar Hydraulic Inversion', _rnd((espFactor - 1) * 100, 1) + '% finer um', (blendCtx ? decafNoun + ' carries less CO2 resistance' : (isHalfCaf ? 'Half-caf has half the CO2 resistance' : 'Decaf lacks CO2 gas resistance')) + ' under 9-bar pressure, so we grind finer to prevent a fast gusher.', 'Reduced intragranular CO2 saturation S_g raises Darcy puck permeability k_bed ~ (1 - S_g)^2 on zero-blinding metal baskets.', 'verified_science', 'Darcy-Kozeny two-phase packed-bed physics; Liang et al. 2021'));
       } else if (methodKey !== 'turkish'){
         const fltFactor = 1.0 + 0.050 * invWeight;
-        mult *= fltFactor;
+        staticBeanMult *= fltFactor;
         explanations.push(makeScienceAtom('decaf-filter-inversion', decafLbl + 'Filter Anti-Stall Guard', '+' + _rnd((fltFactor - 1) * 100, 1) + '% coarser um', decafNoun + ' beans create extra brittle fines that slow paper filters, so we grind slightly coarser for a clean drawdown without under-extracting.', 'Steamed decaf cell walls yield elevated fines fraction phi_f, increasing cellulose pore blinding under gravity head (+5% coarsen heuristic).', 'craft_best_practice', 'Liang, Chan & Ristenpart 2021 Sci Rep 11:6904; Gagne 2021'));
       }
     }
     if (methodKey !== 'turkish'){
-      mult *= blendCtx ? blendCtx.procGrindMult : _procGrindMultFor(procKey);
+      staticBeanMult *= blendCtx ? blendCtx.procGrindMult : _procGrindMultFor(procKey);
     }
     if (methodKey !== 'turkish'){
-      if (spKey === 'robusta') mult *= 1.05;
-      else if (spKey === 'liberica' || spKey === 'excelsa') mult *= 1.06;
-      else if (spKey === 'eugenioides') mult *= 0.97;
-      if (bSum.isEthLandrace && mPhys.chiRet < 0.85 && methodKey !== 'espresso' && methodKey !== 'lever_espresso'){
-        mult *= 1.03;
-        explanations.push(makeScienceAtom('eth-fines-guard', 'Ethiopian Landrace Fines Guard', '+3% coarser um', 'Dense Ethiopian heirloom beans shed extra fines — a subtle +3% coarsen paired with near-boiling water keeps flow lively and extraction high.', 'Elevated brittle fines mode phi_f increases dynamic filter resistance R_filter(t); modest coarsening avoids under-extraction.', 'craft_best_practice', 'Gagne 2021'));
+      staticBeanMult *= (1.0 + 0.05 * robustaW + 0.06 * libericaW - 0.03 * eugenioidesW);
+      const ethW = blendCtx ? blendCtx.ethFrac : (bSum.isEthLandrace ? 1 : 0);
+      if (ethW > 0 && mPhys.chiRet < 0.85 && methodKey !== 'espresso' && methodKey !== 'lever_espresso'){
+        staticBeanMult *= (1.0 + 0.03 * ethW);
+        if (ethW >= 0.35){
+          explanations.push(makeScienceAtom('eth-fines-guard', 'Ethiopian Landrace Fines Guard', '+' + _rnd(3 * ethW, 1) + '% coarser um', 'Dense Ethiopian heirloom beans shed extra fines — subtle coarsening paired with near-boiling water keeps flow lively and extraction high.', 'Elevated brittle fines mode phi_f increases dynamic filter resistance R_filter(t); modest coarsening avoids under-extraction.', 'craft_best_practice', 'Gagne 2021'));
+        }
       } else if (isPinkOrChiroso && mPhys.chiRet < 0.85 && methodKey !== 'espresso' && methodKey !== 'lever_espresso'){
-        mult *= 1.02;
+        staticBeanMult *= 1.02;
         explanations.push(makeScienceAtom('eth-lineage-guard', 'Pink Bourbon / Chiroso Ethiopian Lineage', '+2% coarser um', 'Genomic Ethiopian landrace selections fracture densely — slightly coarser highlights florals while keeping sweetness full.', 'SNP genotyping confirms Ethiopian landrace ancestry with elevated brittle fracture fines.', 'verified_science', 'WCR / RD2 Vision Genomics 2023'));
       }
-      if (isLargeBean) mult *= 1.04;
-      if (isLaurina) mult *= 1.04;
-      if ((densKey === 'very-high' || densKey === 'ultra-high') && !isSubtropical) mult *= 0.975;
-      else if (densKey === 'low' && !isSubtropical) mult *= 1.035;
+      if (isLargeBean) staticBeanMult *= 1.04;
+      if (isLaurina) staticBeanMult *= 1.04;
+      if ((densKey === 'very-high' || densKey === 'ultra-high') && !isSubtropical) staticBeanMult *= 0.975;
+      else if (densKey === 'low' && !isSubtropical) staticBeanMult *= 1.035;
     }
     if (!bSum.isDecaf && methodKey !== 'turkish'){
-      if (effAgeDays <= 3) mult *= (isSealedEsp ? 1.03 : 1.025);
-      else if (effAgeDays >= 28) mult *= (isSealedEsp ? 0.96 : 0.97);
+      if (effAgeDays <= 3) staticBeanMult *= (isSealedEsp ? 1.03 : 1.025);
+      else if (effAgeDays >= 28) staticBeanMult *= (isSealedEsp ? 0.96 : 0.97);
     }
     if (fChoice && fChoice.umMult && fDefChoice && fDefChoice.umMult && fChoice.id !== fDefChoice.id && methodKey !== 'turkish'){
       const fMult = fChoice.umMult / fDefChoice.umMult;
-      mult *= fMult;
+      staticBeanMult *= fMult;
       explanations.push(makeScienceAtom('filter-media-perm', 'Filter Media Permeability (' + fChoice.label + ')', _rnd((fMult - 1) * 100, 1) + '% um', 'Adjusted grind for ' + fChoice.label + ' flow rate.', 'Darcy resistance R_media scales inversely with filter kRel (' + (fChoice.kRel || 1) + 'x).', 'verified_science', 'Gagne 2021'));
     }
-    if (mPhys.chiRet < 0.5 && !mPhys.outRatio && doseG > 0 && mPhys.dose > 0){
-      const depthMult = Math.pow(doseG / mPhys.dose, methodKey === 'kalita' || methodKey === 'orea' || methodKey === 'drip' ? 0.22 : 0.18);
-      mult *= depthMult;
-    }
     if (boilDeficitC > 0.2 && methodKey !== 'turkish'){
-      mult *= Math.max(0.90, 1.0 - 0.018 * boilDeficitC);
+      staticBeanMult *= Math.max(0.90, 1.0 - 0.018 * boilDeficitC);
     }
     const anchorBaseUm = (isExplicitSubMode && subModeObj && subModeObj.d50Um > 0) ? subModeObj.d50Um : mPhys.d50AnchorUm;
-    if (methodKey === 'aiden'){
-      /* Smooth C1 Hermite transition across Single-Serve (<=400 mL) to Batch (>=560 mL) — eliminates 450->451 mL cliff! */
-      const ssUm = 580 * Math.pow(Math.max(120, waterG) / 300, 0.20);
-      const batchUm = 840 * Math.pow(Math.max(300, waterG) / 750, 0.25);
-      const blendT = _clamp((waterG - 400) / 160, 0, 1, 0);
-      const smoothW = blendT * blendT * (3 - 2 * blendT);
-      d50Um = Math.round(((1 - smoothW) * ssUm + smoothW * batchUm) * mult);
-    } else {
-      d50Um = Math.round(anchorBaseUm * mult);
-    }
-    /* Uman & Hendon (2016): frozen beans (-18 C) fracture ~10 um finer at a fixed burr gap -> set burr dial +10 um coarser once so actual ground bed lands on target! */
     const isFrozenBean = !!((bSum.age && bSum.age.isFrozen) || bean.is_frozen === 'yes' || bean.is_frozen === true || bean.isFrozen === true || bean.frozen === true || input.frozenBeans);
-    if (isFrozenBean && methodKey !== 'turkish') d50Um += 10;
     const maxClampUm = (subModeKey === 'esp-turbo' || subModeKey === 'esp-soup' || subModeKey === 'lever-soup' || subModeKey === 'lev-soup') ? mPhys.um[1] + 190 : mPhys.um[1] + 60;
-    d50Um = _clamp(d50Um, Math.max(60, mPhys.um[0] - 40), maxClampUm, mPhys.d50AnchorUm);
-    d50Um = Math.round(d50Um / 5) * 5;
-    if (palateT && (palateT.brightness === 'bright' || palateT.brightness === 'smooth') && methodKey !== 'turkish'){
-      const gBias = palateT.brightness === 'bright' ? -10 : 10;
-      d50Um = _clamp(d50Um + gBias, Math.max(60, mPhys.um[0] - 40), maxClampUm, d50Um);
-      palateNotes.push((gBias > 0 ? '+' : '') + gBias + ' um grind (' + palateT.brightness + ')');
-      palateBiasApplied = true;
-    }
+    finalizeAutoD50Um = (brewWaterG, brewDoseG, recordPalateNote) => {
+      const depthMult = (mPhys.chiRet < 0.5 && !mPhys.outRatio && brewDoseG > 0 && mPhys.dose > 0)
+        ? Math.pow(brewDoseG / mPhys.dose, (methodKey === 'kalita' || methodKey === 'orea' || methodKey === 'drip') ? 0.22 : 0.18)
+        : 1.0;
+      const effMult = staticBeanMult * depthMult;
+      let outUm;
+      if (methodKey === 'aiden'){
+        /* Smooth C1 Hermite transition across Single-Serve (<=400 mL) to Batch (>=560 mL) — eliminates 450->451 mL cliff! */
+        const ssUm = 580 * Math.pow(Math.max(120, brewWaterG) / 300, 0.20);
+        const batchUm = 840 * Math.pow(Math.max(300, brewWaterG) / 750, 0.25);
+        const blendT = _clamp((brewWaterG - 400) / 160, 0, 1, 0);
+        const smoothW = blendT * blendT * (3 - 2 * blendT);
+        outUm = Math.round(((1 - smoothW) * ssUm + smoothW * batchUm) * effMult);
+      } else {
+        outUm = Math.round(anchorBaseUm * effMult);
+      }
+      /* Uman & Hendon (2016): frozen beans (-18 C) fracture ~10 um finer at a fixed burr gap -> set burr dial +10 um coarser once so actual ground bed lands on target! */
+      if (isFrozenBean && methodKey !== 'turkish') outUm += 10;
+      outUm = _clamp(outUm, Math.max(60, mPhys.um[0] - 40), maxClampUm, mPhys.d50AnchorUm);
+      outUm = Math.round(outUm / 5) * 5;
+      if (palateT && (palateT.brightness === 'bright' || palateT.brightness === 'smooth') && methodKey !== 'turkish'){
+        const gBias = palateT.brightness === 'bright' ? -10 : 10;
+        outUm = _clamp(outUm + gBias, Math.max(60, mPhys.um[0] - 40), maxClampUm, outUm);
+        if (recordPalateNote){
+          palateNotes.push((gBias > 0 ? '+' : '') + gBias + ' um grind (' + palateT.brightness + ')');
+          palateBiasApplied = true;
+        }
+      }
+      return outUm;
+    };
+    const initAidenWaterG = (methodKey === 'aiden' && isFlashIced)
+      ? ((preserveInputs && input.hotWaterG > 0) ? +input.hotWaterG : Math.max(120, waterG * 0.625))
+      : waterG;
+    d50Um = finalizeAutoD50Um(initAidenWaterG, doseG, methodKey !== 'aiden');
   }
 
   if (bSum.isFloralTea && !isSealedEsp && methodKey !== 'turkish' && methodKey !== 'moka'){
@@ -2868,10 +3153,20 @@ function synthesizeRecipe(input){
   }
 
   const simPressureBar = (isExplicitSubMode && subModeObj && (subModeObj.bar || subModeObj.peakBar)) ? (subModeObj.bar || subModeObj.peakBar) : (subModeKey === 'esp-turbo' ? 6.0 : (subModeKey === 'esp-soup' || subModeKey === 'lever-soup') ? 1.5 : undefined);
-  const bypassCleanG = subModeKey === 'ap-concentrate'
-    ? Math.round(doseG * 9.0)
-    : ((isExplicitSubMode && subModeObj && subModeObj.bypassToRatio > 0) ? Math.max(0, Math.round(doseG * subModeObj.bypassToRatio - waterG)) : (input.bypassG > 0 ? +input.bypassG : 0));
-  let effectiveBrewWaterG = subModeKey === 'ap-concentrate' ? Math.round(doseG * 5.0) : waterG;
+  const useBypassSub = isConcentrateBypassSub || (isExplicitSubMode && subModeObj && subModeObj.bypassToRatio > 0);
+  const waterStepG = (isSealedEsp || methodKey === 'moka' || methodKey === 'turkish' || methodKey === 'phin' || methodKey === 'philips5500') ? 1 : 5;
+  const roundWaterK = w => waterStepG === 1 ? Math.round(w) : Math.max(5, Math.round(w / 5) * 5);
+
+  let bypassCleanG = 0;
+  let effectiveBrewWaterG = waterG;
+  let iceG = 0;
+  if (useBypassSub && subModeObj && subModeObj.bypassToRatio > 0){
+    const concRatio = subModeObj.ratio || 5.0;
+    effectiveBrewWaterG = roundWaterK(doseG * concRatio);
+    bypassCleanG = Math.max(0, roundWaterK(doseG * subModeObj.bypassToRatio - effectiveBrewWaterG));
+  } else if (input.bypassG > 0){
+    bypassCleanG = roundWaterK(+input.bypassG);
+  }
   let agitationMode = (preserveInputs && input.agitation) ? input.agitation
     : (pgComp && pgComp.agitation ? pgComp.agitation
     : (lockedParams && lockedParams.agitation ? lockedParams.agitation
@@ -2890,6 +3185,7 @@ function synthesizeRecipe(input){
   const simPreheat = preheatNorm === 'warm_rinse' ? 'tap_warm' : (preheatNorm === 'none' ? 'none' : (input.preheat || 'boiling_rinse'));
   const simBaseArgs = {
     methodKey,
+    subMode:subModeKey,
     bypassG:bypassCleanG,
     d50Um,
     kettleTempC,
@@ -2919,15 +3215,15 @@ function synthesizeRecipe(input){
     const isChocNut = blendCtx ? !!blendCtx.isChocNut : /chocolat|cocoa|cacao|hazelnut|almond|walnut|nutty|caramel|toffee|molasses|brown sugar|praline|fudge/.test(notesLow);
     const refTds = (mPhys.targetRef && mPhys.targetRef.tdsPct > 0) ? mPhys.targetRef.tdsPct : (mPhys.outRatio ? 9.8 : 1.38);
     if (mPhys.outRatio){
-      const espBoost = (0.5 - uRoast) * 1.1 + (spKey === 'robusta' ? 0.45 : 0) + (blendCtx ? 0.35 * decafW : (bSum.isDecaf ? 0.35 : 0));
+      const espBoost = (0.5 - uRoast) * 0.65 + 0.45 * robustaW + 0.35 * decafW;
       goalTdsPct = _rnd(_clamp(refTds + espBoost, 9.0, 10.8, refTds), 2);
       solRatioLo = Math.max(1.65, solRatioLo);
-      solRatioHi = Math.min(2.40, solRatioHi);
+      solRatioHi = Math.min(uRoast >= 0.65 ? 2.25 : 2.30, solRatioHi);
       goalFactors.push(roastKey + ' roast');
-      if (spKey === 'robusta') goalFactors.push('robusta body');
-      if (bSum.isDecaf) goalFactors.push('decaf concentration');
+      if (robustaW >= 0.3) goalFactors.push('robusta body');
+      if (decafW >= 0.3) goalFactors.push('decaf concentration');
     } else if (methodKey === 'nel'){
-      const nelBoost = Math.max(0, (0.75 - uRoast) * 0.14) + (isChocNut ? 0.04 : 0) + (blendCtx ? 0.05 * decafW : (bSum.isDecaf ? 0.05 : 0));
+      const nelBoost = Math.max(0, (0.75 - uRoast) * 0.14) + (isChocNut ? 0.04 : 0) + 0.05 * decafW;
       goalTdsPct = _rnd(_clamp(refTds + nelBoost, 1.48, 1.72, refTds), 3);
       goalFactors.push(roastKey + ' roast');
     } else {
@@ -2936,7 +3232,7 @@ function synthesizeRecipe(input){
       const notesShift = isChocNut ? 0.02 : ((bSum.isGesha || bSum.isFloralTea) ? -0.015 : 0);
       const procShift = procKey === 'wet-hulled' ? 0.025
         : (procKey === 'natural' || procKey === 'black-honey' || procKey === 'red-honey' || procKey === 'honey-black' || procKey === 'honey-red') ? 0.01 : 0;
-      const solShift = (blendCtx ? 0.025 * decafW : (bSum.isDecaf ? (isHalfCaf ? 0.012 : 0.025) : 0)) + (effAgeDays >= 28 ? 0.015 : 0) + (spKey === 'eugenioides' ? 0.03 : (spKey === 'robusta' ? 0.04 : 0));
+      const solShift = 0.025 * decafW + (effAgeDays >= 28 ? 0.015 : 0) + 0.03 * eugenioidesW + 0.04 * robustaW;
       const minFloorTds = Math.max(1.33, refTds - 0.02);
       goalTdsPct = _rnd(_clamp(refTds + roastTdsBoost + densBoost + notesShift + procShift + solShift, minFloorTds, 1.43, 1.37), 3);
       if (methodKey === 'aeropress' || methodKey === 'kalita' || methodKey === 'v60' || methodKey === 'origami' || methodKey === 'orea' || methodKey === 'chemex' || methodKey === 'aiden' || methodKey === 'xbloom' || methodKey === 'switch' || methodKey === 'clever' || methodKey === 'press' || methodKey === 'drip') {
@@ -2946,7 +3242,7 @@ function synthesizeRecipe(input){
       if (densKey === 'low') goalFactors.push('low-density body');
       if (isChocNut) goalFactors.push('chocolate/nut profile');
       else if (bSum.isGesha || bSum.isFloralTea) goalFactors.push('floral/tea clarity');
-      if (bSum.isDecaf) goalFactors.push('decaf solubility');
+      if (decafW >= 0.3) goalFactors.push('decaf solubility');
       if (effAgeDays >= 28) goalFactors.push('aged roast');
     }
 
@@ -2994,42 +3290,192 @@ function synthesizeRecipe(input){
       rCur = _clamp(rNext, solRatioLo, solRatioHi, rCur);
       if (Math.abs(rCur - prevR) < 0.01) break;
     }
-    ratio = _clamp(_rnd(rCur, mPhys.outRatio ? 2 : 1), solRatioLo, solRatioHi, mPhys.ratio);
+    ratio = _clamp(mPhys.outRatio ? _rnd(rCur, 1) : _rnd(Math.round(rCur * 2) / 2, 1), solRatioLo, solRatioHi, mPhys.ratio);
     if (fixedWaterMode){
-      doseG = _rnd(waterG / ratio, 1);
+      doseG = preserveInputs ? _rnd(waterG / ratio, 1) : _rnd(Math.round((waterG / ratio) * 2) / 2, 1);
     } else {
       waterG = _rnd(doseG * ratio, 1);
     }
     effectiveBrewWaterG = waterG;
   }
 
-  const sim = simulateBrew(Object.assign({}, simBaseArgs, { doseG, waterG:effectiveBrewWaterG }));
+  /* Kitchen Rounding & Flash-Iced Enthalpy Partition BEFORE final simulateBrew() */
+  if (!preserveInputs && !useBypassSub){
+    if (methodKey !== 'philips5500' && !(input.waterG > 0 && !(input.doseG > 0 || input.dose > 0))){
+      waterG = roundWaterK(waterG);
+    }
+    if (!mPhys.outRatio && !isFixedSubModeMass && methodKey !== 'philips5500' && methodKey !== 'pod' && methodKey !== 'instant'){
+      ratio = _rnd(Math.round(ratio * 2) / 2, 1);
+    }
+    effectiveBrewWaterG = waterG;
+  }
+
+  let flashEnthalpy = null;
+  if (isFlashIced){
+    const totalIcedTargetG = preserveInputs && input.hotWaterG > 0 && input.iceG > 0
+      ? Math.round(+input.hotWaterG + +input.iceG)
+      : roundWaterK(Math.max(120, effectiveBrewWaterG));
+    if (preserveInputs && input.hotWaterG > 0 && input.iceG > 0){
+      effectiveBrewWaterG = Math.round(+input.hotWaterG);
+      iceG = Math.round(+input.iceG);
+    } else {
+      const hotBrewTempGuess = methodKey === 'instant' ? kettleTempC : Math.max(65, kettleTempC - 18);
+      const preEnth = solveFlashIcedEnthalpy({
+        hotBrewMassG:totalIcedTargetG * 0.625,
+        iceMassG:totalIcedTargetG * 0.375,
+        hotBrewTempC:hotBrewTempGuess,
+        hotTdsPct:2.20
+      });
+      const optShare = (preEnth && preEnth.optimalIceShare > 0) ? preEnth.optimalIceShare : 0.375;
+      iceG = Math.max(35, roundWaterK(totalIcedTargetG * optShare));
+      effectiveBrewWaterG = Math.max(50, roundWaterK(totalIcedTargetG - iceG));
+      iceG = Math.max(0, totalIcedTargetG - effectiveBrewWaterG);
+    }
+    waterG = effectiveBrewWaterG + iceG;
+    bypassCleanG = 0;
+  }
+
+  if (methodKey === 'aiden' && canSynthesizeGrindUm && finalizeAutoD50Um){
+    d50Um = finalizeAutoD50Um(effectiveBrewWaterG, doseG, true);
+  }
+
+  let sim = simulateBrew(Object.assign({}, simBaseArgs, { doseG, waterG:effectiveBrewWaterG, bypassG:bypassCleanG, d50Um }));
+  if (isFlashIced && sim && sim.ok){
+    const hotBrewTemp = methodKey === 'instant' ? kettleTempC : Math.max(65, sim.slurryMeanC - 14);
+    flashEnthalpy = solveFlashIcedEnthalpy({
+      hotBrewMassG:sim.bevG,
+      iceMassG:iceG,
+      hotBrewTempC:hotBrewTemp,
+      hotTdsPct:sim.tdsPct
+    });
+    const solidsCupG = sim.doseG * (sim.eyCupPct / 100.0);
+    const totalIcedBevG = sim.bevG + iceG;
+    const dilutedTds = totalIcedBevG > 0.05 ? _rnd((solidsCupG / totalIcedBevG) * 100.0, 3) : sim.tdsPct;
+    sim = Object.assign({}, sim, {
+      hotBevG:sim.bevG,
+      iceG,
+      bevG:_rnd(totalIcedBevG, 1),
+      tdsPct:dilutedTds,
+      enthalpy:flashEnthalpy
+    });
+  }
+  let totalWaterGOut = Math.round(effectiveBrewWaterG + iceG + bypassCleanG);
+
   if (shouldSolveRatioFromTds && sim && sim.ok && goalTdsPct != null){
     explanations.push(makeScienceAtom(
       'ratio-tds-match',
       'Bean-Matched Ratio (1:' + ratio + ' -> ' + sim.tdsPct + '% TDS)',
       '1:' + ratio + ' (' + sim.tdsPct + '% TDS)',
-      'Tuned brew ratio to 1:' + ratio + ' (' + doseG + ' g : ' + waterG + ' g) for your bean (' + goalFactors.join(', ') + ') so cup strength lands at ' + sim.tdsPct + '% TDS (target ' + goalTdsPct + '% TDS).',
+      'Tuned brew ratio to 1:' + ratio + ' (' + doseG + ' g : ' + totalWaterGOut + ' g) for your bean (' + goalFactors.join(', ') + ') so cup strength lands at ' + sim.tdsPct + '% TDS (target ' + goalTdsPct + '% TDS).',
       'Predicted-TDS feedback solved R_ratio in [' + solRatioLo + ', ' + solRatioHi + '] via simulateBrew() against bean-modulated goal TDS*=' + goalTdsPct + '% (predicted ' + sim.tdsPct + '% TDS, ' + sim.eyPct + '% EY).',
       'active_research',
       'BeanTelligence Mass-Balance & Kinetics Solver'
     ));
   }
 
-  const gMapped = (hasAdaptedUm && adaptedClosedLoop && adaptedClosedLoop.grinderSetting && d50Um === adaptedClosedLoop.d50Um)
+  const resolvedXBModel = (String(input.xbModel || input.model || '').toLowerCase() === 'original' || (!input.xbModel && !input.model && String(grinderKey || '').toLowerCase() === 'xbloom-original')) ? 'original' : 'studio';
+  const isExplicitPregroundFlag = !!(isPregroundKey || input.preGround || input.grindMode === 'preground');
+  const mapGrinderKey = (methodKey === 'xbloom' && !isExplicitPregroundFlag && !isExternalXbGrinder)
+    ? (resolvedXBModel === 'original' ? 'xbloom-original' : 'xbloom-studio')
+    : grinderKey;
+  let gMapped = (hasAdaptedUm && adaptedClosedLoop && adaptedClosedLoop.grinderSetting && d50Um === adaptedClosedLoop.d50Um)
     ? adaptedClosedLoop.grinderSetting
-    : mapMicronsToGrinder(d50Um, grinderKey, input.calib || null, methodKey);
+    : mapMicronsToGrinder(d50Um, mapGrinderKey, input.calib || null, methodKey);
 
   /* 5. Build Dual-Voice (Human + Scientist) Brew Steps & Step-Staircase Geometry (#166 & #169) */
   const steps = [];
   const stepStaircase = [];
   let usedPercolationPour = false;
   let usedTwoPourGuard = false;
-  const isHybridValve = (methodKey === 'switch' || methodKey === 'pulsar');
+  const isHybridValve = (methodKey === 'switch' || (methodKey === 'pulsar' && subModeKey !== 'tricolate-open'));
   const isImmersion = !isHybridValve && mPhys.chiRet >= 0.85;
   const wRound = Math.round(effectiveBrewWaterG);
+  let aidenProfile = null;
+  let xbloomProfile = null;
+  let philipsProfile = null;
 
-  if (methodKey === 'clever'){
+  const reconcileMachineBounds = (nextDoseG, nextHotWaterG, nextIceG, nextD50Um, machineGrinderKey) => {
+    const d = +nextDoseG > 0 ? +nextDoseG : doseG;
+    const hw = +nextHotWaterG > 0 ? +nextHotWaterG : effectiveBrewWaterG;
+    const ic = (nextIceG != null && +nextIceG >= 0) ? +nextIceG : iceG;
+    const u = +nextD50Um > 0 ? +nextD50Um : d50Um;
+    const changed = Math.abs(d - doseG) > 1e-6 ||
+      Math.abs(hw - effectiveBrewWaterG) > 1e-6 ||
+      Math.abs(ic - iceG) > 1e-6 ||
+      Math.abs(u - d50Um) > 1e-6;
+    if (!changed) return false;
+    doseG = d;
+    effectiveBrewWaterG = hw;
+    iceG = ic;
+    d50Um = u;
+    waterG = effectiveBrewWaterG + iceG;
+    totalWaterGOut = Math.round(effectiveBrewWaterG + iceG + bypassCleanG);
+    ratio = _rnd(totalWaterGOut / Math.max(0.1, doseG), 2);
+    sim = simulateBrew(Object.assign({}, simBaseArgs, { doseG, waterG:effectiveBrewWaterG, bypassG:bypassCleanG, d50Um }));
+    if ((isFlashIced || iceG > 0) && sim && sim.ok){
+      const hotBrewTemp = methodKey === 'instant' ? kettleTempC : Math.max(65, sim.slurryMeanC - 14);
+      flashEnthalpy = solveFlashIcedEnthalpy({
+        hotBrewMassG:sim.bevG,
+        iceMassG:iceG,
+        hotBrewTempC:hotBrewTemp,
+        hotTdsPct:sim.tdsPct
+      });
+      const solidsCupG = sim.doseG * (sim.eyCupPct / 100.0);
+      const totalIcedBevG = sim.bevG + iceG;
+      const dilutedTds = totalIcedBevG > 0.05 ? _rnd((solidsCupG / totalIcedBevG) * 100.0, 3) : sim.tdsPct;
+      sim = Object.assign({}, sim, {
+        hotBevG:sim.bevG,
+        iceG,
+        bevG:_rnd(totalIcedBevG, 1),
+        tdsPct:dilutedTds,
+        enthalpy:flashEnthalpy
+      });
+    }
+    if (machineGrinderKey){
+      gMapped = mapMicronsToGrinder(d50Um, machineGrinderKey, input.calib || null, methodKey);
+    }
+    return true;
+  };
+  const pushMachineSteps = (machineSteps) => {
+    if (!Array.isArray(machineSteps) || !machineSteps.length) return;
+    machineSteps.forEach(st => {
+      steps.push(Object.assign({}, st));
+      if (st.actionKind !== 'server_ice'){
+        stepStaircase.push({
+          t0:st.pourStartS != null ? st.pourStartS : st.t,
+          t1:st.holdUntilS != null ? st.holdUntilS : st.pourEndS,
+          fromG:st.fromG || 0,
+          toG:st.toG || st.targetG || 0,
+          kind:st.actionKind === 'machine_finish' ? 'drain' : 'pour',
+          targetFlowGs:st.targetFlowGs || 0,
+          targetTempC:st.targetTempC,
+          valveState:null,
+          label:st.title || st.label
+        });
+      }
+    });
+  };
+
+  if (methodKey === 'pod'){
+    const endS = Math.max(18, Math.round(sim.brewTimeS));
+    const prepS = 5;
+    steps.push(
+      { t:0, pourStartS:0, pourEndS:prepS, holdUntilS:prepS, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'pod_prep', valveState:null, phase:'INSERT POD & PRE-FLUSH', label:'Step 1: Flush Group & Insert ' + (subModeObj ? subModeObj.label : 'Pod') + ' (' + doseG + ' g)', title:'Insert Pod & Pre-Flush', human:'Run a quick blank water flush to warm your cup, insert pod (' + doseG + ' g), and select ' + wRound + ' mL Strong/Bold brew size.', scientist:'Pre-flushing removes stagnant cool water in the thermoblock for stable ~' + kettleTempC + ' C extraction.', epistemicTier:'craft_best_practice', citations:'Single-Serve Pod Calibration' },
+      { t:prepS, pourStartS:prepS, pourEndS:endS, holdUntilS:endS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / Math.max(8, endS - prepS), 1), actionKind:'pod_brew', valveState:null, phase:'POD EXTRACTION', label:'Step 2: Brew Pod \u2192 ' + wRound + ' g (~' + endS + 's)', title:'Brew Pod -> ' + wRound + ' g', human:'Brew ' + wRound + ' g directly into pre-warmed cup (~' + endS + 's); stop at target volume so late watery tailing does not dilute sweetness.', scientist:'Capped ' + wRound + ' mL volume avoids late >1:26 over-dilution.', epistemicTier:'craft_best_practice', citations:'BeanTelligence Pod Protocol' }
+    );
+    stepStaircase.push({ t0:0, t1:prepS, fromG:0, toG:0, kind:'hold', targetFlowGs:0, valveState:null, label:'Insert Pod' }, { t0:prepS, t1:endS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / Math.max(8, endS - prepS), 1), valveState:null, label:'Pod Brew' });
+  } else if (methodKey === 'instant'){
+    const endS = Math.max(10, Math.round(sim.brewTimeS));
+    const dissolveS = Math.max(8, endS - 4);
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'PREPARE ICE', label:'Prep: Add ' + iceG + ' g Ice Cubes to Glass', title:'Add ' + iceG + ' g Ice', human:'Place ' + iceG + ' g ice cubes in your serving glass.', scientist:'Enthalpy chill target for ' + wRound + ' g cold-dissolve brew.', epistemicTier:'verified_science', citations:'Specialty Instant Protocol' });
+    }
+    steps.push(
+      { t:0, pourStartS:0, pourEndS:dissolveS, holdUntilS:dissolveS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / dissolveS, 1), actionKind:'instant_dissolve', valveState:null, phase:'DISSOLVE CRYSTALS', label:'Step 1: Dissolve ' + doseG + ' g Specialty Crystals in ' + wRound + ' g Water (' + kettleTempC + ' C)', title:'Add Crystals & Water', human:'Empty ' + doseG + ' g freeze-dried crystals into your cup, add ' + wRound + ' g ' + (iceG > 0 ? 'cold/cool' : 'hot (' + kettleTempC + ' C)') + ' water, and stir gently for ~' + dissolveS + 's until 100% dissolved.', scientist:'Pre-extracted soluble coffee crystals dissolve completely (rWater = 0.0 g/g) with zero spent-grounds retention.', epistemicTier:'verified_science', citations:'Freeze-Dried Specialty Dissolution' },
+      { t:dissolveS, pourStartS:dissolveS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'instant_serve', valveState:null, phase:'SERVE', label:'Step 2: Swirl & Enjoy (~' + _rnd(sim.tdsPct, 2) + '% TDS)', title:'Swirl & Serve', human:'Give one gentle swirl' + (iceG > 0 ? (' over ' + iceG + ' g ice') : ' and sip as cup cools into 55-62 C sweet window') + '.', scientist:'100% soluble mass recovery yields ~' + _rnd(sim.tdsPct, 2) + '% TDS across ' + totalWaterGOut + ' g total water.', epistemicTier:'verified_science', citations:'Ristenpart/Cotter Hedonic Cooling' }
+    );
+    stepStaircase.push({ t0:0, t1:dissolveS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / dissolveS, 1), valveState:null, label:'Dissolve Crystals' }, { t0:dissolveS, t1:endS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Swirl & Serve' });
+  } else if (methodKey === 'clever'){
     const endS = Math.round(sim.brewTimeS);
     const releaseS = Math.max(90, endS - 45);
     steps.push(
@@ -3066,11 +3512,12 @@ function synthesizeRecipe(input){
     );
     stepStaircase.push({ t0:0, t1:flameOffS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Upper-Globe Steep' }, { t0:flameOffS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Vacuum Drawdown' });
   } else if (methodKey === 'phin'){
-    const bloomG = Math.round(Math.min(waterG * 0.25, doseG * 2.0));
-    const endS = Math.round(sim.brewTimeS);
+    const bloomG = Math.round(Math.min(wRound * 0.25, doseG * 2.0));
+    const endS = Math.max(120, Math.round(sim.brewTimeS));
     steps.push(
       { t:0, pourStartS:0, pourEndS:10, holdUntilS:45, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 10, 1), actionKind:'phin_bloom', valveState:null, phase:'DAMPER SET & BLOOM', label:'Step 1: Set Gravity Insert & Bloom \u2192 ' + bloomG + ' g', title:'Set Damper & Bloom', human:'Rinse steel Phin hot, level ' + doseG + ' g coffee, rest the perforated gravity damper gently on top, and pour ' + bloomG + ' g (' + kettleTempC + ' C) to swell grounds for 45s.', scientist:'Perforated damper plate prevents bed flotation while 45s capillary swelling equalizes hydraulic resistance.', epistemicTier:'craft_best_practice', citations:'Vietnamese Phin Gravity Percolation' },
-      { t:45, pourStartS:45, pourEndS:65, holdUntilS:endS, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / 20, 1), actionKind:'phin_drip', valveState:null, phase:'SLOW GRAVITY DRIP', label:'Step 2: Fill Chamber to ' + wRound + ' g, Lid On & Slow Drip (~1 drop/sec)', title:'Fill & Slow Drip', human:'Pour gently over the damper up to ' + wRound + ' g, place metal lid on top, and let steady ~1 drop/sec gravity percolation finish around ' + G.fmtTime(endS) + '.', scientist:'Low hydrostatic head through perforated metal screen produces high-body concentrate ideal neat or over condensed milk/ice.', epistemicTier:'craft_best_practice', citations:'Darcy Low-Head Metal-Screen Percolation' }
+      { t:45, pourStartS:45, pourEndS:65, holdUntilS:65, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / 20, 1), actionKind:'phin_fill', valveState:null, phase:'FILL PHIN CHAMBER', label:'Step 2: Fill Chamber to ' + wRound + ' g & Place Lid On', title:'Fill Chamber -> ' + wRound + ' g', human:'Pour remaining hot water gently over the damper up to ' + wRound + ' g and place the metal lid on top to trap heat.', scientist:'Establishes constant gravity head above the damper plate.', epistemicTier:'craft_best_practice', citations:'Darcy Low-Head Metal-Screen Percolation' },
+      { t:65, pourStartS:65, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'phin_drip', valveState:null, phase:'SLOW GRAVITY DRIP', label:'Step 3: Slow Gravity Drawdown (~1 drop/sec until ' + G.fmtTime(endS) + ')', title:'Slow Gravity Drip', human:'Let steady ~1 drop/sec gravity percolation drip cleanly until ~' + G.fmtTime(endS) + ' (serve neat or over condensed milk & ice).', scientist:'Low hydrostatic head through perforated metal screen produces high-body concentrate.', epistemicTier:'craft_best_practice', citations:'Darcy Low-Head Metal-Screen Percolation' }
     );
     stepStaircase.push({ t0:0, t1:45, fromG:0, toG:bloomG, kind:'hold', targetFlowGs:0, valveState:null, label:'Damper Bloom' }, { t0:45, t1:65, fromG:bloomG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - bloomG) / 20, 1), valveState:null, label:'Fill Phin' }, { t0:65, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Slow Gravity Drip' });
   } else if (methodKey === 'nel'){
@@ -3083,20 +3530,70 @@ function synthesizeRecipe(input){
     );
     stepStaircase.push({ t0:0, t1:35, fromG:0, toG:bloomG, kind:'hold', targetFlowGs:0, valveState:null, label:'Kissaten Dome Bloom' }, { t0:35, t1:mainEndS, fromG:bloomG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - bloomG) / Math.max(20, mainEndS - 35), 1), valveState:null, label:'Thread-Thin Center Pour' }, { t0:mainEndS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Pull Before Dome Collapse' });
   } else if (methodKey === 'philips5500'){
-    const pPlan = typeof G.philipsSetup === 'function' ? G.philipsSetup(bean, { drink:input.drinkId || 'espresso', strength:input.strength || 3 }, input.now) : null;
+    const pPlan = philipsInit || (typeof G.philipsSetup === 'function' ? G.philipsSetup(bean, Object.assign({ drink:input.drinkId || (input.machine && input.machine.drink) || input.style || 'cappuccino', strength:input.strength || 3 }, input.machine || input.philips || {}), input.now) : null);
+    philipsProfile = pPlan && pPlan.snapshot ? pPlan.snapshot : null;
     const shotS = Math.max(14, Math.round(sim.brewTimeS));
     const prepS = Math.min(4, Math.floor(shotS * 0.25));
+    const preWetG = Math.round(wRound * 0.15);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:prepS, holdUntilS:prepS, fromG:0, toG:Math.round(waterG * 0.15), targetG:Math.round(waterG * 0.15), scale:Math.round(waterG * 0.15), targetFlowGs:0, actionKind:'superauto_prep', valveState:null, phase:'CERAMIC GRIND & AROMA SEAL PRE-WET', label:'Step 1: Select Drink, Strength & Ceramic Grinder (' + (pPlan && pPlan.grind ? 'Band ' + pPlan.grind.recommendedBand.join('-') + '/12' : d50Um + ' um') + ')', title:'Select & Pre-Infuse', human:(pPlan && pPlan.grind ? pPlan.grind.safetyRule + ' ' : '') + 'Brew group tamps and pre-wets automatically.', scientist:'Flat ceramic burrs grind fresh dose into removable brew chamber.', epistemicTier:'verified_science', citations:'Philips EP5547 Technical Spec' },
-      { t:prepS, pourStartS:prepS, pourEndS:shotS, holdUntilS:shotS, fromG:Math.round(waterG * 0.15), toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / Math.max(5, shotS - prepS), 1), actionKind:'superauto_pull', valveState:null, phase:'AUTOMATED EXTRACTION', label:'Step 2: Automated Extraction \u2192 ' + wRound + ' g & Stir Crema', title:'Automated Pull', human:'Let machine complete extraction into pre-warmed cup (~' + wRound + ' g in ~' + shotS + 's), then stir crema in before tasting.', scientist:'Pump-driven pressure extraction through self-tamping brew unit.', epistemicTier:'verified_science', citations:'Philips EP5547 Service Manual' }
+      { t:0, pourStartS:0, pourEndS:prepS, holdUntilS:prepS, fromG:0, toG:preWetG, targetG:preWetG, scale:preWetG, targetFlowGs:0, actionKind:'superauto_prep', valveState:null, phase:'CERAMIC GRIND & AROMA SEAL PRE-WET', label:'Step 1: Select ' + (pPlan && pPlan.drink ? pPlan.drink.label : 'Espresso') + ', Strength ' + (pPlan && pPlan.use && pPlan.use.strength != null ? pPlan.use.strength : 3) + ' & Hopper (' + (pPlan && pPlan.hopperStep ? pPlan.hopperStep + '/12' : d50Um + ' um') + ')', title:'Select & Pre-Infuse', human:(pPlan && pPlan.grind ? pPlan.grind.safetyRule + ' ' : '') + 'Brew group tamps and pre-wets automatically.', scientist:'Flat ceramic burrs grind fresh dose into removable brew chamber.', epistemicTier:'verified_science', citations:'Philips EP5547 Technical Spec' },
+      { t:prepS, pourStartS:prepS, pourEndS:shotS, holdUntilS:shotS, fromG:preWetG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / Math.max(5, shotS - prepS), 1), actionKind:'superauto_pull', valveState:null, phase:'AUTOMATED EXTRACTION', label:'Step 2: Automated Extraction \u2192 ' + wRound + ' g & Stir Crema', title:'Automated Pull', human:'Let machine complete extraction into pre-warmed cup (~' + wRound + ' g in ~' + shotS + 's)' + (pPlan && pPlan.milkMl > 0 ? (' + ' + pPlan.milkMl + ' mL LatteGo milk') : '') + ', then stir crema in before tasting.', scientist:'Pump-driven pressure extraction through self-tamping brew unit.', epistemicTier:'verified_science', citations:'Philips EP5547 Service Manual' }
     );
     stepStaircase.push({ t0:0, t1:shotS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / shotS, 1), valveState:null, label:'Philips 5500 Extraction' });
+  } else if (methodKey === 'aiden' && G.BTInnovate && typeof G.BTInnovate.synthesizeAidenProfile === 'function'){
+    aidenProfile = G.BTInnovate.synthesizeAidenProfile(bean, {
+      doseG, waterG:totalWaterGOut, hotWaterG:wRound, iceG, ratio:_rnd(totalWaterGOut / Math.max(1, doseG), 1), d50Um, tempC:kettleTempC
+    }, null, { style:subModeKey, altitudeM:elevM, isFlashIced });
+    if (aidenProfile){
+      const nextAidenD50 = (canSynthesizeGrindUm && finalizeAutoD50Um && (Math.abs(aidenProfile.doseG - doseG) > 1e-6 || Math.abs(aidenProfile.waterMl - effectiveBrewWaterG) > 1e-6))
+        ? finalizeAutoD50Um(aidenProfile.waterMl, aidenProfile.doseG, false)
+        : aidenProfile.d50Um;
+      const aidenChanged = reconcileMachineBounds(aidenProfile.doseG, aidenProfile.waterMl, aidenProfile.iceG || 0, nextAidenD50, mapGrinderKey);
+      if (aidenChanged && Math.abs(nextAidenD50 - aidenProfile.d50Um) > 1e-6){
+        aidenProfile = G.BTInnovate.synthesizeAidenProfile(bean, {
+          doseG, waterG:totalWaterGOut, hotWaterG:Math.round(effectiveBrewWaterG), iceG, ratio:_rnd(totalWaterGOut / Math.max(1, doseG), 1), d50Um, tempC:kettleTempC
+        }, null, { style:subModeKey, altitudeM:elevM, isFlashIced });
+      }
+      if (aidenProfile) pushMachineSteps(aidenProfile.steps);
+    }
+  } else if (methodKey === 'xbloom' && G.BTInnovate && typeof G.BTInnovate.synthesizeXBloomProfile === 'function'){
+    const xbUseExternal = !!(isExternalXbGrinder && !isExplicitPregroundFlag);
+    const xbPreGround = !!(isExplicitPregroundFlag || isExternalXbGrinder);
+    xbloomProfile = G.BTInnovate.synthesizeXBloomProfile(bean, {
+      doseG, waterG:totalWaterGOut, hotWaterG:wRound, iceG, ratio:_rnd(totalWaterGOut / Math.max(1, doseG), 1), d50Um, tempC:kettleTempC, preGround:xbPreGround, useExternalGrinder:xbUseExternal
+    }, null, {
+      style:subModeKey,
+      xbModel:resolvedXBModel,
+      xbVessel:input.xbVessel || input.vessel || 'omni2',
+      grindRpm:input.grindRpm,
+      preGround:xbPreGround,
+      useExternalGrinder:xbUseExternal
+    });
+    if (xbloomProfile){
+      if (xbUseExternal) xbloomProfile.useExternalGrinder = true;
+      reconcileMachineBounds(xbloomProfile.doseG, xbloomProfile.waterG, xbloomProfile.iceG || 0, xbloomProfile.d50Um, null);
+      if (xbUseExternal){
+        gMapped = mapMicronsToGrinder(d50Um, grinderKey, input.calib || null, methodKey);
+      } else if (xbPreGround){
+        gMapped = Object.assign({}, gMapped || {}, {
+          ok:true, preground:true, grindLocked:true,
+          grinderKey:isPregroundKey ? grinderKey : (resolvedXBModel === 'original' ? 'xbloom-original' : 'xbloom-studio'),
+          clicks:0xFE, setting:0xFE, display:'Pre-Ground (External / Grinder OFF)', shortDisplay:'Pre-Ground (0xFE)'
+        });
+      } else {
+        gMapped = mapMicronsToGrinder(d50Um, resolvedXBModel === 'original' ? 'xbloom-original' : 'xbloom-studio', input.calib || null, 'xbloom');
+      }
+      pushMachineSteps(xbloomProfile.steps);
+    }
   } else if (methodKey === 'aiden' || methodKey === 'xbloom' || methodKey === 'drip'){
     const endS = Math.round(sim.brewTimeS);
-    const bloomG = Math.round(Math.min(waterG * 0.30, doseG * 2.8));
+    const bloomG = Math.round(Math.min(wRound * 0.30, doseG * 2.8));
     const bloomS = Math.min(Math.max(25, co2.recommendedBloomS), Math.floor(endS * 0.30));
     const pourEndS = Math.min(endS - 25, Math.max(bloomS + 30, Math.round(endS * 0.72)));
-    const machineName = methodKey === 'aiden' ? ('Fellow Aiden (' + (waterG <= 450 ? 'Green Cone Single-Serve Basket' : 'Blue Flat Batch Basket') + ')') : methodKey === 'xbloom' ? 'xBloom Studio Omni-Dripper' : 'Auto-Drip Brewer';
+    const machineName = methodKey === 'aiden' ? ('Fellow Aiden (' + (wRound <= 450 ? 'Green Cone Single-Serve Basket' : 'Blue Flat Batch Basket') + ')') : methodKey === 'xbloom' ? 'xBloom Studio Omni-Dripper' : 'Auto-Drip Brewer';
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Carafe', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the carafe below the basket before brewing.', scientist:'Enthalpy balance chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
     steps.push(
       { t:0, pourStartS:0, pourEndS:12, holdUntilS:bloomS, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 12, 1), actionKind:'machine_bloom', valveState:null, phase:'AUTOMATED BLOOM', label:'Step 1: Load ' + doseG + ' g into ' + machineName + ' \u2192 ' + bloomG + ' g Bloom (' + kettleTempC + ' C)', title:'Load & Automated Bloom', human:methodKey === 'drip' ? 'Rinse paper filter, level ' + doseG + ' g coffee flat in basket, fill tank to ' + wRound + ' g, and start brew cycle (decant off hotplate once done).' : ('Load ' + doseG + ' g (' + d50Um + ' um) into ' + machineName + '; machine wets ' + bloomG + ' g at ' + kettleTempC + ' C and rests until 0:' + String(bloomS).padStart(2, '0') + '.'), scientist:'Automated shower/nozzle dispersion wets dry bed uniformly.', epistemicTier:'verified_science', citations:'SCA Gold Cup / Liang et al. 2021' },
       { t:bloomS, pourStartS:bloomS, pourEndS:pourEndS, holdUntilS:pourEndS, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / Math.max(10, pourEndS - bloomS), 1), actionKind:'machine_pulses', valveState:null, phase:'MULTI-PULSE EXTRACTION', label:'Step 2: Automated Pulse Cycle \u2192 ' + wRound + ' g Total Water', title:'Automated Pulses', human:methodKey === 'xbloom' ? 'Omni-Dripper executes precision spiral/center pours summing to exact ' + wRound + ' g.' : 'Precision shower pulses deliver remaining water to ' + wRound + ' g.', scientist:'Intermittent pulse dosing refreshes bulk solvent concentration gradient.', epistemicTier:'verified_science', citations:'Moroney et al. 2015; Batali et al. 2020' },
@@ -3104,10 +3601,11 @@ function synthesizeRecipe(input){
     );
     stepStaircase.push({ t0:0, t1:12, fromG:0, toG:bloomG, kind:'pour', targetFlowGs:_rnd(bloomG / 12, 1), valveState:null, label:'Automated Bloom' }, { t0:12, t1:bloomS, fromG:bloomG, toG:bloomG, kind:'hold', targetFlowGs:0, valveState:null, label:'Bloom Rest' }, { t0:bloomS, t1:pourEndS, fromG:bloomG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - bloomG) / Math.max(10, pourEndS - bloomS), 1), valveState:null, label:'Precision Pulses' }, { t0:pourEndS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Final Drawdown' });
   } else if (methodKey === 'espresso' || methodKey === 'lever_espresso'){
-    const preS = methodKey === 'lever_espresso' ? 10 : 6;
-    const preG = Math.round(doseG * 0.2);
-    const midG = Math.round(waterG * 0.7);
-    const shotS = Math.round(sim.brewTimeS);
+    const preS = (isExplicitSubMode && subModeObj && subModeObj.preInfuseS > 0) ? subModeObj.preInfuseS : (methodKey === 'lever_espresso' ? 10 : 6);
+    const shotS = Math.max(preS + 6, Math.round(sim.brewTimeS));
+    const preG = Math.max(2, Math.round(doseG * 0.2));
+    const midG = Math.max(preG + 1, Math.round(wRound * 0.7));
+    const mainEndS = Math.max(preS + 2, shotS - 4);
     steps.push({
       t:0, pourStartS:0, pourEndS:preS, holdUntilS:preS, fromG:0, toG:preG,
       targetG:preG, scale:preG, targetFlowGs:_rnd(preG / Math.max(1, preS), 2),
@@ -3119,8 +3617,8 @@ function synthesizeRecipe(input){
       citations:'Cameron, Hendon et al. 2020 Matter 2:631'
     });
     steps.push({
-      t:preS, pourStartS:preS, pourEndS:Math.max(preS + 2, shotS - 4), holdUntilS:Math.max(preS + 2, shotS - 4), fromG:preG, toG:midG,
-      targetG:midG, scale:midG, targetFlowGs:_rnd(Math.max(1, waterG - preG) / Math.max(4, shotS - preS), 2),
+      t:preS, pourStartS:preS, pourEndS:mainEndS, holdUntilS:mainEndS, fromG:preG, toG:midG,
+      targetG:midG, scale:midG, targetFlowGs:_rnd(Math.max(1, wRound - preG) / Math.max(4, shotS - preS), 2),
       actionKind:'extract', valveState:null, phase:'PEAK EXTRACTION',
       label:methodKey === 'lever_espresso' ? 'Step 2: Lever Press & Smooth Taper \u2192 ' + midG + ' g' : 'Step 2: Main Espresso Pull \u2192 ' + midG + ' g',
       title:'Main Espresso Pull',
@@ -3130,11 +3628,11 @@ function synthesizeRecipe(input){
       citations:'Moroney et al. 2015; Cameron et al. 2020'
     });
     steps.push({
-      t:shotS, pourStartS:Math.max(preS + 2, shotS - 4), pourEndS:shotS, holdUntilS:shotS, fromG:midG, toG:wRound,
-      targetG:wRound, scale:wRound, targetFlowGs:0,
+      t:mainEndS, pourStartS:mainEndS, pourEndS:shotS, holdUntilS:shotS, fromG:midG, toG:wRound,
+      targetG:wRound, scale:wRound, targetFlowGs:_rnd(Math.max(1, wRound - midG) / Math.max(1, shotS - mainEndS), 2),
       actionKind:'cut', valveState:null, phase:'SWEET-SPOT CUT',
       label:'Step 3: Stop Shot at Sweet-Spot Gate \u2192 ' + wRound + ' g', title:'Stop at ' + wRound + ' g',
-      human:'Stop shot ~1.5 g early to land right on ' + wRound + ' g in ~' + shotS + 's. Stir crema into espresso before sipping!',
+      human:'Stop shot ~1.5 g early to land right on ' + wRound + ' g in ~' + shotS + 's.' + (bypassCleanG > 0 ? (' Then dilute with +' + bypassCleanG + ' g hot bypass water to ' + totalWaterGOut + ' g total.') : ' Stir crema into espresso before sipping!'),
       scientist:'Halts tail elution before low-TDS solvent leaches high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) phenylindanes and astringent polyphenols.',
       epistemicTier:'craft_best_practice',
       citations:'Blumberg et al. 2010 J. Agric. Food Chem.'
@@ -3168,56 +3666,83 @@ function synthesizeRecipe(input){
     });
     stepStaircase.push({ t0:0, t1:Math.round(sim.brewTimeS), fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Cold Steep' });
   } else if (isHybridValve){
-    /* Hybrid Valve Brewers (Hario Switch, Clever Dripper, NextLevel Pulsar) — Explicit Mechanical Valve Gates (#169) */
-    const flushG = Math.round(waterG * 0.35);
-    const flushPourS = Math.max(10, Math.round(flushG / 4.0));
-    const closeAtS = 35;
-    const steepPourS = Math.max(14, Math.round((wRound - flushG) / 4.5));
-    const releaseAtS = Math.max(closeAtS + steepPourS + 45, Math.round(sim.brewTimeS - 40));
-    const endS = Math.round(sim.brewTimeS);
-    steps.push({
-      t:0, pourStartS:0, pourEndS:flushPourS, holdUntilS:closeAtS, fromG:0, toG:flushG,
-      targetG:flushG, scale:flushG, targetFlowGs:_rnd(flushG / flushPourS, 1),
-      actionKind:'valve_open_flush', valveState:'open', valveBadge:'VALVE OPEN - Flush', phase:'VALVE OPEN FLUSH',
-      label:'Step 1 [VALVE OPEN]: Wet & Flush Grounds \u2192 ' + flushG + ' g', title:'Valve Open Flush',
-      human:'Leave switch/valve OPEN and pour ' + flushG + ' g hot water to wet all grounds and rinse bright fruit notes straight into the cup.',
-      scientist:'Open percolation pre-flush carries high-diffusivity organic acids into the server while venting CO2 before closed steep.',
-      epistemicTier:'craft_best_practice',
-      citations:'Tetsu Kasuya Hybrid Devil / Gagne Two-Stage Equilibrium'
-    });
-    steps.push({
-      t:closeAtS, pourStartS:closeAtS, pourEndS:closeAtS + steepPourS, holdUntilS:releaseAtS, fromG:flushG, toG:wRound,
-      targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - flushG) / steepPourS, 1),
-      actionKind:'valve_close_steep', valveState:'closed', valveBadge:'CLOSE VALVE - Steep Immersion', phase:'CLOSED STEEP',
-      label:'Step 2 [CLOSE VALVE]: Steep Immersion \u2192 ' + wRound + ' g', title:'Close Valve & Steep',
-      human:'FLIP VALVE CLOSED at 0:' + String(closeAtS).padStart(2, '0') + ', pour smoothly to ' + wRound + ' g, and let steep hands-off until ' + G.fmtTime(releaseAtS) + ' to build round sweetness.',
-      scientist:'Zero-bypass closed immersion equalizes extraction across all bed depths, eliminating spatial channeling variance.',
-      epistemicTier:'verified_science',
-      citations:'Liang, Chan & Ristenpart 2021 Sci Rep 11:6904'
-    });
-    steps.push({
-      t:releaseAtS, pourStartS:releaseAtS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound,
-      targetG:wRound, scale:wRound, targetFlowGs:0,
-      actionKind:'valve_open_release', valveState:'open', valveBadge:'FLIP VALVE OPEN - Release Drawdown', phase:'RELEASE DRAWDOWN',
-      label:'Step 3 [FLIP VALVE OPEN]: Release & Pull at Sweet-Spot Gate', title:'Open Valve & Drain',
-      human:'Flip valve OPEN at ' + G.fmtTime(releaseAtS) + ' to drain through the settled bed; pull brewer around ' + G.fmtTime(endS) + '.',
-      scientist:'Self-filtering coffee cake traps colloids and fines during gravity drawdown without over-extracting late bitter tannins.',
-      epistemicTier:'verified_science',
-      citations:'Gagne 2021 The Physics of Filter Coffee'
-    });
-    stepStaircase.push(
-      { t0:0, t1:flushPourS, fromG:0, toG:flushG, kind:'pour', targetFlowGs:_rnd(flushG / flushPourS, 1), valveState:'open', label:'Valve Open Flush' },
-      { t0:flushPourS, t1:closeAtS, fromG:flushG, toG:flushG, kind:'hold', targetFlowGs:0, valveState:'open', label:'Drain Pre-Flush' },
-      { t0:closeAtS, t1:closeAtS + steepPourS, fromG:flushG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - flushG) / steepPourS, 1), valveState:'closed', label:'Close Valve & Fill' },
-      { t0:closeAtS + steepPourS, t1:releaseAtS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Closed Steep Immersion' },
-      { t0:releaseAtS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Open Valve Drawdown' }
+    /* Hybrid Valve Brewers (Hario Switch, NextLevel Pulsar Closed-Bloom) — Monotonic Valve Gates */
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:'closed', phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Server', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the server below the Switch before pouring.', scientist:'Enthalpy balance chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
+    if (subModeKey === 'switch-steep'){
+      const endS = Math.max(150, Math.round(sim.brewTimeS));
+      const fillS = Math.max(15, Math.min(35, Math.round(wRound / 10)));
+      const releaseAtS = Math.max(fillS + 60, endS - 45);
+      steps.push(
+        { t:0, pourStartS:0, pourEndS:fillS, holdUntilS:releaseAtS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fillS, 1), actionKind:'valve_close_steep', valveState:'closed', valveBadge:'CLOSE VALVE - Full Steep', phase:'CLOSED IMMERSION FILL', label:'Step 1 [VALVE CLOSED]: Pour All ' + wRound + ' g & Steep', title:'Closed Steep Fill', human:'Keep Switch valve CLOSED, pour all ' + wRound + ' g (' + kettleTempC + ' C) evenly, stir gently once, and steep until ' + G.fmtTime(releaseAtS) + '.', scientist:'Full closed immersion equalizes extraction across the bed.', epistemicTier:'verified_science', citations:'Liang, Chan & Ristenpart 2021' },
+        { t:releaseAtS, pourStartS:releaseAtS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'valve_open_release', valveState:'open', valveBadge:'FLIP VALVE OPEN - Drawdown', phase:'RELEASE DRAWDOWN', label:'Step 2 [FLIP VALVE OPEN]: Release & Drain by ~' + G.fmtTime(endS), title:'Open Valve & Drain', human:'Flip valve OPEN at ' + G.fmtTime(releaseAtS) + ' and let drain cleanly into your server by ~' + G.fmtTime(endS) + '.', scientist:'Settled bed acts as depth filter.', epistemicTier:'verified_science', citations:'Gagne 2021' }
+      );
+      stepStaircase.push({ t0:0, t1:fillS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / fillS, 1), valveState:'closed', label:'Closed Steep Fill' }, { t0:fillS, t1:releaseAtS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Closed Immersion Steep' }, { t0:releaseAtS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Open Valve Drawdown' });
+    } else {
+      const flushG = Math.round(wRound * 0.35);
+      const flushPourS = Math.max(10, Math.round(flushG / 4.5));
+      const closeAtS = Math.max(35, flushPourS + 5);
+      const steepPourS = Math.max(14, Math.round((wRound - flushG) / 4.5));
+      const releaseAtS = Math.max(closeAtS + steepPourS + 45, Math.round(sim.brewTimeS - 40));
+      const endS = Math.max(releaseAtS + 25, Math.round(sim.brewTimeS));
+      steps.push({
+        t:0, pourStartS:0, pourEndS:flushPourS, holdUntilS:closeAtS, fromG:0, toG:flushG,
+        targetG:flushG, scale:flushG, targetFlowGs:_rnd(flushG / flushPourS, 1),
+        actionKind:'valve_open_flush', valveState:'open', valveBadge:'VALVE OPEN - Flush', phase:'VALVE OPEN FLUSH',
+        label:'Step 1 [VALVE OPEN]: Wet & Flush Grounds \u2192 ' + flushG + ' g', title:'Valve Open Flush',
+        human:'Leave switch/valve OPEN and pour ' + flushG + ' g hot water to wet all grounds and rinse bright fruit notes straight into the cup.',
+        scientist:'Open percolation pre-flush carries high-diffusivity organic acids into the server while venting CO2 before closed steep.',
+        epistemicTier:'craft_best_practice',
+        citations:'Tetsu Kasuya Hybrid Devil / Gagne Two-Stage Equilibrium'
+      });
+      steps.push({
+        t:closeAtS, pourStartS:closeAtS, pourEndS:closeAtS + steepPourS, holdUntilS:releaseAtS, fromG:flushG, toG:wRound,
+        targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - flushG) / steepPourS, 1),
+        actionKind:'valve_close_steep', valveState:'closed', valveBadge:'CLOSE VALVE - Steep Immersion', phase:'CLOSED STEEP',
+        label:'Step 2 [CLOSE VALVE]: Steep Immersion \u2192 ' + wRound + ' g', title:'Close Valve & Steep',
+        human:'FLIP VALVE CLOSED at ' + G.fmtTime(closeAtS) + ', pour smoothly to ' + wRound + ' g, and let steep hands-off until ' + G.fmtTime(releaseAtS) + ' to build round sweetness.',
+        scientist:'Zero-bypass closed immersion equalizes extraction across all bed depths, eliminating spatial channeling variance.',
+        epistemicTier:'verified_science',
+        citations:'Liang, Chan & Ristenpart 2021 Sci Rep 11:6904'
+      });
+      steps.push({
+        t:releaseAtS, pourStartS:releaseAtS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound,
+        targetG:wRound, scale:wRound, targetFlowGs:0,
+        actionKind:'valve_open_release', valveState:'open', valveBadge:'FLIP VALVE OPEN - Release Drawdown', phase:'RELEASE DRAWDOWN',
+        label:'Step 3 [FLIP VALVE OPEN]: Release & Pull at Sweet-Spot Gate', title:'Open Valve & Drain',
+        human:'Flip valve OPEN at ' + G.fmtTime(releaseAtS) + ' to drain through the settled bed; pull brewer around ' + G.fmtTime(endS) + '.',
+        scientist:'Self-filtering coffee cake traps colloids and fines during gravity drawdown without over-extracting late bitter tannins.',
+        epistemicTier:'verified_science',
+        citations:'Gagne 2021 The Physics of Filter Coffee'
+      });
+      stepStaircase.push(
+        { t0:0, t1:flushPourS, fromG:0, toG:flushG, kind:'pour', targetFlowGs:_rnd(flushG / flushPourS, 1), valveState:'open', label:'Valve Open Flush' },
+        { t0:flushPourS, t1:closeAtS, fromG:flushG, toG:flushG, kind:'hold', targetFlowGs:0, valveState:'open', label:'Drain Pre-Flush' },
+        { t0:closeAtS, t1:closeAtS + steepPourS, fromG:flushG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - flushG) / steepPourS, 1), valveState:'closed', label:'Close Valve & Fill' },
+        { t0:closeAtS + steepPourS, t1:releaseAtS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Closed Steep Immersion' },
+        { t0:releaseAtS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Open Valve Drawdown' }
+      );
+    }
+  } else if (methodKey === 'press' && subModeKey === 'press-cup'){
+    const breakEndS = 255;
+    const endS = Math.max(breakEndS + 15, Math.round(sim.brewTimeS));
+    const fastPourS = 14;
+    steps.push(
+      { t:0, pourStartS:0, pourEndS:fastPourS, holdUntilS:240, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fastPourS, 1), actionKind:'pour', valveState:null, phase:'CUPPING BOWL POUR', label:'Step 1: Pour ' + wRound + ' g (' + kettleTempC + ' C) Over ' + doseG + ' g Grounds', title:'Pour Cupping Bowl', human:'Pour all ' + wRound + ' g (' + kettleTempC + ' C) water cleanly over ' + doseG + ' g medium-fine grounds and start timer.', scientist:'Standard SCA 1:18 cupping immersion evaluates bean defects and terroir cleanly.', epistemicTier:'verified_science', citations:'SCA Cupping Protocol' },
+      { t:240, pourStartS:240, pourEndS:breakEndS, holdUntilS:breakEndS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'crust_break', valveState:null, phase:'BREAK CRUST & SKIM', label:'Step 2: At 4:00 Break Crust & Skim Surface Foam', title:'Break Crust & Skim', human:'At 4:00, push crust back 3 times with cupping spoons to evaluate aroma, then skim floating foam/grounds cleanly off the top.', scientist:'Breaks floating CO2 raft and removes hydrophobic surface chaff.', epistemicTier:'verified_science', citations:'SCA Cupping Protocol' },
+      { t:breakEndS, pourStartS:breakEndS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'decant', valveState:null, phase:'COOL & SLURP', label:'Step 3: Cool & Slurp (Hot -> Warm -> Cool)', title:'Cool & Slurp', human:'Let grounds settle to bowl bottom; slurp across hot (65 C), warm (55 C), and cool (35 C) stages to score sweetness and clean finish.', scientist:'TRPM5 sweetness sensitivity shifts with cooling.', epistemicTier:'verified_science', citations:'SCA CVA Protocol' }
     );
+    stepStaircase.push({ t0:0, t1:fastPourS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / fastPourS, 1), valveState:null, label:'Pour Cupping Bowl' }, { t0:fastPourS, t1:240, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Steep 4:00' }, { t0:240, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Skim & Settle' });
   } else if (isImmersion){
     const fastPourS = Math.max(12, Math.min(25, Math.round(wRound / 14)));
     const plungeDurS = methodKey === 'aeropress' ? 30 : 20;
     const steepS = Math.max(45, Math.round(sim.brewTimeS - plungeDurS));
-    const swirlS = Math.min(steepS - 10, methodKey === 'press' ? 240 : 90);
+    const swirlS = Math.min(steepS - 10, methodKey === 'press' ? (subModeKey === 'press-classic' ? steepS - 15 : 240) : 90);
     const endS = Math.round(sim.brewTimeS);
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Server', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the serving vessel before pressing/decanting hot concentrate over it.', scientist:'Enthalpy balance chills ' + wRound + ' g hot immersion brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
     steps.push({
       t:0, pourStartS:0, pourEndS:fastPourS, holdUntilS:Math.max(fastPourS, swirlS), fromG:0, toG:wRound,
       targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fastPourS, 1),
@@ -3233,7 +3758,7 @@ function synthesizeRecipe(input){
       targetG:wRound, scale:wRound, targetFlowGs:0,
       actionKind:'crust_break', valveState:'closed', phase:'CRUST BREAK',
       label:'Step 2: Hands-Off Steep & Gentle Swirl / Crust Break', title:'Gentle Crust Break',
-      human:methodKey === 'press' ? 'At 4:00 break top crust gently with a spoon, skim off foam/bits, and let fines settle undisturbed.' : 'Give one gentle 3-second swirl so floating grounds settle cleanly before pressing.',
+      human:methodKey === 'press' ? (subModeKey === 'press-classic' ? 'Steep 4 minutes covered, then prepare to plunge gently.' : 'At 4:00 break top crust gently with a spoon, skim off foam/bits, and let fines settle undisturbed.') : 'Give one gentle 3-second swirl so floating grounds settle cleanly before pressing.',
       scientist:'Disrupts buoyant CO2-raft mass-transfer boundary layer while letting dense particles settle onto the filter bed.',
       epistemicTier:'craft_best_practice',
       citations:'Hoffmann Settled Immersion Protocol; Gagne 2021'
@@ -3245,7 +3770,7 @@ function synthesizeRecipe(input){
       valveState:'open', phase:methodKey === 'aeropress' ? 'PACED 30S PLUNGE' : 'GENTLE DECANT',
       label:methodKey === 'aeropress' ? 'Step 3: Paced 30s Plunge (Forearm Weight Only)' : 'Step 3: Gentle Pour / Decant Into Mug',
       title:methodKey === 'aeropress' ? 'Paced 30s Plunge' : 'Gentle Decant',
-      human:methodKey === 'aeropress' ? ('Press steadily over a full 30 seconds using only relaxed forearm weight until the hiss' + (bypassCleanG > 0 ? ', then add ' + bypassCleanG + ' g clean hot water (Adler bypass) straight into your mug!' : ' (pressing hard compacts fines and adds bitterness!).')) : (subModeKey === 'fp-classic' ? 'Press mesh plunger slowly down at 4:00 and pour immediately into mugs so coffee does not keep steeping on spent grounds.' : 'Rest plunger on surface and pour smoothly into your mug, leaving settled silt behind.'),
+      human:methodKey === 'aeropress' ? ('Press steadily over a full 30 seconds using only relaxed forearm weight until the hiss' + (bypassCleanG > 0 ? (', then add ' + bypassCleanG + ' g clean hot bypass water straight into your mug (total ' + totalWaterGOut + ' g)!') : ' (pressing hard compacts fines and adds bitterness!).')) : ((subModeKey === 'press-classic' || subModeKey === 'fp-classic') ? 'Press mesh plunger slowly down at 4:00 and pour immediately into mugs so coffee does not keep steeping on spent grounds.' : 'Rest plunger on surface and pour smoothly into your mug, leaving settled silt behind.'),
       scientist:'Gentle <0.35 bar pressure drop prevents shear compaction of the compressible coffee bed and keeps astringent fines trapped.',
       epistemicTier:'verified_science',
       citations:'Darcy compressible bed mechanics'
@@ -3266,18 +3791,21 @@ function synthesizeRecipe(input){
       steps.push({ t:kn[0], pourStartS:kn[0], pourEndS:kn[0] + dur, holdUntilS:nextT, fromG:kn[1], toG:kn[2], targetG:kn[2], scale:kn[2], targetFlowGs:_rnd((kn[2] - kn[1]) / dur, 1), actionKind:idx === 0 ? 'bloom' : 'pour', valveState:null, phase:'4:6 PULSE ' + (idx + 1), label:'Step ' + (idx + 1) + ': ' + kn[3] + ' \u2192 ' + kn[2] + ' g', title:kn[3], human:'Pour evenly to ' + kn[2] + ' g and let the bed drain almost completely until ' + G.fmtTime(nextT) + '.', scientist:'5-pulse full-drain percolation maximizes fresh-water concentration gradient across coarse particles.', epistemicTier:'craft_best_practice', citations:'Tetsu Kasuya 2016 World Brewers Cup 4:6 Method' });
       stepStaircase.push({ t0:kn[0], t1:kn[0] + dur, fromG:kn[1], toG:kn[2], kind:'pour', targetFlowGs:_rnd((kn[2] - kn[1]) / dur, 1), valveState:null, label:kn[3] }, { t0:kn[0] + dur, t1:nextT, fromG:kn[2], toG:kn[2], kind:idx === 4 ? 'drain' : 'hold', targetFlowGs:0, valveState:null, label:'Drain Between Pours' });
     });
-  } else if (!lockedRow && !isExplicitStyleOverride && (bSum.isEthLandrace || bSum.isDecaf || decafW >= 0.5) &&
+  } else if (!lockedRow && !isExplicitStyleOverride && ((blendCtx ? Math.max(blendCtx.ethFrac, decafW) >= 0.35 : (bSum.isEthLandrace || bSum.isDecaf)) || decafW >= 0.5) &&
              !isImmersion && !isHybridValve && !isSealedEsp && !isColdMethod && subModeKey !== 'kasuya-46'){
     /* v7.4 Separator 2: High-Fines Guard -> crisp 2-Pour Low-Agitation Flow (Bloom -> 1 Gentle Center Pour) */
     usedPercolationPour = true;
     usedTwoPourGuard = true;
-    const bloomG = Math.round(Math.min(waterG * 0.35, doseG * 3.0));
-    const bloomPourS = Math.max(8, Math.min(14, Math.round(bloomG / 4.2)));
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Server', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the server below your dripper before blooming.', scientist:'Flash-iced enthalpy chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
+    const bloomG = Math.round(Math.min(wRound * 0.35, doseG * 3.0));
+    const bloomPourS = Math.max(8, Math.min(28, Math.round(bloomG / 6.0)));
     const bloomS = Math.max(bloomPourS + 14, co2.recommendedBloomS);
-    const mainPourS = Math.max(20, Math.round((wRound - bloomG) / 3.0));
+    const mainPourS = Math.max(20, Math.round((wRound - bloomG) / 3.5));
     const drainStartS = bloomS + mainPourS;
     const endS = Math.max(drainStartS + 20, Math.round(sim.brewTimeS));
-    const guardWhy = decafW >= 0.5 && !bSum.isEthLandrace ? 'decaf' : (bSum.isEthLandrace ? 'Ethiopian landrace' : 'decaf-heavy blend');
+    const guardWhy = decafW >= 0.35 && !bSum.isEthLandrace ? 'decaf' : (bSum.isEthLandrace ? 'Ethiopian landrace' : 'decaf-heavy blend');
     steps.push({
       t:0, pourStartS:0, pourEndS:bloomPourS, holdUntilS:bloomS, fromG:0, toG:bloomG,
       targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / bloomPourS, 1),
@@ -3303,7 +3831,7 @@ function synthesizeRecipe(input){
       targetG:wRound, scale:wRound, targetFlowGs:0,
       actionKind:'drain_cut', valveState:null, phase:'SWEET-SPOT GATE',
       label:'Step 3: Drain & Pull at Sweet-Spot Gate', title:'Drain & Pull at Sweet-Spot Gate',
-      human:'Let water drain to a flat bed around ' + G.fmtTime(endS) + ' - remove dripper right at the Sweet-Spot Gate if late drips stall.',
+      human:'Let water drain to a flat bed around ' + G.fmtTime(endS) + ' - remove dripper right at the Sweet-Spot Gate if late drips stall' + (iceG > 0 ? (' and swirl over ' + iceG + ' g ice.') : '.'),
       scientist:'Cutting tail drawdown prevents low-TDS solvent from eluting high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) astringent chlorogenic lactones and polyphenols.',
       epistemicTier:'craft_best_practice',
       citations:'Batali et al. 2020; Gagne 2021'
@@ -3326,10 +3854,13 @@ function synthesizeRecipe(input){
     ));
   } else {
     usedPercolationPour = true;
-    const bloomG = Math.round(Math.min(waterG * 0.35, doseG * 3.0));
-    const bloomPourS = Math.max(8, Math.min(14, Math.round(bloomG / 4.2)));
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Server', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the server below your dripper before blooming.', scientist:'Flash-iced enthalpy chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
+    const bloomG = Math.round(Math.min(wRound * 0.35, doseG * 3.0));
+    const bloomPourS = Math.max(8, Math.min(28, Math.round(bloomG / 6.0)));
     const bloomS = Math.max(bloomPourS + 14, co2.recommendedBloomS);
-    const p1G = Math.round(bloomG + (waterG - bloomG) * 0.55);
+    const p1G = Math.round(bloomG + (wRound - bloomG) * 0.55);
     const p1PourS = Math.max(14, Math.round((p1G - bloomG) / 3.4));
     const pauseShelfS = Math.round(sim.brewTimeS) < 135 ? 8 : 16;
     const p2StartS = bloomS + p1PourS + pauseShelfS;
@@ -3352,7 +3883,7 @@ function synthesizeRecipe(input){
       targetG:p1G, scale:p1G, targetFlowGs:_rnd((p1G - bloomG) / p1PourS, 1),
       actionKind:'pour', valveState:null, phase:'MAIN POUR',
       label:'Step 2: Main Pour (Builds Sweetness & Body) \u2192 ' + p1G + ' g', title:'Main Pour (Sweetness & Body)',
-      human:'Fresh hot water dissolves mid-speed natural sugars after early acids release. Pour a steady unbroken stream from ~4-5 cm height up to ' + p1G + ' g, then pause 16s.',
+      human:'Fresh hot water dissolves mid-speed natural sugars after early acids release. Pour a steady unbroken stream from ~4-5 cm height up to ' + p1G + ' g, then pause ' + pauseShelfS + 's.',
       scientist:'Coherent unbroken liquid jet (Park et al. 2025) maximizes convective bed mixing while clean solvent maintains a steep concentration gradient.',
       epistemicTier:'verified_science',
       citations:'Park, Young & Mathijssen 2025 Physics of Fluids'
@@ -3372,7 +3903,7 @@ function synthesizeRecipe(input){
       targetG:wRound, scale:wRound, targetFlowGs:0,
       actionKind:'drain_cut', valveState:null, phase:'SWEET-SPOT GATE',
       label:'Step 4: Drain & Pull at Sweet-Spot Gate', title:'Drain & Pull at Sweet-Spot Gate',
-      human:'Let water drain to a flat bed around ' + G.fmtTime(endS) + ' — remove dripper right at the Sweet-Spot Gate if late drips stall.',
+      human:'Let water drain to a flat bed around ' + G.fmtTime(endS) + ' — remove dripper right at the Sweet-Spot Gate if late drips stall' + (iceG > 0 ? (' and swirl over ' + iceG + ' g ice.') : '.'),
       scientist:'Cutting tail drawdown prevents low-TDS solvent from eluting high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) astringent chlorogenic lactones and polyphenols.',
       epistemicTier:'craft_best_practice',
       citations:'Batali et al. 2020; Gagne 2021'
@@ -3387,13 +3918,36 @@ function synthesizeRecipe(input){
     );
   }
 
+  if (bypassCleanG > 0){
+    const lastEnd = steps.length ? (steps[steps.length - 1].holdUntilS || steps[steps.length - 1].pourEndS || steps[steps.length - 1].t || 0) : Math.round(sim.brewTimeS);
+    steps.push({
+      t:lastEnd, pourStartS:lastEnd, pourEndS:lastEnd + 5, holdUntilS:lastEnd + 5,
+      fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0,
+      bypassAddG:bypassCleanG,
+      actionKind:'bypass_dilute', valveState:null, phase:'CLEAN BYPASS DILUTION',
+      label:'Final Step: Add +' + bypassCleanG + ' g Clean Hot Bypass Water (\u2192 ' + totalWaterGOut + ' g Total)',
+      title:'Add +' + bypassCleanG + ' g Bypass Water',
+      human:'Dilute your concentrate cleanly with +' + bypassCleanG + ' g hot water straight into the mug (total ' + totalWaterGOut + ' g water, ~' + _rnd(sim.tdsPct, 2) + '% TDS).',
+      scientist:'Post-brew clean bypass modulates cup %TDS without extracting late high-Ea polyphenols from spent grounds.',
+      epistemicTier:'verified_science', citations:'Adler / Gagne Bypass Conservation'
+    });
+  }
+
   const baseOut = {
     ok:true,
     methodKey,
     methodLabel:mPhys.label,
     doseG:_rnd(doseG, 1),
     waterG:_rnd(effectiveBrewWaterG, 1),
+    hotWaterG:_rnd(effectiveBrewWaterG, 1),
+    iceG,
     bypassG:bypassCleanG,
+    totalWaterG:totalWaterGOut,
+    isFlashIced,
+    enthalpy:flashEnthalpy,
+    aidenProfile,
+    xbloomProfile,
+    philipsProfile,
     subMode:subModeObj ? (subModeObj.id || subModeObj.key || null) : null,
     locked:!!lockedRow,
     dialLockedFromHistory:!!lockedRow,
@@ -3418,15 +3972,15 @@ function synthesizeRecipe(input){
       prevTempC:kettleTempC,
       nextTempC:kettleTempC,
       tempDeltaC:0,
-      prevRatio:_rnd((effectiveBrewWaterG + bypassCleanG) / Math.max(0.1, doseG), 2),
-      nextRatio:_rnd((effectiveBrewWaterG + bypassCleanG) / Math.max(0.1, doseG), 2),
+      prevRatio:_rnd(totalWaterGOut / Math.max(0.1, doseG), 2),
+      nextRatio:_rnd(totalWaterGOut / Math.max(0.1, doseG), 2),
       ratioDelta:0,
       reason:'First-principles bean & method synthesis',
       summaryBanner:'',
       source:'first_principles'
     },
     agitation:agitationMode,
-    ratio:_rnd((effectiveBrewWaterG + bypassCleanG) / Math.max(0.1, doseG), 2),
+    ratio:(!mPhys.outRatio && !isFixedSubModeMass && methodKey !== 'philips5500' && methodKey !== 'pod' && methodKey !== 'instant' && !preserveInputs) ? ratio : _rnd(totalWaterGOut / Math.max(0.1, doseG), 2),
     d50Um:d50Um,
     grindUm:d50Um,
     groundD50Um:sim.d50Um,
@@ -3436,7 +3990,7 @@ function synthesizeRecipe(input){
     boilC,
     cappedByBoil:thermDeficitFlag(boilDeficitC),
     slurryMeanC:sim.slurryMeanC,
-    totalSecs:steps.length ? Math.max(Math.round(sim.brewTimeS), steps[steps.length - 1].pourEndS || steps[steps.length - 1].t || 0) : Math.round(sim.brewTimeS),
+    totalSecs:xbloomProfile ? xbloomProfile.totalSecs : (aidenProfile ? aidenProfile.totalSecs : (steps.length ? Math.max(Math.round(sim.brewTimeS), steps[steps.length - 1].pourEndS || steps[steps.length - 1].t || 0) : Math.round(sim.brewTimeS))),
     brewTimeS:_rnd(sim.brewTimeS, 1),
     expectedTds:sim.tdsPct,
     tdsPct:sim.tdsPct,
@@ -3446,7 +4000,7 @@ function synthesizeRecipe(input){
     cupPh:sim.cupPh,
     isImmersion,
     preferCleanBypass:input.preferCleanBypass === true,
-    bloom:{ secs:co2.recommendedBloomS, grams:Math.round(Math.min(waterG * 0.35, doseG * 3.0)), remainingCo2MgG:co2.remainingCo2MgG },
+    bloom:{ secs:co2.recommendedBloomS, grams:Math.round(Math.min(effectiveBrewWaterG * 0.35, doseG * 3.0)), remainingCo2MgG:co2.remainingCo2MgG },
     steps,
     stepStaircase,
     explanations,
@@ -3466,8 +4020,8 @@ function synthesizeRecipe(input){
     const isHeavyFermentStepDown = procKey === 'anaerobic' || procKey === 'carbonic' || procKey === 'infused' || procKey === 'thermal-shock' || procKey === 'yeast-koji' || procKey === 'yeast';
     const nonBloomPourCount = Array.isArray(out.steps) ? out.steps.filter(s => s && s.actionKind === 'pour').length : 0;
     if (usedPercolationPour && nonBloomPourCount >= 2 && !lockedRow && (isDarkStepDown || isHeavyFermentStepDown) && kT >= 87.5 && Array.isArray(out.steps)){
-      const dropC = isDarkStepDown ? 5.0 : 4.0;
-      const tailTempC = _rnd(Math.max(83.5, kT - dropC), 1);
+      const dropC = isDarkStepDown ? 4.0 : 4.0;
+      const tailTempC = Math.round(Math.max(86.0, kT - dropC));
       let lastPourIdx = -1;
       for (let i = out.steps.length - 1; i >= 0; i--){ if (out.steps[i] && out.steps[i].actionKind === 'pour'){ lastPourIdx = i; break; } }
       if (lastPourIdx >= 0 && tailTempC < kT){
@@ -3476,7 +4030,7 @@ function synthesizeRecipe(input){
         newSteps[lastPourIdx] = Object.assign({}, st0, {
           targetTempC:tailTempC,
           tempCue:'Pour cooler -> ' + tailTempC + ' C',
-          human:String(st0.human || '') + ' Step the kettle down to ~' + tailTempC + ' C for this final pour (lid off ~45 s, or a splash of room-temp water) to keep the finish sweet and clean.'
+          human:String(st0.human || '') + ' Step the kettle down to ~' + tailTempC + ' C for this final pour (let kettle cool ~15 s or add a splash of cool water) to keep the finish sweet and clean.'
         });
         out.steps = newSteps;
         if (Array.isArray(out.stepStaircase)){
@@ -3589,16 +4143,43 @@ function synthesizeRecipe(input){
       ));
     }
 
-    /* Separator 0: 2-Coffee blend breakdown */
+    /* Separator 0: 2-3+ Coffee blend breakdown */
     let blendBreakdown = null;
     const doseOut = +out.doseG > 0 ? +out.doseG : doseG;
+    const cafShareObjPre = typeof G.cafShareForMethod === 'function' ? G.cafShareForMethod(methodKey, subModeKey) : null;
+    const cafSharePre = cafShareObjPre && isFinite(+cafShareObjPre.mid) ? +cafShareObjPre.mid : 0.9;
     if (blendCtx){
-      const doseA_g = _rnd(doseOut * blendCtx.wA, 1);
-      const doseB_g = _rnd(doseOut - doseA_g, 1);
-      const pctA = _rnd(blendCtx.wA * 100, 1);
-      const pctB = _rnd(100 - pctA, 1);
+      const compOut = [];
+      let remDose = doseOut;
+      let remPct = 100;
+      blendCtx.components.forEach((cp, idx) => {
+        const isLast = idx === blendCtx.components.length - 1;
+        const dg = isLast ? _rnd(Math.max(0, remDose), 1) : _rnd(doseOut * cp.w, 1);
+        const pct = isLast ? _rnd(Math.max(0, remPct), 1) : _rnd(cp.w * 100, 1);
+        remDose -= dg;
+        remPct -= pct;
+        compOut.push({
+          index:idx,
+          name:cp.name,
+          coffeeId:cp.coffeeId,
+          w:_rnd(cp.w, 4),
+          pct,
+          doseG:dg,
+          agtron:cp.agtron,
+          process:cp.process,
+          species:cp.species,
+          decafFrac:cp.decafFrac,
+          caffeineMg:Math.round(dg * cp.cafMgG * cafSharePre)
+        });
+      });
+      const doseA_g = compOut[0].doseG;
+      const doseB_g = compOut[1].doseG;
+      const pctA = compOut[0].pct;
+      const pctB = compOut[1].pct;
       blendBreakdown = {
         isBlend:true,
+        count:compOut.length,
+        components:compOut,
         doseA_g, doseB_g,
         pctA, pctB,
         effAgtron:blendCtx.effAgtron,
@@ -3612,16 +4193,16 @@ function synthesizeRecipe(input){
         agtronB:_rnd(blendCtx.agB, 1),
         processA:blendCtx.procA,
         processB:blendCtx.procB,
-        caffeineMgA:0,
-        caffeineMgB:0
+        caffeineMgA:compOut[0].caffeineMg,
+        caffeineMgB:compOut[1].caffeineMg
       };
-      tags.unshift('2-Coffee Blend ' + Math.round(pctA) + '/' + Math.round(pctB));
+      tags.unshift(compOut.length + '-Coffee Blend ' + compOut.map(c => Math.round(c.pct)).join('/'));
       atoms.unshift(makeScienceAtom(
         'blend-composite',
-        '2-Coffee Blend Composite (' + doseA_g + ' g + ' + doseB_g + ' g)',
+        compOut.length + '-Coffee Blend Composite (' + compOut.map(c => c.doseG + ' g').join(' + ') + ')',
         'Agtron ' + blendCtx.effAgtron + ' (' + blendCtx.effRoastKey + ')',
-        'We treat your ' + Math.round(pctA) + '% ' + blendCtx.nameA + ' + ' + Math.round(pctB) + '% ' + blendCtx.nameB + ' as one coffee: roast, process, altitude' + (blendCtx.decafFrac > 0 ? ', decaf share (' + Math.round(blendCtx.decafFrac * 100) + '%)' : '') + ' and flavor notes are mixed by weight to set temperature, grind and ratio.',
-        'Mass-weighted composite: Ag_eff = ' + _rnd(blendCtx.wA, 3) + '*' + _rnd(blendCtx.agA, 1) + ' + ' + _rnd(blendCtx.wB, 3) + '*' + _rnd(blendCtx.agB, 1) + ' = ' + blendCtx.effAgtron + '; process dT = ' + blendCtx.procTempDelta + ' C; decaf fraction f_d = ' + _rnd(blendCtx.decafFrac, 3) + ' scales CO2 resistance and fines inversion continuously.',
+        'We treat your ' + compOut.map(c => Math.round(c.pct) + '% ' + c.name).join(' + ') + ' as one coffee: roast, process, altitude' + (blendCtx.decafFrac > 0 ? ', decaf share (' + Math.round(blendCtx.decafFrac * 100) + '%)' : '') + ' and flavor notes are mixed by weight to set temperature, grind and ratio.',
+        'Mass-weighted composite across ' + compOut.length + ' components: Ag_eff = ' + blendCtx.effAgtron + '; process dT = ' + blendCtx.procTempDelta + ' C; decaf fraction f_d = ' + _rnd(blendCtx.decafFrac, 3) + ' scales CO2 resistance and fines inversion continuously.',
         'active_research',
         'BeanTelligence Blend Composite Model'
       ));
@@ -3633,13 +4214,8 @@ function synthesizeRecipe(input){
     else if (bSum.caffeineMgG != null && isFinite(+bSum.caffeineMgG)) mgPerG = +bSum.caffeineMgG;
     else if (typeof G.beanCaffeineMgPerG === 'function'){ const cm = G.beanCaffeineMgPerG(bean); if (cm && isFinite(+cm.mid)) mgPerG = +cm.mid; }
     if (!(mgPerG >= 0)) mgPerG = 12.0;
-    const cafShareObj = typeof G.cafShareForMethod === 'function' ? G.cafShareForMethod(methodKey, subModeKey) : null;
-    const cafShare = cafShareObj && isFinite(+cafShareObj.mid) ? +cafShareObj.mid : 0.9;
+    const cafShare = cafSharePre;
     const caffeineMgEst = Math.round(doseOut * mgPerG * cafShare);
-    if (blendBreakdown){
-      blendBreakdown.caffeineMgA = Math.round(blendBreakdown.doseA_g * blendCtx.cafA * cafShare);
-      blendBreakdown.caffeineMgB = Math.round(blendBreakdown.doseB_g * blendCtx.cafB * cafShare);
-    }
 
     out.tempProfile = tempProfile;
     out.waterBeanPairing = waterBeanPairing;
@@ -3664,7 +4240,7 @@ function synthesizeRecipe(input){
     if (twin && twin.confidence >= 0.25){
       const refined = solvePersonalTargetRecipe(baseOut, twin, mPhys, simulateBrew);
       if (refined.personalizedApplied){
-        refined.grinderSetting = mapMicronsToGrinder(refined.d50Um, input.grinderKey || 'comandante-c40', input.calib || null, methodKey);
+        refined.grinderSetting = mapMicronsToGrinder(refined.d50Um, mapGrinderKey, input.calib || null, methodKey);
         refined.tdsPct = refined.expectedTds;
         refined.eyPct = refined.expectedEy;
         if (refined.personalNoteHuman){
@@ -3783,6 +4359,7 @@ function resolveContactTimeEvidence(prevRec, obs, mPhys){
     prevRec.actualSecs, prevRec.actual_s, prevRec.actualTimeS, prevRec.brew_actual_time_s
   ]);
   let targetSec = _pickFirstPosNum([
+    prevRec.targetTimeS, obs.targetTimeS,
     prevRec.targetSecs, prevRec.totalTargetS, prevRec.totalSecs, prevRec.time_s, prevRec.brewTimeS, prevRec.brew_time_s,
     obs.targetSecs, obs.totalTargetS, obs.totalSecs, obs.time_s, obs.brew_time_s
   ]);
@@ -3920,35 +4497,20 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
   const curRatio = _clamp(prevRec.ratio != null ? prevRec.ratio : (prevRec.brew_ratio != null ? prevRec.brew_ratio : (curWaterG / curDoseG)), 1.2, 24.0, mPhys.ratio);
   const curTempC = _clamp(prevRec.tempC != null ? prevRec.tempC : (prevRec.kettleTempC != null ? prevRec.kettleTempC : prevRec.brew_temp_c), 4, 100, mPhys.tempC || 93);
   const khPpm = _clamp(obs.waterKhPpm != null ? obs.waterKhPpm : (obs.water_alkalinity_mgl != null ? obs.water_alkalinity_mgl : (prevRec.waterKhPpm != null ? prevRec.waterKhPpm : 45)), 0, 400, 45);
-  const grinderKey = String(prevRec.grinderKey || prevRec.grinder || obs.grinderKey || obs.grinder || 'comandante-c40').toLowerCase().replace(/_/g, '-');
+  const rawPrevGrinderKey = prevRec.grinderKey || prevRec.grinder || (prevRec.grinderSetting && prevRec.grinderSetting.grinderKey) || obs.grinderKey || obs.grinder || '';
+  const hasExplicitMipGrinder = !!(rawPrevGrinderKey && String(rawPrevGrinderKey).trim());
+  const defaultMipGrinder = methodKey === 'xbloom'
+    ? ((((prevRec.xbloomProfile && prevRec.xbloomProfile.model) || prevRec.xbModel || '').toLowerCase() === 'original') ? 'xbloom-original' : 'xbloom-studio')
+    : 'comandante-c40';
+  const grinderKey = (hasExplicitMipGrinder ? String(rawPrevGrinderKey) : defaultMipGrinder).trim().toLowerCase().replace(/_/g, '-');
 
   const stars5 = _extractRowStars5(obs);
   const dialLocked = _isGoldLockedRow(obs) || _isGoldLockedRow(prevRec);
   const sym = String(obs.symptom || obs.fix_symptom || obs.dial_symptom || obs.compass || '').toLowerCase().trim();
   const hasBalancedSym = sym === 'balanced' || sym === 'sweet_spot' || sym === 'sweet' || sym === 'perfect' || sym === 'good';
-  const rawTds = _pickFirstPosNum([obs.measuredTdsPct, obs.tdsPct, obs.tds, obs.brew_tds_pct]);
-  const measTds = rawTds > 0 ? rawTds : null;
-  const rawEy = _pickFirstPosNum([obs.measuredEyPct, obs.eyPct, obs.ey, obs.brew_ey_pct, obs.brew_ey_total_pct]);
-  let measEy = rawEy > 0 ? rawEy : null;
-  if (measTds != null && measEy == null){
-    const obsBevG = _pickFirstPosNum([prevRec.bevG, prevRec.outG, obs.bevOutG, obs.outG, obs.bevG, obs.brew_out_g]);
-    const mbObs = solveContinuumMassBalance({
-      methodKey,
-      doseG:curDoseG,
-      waterG:curWaterG,
-      bypassG:_pickFirstPosNum([prevRec.bypassG, obs.bypassG]) || 0,
-      bevG:obsBevG > 0 ? obsBevG : undefined,
-      tdsPct:measTds,
-      rWater:prevRec.rWater,
-      immersionBasis:prevRec.immersionBasis
-    });
-    if (mbObs && mbObs.ok && mbObs.eyPrimaryPct > 0){
-      measEy = _clamp(_rnd(mbObs.eyPrimaryPct, 2), 4.0, 34.0, null);
-    } else {
-      const estBevG = obsBevG > 0 ? obsBevG : Math.max(12, isEsp ? (curDoseG * curRatio) : (curWaterG - (mPhys.lrr || 2.0) * curDoseG));
-      measEy = _clamp(_rnd((measTds * estBevG) / curDoseG, 2), 4.0, 34.0, null);
-    }
-  }
+  const tel = _extractMeasuredTelemetry(obs, prevRec, { deriveEy:true, mPhys });
+  const measTds = tel.tdsPct;
+  let measEy = tel.eyPct;
   const ct = resolveContactTimeEvidence(prevRec, obs, mPhys);
   const timeRatio = ct.timeRatio;
 
@@ -4083,21 +4645,36 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     ? ((measEy - targetEy) / 2.0)
     : (dx * 1.65);
 
+  const MANUAL_POUROVER_SET = { v60:1, origami:1, kalita:1, orea:1, chemex:1, nel:1 };
+  const isManualPourover = !!MANUAL_POUROVER_SET[methodKey];
+  const staleRoastDays = obs.roastDays != null ? +obs.roastDays : (prevRec.bean && prevRec.bean.roastDays != null ? +prevRec.bean.roastDays : null);
+  const isStaleBean = sym === 'stale' || sym === 'offtaste' || !!obs.stale || (staleRoastDays != null && isFinite(staleRoastDays) && staleRoastDays > 60);
+  const freshnessCheck = {
+    ok:!isStaleBean,
+    status:isStaleBean ? (sym === 'offtaste' ? 'offtaste' : 'stale') : 'fresh',
+    roastDays:staleRoastDays != null && isFinite(staleRoastDays) ? staleRoastDays : null,
+    note:isStaleBean ? 'Stale/off-taste bean flagged — hold brew variables steady before tuning grind.' : 'Bean freshness within normal dial-in window.'
+  };
+  const blockedMoves = [];
+  let philipsFixRes = null;
+  let xbloomFixRes = null;
+
   /* 6-Hypothesis Fault-Tree Logits (Shift-Invariant Softmax + Actual-Time Contact Evidence) */
   const logits = [0, 0, 0, 0, 0, 0];
   /* Bottom-Right Quadrant (Weak & Bitter: dx >= 0.48 & dy <= -0.45) is classic uneven pour / channeling! */
   const isWeakBitterChannel = dx >= 0.48 && dy <= -0.45;
   const isSourBitter = sym === 'uneven' || sym === 'sour_dry' || sym === 'sour_bitter' || sym === 'bitter_sour' || sym === 'both' || (!!obs.sourHigh && !!obs.bitterHigh) || (hasSourCue && hasBitterCue) || isWeakBitterChannel;
-  const isBitterOvertimeChoke = ct.isSlowStall && dx >= 0.16;
+  const isPureSour = dx <= -0.18 && !isSourBitter && sym !== 'fines_stall' && sym !== 'muddy';
+  const isBitterOvertimeChoke = ct.isSlowStall && dx >= 0.16 && !isPureSour;
   const isFastCoarseUnder = ct.isFastGush && dx <= -0.16;
-  const isParadoxSourStall = ct.isSlowStall && (timeRatio >= 1.24 || ct.deltaSec >= 28) && dx <= -0.22;
-  const isStall = timeRatio > 1.22 || isBitterOvertimeChoke || sym === 'fines_stall' || sym === 'muddy';
-  const isExplicitStallFault = sym === 'fines_stall' || sym === 'muddy' || (isStall && (Math.abs(dx) >= 0.16 || isLowStars));
+  const isParadoxSourStall = false; /* Never reverse pure sour into a coarser grind */
+  const isStall = !isPureSour && (timeRatio > 1.22 || isBitterOvertimeChoke || sym === 'fines_stall' || sym === 'muddy');
+  const isExplicitStallFault = !isPureSour && (sym === 'fines_stall' || sym === 'muddy' || (isStall && (Math.abs(dx) >= 0.16 || isLowStars)));
   const isPureStrength = Math.abs(dy) >= 0.22 && Math.abs(dx) < 0.20;
 
-  logits[0] = (dx < -0.20 && !isSourBitter && !isStall ? 3.2 * Math.abs(dx) : -0.9) + ((timeRatio < 0.84 || isFastCoarseUnder) ? 1.55 : 0);
+  logits[0] = (dx < -0.20 && !isSourBitter && (!isStall || isPureSour) ? 3.2 * Math.abs(dx) : -0.9) + ((timeRatio < 0.84 || isFastCoarseUnder) ? 1.55 : 0);
   logits[1] = (dx > 0.20 && !isSourBitter ? 3.1 * dx : -0.9) - (isBitterOvertimeChoke ? 0.35 : 0);
-  logits[2] = isSourBitter ? 3.5 : (isParadoxSourStall ? 3.45 : (measEy != null && measEy >= 18.0 && measEy <= 21.8 && dx > 0.35 ? 2.7 : -1.1));
+  logits[2] = isSourBitter ? 3.5 : (measEy != null && measEy >= 18.0 && measEy <= 21.8 && dx > 0.35 ? 2.7 : -1.1);
   logits[3] = isBitterOvertimeChoke ? 3.65 : (isStall ? 3.3 : -1.1);
   logits[4] = isPureStrength ? (2.6 + 1.8 * Math.abs(dy)) : (Math.abs(dy) >= 0.35 ? 1.5 * Math.abs(dy) : -1.0);
   logits[5] = (khPpm > 90 && (sym === 'flat' || sym === 'dull' || sym === 'muted' || sym === 'chalky')) ? 3.9 : (khPpm > 105 ? 2.2 : -1.4);
@@ -4117,9 +4694,18 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
   ].sort((a, b) => b.prob - a.prob);
 
   const topH = hypotheses[0];
-  const isPreground = !!(G.PREGROUND_PROFILES && G.PREGROUND_PROFILES[grinderKey]);
-  const grindLocked = !!obs.grindLocked || dialLocked || isPreground;
-  const tempLocked = !!obs.tempLocked || dialLocked || methodKey === 'cold' || methodKey === 'cold_drip';
+  const isPregroundKeyMip = !!((G.PREGROUND_PROFILES && G.PREGROUND_PROFILES[grinderKey]) || /^preground/.test(grinderKey));
+  const isExternalGrinderMip = !!(hasExplicitMipGrinder && !isPregroundKeyMip && grinderKey !== 'xbloom-studio' && grinderKey !== 'xbloom-original' && grinderKey !== 'other');
+  const isPreground = isPregroundKeyMip || !!obs.preGround || !!(prevRec.xbloomProfile && prevRec.xbloomProfile.preGround && !prevRec.xbloomProfile.useExternalGrinder && !isExternalGrinderMip);
+  const grindLocked = !!obs.grindLocked || dialLocked || isPreground || methodKey === 'pod' || methodKey === 'instant';
+  const tempLocked = !!obs.tempLocked || dialLocked || methodKey === 'cold' || methodKey === 'cold_drip' || methodKey === 'pod' || methodKey === 'instant' || !!prevRec.isIced;
+  if (isPreground) blockedMoves.push('grind_locked_preground');
+  else if (!!obs.grindLocked) blockedMoves.push('grind_locked_user');
+  if (methodKey === 'pod') blockedMoves.push('grind_and_temp_locked_sealed_pod');
+  if (methodKey === 'instant') blockedMoves.push('grind_and_temp_locked_soluble_instant');
+  if (methodKey === 'cold' || methodKey === 'cold_drip') blockedMoves.push('temp_locked_cold_extraction');
+  if (!!prevRec.isIced) blockedMoves.push('temp_locked_flash_iced');
+  if (!isManualPourover) blockedMoves.push('pour_structure_non_manual_brewer');
   const lockedParam = String(obs.lockedParam || prevRec.lockedParam || 'dose').toLowerCase();
   const tLo = methodKey === 'moka' ? 35.0 : 80.0;
   const tHi = methodKey === 'turkish' ? 94.0 : 99.0;
@@ -4132,11 +4718,85 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
   let waterOverrideNote = null;
   let convergenceMode = dialLocked ? 'golden_lock_hold' : (ringInfo.ring === 0 && !isUnsatisfied ? 'sweet_spot_locked' : 'macro_micro_bullseye_gauss_newton');
 
+  const _buildFlowchartTrace = (leverName, summaryTxt, nextUmV, nextRatioV, nextTempV, nextDoseV, nextWaterV, modeTxt) => ({
+    freshnessCheck,
+    timeCheck:{
+      hasActualTime:!!ct.hasActualTime,
+      fromCue:!!ct.fromCue,
+      targetSec:ct.targetSec || 0,
+      actualSec:ct.actualSec || 0,
+      deltaSec:ct.deltaSec || 0,
+      timeRatio:ct.timeRatio || 1.0,
+      status:ct.status || 'on_target',
+      isSlowStall:!!ct.isSlowStall,
+      isFastGush:!!ct.isFastGush
+    },
+    diagnosis:{
+      topHypothesisId:topH.id,
+      topHypothesisLabel:topH.label,
+      dx:_rnd(dx, 3),
+      dy:_rnd(dy, 3),
+      ring:ringInfo.ring,
+      convergenceMode:modeTxt,
+      tdsMeasured:tel.tdsMeasured,
+      measEy:measEy != null ? _rnd(measEy, 2) : null,
+      measTds:measTds != null ? _rnd(measTds, 3) : null
+    },
+    blockedMoves:blockedMoves.slice(),
+    primaryFix:{
+      lever:leverName,
+      summary:summaryTxt,
+      deltaUm:Math.round(nextUmV - curUm),
+      deltaRatio:_rnd(nextRatioV - curRatio, 2),
+      deltaTempC:_rnd(nextTempV - curTempC, 1)
+    },
+    beforeAfterDiff:{
+      um:[curUm, nextUmV],
+      ratio:[curRatio, nextRatioV],
+      tempC:[curTempC, nextTempV],
+      doseG:[curDoseG, nextDoseV],
+      waterG:[_rnd(curWaterG, 1), _rnd(nextWaterV, 1)]
+    },
+    xbloomFix:xbloomFixRes,
+    philipsFix:philipsFixRes
+  });
+
+  if (isStaleBean && !dialLocked){
+    const gCur = mapMicronsToGrinder(curUm, grinderKey, prevRec.calib || null, methodKey);
+    const staleMsg = 'Stale or off-taste bean flagged (' + freshnessCheck.status + ') — refresh beans or flush grinder burrs rather than chasing grind clicks.';
+    return {
+      ok:true,
+      isBalanced:false,
+      locked:false,
+      severityRing:ringInfo,
+      padCoords:{ dx:_rnd(dx, 3), dy:_rnd(dy, 3), radius:ringInfo.radius },
+      topHypothesis:{ id:'H0_freshness_guard', label:'Bean Freshness / Off-Taste Guard', prob:1.0 },
+      hypotheses,
+      timeDiagnostic:ct,
+      convergenceMode:'freshness_check_hold',
+      eResid:_rnd(eResid, 3),
+      grindDeltaUm:0, grindDeltaClicks:0, ratioDelta:0, doseDeltaG:0, waterDeltaG:0, tempDeltaC:0,
+      pourStructureShift:null, waterOverrideNote:null,
+      primaryActionHuman:staleMsg,
+      scientistExplanation:freshnessCheck.note,
+      epistemicTier:'active_research',
+      flowchartTrace:_buildFlowchartTrace('freshness', staleMsg, curUm, curRatio, curTempC, curDoseG, curWaterG, 'freshness_check_hold'),
+      nextRecipe:{
+        methodKey, doseG:curDoseG, waterG:_rnd(curWaterG, 1), ratio:curRatio,
+        d50Um:curUm, grindUm:curUm, grinderPrevSetting:gCur, grinderSetting:gCur, tempC:curTempC, agitation:nextAgitation,
+        expectedTds:measTds || prevRec.expectedTds || targetTds, expectedEy:measEy || prevRec.expectedEy || targetEy, brewTimeS:ct.hasActualTime ? ct.actualSec : (prevRec.brewTimeS || 175)
+      },
+      cup2Preview:{ deltaEyPct:0, deltaTdsPct:0, deltaBitterPct:0, deltaSweetPct:0 }
+    };
+  }
+
   /* Explicit Golden Lock, Needs Sensory Clue (symptomless low stars), or True Bullseye Ring 0: Hold Steady! */
   if (needsSensoryClue){
     const gCur = mapMicronsToGrinder(curUm, grinderKey, prevRec.calib || null, methodKey);
+    const clueMsg = 'Holding ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady — tap Sour, Bitter, Weak, or Strong (or drag the Taste Pad) so we prescribe the right fix instead of guessing.';
     return {
       ok:true,
+      isBalanced:false,
       locked:false,
       needsSensoryClue:true,
       severityRing:ringInfo,
@@ -4154,9 +4814,10 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
       tempDeltaC:0,
       pourStructureShift:null,
       waterOverrideNote:null,
-      primaryActionHuman:'Holding ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady — tap Sour, Bitter, Weak, or Strong (or drag the Taste Pad) so we prescribe the right fix instead of guessing.',
+      primaryActionHuman:clueMsg,
       scientistExplanation:'Low rating logged without directional sensory, flow, or refractometric evidence; holding parameters to avoid blind bias.',
       epistemicTier:'active_research',
+      flowchartTrace:_buildFlowchartTrace('none', clueMsg, curUm, curRatio, curTempC, curDoseG, curWaterG, 'needs_sensory_clue'),
       nextRecipe:{
         methodKey, doseG:curDoseG, waterG:_rnd(curWaterG, 1), ratio:curRatio,
         d50Um:curUm, grindUm:curUm, grinderPrevSetting:gCur, grinderSetting:gCur, tempC:curTempC, agitation:nextAgitation,
@@ -4171,15 +4832,18 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
       ? (' (Actual brew time ' + ct.actualMmSs + ' logged as your personal sweet-spot pace.)')
       : '';
     const lockTitle = dialLocked ? 'Golden Recipe Locked' : 'Balanced & Sweet - Lock This Recipe In!';
+    const lockMsg = lockTitle + ' Hold ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady.' + lockTimeNote;
+    const lockMode = dialLocked ? 'golden_lock_hold' : 'sweet_spot_locked';
     return {
       ok:true,
+      isBalanced:true,
       locked:!!dialLocked,
       severityRing:ringInfo,
       padCoords:{ dx:_rnd(dx, 3), dy:_rnd(dy, 3), radius:ringInfo.radius },
       topHypothesis:topH,
       hypotheses,
       timeDiagnostic:ct,
-      convergenceMode:dialLocked ? 'golden_lock_hold' : 'sweet_spot_locked',
+      convergenceMode:lockMode,
       eResid:_rnd(eResid, 3),
       grindDeltaUm:0,
       grindDeltaClicks:0,
@@ -4189,11 +4853,12 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
       tempDeltaC:0,
       pourStructureShift:null,
       waterOverrideNote:null,
-      primaryActionHuman:lockTitle + ' Hold ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady.' + lockTimeNote,
+      primaryActionHuman:lockMsg,
       scientistExplanation:dialLocked
         ? 'Explicit Golden Lock is active; parameters remain frozen until you unlock.'
         : ('Cup sits inside Bullseye Ring 0 (r = ' + ringInfo.radius + ' <= 0.20); extraction and TDS match your personal sweet spot.' + (ct.hasActualTime ? (' ' + ct.scientistClue) : '')),
       epistemicTier:'verified_science',
+      flowchartTrace:_buildFlowchartTrace('hold', lockMsg, curUm, curRatio, curTempC, curDoseG, curWaterG, lockMode),
       nextRecipe:{
         methodKey, doseG:curDoseG, waterG:_rnd(curWaterG, 1), ratio:curRatio,
         d50Um:curUm, grindUm:curUm, grinderPrevSetting:gCur, grinderSetting:gCur, tempC:curTempC, agitation:nextAgitation,
@@ -4209,19 +4874,54 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     waterOverrideNote = 'Your water alkalinity (' + Math.round(khPpm) + ' ppm KH) is neutralizing fruit acids flat before grind can help. Blend ' + roSharePct + '% distilled/RO water with ' + (100 - roSharePct) + '% tap water to reach ~42 ppm KH!';
     if (!tempLocked) nextTempC = _clamp(curTempC + 1.5, tLo, tHi, curTempC);
     convergenceMode = 'water_chemistry_override';
+  } else if (methodKey === 'philips5500' && G.BTInnovate && typeof G.BTInnovate.philipsFix === 'function'){
+    const phSym = sym || (dx <= -0.20 ? 'sour' : dx >= 0.20 ? 'bitter' : dy <= -0.20 ? 'weak' : dy >= 0.20 ? 'strong' : 'balanced');
+    const phCur = {
+      strength:prevRec.strength || prevRec.aromaLevel || 3,
+      tempLevel:prevRec.tempLevel || 2,
+      grinderStep:prevRec.grinderStep || 6,
+      coffeeBar:prevRec.coffeeBar || prevRec.coffeeLevel || 2,
+      waterBar:prevRec.waterBar || 2,
+      milkBar:prevRec.milkBar || 0,
+      isIced:!!prevRec.isIced || prevRec.subMode === 'philips_iced'
+    };
+    philipsFixRes = G.BTInnovate.philipsFix(phSym, phCur, prevRec);
+    if (philipsFixRes){
+      if (philipsFixRes.hopperDelta){
+        nextUm = _clamp(curUm + (philipsFixRes.hopperDelta < 0 ? -40 : 40), mPhys.um[0], mPhys.um[1], curUm);
+      }
+      if (philipsFixRes.tempDelta && !tempLocked){
+        nextTempC = _clamp(_rnd(curTempC + philipsFixRes.tempDelta * 2.5, 1), tLo, tHi, curTempC);
+      }
+      if (philipsFixRes.coffeeBarDelta || philipsFixRes.strengthDelta){
+        const rStep = philipsFixRes.coffeeBarDelta ? philipsFixRes.coffeeBarDelta * 0.6 : -philipsFixRes.strengthDelta * 0.4;
+        nextRatio = _clamp(_rnd(curRatio + rStep, 1), mPhys.ratioBounds[0], mPhys.ratioBounds[1], curRatio);
+      }
+      blockedMoves.push('philips_machine_native_single_lever');
+      convergenceMode = 'philips_native_fix';
+    }
+  } else if (methodKey === 'pod'){
+    const podDir = (dx <= -0.20 || dy >= 0.20) ? 1 : -1;
+    const podStep = podDir * (Math.abs(dy) >= 0.55 || Math.abs(dx) >= 0.55 ? 2.5 : 1.5);
+    nextRatio = _clamp(_rnd(curRatio + podStep, 1), mPhys.ratioBounds[0], mPhys.ratioBounds[1] + 2.0, curRatio);
+    convergenceMode = 'pod_volume_single_lever';
+  } else if (methodKey === 'instant'){
+    const instDir = (dy <= -0.20 || dx <= -0.20) ? -1 : 1;
+    const instStep = instDir * (Math.abs(dy) >= 0.55 ? 2.5 : 1.5);
+    nextRatio = _clamp(_rnd(curRatio + instStep, 1), mPhys.ratioBounds[0] - 1.5, mPhys.ratioBounds[1] + 2.5, curRatio);
+    convergenceMode = 'instant_ratio_single_lever';
   } else {
-    /* 1. Orthogonal Extraction Axis (dx): Grind + Temp + Pour-Structure Scaling
-       STRICT ORTHOGONALITY: When |dx| < 0.20 (purely watery or purely strong), NEVER touch grind! */
+    /* 1. Orthogonal Extraction Axis (dx): Single-Lever Grind Primary (Temp only when Grind locked) */
     if (Math.abs(dx) >= 0.20 || isSourBitter){
       let bracketFound = false;
-      /* Allow Regula-Falsi & damped secant recovery even from stall once prior attempts exist; only suppress on sour+bitter channeling paradox */
       if (!grindLocked && hist.length >= 1 && !isSourBitter){
         for (let k = hist.length - 1; k >= 0; k--){
           const h = hist[k];
           const hUm = _pickFirstPosNum([h.d50Um, h.grindUm, h.grind_um, h.brew_grind_target_um]);
           const hRes = _extractRowEResid(h, mPhys, prevRec);
           if (isFinite(hUm) && hUm > 0 && isFinite(hRes) && Math.abs(hUm - curUm) >= 10){
-            if (hRes * eResid < 0){
+            const blockR2OnlySourBracket = isPureSour && hUm > curUm;
+            if (!blockR2OnlySourBracket && hRes * eResid < 0){
               /* Case A: Opposite-sign Regula-Falsi 3-Cup Convergence Guarantee (w clamped in [0.20, 0.80]) */
               const wRaw = Math.abs(eResid) / (Math.abs(eResid) + Math.abs(hRes));
               const wClamped = _clamp(wRaw, 0.20, 0.80, 0.50);
@@ -4229,10 +4929,9 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
               convergenceMode = 'regula_falsi_bracket';
               bracketFound = true;
               break;
-            } else if (!isStall && Math.abs(eResid) > Math.abs(hRes) + 0.15 && ((eResid < 0 && curUm < hUm) || (eResid > 0 && curUm > hUm))){
-              /* Case C: Non-monotonic Darcy channeling reversal! */
+            } else if (!isStall && !isPureSour && eResid > 0 && curUm > hUm && Math.abs(eResid) > Math.abs(hRes) + 0.15){
+              /* Case C: Bitter-only non-monotonic Darcy channeling reversal (never triggered on pure sour!) */
               nextUm = Math.round((Math.max(curUm, hUm) * 1.06) / 5) * 5;
-              if (!tempLocked) nextTempC = _clamp(curTempC + (eResid < 0 ? 2.5 : -2.5), tLo, tHi, curTempC);
               nextAgitation = 'gentle';
               convergenceMode = 'non_monotonic_pivot';
               bracketFound = true;
@@ -4245,7 +4944,8 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
                 const maxStep = isEsp ? 75 : 220;
                 const lim = Math.min(maxStep, 2.0 * Math.abs(du));
                 const capDelta = _clamp(-eResid * (du / de), -lim, lim, 0);
-                if (Math.abs(capDelta) >= 5){
+                const secantWrongDir = (isPureSour && capDelta >= 0) || (dx >= 0.18 && !isSourBitter && !isStall && capDelta <= 0);
+                if (!secantWrongDir && Math.abs(capDelta) >= 5){
                   nextUm = Math.round((curUm + capDelta) / 5) * 5;
                   convergenceMode = 'damped_secant';
                   bracketFound = true;
@@ -4258,15 +4958,17 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
       }
 
       if (!bracketFound){
-        if (isSourBitter || isStall){
-          /* Channeling or Fines Stall (incl. Weak & Bitter bottom-right): coarsen proportionally + calm pour! */
+        if (isSourBitter || (isStall && !isPureSour)){
+          /* Channeling or Bitter Fines Stall (incl. Weak & Bitter bottom-right): coarsen proportionally + calm pour on manual pourover! */
           const stallScale = Math.max(0.45, Math.abs(magX), isStall ? _clamp((timeRatio - 1.0) * 1.4, 0, 1.4, 0.5) : 0);
           if (!grindLocked){
             const coarseJump = isEsp ? Math.round((55 * stallScale) / 5) * 5 : Math.round((135 * stallScale) / 5) * 5;
             nextUm = curUm + Math.max(isEsp ? 15 : 25, coarseJump);
+          } else if (!tempLocked){
+            nextTempC = _clamp(_rnd(curTempC - 2.0, 1), tLo, tHi, curTempC);
           }
           nextAgitation = 'gentle';
-          if (ringInfo.ring >= 2 && !isEsp){
+          if (ringInfo.ring >= 2 && isManualPourover){
             pourStructureShift = 'Switch to Single Low-Agitation Center Pour (spout 3-4 cm low, zero post-pour swirl) to eliminate bypass channeling';
           }
           convergenceMode = 'darcy_anti_stall_reversal';
@@ -4277,14 +4979,14 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
           if (!grindLocked){
             const quantStep = 5;
             nextUm = curUm + Math.round(rawDeltaUm / quantStep) * quantStep;
-          }
-          if (!tempLocked){
-            const maxTempSpanC = grindLocked ? 5.5 : 4.2;
+            blockedMoves.push('temp_held_single_lever_grind_primary');
+          } else if (!tempLocked){
+            const maxTempSpanC = 5.5;
             const rawDeltaTempC = -magX * maxTempSpanC; /* dx < 0 (sour) -> hotter (+C); dx > 0 (bitter) -> cooler (-C) */
             nextTempC = _clamp(_rnd(curTempC + rawDeltaTempC, 1), tLo, tHi, curTempC);
           }
-          /* Ring 3 Macro Pour-Structure Shift */
-          if (Math.abs(dx) >= 0.72 && !isEsp && mPhys.chiRet < 0.85){
+          /* Ring 3 extreme pour-structure shift strictly gated to manual pourovers */
+          if (Math.abs(dx) >= 0.85 && isManualPourover && (grindLocked || ringInfo.ring >= 3)){
             if (dx < 0){
               nextAgitation = 'active';
               pourStructureShift = 'Upgrade to 3-Pulse Pour + 45s Bloom Swirl (boosts convective residence time & extraction)';
@@ -4298,7 +5000,7 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     }
 
     /* 2. Orthogonal Strength Axis (dy): Macro-to-Micro Ratio / Dose / Water Scaling */
-    if (Math.abs(dy) >= 0.20){
+    if (Math.abs(dy) >= 0.20 && (Math.abs(dx) < 0.20 || Math.abs(dy) >= 0.35)){
       const maxRatioSpan = isEsp ? 0.95 : (methodKey === 'phin' ? 1.8 : 3.45);
       const rawDeltaRatio = magY * maxRatioSpan; /* dy < 0 (watery) -> negative ratio shift (tighter, e.g. 16.7 -> 13.5)! */
       const rescueLo = isEsp ? Math.max(1.0, mPhys.ratioBounds[0] - 0.5) : Math.max(1.5, mPhys.ratioBounds[0] - 2.2);
@@ -4310,6 +5012,34 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
         curRatio
       );
     }
+
+    if (methodKey === 'xbloom' && G.BTInnovate && typeof G.BTInnovate.xbloomFix === 'function'){
+      const xbSym = isSourBitter ? 'uneven' : (sym || (dx <= -0.20 ? 'sour' : dx >= 0.20 ? 'bitter' : dy <= -0.20 ? 'weak' : dy >= 0.20 ? 'strong' : 'balanced'));
+      const xbModel = (prevRec.xbloomProfile && prevRec.xbloomProfile.model) || prevRec.xbModel || (String(grinderKey || '').toLowerCase() === 'xbloom-original' ? 'original' : undefined);
+      const isExtOrPg = isPreground || /^preground/.test(grinderKey) || (hasExplicitMipGrinder && grinderKey !== 'xbloom-studio' && grinderKey !== 'xbloom-original' && grinderKey !== 'other');
+      const xbGrinderKey = xbModel === 'original' ? 'xbloom-original' : 'xbloom-studio';
+      const inferredMap = mapMicronsToGrinder(curUm, xbGrinderKey, prevRec.calib || null, 'xbloom');
+      const inferredStep = inferredMap && inferredMap.clicks != null ? inferredMap.clicks : undefined;
+      const profStepFresh = !!(prevRec.xbloomProfile && prevRec.xbloomProfile.grindStep != null && (prevRec.xbloomProfile.d50Um == null || Math.abs(+prevRec.xbloomProfile.d50Um - curUm) <= 5));
+      const resolvedStep = isExtOrPg ? 0xFE : (profStepFresh ? prevRec.xbloomProfile.grindStep : (prevRec.grindStep != null ? prevRec.grindStep : inferredStep));
+      const xbUsed = Object.assign(
+        {},
+        prevRec.xbloomProfile || prevRec,
+        xbModel ? { model:xbModel, xbModel } : {},
+        {
+          grinderKey,
+          d50Um:curUm,
+          preGround:isExtOrPg,
+          useExternalGrinder:!!(isExtOrPg && !isPreground && !/^preground/.test(grinderKey)),
+          grindStep:resolvedStep
+        }
+      );
+      xbloomFixRes = G.BTInnovate.xbloomFix(xbSym, xbUsed, Object.assign({}, prevRec, { preGround:isExtOrPg, model:xbModel, xbModel, grinderKey }));
+    }
+  }
+
+  if (isPureSour && !tel.measured){
+    nextUm = Math.min(nextUm, curUm);
   }
 
   /* Allow full physical Ring-3 bounds without flipping intended taste direction when curUm starts outside method window */
@@ -4529,8 +5259,19 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     timeDiagnostic:ct
   };
 
+  const primaryLever = waterOverrideNote ? 'water_chemistry'
+    : philipsFixRes ? 'philips_native'
+    : xbloomFixRes && grindLocked ? 'xbloom_native'
+    : Math.abs(grindDeltaUm) >= 5 ? 'grind'
+    : Math.abs(ratioDelta) >= (isEsp ? 0.08 : 0.2) ? 'ratio'
+    : Math.abs(tempDeltaC) >= 0.5 ? 'temperature'
+    : pourStructureShift ? 'pour_structure'
+    : 'hold';
+  const traceOut = _buildFlowchartTrace(primaryLever, primaryActionHuman, nextUm, nextRatio, nextTempC, nextDoseG, nextWaterG, convergenceMode);
+
   return {
     ok:true,
+    isBalanced:false,
     severityRing:ringInfo,
     padCoords:{ dx:_rnd(dx, 3), dy:_rnd(dy, 3), radius:ringInfo.radius },
     topHypothesis:topH,
@@ -4553,6 +5294,9 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     primaryActionHuman,
     scientistExplanation:'Ring ' + ringInfo.ring + ' (' + ringInfo.label + ', r=' + ringInfo.radius + ') nonlinear scaling mag(dx)=' + _rnd(magX, 2) + ', mag(dy)=' + _rnd(magY, 2) + ' + P(' + topH.id + ')=' + Math.round(topH.prob * 100) + '% (' + convergenceMode + ').' + (ct.hasActualTime || ct.fromCue ? (' ' + ct.scientistClue) : ''),
     epistemicTier:'active_research',
+    flowchartTrace:traceOut,
+    xbloomFix:xbloomFixRes,
+    philipsFix:philipsFixRes,
     counterfactual,
     nextRecipe:{
       methodKey,
@@ -4821,29 +5565,10 @@ function reconcileSensorVsPalate(prevRec, obs, palateTwin){
   prevRec = prevRec || {}; obs = obs || {};
   const methodKey = _normMethodKey(prevRec.method || prevRec.methodKey || 'v60');
   const isEsp = methodKey.indexOf('espresso') >= 0;
-  const measTds = _pickFirstPosNum([obs.measuredTdsPct, obs.tdsPct, obs.tds, obs.brew_tds_pct]);
-  let measEy = _pickFirstPosNum([obs.measuredEyPct, obs.eyPct, obs.ey, obs.brew_ey_pct, obs.brew_ey_total_pct]);
+  const tel = _extractMeasuredTelemetry(obs, prevRec, { deriveEy:true });
+  const measTds = tel.tdsPct || 0;
+  let measEy = tel.eyPct || 0;
   if (!(measTds > 0)) return { active:false, hasR2:false };
-  if (!(measEy > 0)){
-    const doseG = _clamp(prevRec.doseG != null ? prevRec.doseG : (prevRec.dose != null ? prevRec.dose : prevRec.brew_dose_g), 1, 300, 15);
-    const waterG = _clamp(prevRec.waterG != null ? prevRec.waterG : (prevRec.water != null ? prevRec.water : prevRec.brew_water_g), 10, 5000, 250);
-    const mbRec = solveContinuumMassBalance({
-      methodKey,
-      doseG,
-      waterG,
-      bypassG:_pickFirstPosNum([prevRec.bypassG, obs.bypassG]) || 0,
-      bevG:_pickFirstPosNum([prevRec.bevG, prevRec.outG, obs.bevOutG, obs.outG, obs.brew_out_g]) || undefined,
-      tdsPct:measTds,
-      rWater:prevRec.rWater,
-      immersionBasis:prevRec.immersionBasis
-    });
-    if (mbRec && mbRec.ok && mbRec.eyPrimaryPct > 0){
-      measEy = _rnd(mbRec.eyPrimaryPct, 2);
-    } else {
-      const bevG = +(prevRec.bevG || prevRec.outG || Math.max(15, isEsp ? waterG : (waterG - 2.05 * doseG)));
-      measEy = _rnd((measTds * bevG) / doseG, 2);
-    }
-  }
   const refTds = isEsp ? 9.50 : 1.38, refEy = 20.0;
   const inScaSweetSpot = isEsp
     ? (measEy >= 18.0 && measEy <= 22.0 && measTds >= 8.0 && measTds <= 11.4)
@@ -4985,9 +5710,10 @@ function reconcileSensorVsPalate(prevRec, obs, palateTwin){
 }
 
 function imputeRowTdsAndEy(r, mPhys){
-  const tds = +(r.tdsPct != null ? r.tdsPct : r.brew_tds_pct);
-  const ey = +(r.eyPct != null ? r.eyPct : (r.brew_ey_total_pct || r.brew_ey_pct));
-  if (tds > 0.3 && ey > 8 && ey < 32) return { tdsPct:tds, eyPct:ey, hasR2:true, fisherTds:2.56, fisherEy:2.56 };
+  const tel = _extractMeasuredTelemetry(r, null, { deriveEy:false, mPhys });
+  const tds = tel.tdsPct || 0;
+  const ey = tel.eyPct || 0;
+  if (tel.measured && tds > 0.3 && ey > 8 && ey < 32) return { tdsPct:tds, eyPct:ey, hasR2:true, fisherTds:2.56, fisherEy:2.56 };
   const isEsp = !!(mPhys && mPhys.outRatio);
   const dose = +(r.doseG != null ? r.doseG : r.brew_dose_g);
   const water = +(r.waterG != null ? r.waterG : r.brew_water_g);
@@ -4995,7 +5721,7 @@ function imputeRowTdsAndEy(r, mPhys){
   const hasScaleMasses = (dose > 0 && water > 0) || (ratio > 0);
   if (!(ratio > 0) && dose > 0 && water > 0) ratio = water / dose;
   if (!(ratio > 0)) ratio = mPhys ? mPhys.ratio : (isEsp ? 2.0 : 16.0);
-  if (tds > 0.3){
+  if (tel.measured && tds > 0.3){
     const rw0 = mPhys ? mPhys.rWater : 2.05, c0 = tds / 100.0;
     const eyImp = isEsp ? (tds * ratio) : ((c0 / Math.max(0.2, 1 - c0)) * Math.max(0.8, ratio - rw0) * 100.0);
     return { tdsPct:tds, eyPct:_clamp(eyImp, 11, 29, 20.0), hasR2:true, fisherTds:2.56, fisherEy:2.20 };
@@ -5263,11 +5989,14 @@ function solvePersonalTargetRecipe(baseRecipe, palateTwin, mPhys, simulateBrewFn
       : (eStar * 100 < 18.8 && mk !== 'turkish' && mk !== 'moka' ? _rnd(Math.max(84.0, baseTempC - 1.8), 1) : baseTempC));
   const simFn = typeof simulateBrewFn === 'function' ? simulateBrewFn : simulateBrew;
   let simOut = null;
+  const baseFilterId = baseRecipe.filterId || baseRecipe.filter || undefined;
+  const baseWater = baseRecipe.water || baseRecipe.waterProfile || undefined;
+  const baseAltitudeM = baseRecipe.altitudeM != null ? baseRecipe.altitudeM : undefined;
   if (typeof simFn === 'function'){
     const umStepGain = isEsp ? 9.5 : (mk === 'turkish' ? 4.0 : 26.0);
     for (let pass = 0; pass < 2; pass++){
       for (let it = 0; it < 3; it++){
-        simOut = simFn({ methodKey:mk, doseG, waterG:pourWaterG, bypassG:cleanBypassG, d50Um:nextUm, kettleTempC:nextTempC });
+        simOut = simFn({ methodKey:mk, doseG, waterG:pourWaterG, bypassG:cleanBypassG, d50Um:nextUm, kettleTempC:nextTempC, filterId:baseFilterId, water:baseWater, altitudeM:baseAltitudeM });
         if (!simOut || !simOut.ok) break;
         const eyErr = simOut.eyPct - (eStar * 100.0);
         if (Math.abs(eyErr) <= 0.20) break;
@@ -5280,7 +6009,7 @@ function solvePersonalTargetRecipe(baseRecipe, palateTwin, mPhys, simulateBrewFn
         else pourWaterG = _rnd(_clamp(desiredBevG, doseG * rLo, doseG * rHi, pourWaterG), 1);
       }
     }
-    simOut = simFn({ methodKey:mk, doseG, waterG:pourWaterG, bypassG:cleanBypassG, d50Um:nextUm, kettleTempC:nextTempC });
+    simOut = simFn({ methodKey:mk, doseG, waterG:pourWaterG, bypassG:cleanBypassG, d50Um:nextUm, kettleTempC:nextTempC, filterId:baseFilterId, water:baseWater, altitudeM:baseAltitudeM });
   }
   /* Rebuild steps, stepStaircase, bloom, totalSecs & simulation via synthesizeRecipe(preserveInputs:true) so pour schedules 100% match the personalized header! */
   const rebuilt = synthesizeRecipe({
@@ -5288,6 +6017,9 @@ function solvePersonalTargetRecipe(baseRecipe, palateTwin, mPhys, simulateBrewFn
     methodKey:mk,
     subMode:baseRecipe.subMode || undefined,
     grinderKey:(baseRecipe.grinderSetting && baseRecipe.grinderSetting.grinderKey) || baseRecipe.grinderKey || 'comandante-c40',
+    filterId:baseFilterId,
+    water:baseWater,
+    altitudeM:baseAltitudeM,
     doseG,
     waterG:pourWaterG,
     bypassG:cleanBypassG,
@@ -5297,7 +6029,7 @@ function solvePersonalTargetRecipe(baseRecipe, palateTwin, mPhys, simulateBrewFn
     agitation:baseRecipe.agitation || undefined,
     brewerMaterial:baseRecipe.brewerMaterial || undefined,
     preheat:baseRecipe.preheat || undefined,
-    preserveInputs:true
+    preserveRecipeParams:true
   });
   const finalSim = (simOut && simOut.ok && simFn !== simulateBrew) ? simOut : (rebuilt && rebuilt.simulation ? rebuilt.simulation : simOut);
   const finalTds = finalSim ? finalSim.tdsPct : _rnd(cStar * 100, 2);
@@ -5307,7 +6039,11 @@ function solvePersonalTargetRecipe(baseRecipe, palateTwin, mPhys, simulateBrewFn
     personalizedApplied:true, palateArchetype:palateTwin.archetype, palateConfidence:palateTwin.confidence,
     doseG, waterG:pourWaterG, bypassG:cleanBypassG,
     totalRatio:_rnd((pourWaterG + cleanBypassG) / doseG, 2), ratio:_rnd(pourWaterG / doseG, 2),
-    d50Um:nextUm, grindUm:nextUm, tempC:nextTempC, kettleTempC:nextTempC,
+    d50Um:nextUm, grindUm:nextUm,
+    tempC:rebuilt && rebuilt.tempC != null ? rebuilt.tempC : nextTempC,
+    kettleTempC:rebuilt && rebuilt.kettleTempC != null ? rebuilt.kettleTempC : nextTempC,
+    boilC:rebuilt && rebuilt.boilC != null ? rebuilt.boilC : baseRecipe.boilC,
+    cappedByBoil:rebuilt && rebuilt.cappedByBoil != null ? rebuilt.cappedByBoil : baseRecipe.cappedByBoil,
     grinderSetting:rebuilt && rebuilt.grinderSetting ? rebuilt.grinderSetting : baseRecipe.grinderSetting,
     expectedTds:finalTds, tdsPct:finalTds, expectedEy:finalEy, eyPct:finalEy, bevG:finalBevG,
     slurryMeanC:rebuilt ? rebuilt.slurryMeanC : baseRecipe.slurryMeanC,
@@ -5353,8 +6089,14 @@ function enhanceMakeItPerfectResult(baseSolverFn, prevRec, obs, hist){
   const surprise = detectRatingSurprise(Object.assign({}, prevRec, obs, { methodKey }), hist);
   if (obs.exclude_learning === true || obs.excludeLearning === true || (surprise.isSurprise && surprise.preserveDialLock && obs.outlierAction !== 'bag_drift')){
     const holdBase = baseSolverFn(prevRec, { dx:0, dy:0, symptom:'balanced' }, hist);
+    const shieldMode = 'outlier_shield_hold';
+    const shieldTrace = Object.assign({}, holdBase.flowchartTrace || {}, {
+      diagnosis:Object.assign({}, (holdBase.flowchartTrace && holdBase.flowchartTrace.diagnosis) || {}, { convergenceMode:shieldMode }),
+      blockedMoves:['outlier_shield_active'],
+      primaryFix:{ lever:'hold', summary:'Outlier shield holding winning recipe steady', deltaUm:0, deltaRatio:0, deltaTempC:0 }
+    });
     return Object.assign({}, holdBase, {
-      convergenceMode:'outlier_shield_hold', isBalanced:true, surprise, r2Discrepancy:null,
+      convergenceMode:shieldMode, isBalanced:true, surprise, r2Discrepancy:null, flowchartTrace:shieldTrace,
       grindDeltaUm:0, grindDeltaClicks:0, ratioDelta:0, doseDeltaG:0, waterDeltaG:0, tempDeltaC:0,
       primaryActionHuman:obs.exclude_learning ? 'Off-Palate / Skip-Learning active - logged cup for inventory & caffeine while keeping your winning recipe 100% locked!' : ('Outlier Shield (' + surprise.priorMedian10 + '/10 usual): Holding your winning recipe steady until you confirm whether today was an off-palate day or bag drift.'),
       scientistExplanation:'Student-t (nu=3) surprise gate z=' + surprise.zSurprise + ' (>2.3), w_rob=' + surprise.robustWeight + ' (<0.08) shields locked parameters.'
@@ -5368,23 +6110,38 @@ function enhanceMakeItPerfectResult(baseSolverFn, prevRec, obs, hist){
     if (r2Disc.winningHypothesis.id === 'H1_channeling_bypass'){
       adjObs.symptom = 'uneven'; adjObs.dx = Math.max(0.45, Math.abs(+obs.dx || +obs.padX || 0.45)); adjObs.dy = 0;
       delete adjObs.measuredEyPct; delete adjObs.measuredTdsPct; delete adjObs.tdsPct; delete adjObs.tds; delete adjObs.eyPct; delete adjObs.ey;
+      delete adjObs.brew_tds_pct; delete adjObs.brew_ey_pct; delete adjObs.brew_ey_total_pct; adjObs.tdsMeasured = false;
     } else if (r2Disc.winningHypothesis.id === 'H2_water_temp_lipids'){
       const holdH2 = baseSolverFn(prevRec, { dx:0, dy:0, symptom:'balanced' }, hist);
-      return Object.assign({}, holdH2, { isBalanced:false, convergenceMode:'r2_h2_water_temp_lipid_guard', surprise, r2Discrepancy:r2Disc, topHypothesis:r2Disc.winningHypothesis, hypotheses:r2Disc.hypotheses, primaryActionHuman:pr.actionHuman, scientistExplanation:pr.actionScientist });
+      const h2Trace = Object.assign({}, holdH2.flowchartTrace || {}, {
+        diagnosis:Object.assign({}, (holdH2.flowchartTrace && holdH2.flowchartTrace.diagnosis) || {}, { convergenceMode:'r2_h2_water_temp_lipid_guard' }),
+        primaryFix:{ lever:'water_temp_lipids', summary:pr.actionHuman, deltaUm:0, deltaRatio:0, deltaTempC:0 }
+      });
+      return Object.assign({}, holdH2, { isBalanced:false, convergenceMode:'r2_h2_water_temp_lipid_guard', surprise, r2Discrepancy:r2Disc, flowchartTrace:h2Trace, topHypothesis:r2Disc.winningHypothesis, hypotheses:r2Disc.hypotheses, primaryActionHuman:pr.actionHuman, scientistExplanation:pr.actionScientist });
     } else if (r2Disc.winningHypothesis.id === 'H3_personal_palate_offset'){
-      /* Never strip high-EY R2 telemetry to drive an already >=22.8% EY brew even finer/hotter! */
-      const highEySourRisk = r2Disc.measuredEyPct >= 22.8 && ((+adjObs.dx || +adjObs.padX || 0) < 0 || /sour/.test(String(adjObs.symptom || '').toLowerCase()));
+      /* Never strip high-EY R2 telemetry to drive an already >=22.8% EY brew even finer/hotter unless TDS was truly measured! */
+      const r2TrulyMeasured = _extractMeasuredTelemetry(obs, prevRec, { deriveEy:false }).measured;
+      const highEySourRisk = r2TrulyMeasured && r2Disc.measuredEyPct >= 22.8 && ((+adjObs.dx || +adjObs.padX || 0) < 0 || /sour/.test(String(adjObs.symptom || '').toLowerCase()));
       if (highEySourRisk){
         adjObs.symptom = 'uneven'; adjObs.dx = 0.45; adjObs.dy = 0;
         delete adjObs.measuredEyPct; delete adjObs.measuredTdsPct; delete adjObs.tdsPct; delete adjObs.tds; delete adjObs.eyPct; delete adjObs.ey;
+        delete adjObs.brew_tds_pct; delete adjObs.brew_ey_pct; delete adjObs.brew_ey_total_pct; adjObs.tdsMeasured = false;
       } else {
         delete adjObs.measuredEyPct; delete adjObs.measuredTdsPct; delete adjObs.tdsPct; delete adjObs.tds; delete adjObs.eyPct; delete adjObs.ey;
+        delete adjObs.brew_tds_pct; delete adjObs.brew_ey_pct; delete adjObs.brew_ey_total_pct; adjObs.tdsMeasured = false;
         if (adjObs.dx == null && adjObs.padX == null) adjObs.dx = pr.effectiveDx || 0;
         if (adjObs.dy == null && adjObs.padY == null) adjObs.dy = pr.effectiveDy || 0;
       }
     } else if (r2Disc.winningHypothesis.id === 'H4_bean_style_mismatch'){
       const curT = prevRec.tempC || prevRec.kettleTempC || 93;
-      return { ok:true, isBalanced:false, convergenceMode:'r2_h4_style_softener', surprise, r2Discrepancy:r2Disc, topHypothesis:r2Disc.winningHypothesis, hypotheses:r2Disc.hypotheses, grindDeltaUm:0, grindDeltaClicks:0, ratioDelta:0, doseDeltaG:0, waterDeltaG:0, tempDeltaC:-3.0, primaryActionHuman:pr.actionHuman, scientistExplanation:pr.actionScientist, nextRecipe:Object.assign({}, prevRec, { tempC:Math.max(84, curT - 3.0), bypassG:isEsp ? 0 : 15 }) };
+      const nextT = Math.max(84, curT - 3.0);
+      const h4Base = baseSolverFn(prevRec, { dx:0, dy:0, symptom:'balanced' }, hist);
+      const h4Trace = Object.assign({}, h4Base.flowchartTrace || {}, {
+        diagnosis:Object.assign({}, (h4Base.flowchartTrace && h4Base.flowchartTrace.diagnosis) || {}, { convergenceMode:'r2_h4_style_softener' }),
+        primaryFix:{ lever:'style_softener', summary:pr.actionHuman, deltaUm:0, deltaRatio:0, deltaTempC:_rnd(nextT - curT, 1) },
+        beforeAfterDiff:Object.assign({}, (h4Base.flowchartTrace && h4Base.flowchartTrace.beforeAfterDiff) || {}, { tempC:[curT, nextT] })
+      });
+      return { ok:true, isBalanced:false, convergenceMode:'r2_h4_style_softener', surprise, r2Discrepancy:r2Disc, flowchartTrace:h4Trace, topHypothesis:r2Disc.winningHypothesis, hypotheses:r2Disc.hypotheses, grindDeltaUm:0, grindDeltaClicks:0, ratioDelta:0, doseDeltaG:0, waterDeltaG:0, tempDeltaC:_rnd(nextT - curT, 1), primaryActionHuman:pr.actionHuman, scientistExplanation:pr.actionScientist, nextRecipe:Object.assign({}, prevRec, { tempC:nextT, bypassG:isEsp ? 0 : 15 }) };
     }
   }
   if (surprise.isSurprise && obs.outlierAction === 'bag_drift'){

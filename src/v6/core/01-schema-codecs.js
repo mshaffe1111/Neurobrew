@@ -56,7 +56,9 @@ const _BT_V6_METHODS_23 = [
   { key:'espresso', label:'Espresso', type:'espresso', ratio:2 },
   { key:'lever_espresso', label:'Lever Espresso', type:'espresso', ratio:2.1 },
   { key:'moka', label:'Moka Pot', type:'moka', ratio:10 },
-  { key:'philips5500', label:'Philips 5500 LatteGo', type:'machine', ratio:3 }
+  { key:'philips5500', label:'Philips 5500 LatteGo', type:'machine', ratio:3 },
+  { key:'pod', label:'Pod / Keurig', type:'pod', ratio:22 },
+  { key:'instant', label:'Specialty Instant', type:'instant', ratio:50 }
 ];
 const _BT_V6_METHOD_SET = new Set(_BT_V6_METHODS_23.map(m => m.key));
 function _btAllMethods(){
@@ -451,6 +453,8 @@ const METHOD_ALIASES = {
   'lever-espresso':'lever_espresso', 'lever espresso':'lever_espresso', 'flair':'lever_espresso', 'flair 58':'lever_espresso', 'cafelat robot':'lever_espresso', 'londinium':'lever_espresso', 'la pavoni':'lever_espresso', 'pavoni':'lever_espresso', 'spring lever':'lever_espresso', 'manual lever':'lever_espresso',
   'moka':'moka', 'moka pot':'moka', 'bialetti':'moka', 'stovetop':'moka', 'stovetop espresso':'moka',
   'philips5500':'philips5500', 'philips 5500 lattego':'philips5500', 'philips 5500':'philips5500', 'ep5500':'philips5500', 'ep5547':'philips5500', 'lattego':'philips5500', 'super-automatic':'philips5500',
+  'pod':'pod', 'keurig':'pod', 'k-cup':'pod', 'kcup':'pod', 'nespresso':'pod', 'pod / keurig':'pod', 'pod brewer':'pod', 'single serve pod':'pod',
+  'instant':'instant', 'specialty instant':'instant', 'instant coffee':'instant', 'freeze dried':'instant', 'freeze-dried':'instant',
   'sca-cupping':'sca_cupping', 'sca cupping':'sca_cupping', 'cupping':'sca_cupping'
 };
 function resolveMethod(val){
@@ -1880,7 +1884,7 @@ function cleanOwnedBrewers(raw){
   raw.forEach(x => {
     const k0 = String(x == null ? '' : x).trim();
     const k = valid.has(k0) ? k0 : resolveMethod(k0);
-    if (k && valid.has(k) && !seen.has(k) && out.length < 24){ seen.add(k); out.push(k); }
+    if (k && valid.has(k) && !seen.has(k) && out.length < 30){ seen.add(k); out.push(k); }
   });
   return out;
 }
@@ -2551,6 +2555,7 @@ const PRICE_MAX_TEXT = 2000000;
 const PRICE_POD_COUNTS = [10, 12, 16, 24, 36, 50];
 const priceNum = (v, dp) => { const x = parseFloat(v); return isFinite(x) ? Math.round(x * Math.pow(10, dp)) / Math.pow(10, dp) : null; };
 const priceText = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+const priceMultilineText = (v, n) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim().slice(0, n);
 function priceDate(v, monthOk){
   const t = String(v || '').trim(), m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(t);
   if (!m || +m[2] < 1 || +m[2] > 12) return '';
@@ -2579,8 +2584,8 @@ function priceEntry(o){
   if (typeof o.id === 'string' && o.id.trim()) entry.id = priceText(o.id, 64);
   const rawNotes = typeof o.notes === 'string' && o.notes.trim() ? o.notes : (typeof o.bag_notes === 'string' && o.bag_notes.trim() ? o.bag_notes : (typeof o.bagNotes === 'string' && o.bagNotes.trim() ? o.bagNotes : ''));
   if (rawNotes){
-    entry.notes = priceText(rawNotes, 300);
-    entry.bag_notes = priceText((typeof o.bag_notes === 'string' && o.bag_notes.trim()) ? o.bag_notes : rawNotes, 300);
+    entry.notes = priceMultilineText(rawNotes, 300);
+    entry.bag_notes = priceMultilineText((typeof o.bag_notes === 'string' && o.bag_notes.trim()) ? o.bag_notes : rawNotes, 300);
   }
   if (typeof o.origin === 'string' && o.origin.trim()) entry.origin = priceText(o.origin, 100);
   if (typeof o.region === 'string' && o.region.trim()) entry.region = priceText(o.region, 100);
@@ -2805,7 +2810,7 @@ function drinkEntry(o){
   const temp = shopPick([{ v:'hot' }, { v:'iced' }], o.temp);
   return { date:/^\d{4}-\d{2}-\d{2}$/.test(String(o.date || '').trim()) ? String(o.date).trim() : '', shop:sh.name, city:sh.city, region:sh.region, country:sh.country, kind, name:shopTxt(o.name, 80), temp,
     size:shopPick(SHOP_SIZES, o.size), amount:amount > 0 && amount <= 3000 && unit ? amount : null, unit:amount > 0 && amount <= 3000 ? unit : '', sym:shopTxt(o.sym, 3) || '$', price:price > 0 && price <= 1000 ? price : null,
-    face:shopPick(SHOP_FACES, o.face), beans:beans != null && beans >= 0.5 && beans <= 5 ? Math.round(beans * 2) / 2 : null, again:shopPick(SHOP_AGAINS, o.again), worth:shopPick(SHOP_WORTHS, o.worth), fav:o.fav === true || String(o.fav).toLowerCase() === 'yes', notes:shopTxt(o.notes, 400),
+    face:shopPick(SHOP_FACES, o.face), beans:beans != null && beans >= 0.5 && beans <= 5 ? Math.round(beans * 2) / 2 : null, again:shopPick(SHOP_AGAINS, o.again), worth:shopPick(SHOP_WORTHS, o.worth), fav:o.fav === true || String(o.fav).toLowerCase() === 'yes', notes:priceMultilineText(o.notes, 400),
     milk:shopPick(SHOP_MILKS, o.milk), shots:shopShots(o.shots), flavor:shopPick(SHOP_FLAVORS, o.flavor), how:shopPick(SHOP_ORDERS, o.how), strength:shopPick(SHOP_STRENGTHS, o.strength), sweet:shopPick(SHOP_SWEETS, o.sweet) };
 }
 function drinkKey(d){ return [d.date, d.shop, d.city, d.region, d.country, d.kind, d.name, d.size, d.price].map(x => String(x == null ? '' : x).toLowerCase()).join('|'); }

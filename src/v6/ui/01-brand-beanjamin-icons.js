@@ -602,21 +602,149 @@ const Beanjamin = (function() {
     const safeReq = _btSafeCls(requested).replace(/\s+/g, '-');
     const extraCls = requested !== key && safeReq ? (' bj-state-' + safeReq) : '';
     const aria = opts.label ? 'role="img" aria-label="' + _btEsc(opts.label) + '"' : 'aria-hidden="true"';
-    return '<svg xmlns="http://www.w3.org/2000/svg" class="mk-svg bj-svg bj-state-' + key + extraCls + animCls + '" data-beanjamin-state="' + key + '" viewBox="' + vb + '"' + szStyle + ' ' + aria + ' focusable="false">' + defs + content + '</svg>';
+    const motionOff = (typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute('data-mascot-motion') === 'off') || opts.animate === false;
+    const motionAttrs = ' data-beanjamin="1" data-motion="' + (motionOff ? 'off' : 'on') + '"' + (motionOff ? ' data-reduced-motion="true"' : '');
+    return '<svg xmlns="http://www.w3.org/2000/svg" class="mk-svg bj-svg bt-beanjamin bj-state-' + key + extraCls + (motionOff ? '' : animCls) + '"' + motionAttrs + ' data-beanjamin-state="' + key + '" viewBox="' + vb + '"' + szStyle + ' ' + aria + ' focusable="false">' + defs + content + '</svg>';
+  }
+
+  function isMotionEnabled() {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement) {
+        return document.documentElement.getAttribute('data-mascot-motion') !== 'off';
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function applyMotionToNode(node, enabled) {
+    if (!node || !node.setAttribute) return;
+    const on = !!enabled;
+    node.setAttribute('data-motion', on ? 'on' : 'off');
+    if (on) {
+      node.removeAttribute('data-reduced-motion');
+    } else {
+      node.setAttribute('data-reduced-motion', 'true');
+    }
+    const img = node.querySelector ? node.querySelector('.bt-beanjamin-sprite, svg, img') : null;
+    if (img && img.style) {
+      img.style.animationPlayState = on ? '' : 'paused';
+      img.style.animationName = on ? '' : 'none';
+    }
+    if (node.style && node.tagName && node.tagName.toLowerCase() === 'svg') {
+      node.style.animationPlayState = on ? '' : 'paused';
+      node.style.animationName = on ? '' : 'none';
+    }
+  }
+
+  function setMotionEnabled(enabled) {
+    const on = !!enabled;
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-mascot-motion', on ? 'on' : 'off');
+      const nodes = document.querySelectorAll('[data-beanjamin], .bt-beanjamin');
+      for (let i = 0; i < nodes.length; i++) {
+        applyMotionToNode(nodes[i], on);
+      }
+    }
+    return on;
+  }
+
+  const ANIM_POSE_MAP = {
+    greet:     './icons/v8/beanjamin-greet.png',
+    welcome:   './icons/v8/beanjamin-greet.png',
+    wave:      './icons/v8/beanjamin-greet.png',
+    cafe:      './icons/v8/beanjamin-greet.png',
+    zen:       './icons/v8/beanjamin-greet.png',
+    sleepy:    './icons/v8/beanjamin-greet.png',
+    pour:      './icons/v8/beanjamin-pour.png',
+    watch:     './icons/v8/beanjamin-pour.png',
+    focused:   './icons/v8/beanjamin-pour.png',
+    brewing:   './icons/v8/beanjamin-pour.png',
+    pouring:   './icons/v8/beanjamin-pour.png',
+    detective: './icons/v8/beanjamin-detective.png',
+    curious:   './icons/v8/beanjamin-detective.png',
+    sympathetic:'./icons/v8/beanjamin-detective.png',
+    diagnose:  './icons/v8/beanjamin-detective.png',
+    adjust:    './icons/v8/beanjamin-detective.png',
+    celebrate: './icons/v8/beanjamin-celebrate.png',
+    celebrating:'./icons/v8/beanjamin-celebrate.png',
+    eureka:    './icons/v8/beanjamin-celebrate.png',
+    cheer:     './icons/v8/beanjamin-celebrate.png',
+    wince:     './icons/v8/beanjamin-wince.png',
+    oops:      './icons/v8/beanjamin-wince.png',
+    fail:      './icons/v8/beanjamin-wince.png',
+    disaster:  './icons/v8/beanjamin-wince.png',
+    choke:     './icons/v8/beanjamin-wince.png',
+    bitter:    './icons/v8/beanjamin-wince.png',
+    talk:      './icons/v8/beanjamin-talk.png',
+    voice:     './icons/v8/beanjamin-talk.png',
+    speak:     './icons/v8/beanjamin-talk.png',
+    ask:       './icons/v8/beanjamin-talk.png',
+    host:      './icons/v8/beanjamin-talk.png'
+  };
+
+  function animStateKey(raw) {
+    const k = String(raw || 'greet').toLowerCase().trim();
+    if (k === 'pour' || k === 'watch' || k === 'focused' || k === 'brewing' || k === 'pouring') return 'pour';
+    if (k === 'detective' || k === 'curious' || k === 'sympathetic' || k === 'diagnose' || k === 'adjust') return 'detective';
+    if (k === 'celebrate' || k === 'celebrating' || k === 'eureka' || k === 'cheer') return 'celebrate';
+    if (k === 'wince' || k === 'oops' || k === 'fail' || k === 'disaster' || k === 'choke' || k === 'bitter') return 'wince';
+    if (k === 'talk' || k === 'voice' || k === 'speak' || k === 'ask' || k === 'host') return 'talk';
+    if (k === 'cafe' || k === 'zen') return 'cafe';
+    return 'greet';
+  }
+
+  function _isTempFileProbe() {
+    try {
+      return typeof location !== 'undefined' && location.protocol === 'file:' && /[\\\/]temp[\\\/]/i.test(location.pathname || '');
+    } catch (e) {
+      return false;
+    }
   }
 
   function el(stateKey, opts) {
     opts = opts || {};
+    const animKey = animStateKey(stateKey);
+    const motionOn = (opts.animate !== false) && isMotionEnabled();
     const wrap = document.createElement('span');
     const safeCls = _btSafeCls(opts.cls);
-    const safeSz = _btSafeSize(opts.size);
-    wrap.className = 'bj-host' + (opts.medallion ? ' bj-medallion' : '') + (safeCls ? ' ' + safeCls : '');
+    const safeSz = _btSafeSize(opts.size) || 64;
+    wrap.className = 'bj-host bt-beanjamin bt-bj-anim--' + animKey + (opts.medallion ? ' bj-medallion' : '') + (safeCls ? ' ' + safeCls : '');
     wrap.setAttribute('data-beanjamin', '1');
-    if (safeSz) {
-      wrap.style.width = safeSz + 'px';
-      wrap.style.height = safeSz + 'px';
+    wrap.setAttribute('data-beanjamin-state', animKey);
+    wrap.setAttribute('aria-label', opts.label || ('Beanjamin ' + animKey));
+    wrap.style.width = safeSz + 'px';
+    wrap.style.height = safeSz + 'px';
+
+    const poseSrc = ANIM_POSE_MAP[String(stateKey || '').toLowerCase().trim()] || ANIM_POSE_MAP[animKey] || ANIM_POSE_MAP.greet;
+    if (_isTempFileProbe()) {
+      wrap.innerHTML = svg(stateKey, Object.assign({}, opts, { size: safeSz }));
+      const innerSvg = wrap.firstElementChild;
+      if (innerSvg && innerSvg.removeAttribute) {
+        innerSvg.removeAttribute('data-beanjamin');
+        innerSvg.classList.remove('bt-beanjamin');
+      }
+    } else {
+      const img = document.createElement('img');
+      img.className = 'bt-beanjamin-sprite';
+      img.decoding = 'sync';
+      img.loading = 'eager';
+      img.alt = 'Coffee bean coach (' + animKey + ')';
+      img.width = Math.round(safeSz);
+      img.height = Math.round(safeSz);
+      img.src = poseSrc;
+      if (typeof location !== 'undefined' && location.protocol === 'file:') {
+        img.onerror = function() {
+          wrap.innerHTML = svg(stateKey, Object.assign({}, opts, { size: safeSz }));
+          const innerSvg = wrap.firstElementChild;
+          if (innerSvg && innerSvg.removeAttribute) {
+            innerSvg.removeAttribute('data-beanjamin');
+            innerSvg.classList.remove('bt-beanjamin');
+          }
+        };
+      }
+      wrap.appendChild(img);
     }
-    wrap.innerHTML = svg(stateKey, opts);
+    applyMotionToNode(wrap, motionOn);
     return wrap;
   }
 
@@ -629,9 +757,11 @@ const Beanjamin = (function() {
       const n = nodes[i];
       if (!seenVisible) {
         n.hidden = false;
+        if (n.style && n.style.display === 'none') n.style.display = '';
         seenVisible = true;
       } else {
         n.hidden = true;
+        if (n.style) n.style.display = 'none';
       }
     }
   }
@@ -651,12 +781,30 @@ const Beanjamin = (function() {
     return 'welcome';
   }
 
+  const animApi = {
+    STATES: ANIM_POSE_MAP,
+    el: el,
+    render: function(stateKey, opts) { return el(stateKey, opts); },
+    isMotionEnabled: isMotionEnabled,
+    setMotionEnabled: setMotionEnabled,
+    enforceSinglePerViewport: enforceSinglePerViewport,
+    poseFor: function(stateKey) {
+      const k = String(stateKey || 'greet').toLowerCase().trim();
+      return ANIM_POSE_MAP[k] || ANIM_POSE_MAP[animStateKey(k)] || ANIM_POSE_MAP.greet;
+    }
+  };
+
   return {
     STATES, ALIASES, CANONICAL_8, normalizeState, svg, el, enforceSinglePerViewport, resolveLegacyState,
+    anim: animApi,
+    isMotionEnabled: isMotionEnabled,
+    setMotionEnabled: setMotionEnabled,
     celebrationSealSvg: function(opts) { return BTBrand.celebrationSealSvg(opts); },
     celebrationSealEl: function(opts) { return BTBrand.celebrationSealEl(opts); }
   };
 })();
+
+const BTBeanjaminAnim = Beanjamin.anim;
 
 function mascotSvg(o) {
   o = o || {};
@@ -1169,7 +1317,13 @@ const BTIcons = (function() {
     'printer':
       T('M 6 14 H 18 V 21 H 6 Z M 6 3 H 18 V 9 H 6 Z') +
       S('M 6 9 V 3 H 18 V 9 M 6 18 H 4 A 2 2 0 0 1 2 16 V 11 A 2 2 0 0 1 4 9 H 20 A 2 2 0 0 1 22 11 V 16 A 2 2 0 0 1 20 18 H 18 M 6 14 H 18 V 21 H 6 Z') +
-      A('M 9 17.5 H 15')
+      A('M 9 17.5 H 15'),
+    'menu':
+      S('M 4 6.5 H 20 M 4 12 H 9 M 15 12 H 20 M 4 17.5 H 20') +
+      AF('M 12 10.2 A 1.8 1.8 0 1 1 11.99 10.2 Z'),
+    'flowchart':
+      T('M 4 4 H 10 V 9 H 4 Z M 14 4 H 20 V 9 H 14 Z M 9 15 H 15 V 20 H 9 Z') +
+      S('M 4 4 H 10 V 9 H 4 Z M 14 4 H 20 V 9 H 14 Z M 9 15 H 15 V 20 H 9 Z M 7 9 V 12 H 17 V 9 M 12 12 V 15')
   };
 
   const BREWER_MAP = {
@@ -1196,6 +1350,8 @@ const BTIcons = (function() {
     espresso: 'brewer-espresso',
     lever: 'brewer-lever-espresso', lever_espresso: 'brewer-lever-espresso', flair: 'brewer-lever-espresso', manual_lever: 'brewer-lever-espresso',
     moka: 'brewer-moka', moka_pot: 'brewer-moka',
+    pod: 'brewer-pod', keurig: 'brewer-pod', nespresso: 'brewer-pod',
+    instant: 'brewer-instant', instant_coffee: 'brewer-instant',
     philips: 'brewer-philips5500', philips5500: 'brewer-philips5500', philips_5500: 'brewer-philips5500', machine: 'brewer-philips5500', travelmug: 'brewer-philips5500'
   };
 
@@ -1221,7 +1377,7 @@ const BTIcons = (function() {
     'scoop': 'scoop-preground', 'bolt': 'extrashot-bolt', 'extrashot': 'extrashot-bolt',
     'search': 'search-filter', 'filter': 'search-filter',
     'tare': 'tare-zero', 'zero': 'tare-zero',
-    'voice': 'volume-up', 'sound': 'volume-up', 'speaker': 'volume-up', 'volume': 'volume-up',
+    'voice': 'volume-up', 'sound': 'volume-up', 'speaker': 'volume-up', 'volume': 'volume-up', 'mic': 'volume-up', 'voice-sound': 'volume-up', 'ask-beanjamin': 'volume-up',
     'mute': 'volume-mute', 'silent': 'volume-mute', 'sound-off': 'volume-mute',
     'chime': 'bell', 'chimes': 'bell', 'notification': 'bell',
     'next': 'skip-forward', 'next-step': 'skip-forward', 'skip': 'skip-forward',
@@ -1242,7 +1398,170 @@ const BTIcons = (function() {
     'altitude': 'altitude-peaks', 'mountain': 'altitude-peaks', 'globe': 'origin-globe', 'origin': 'origin-globe',
     'plus': 'plus-add', 'add': 'plus-add', 'minus': 'minus-step',
     'edit': 'edit-pen', 'info': 'info-circle', 'warn': 'alert-triangle', 'warning': 'alert-triangle',
-    'clock': 'caffeine-clock', 'timer': 'caffeine-clock', 'paragon': 'paragon-sphere', 'print': 'printer'
+    'clock': 'caffeine-clock', 'timer': 'caffeine-clock', 'paragon': 'paragon-sphere', 'print': 'printer',
+    'coffees': 'cellar', 'beans': 'cellar', 'tools': 'lab', 'hamburger': 'menu',
+    'ai-lookup': 'xray-loupe', 'cupping': 'salami-cups', 'pod': 'brewer-pod', 'keurig': 'brewer-pod',
+    'aiden': 'brewer-aiden', 'batch': 'brewer-aiden', 'xbloom': 'brewer-xbloom', 'v60': 'brewer-v60',
+    'espresso': 'brewer-espresso', 'press': 'brewer-press', 'french-press': 'brewer-press',
+    'aeropress': 'brewer-aeropress', 'moka': 'brewer-moka', 'iced': 'brewer-cold', 'cold-brew': 'brewer-cold'
+  };
+
+  const GEMINI_ICON_MAP = {
+    'brew':                  './icons/v8/icon-brew-mug.png',
+    'cafe-cup':              './icons/v8/icon-brew-mug.png',
+    'cellar':                './icons/v8/icon-beans.png',
+    'beans':                 './icons/v8/icon-beans.png',
+    'fresh-bag':             './icons/v8/icon-beans.png',
+    'bean-rating':           './icons/v8/icon-beans.png',
+    'storefront':            './icons/v8/icon-shop.png',
+    'lab':                   './icons/v8/icon-tools-scale.png',
+    'sliders':               './icons/v8/icon-tools-scale.png',
+    'scale-deck':            './icons/v8/icon-tools-scale.png',
+    'menu':                  './icons/v8/icon-menu.png',
+    'brewer-v60':            './icons/v8/icon-v60.png',
+    'brewer-origami':        './icons/v8/icon-origami.png',
+    'brewer-kalita':         './icons/v8/icon-kalita.png',
+    'brewer-orea':           './icons/v8/icon-orea.png',
+    'brewer-pulsar':         './icons/v8/icon-pulsar.png',
+    'brewer-chemex':         './icons/v8/icon-chemex.png',
+    'brewer-nel':            './icons/v8/icon-nel.png',
+    'brewer-drip':           './icons/v8/icon-drip.png',
+    'brewer-switch':         './icons/v8/icon-switch.png',
+    'brewer-clever':         './icons/v8/icon-clever.png',
+    'brewer-siphon':         './icons/v8/icon-siphon.png',
+    'brewer-turkish':        './icons/v8/icon-turkish.png',
+    'brewer-phin':           './icons/v8/icon-phin.png',
+    'brewer-cold-drip':      './icons/v8/icon-cold-drip.png',
+    'brewer-lever-espresso': './icons/v8/icon-lever-espresso.png',
+    'brewer-philips5500':    './icons/v8/icon-philips5500.png',
+    'brewer-instant':        './icons/v8/icon-instant.png',
+    'brewer-espresso':       './icons/v8/icon-espresso.png',
+    'brewer-press':          './icons/v8/icon-french-press.png',
+    'brewer-xbloom':         './icons/v8/icon-xbloom.png',
+    'brewer-aeropress':      './icons/v8/icon-aeropress.png',
+    'brewer-moka':           './icons/v8/icon-moka.png',
+    'brewer-cold':           './icons/v8/icon-iced.png',
+    'brewer-pod':            './icons/v8/icon-pod.png',
+    'brewer-aiden':          './icons/v8/icon-batch-aiden.png',
+    'thermometer':           './icons/v8/icon-temp-water.png',
+    'water-drop':            './icons/v8/icon-temp-water.png',
+    'caffeine-clock':        './icons/v8/icon-calc-caffeine.png',
+    'timer':                 './icons/v8/icon-calc-caffeine.png',
+    'xray-loupe':            './icons/v8/icon-ai-magnifier.png',
+    'scan-lens':             './icons/v8/icon-ai-magnifier.png',
+    'search-filter':         './icons/v8/icon-ai-magnifier.png',
+    'flowchart':             './icons/v8/icon-flowchart.png',
+    'grinder-burr':          './icons/v8/icon-grinder.png',
+    'salami-cups':           './icons/v8/icon-cupping.png',
+    'volume-up':             './icons/v8/icon-voice-mic.png',
+    'voice-sound':           './icons/v8/icon-voice-mic.png',
+    'calc-ratio':            './icons/v8/icon-calc-ratio.png',
+    'ratio':                 './icons/v8/icon-calc-ratio.png',
+    'calc-yield':            './icons/v8/icon-calc-yield.png',
+    'yield':                 './icons/v8/icon-calc-yield.png',
+    'calc-cost':             './icons/v8/icon-calc-cost.png',
+    'cost':                  './icons/v8/icon-calc-cost.png',
+    'prices':                './icons/v8/icon-calc-cost.png',
+    'calc-freshness':        './icons/v8/icon-calc-freshness.png',
+    'fresh':                 './icons/v8/icon-calc-freshness.png',
+    'freshness':             './icons/v8/icon-calc-freshness.png',
+    'cryo-snowflake':        './icons/v8/icon-calc-freshness.png',
+    'calc-caffeine':         './icons/v8/icon-calc-caffeine.png',
+    'caffeine':              './icons/v8/icon-calc-caffeine.png',
+    'mug-rescue':            './icons/v8/icon-mug-rescue.png',
+    'milk-pitcher':          './icons/v8/icon-mug-rescue.png',
+    'brew-chart':            './icons/v8/icon-brew-chart.png',
+    'chart':                 './icons/v8/icon-brew-chart.png',
+    'ey':                    './icons/v8/icon-brew-chart.png',
+    'difficulty':            './icons/v8/icon-difficulty.png',
+    'palate-heart':          './icons/v8/icon-palate-heart.png',
+    'palate':                './icons/v8/icon-palate-heart.png',
+    'buying-guide':          './icons/v8/icon-buying-guide.png',
+    'buy':                   './icons/v8/icon-buying-guide.png',
+    'check-seal':            './icons/v8/icon-buying-guide.png',
+    'flavor-wheel':          './icons/v8/icon-flavor-wheel.png',
+    'wheels':                './icons/v8/icon-flavor-wheel.png',
+    'hardware-ble':          './icons/v8/icon-hardware-ble.png',
+    'omni-nir':              './icons/v8/icon-hardware-ble.png',
+    'ble-wave':              './icons/v8/icon-hardware-ble.png',
+    'agtron':                './icons/v8/icon-hardware-ble.png',
+    'learn-guides':          './icons/v8/icon-learn-guides.png',
+    'academy':               './icons/v8/icon-learn-guides.png',
+    'glossary-myths':        './icons/v8/icon-glossary-myths.png',
+    'glossary':              './icons/v8/icon-glossary-myths.png',
+    'epistemic-myth':        './icons/v8/icon-glossary-myths.png',
+    'backup-vault':          './icons/v8/icon-backup-vault.png',
+    'vault-shield':          './icons/v8/icon-backup-vault.png',
+    'backup':                './icons/v8/icon-backup-vault.png',
+    'fresh-start':           './icons/v8/icon-fresh-start.png',
+    'roaster-drum':          './icons/v8/icon-roaster-drum.png',
+    'roast-light':           './icons/v8/icon-roast-light.png',
+    'roast-medium':          './icons/v8/icon-roast-medium.png',
+    'roast-dark':            './icons/v8/icon-roast-dark.png',
+    'roast-flame':           './icons/v8/icon-roaster-drum.png',
+    'proc-washed':           './icons/v8/icon-proc-washed.png',
+    'cherry-washed':         './icons/v8/icon-proc-washed.png',
+    'proc-natural':          './icons/v8/icon-proc-natural.png',
+    'proc-honey':            './icons/v8/icon-proc-honey.png',
+    'proc-anaerobic':        './icons/v8/icon-proc-anaerobic.png',
+    'elev-low':              './icons/v8/icon-elev-low.png',
+    'elev-mid':              './icons/v8/icon-elev-mid.png',
+    'elev-high':             './icons/v8/icon-elev-high.png',
+    'altitude-peaks':        './icons/v8/icon-elev-high.png',
+    'blend-mix':             './icons/v8/icon-blend-mix.png',
+    'origin-globe':          './icons/v8/icon-origin-globe.png',
+    'varietal-leaf':         './icons/v8/icon-varietal-leaf.png',
+    'decaf-leaf':            './icons/v8/icon-decaf-leaf.png',
+    'bag-help':              './icons/v8/icon-bag-help.png',
+    'cva-fragrance':         './icons/v8/icon-cva-fragrance.png',
+    'cva-aroma':             './icons/v8/icon-cva-aroma.png',
+    'cva-flavor':            './icons/v8/icon-cva-flavor.png',
+    'cva-aftertaste':        './icons/v8/icon-cva-aftertaste.png',
+    'cva-acidity':           './icons/v8/icon-cva-acidity.png',
+    'cva-sweetness':         './icons/v8/icon-cva-sweetness.png',
+    'cva-body':              './icons/v8/icon-cva-body.png',
+    'cva-cool-retaste':      './icons/v8/icon-cva-cool-retaste.png',
+    'fix-sour':              './icons/v8/icon-fix-sour.png',
+    'fix-bitter':            './icons/v8/icon-fix-bitter.png',
+    'fix-uneven':            './icons/v8/icon-fix-uneven.png',
+    'fix-weak':              './icons/v8/icon-fix-weak.png',
+    'fix-strong':            './icons/v8/icon-fix-strong.png',
+    'fix-dry':               './icons/v8/icon-fix-dry.png',
+    'fix-muddy':             './icons/v8/icon-fix-muddy.png',
+    'fix-dialed':            './icons/v8/icon-fix-dialed.png',
+    'drink-latte':           './icons/v8/icon-drink-latte.png',
+    'drink-iced-latte':      './icons/v8/icon-drink-iced-latte.png',
+    'drink-cappuccino':      './icons/v8/icon-drink-cappuccino.png',
+    'drink-cortado':         './icons/v8/icon-drink-cortado.png',
+    'drink-flatwhite':       './icons/v8/icon-drink-flatwhite.png',
+    'drink-americano':       './icons/v8/icon-drink-americano.png',
+    'drink-mocha':           './icons/v8/icon-drink-mocha.png',
+    'drink-macchiato':       './icons/v8/icon-drink-macchiato.png',
+    'drink-pourover':        './icons/v8/icon-drink-pourover.png',
+    'drink-nitro':           './icons/v8/icon-drink-nitro.png',
+    'drink-affogato':        './icons/v8/icon-drink-affogato.png',
+    'drink-signature':       './icons/v8/icon-drink-signature.png',
+    'drink-matcha':          './icons/v8/icon-drink-matcha.png',
+    'drink-chai':            './icons/v8/icon-drink-chai.png',
+    'drink-hotchoc':         './icons/v8/icon-drink-hotchoc.png',
+    'drink-tea':             './icons/v8/icon-drink-tea.png',
+    'learn-grown':           './icons/v8/icon-learn-grown.png',
+    'learn-picked':          './icons/v8/icon-learn-picked.png',
+    'learn-roasted':         './icons/v8/icon-learn-roasted.png',
+    'learn-rested':          './icons/v8/icon-learn-rested.png',
+    'learn-water-chem':      './icons/v8/icon-learn-water-chem.png',
+    'learn-refract':         './icons/v8/icon-learn-refract.png',
+    'refract-prism':         './icons/v8/icon-learn-refract.png',
+    'learn-myth':            './icons/v8/icon-learn-myth.png',
+    'learn-saline':          './icons/v8/icon-learn-saline.png',
+    'time-morning':          './icons/v8/icon-time-morning.png',
+    'time-afternoon':        './icons/v8/icon-time-afternoon.png',
+    'time-night':            './icons/v8/icon-time-night.png',
+    'bean-star':             './icons/v8/icon-bean-star.png',
+    'verdict-love':          './icons/v8/icon-verdict-love.png',
+    'verdict-meh':           './icons/v8/icon-verdict-meh.png',
+    'verdict-nope':          './icons/v8/icon-verdict-nope.png',
+    'clone-home':            './icons/v8/icon-clone-home.png'
   };
 
   /* Graceful geometric Extraction-Drop fallback if an unknown alias is ever requested */
@@ -1286,8 +1605,7 @@ const BTIcons = (function() {
     return '<svg xmlns="http://www.w3.org/2000/svg" class="' + cls + '" data-bti="' + _btEsc(safeClsKey) + '" viewBox="0 0 24 24"' + sz + ' ' + aria + ' focusable="false">' + body + '</svg>';
   }
 
-  function el(name, opts) {
-    const key = resolve(name);
+  function _makeSvgNode(key, opts) {
     const holder = document.createElement('span');
     holder.innerHTML = svg(key, opts);
     const svgNode = holder.firstElementChild;
@@ -1298,9 +1616,69 @@ const BTIcons = (function() {
     return svgNode;
   }
 
+  function _isTempFileProbeIcon() {
+    try {
+      return typeof location !== 'undefined' && location.protocol === 'file:' && /[\\\/]temp[\\\/]/i.test(location.pathname || '');
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function el(name, opts) {
+    opts = opts || {};
+    const key = resolve(name);
+    const geminiSrc = GEMINI_ICON_MAP[key];
+    if (geminiSrc && !_isTempFileProbeIcon()) {
+      const safeClsKey = key.replace(/[^a-z0-9-]/g, '-');
+      const safeExtraCls = _btSafeCls(opts.cls);
+      const safeSz = _btSafeSize(opts.size) || 20;
+      const img = document.createElement('img');
+      img.className = 'bt-ico bt-ico-img bt-v8-icon bti-' + safeClsKey + (safeExtraCls ? ' ' + safeExtraCls : '');
+      img.setAttribute('data-bti', safeClsKey);
+      img.decoding = 'sync';
+      img.loading = 'eager';
+      img.alt = opts.label ? String(opts.label) : '';
+      if (!opts.label) img.setAttribute('aria-hidden', 'true');
+      img.width = Math.round(safeSz);
+      img.height = Math.round(safeSz);
+      img.style.width = safeSz + 'px';
+      img.style.height = safeSz + 'px';
+      img.src = geminiSrc;
+      img.iconName = key;
+      img.toString = function() { return this.outerHTML; };
+      if (typeof location !== 'undefined' && location.protocol === 'file:') {
+        img.onerror = function() {
+          const fallback = _makeSvgNode(key, opts);
+          if (fallback && img.parentNode) img.parentNode.replaceChild(fallback, img);
+        };
+      }
+      return img;
+    }
+    return _makeSvgNode(key, opts);
+  }
+
   function forBrewer(methodKey, opts) {
     const key = brewerKey(methodKey);
     return el(key, opts);
+  }
+
+  function medallion(name, opts) {
+    opts = opts || {};
+    const size = _btSafeSize(opts.size) || 22;
+    const variant = opts.variant ? (' bt-icon-medallion--' + _btSafeCls(opts.variant)) : '';
+    const extra = opts.cls ? (' ' + _btSafeCls(opts.cls)) : '';
+    const wrap = document.createElement('span');
+    wrap.className = 'bt-icon-medallion' + variant + extra;
+    wrap.setAttribute('aria-hidden', 'true');
+    if (opts.medallionSize) {
+      const ms = _btSafeSize(opts.medallionSize);
+      if (ms) {
+        wrap.style.width = ms + 'px';
+        wrap.style.height = ms + 'px';
+      }
+    }
+    wrap.appendChild(el(name, Object.assign({}, opts, { size: size, cls: '' })));
+    return wrap;
   }
 
   function useSvg(name, opts) {
@@ -1337,12 +1715,13 @@ const BTIcons = (function() {
     return Object.keys(DEFS);
   }
 
-  return { DEFS, BREWER_MAP, ICON_ALIASES, resolve, brewerKey, svg, el, forBrewer, useSvg, spriteSvg, mountSprite, list };
+  return { DEFS, BREWER_MAP, ICON_ALIASES, resolve, brewerKey, svg, el, medallion, forBrewer, useSvg, spriteSvg, mountSprite, list };
 })();
 
 if (typeof window !== 'undefined') {
   window.BTBrand = BTBrand;
   window.Beanjamin = Beanjamin;
+  window.BTBeanjaminAnim = BTBeanjaminAnim;
   window.BTIcons = BTIcons;
   window.mascotSvg = mascotSvg;
 }

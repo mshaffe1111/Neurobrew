@@ -317,6 +317,8 @@ var BTStorage;
     if (src.switchSize === '03' || src.switchSize === '02') out.switchSize = src.switchSize;
     if (src.experienceLens === 'starter' || src.experienceLens === 'scientist') out.experienceLens = src.experienceLens;
     if (src.timerAudioMode === 'chimes' || src.timerAudioMode === 'silent') out.timerAudioMode = src.timerAudioMode;
+    if (src.mascotMotion === 'off' || src.mascotMotion === 'on') out.mascotMotion = src.mascotMotion;
+    if (typeof src.voiceName === 'string' && src.voiceName.trim()) out.voiceName = src.voiceName.trim().slice(0, 120);
     /* v7.4 overlays dropped by setupClean's gear whitelist: brewer material, preheat habit, palate targets */
     const srcGear = (src.gear && typeof src.gear === 'object' && !Array.isArray(src.gear)) ? src.gear : {};
     const bmIn = String(srcGear.brewerMaterial || src.brewerMaterial || '').toLowerCase();
@@ -445,10 +447,55 @@ var BTStorage;
   }
 
   /* ---------- Academy Progress & Palate Gym Calibration ('brew-and-cup-academy-v1') ---------- */
+  function _cleanCuppingTable(ct){
+    if (!ct || typeof ct !== 'object') return null;
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const rawBowls = Array.isArray(ct.bowls) ? ct.bowls : [];
+    const bowls = letters.map((ltr, i) => {
+      const b = rawBowls[i] && typeof rawBowls[i] === 'object' ? rawBowls[i] : {};
+      const hRaw = Array.isArray(b.hVals) ? b.hVals : [];
+      const hVals = [];
+      let anyVal = false;
+      for (let k = 0; k < 8; k++){
+        const v = hRaw[k];
+        if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))){
+          const clamped = Math.min(9, Math.max(1, Math.round(Number(v) * 4) / 4));
+          hVals.push(clamped);
+          anyVal = true;
+        } else {
+          hVals.push(null);
+        }
+      }
+      const touched = !!(b.touched || anyVal);
+      let score = null;
+      if (touched && anyVal){
+        const valid = hVals.filter(x => x != null);
+        const avg = valid.reduce((a, c) => a + c, 0) / valid.length;
+        score = +Math.min(100, Math.max(60, 60 + ((avg - 1) / 8) * 40)).toFixed(2);
+      }
+      return {
+        idx: i,
+        num: i + 1,
+        letter: ltr,
+        coffee: typeof b.coffee === 'string' ? b.coffee.slice(0, 80) : '',
+        roaster: typeof b.roaster === 'string' ? b.roaster.slice(0, 80) : '',
+        notes: typeof b.notes === 'string' ? b.notes.slice(0, 240) : '',
+        hVals,
+        touched,
+        score
+      };
+    });
+    const activeIdx = Math.min(4, Math.max(0, parseInt(ct.activeIdx, 10) || 0));
+    const ml = Number(ct.bowlSizeMl);
+    const bowlSizeMl = (ml === 150 || ml === 200 || ml === 250) ? ml : 200;
+    const quickSca = !!ct.quickSca;
+    const hasData = bowls.some(b => b.touched || b.coffee || b.roaster || b.notes) || quickSca || bowlSizeMl !== 200 || activeIdx !== 0;
+    return hasData ? { activeIdx, bowlSizeMl, quickSca, bowls } : null;
+  }
   function readAcademyState(){
     try {
       const raw = localStorage.getItem(ACADEMY_LS_KEY);
-      if (!raw) return { bookmarkedIds:[], completedModuleIds:[], completedLessonIds:[], quizPassedIds:[], palateGymHistory:[] };
+      if (!raw) return { bookmarkedIds:[], completedModuleIds:[], completedLessonIds:[], quizPassedIds:[], palateGymHistory:[], cuppingTable:null };
       const o = JSON.parse(raw);
       const cleanIds = arr => Array.isArray(arr) ? Array.from(new Set(arr.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 64)))).slice(0, 200) : [];
       const cleanGym = v => {
@@ -468,9 +515,10 @@ var BTStorage;
         completedModuleIds:cleanIds(o && o.completedModuleIds),
         completedLessonIds:cleanIds(o && o.completedLessonIds),
         quizPassedIds:cleanIds(o && o.quizPassedIds),
-        palateGymHistory:cleanGym(o && o.palateGymHistory)
+        palateGymHistory:cleanGym(o && o.palateGymHistory),
+        cuppingTable:_cleanCuppingTable(o && o.cuppingTable)
       };
-    } catch(e){ return { bookmarkedIds:[], completedModuleIds:[], completedLessonIds:[], quizPassedIds:[], palateGymHistory:[] }; }
+    } catch(e){ return { bookmarkedIds:[], completedModuleIds:[], completedLessonIds:[], quizPassedIds:[], palateGymHistory:[], cuppingTable:null }; }
   }
   function writeAcademyState(st){
     const cur = st || {};
@@ -479,15 +527,17 @@ var BTStorage;
       ? ghRaw.filter(x => x && typeof x === 'object').slice(-200)
       : ((ghRaw && typeof ghRaw === 'object') ? Object.assign({}, ghRaw) : []);
     const hasGh = Array.isArray(ghClean) ? ghClean.length > 0 : Object.keys(ghClean).some(k => !!ghClean[k]);
+    const ctClean = _cleanCuppingTable(cur.cuppingTable);
     const clean = {
       bookmarkedIds:Array.isArray(cur.bookmarkedIds) ? Array.from(new Set(cur.bookmarkedIds.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 64)))).slice(0, 200) : [],
       completedModuleIds:Array.isArray(cur.completedModuleIds) ? Array.from(new Set(cur.completedModuleIds.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 64)))).slice(0, 200) : [],
       completedLessonIds:Array.isArray(cur.completedLessonIds) ? Array.from(new Set(cur.completedLessonIds.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 64)))).slice(0, 200) : [],
       quizPassedIds:Array.isArray(cur.quizPassedIds) ? Array.from(new Set(cur.quizPassedIds.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 64)))).slice(0, 200) : [],
-      palateGymHistory:ghClean
+      palateGymHistory:ghClean,
+      cuppingTable:ctClean
     };
     try {
-      if (clean.bookmarkedIds.length || clean.completedModuleIds.length || clean.completedLessonIds.length || clean.quizPassedIds.length || hasGh){
+      if (clean.bookmarkedIds.length || clean.completedModuleIds.length || clean.completedLessonIds.length || clean.quizPassedIds.length || hasGh || !!ctClean){
         localStorage.setItem(ACADEMY_LS_KEY, JSON.stringify(clean));
       } else {
         localStorage.removeItem(ACADEMY_LS_KEY);
@@ -548,7 +598,7 @@ var BTStorage;
     try {
       localStorage.setItem(HISTORY_LS_KEY, csv);
       if (localStorage.getItem(HISTORY_LS_KEY) !== csv) return false;
-    } catch(err){ storageFailed = true; return false; }
+    } catch(err){ _notifyQuotaExceeded(err); return false; }
     _setHistoryImpl(ex, csv);
     _askPersist(true);
     histDirty = d; histEdited = e;
@@ -780,12 +830,12 @@ var BTStorage;
     const n = typeof v === 'number' ? v : parseFloat(v);
     return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
   }
-  /* v7.4 2-Coffee blend components sanitizer (lossless round-trip through coffee_extra JSON / Vault) */
+  /* v8.0 2..6-Coffee blend components sanitizer (lossless round-trip through coffee_extra JSON / Vault) */
   const _BLEND_STR_KEYS = [['coffeeId', 80], ['name', 120], ['roaster', 120], ['roast', 32], ['process', 48], ['origin', 100], ['varietal', 100], ['species', 32], ['roast_date', 10], ['decaf_process', 32]];
   function _cleanBlendComponents(arr){
     if (!Array.isArray(arr)) return null;
     const out = [];
-    for (let i = 0; i < arr.length && out.length < 2; i++){
+    for (let i = 0; i < arr.length && out.length < 6; i++){
       const c = arr[i];
       if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
       const o = {};
@@ -801,15 +851,55 @@ var BTStorage;
       const el = parseFloat(c.elevation_m);
       if (isFinite(el) && el > 0 && el <= 12000) o.elevation_m = Math.round(el);
       o.decaf = (c.decaf === 'yes' || c.decaf === true) ? 'yes' : '';
-      const wg = parseFloat(c.weightG);
+      const wgRaw = c.weightG != null ? c.weightG : (c.weight_g != null ? c.weight_g : (c.grams != null ? c.grams : c.doseG));
+      const wg = parseFloat(wgRaw);
       if (isFinite(wg) && wg >= 0 && wg <= 2000) o.weightG = Math.round(wg * 10) / 10;
-      const rp = parseFloat(c.ratioPct);
-      if (isFinite(rp) && rp >= 0 && rp <= 100) o.ratioPct = Math.round(rp * 10) / 10;
+      const rpRaw = c.ratioPct != null ? c.ratioPct : (c.pct != null ? c.pct : c.sharePct);
+      const rp = parseFloat(rpRaw);
+      if (isFinite(rp) && rp >= 0 && rp <= 100) o.ratioPct = rp;
       const rem = parseFloat(c.remaining_g);
       if (isFinite(rem) && rem >= 0 && rem <= 100000) o.remaining_g = Math.round(rem * 10) / 10;
       if (o.name || o.coffeeId || o.roast || o.process || o.agtron != null) out.push(o);
     }
-    return out.length === 2 ? out : null;
+    if (out.length < 2) return null;
+    const sumW = out.reduce((s, x) => s + (isFinite(x.weightG) && x.weightG > 0 ? x.weightG : 0), 0);
+    const hasAllW = out.every(x => isFinite(x.weightG) && x.weightG > 0);
+    const hasAnyP = out.some(x => isFinite(x.ratioPct) && x.ratioPct > 0);
+    const sumP = out.reduce((s, x) => s + (isFinite(x.ratioPct) && x.ratioPct > 0 ? x.ratioPct : 0), 0);
+    if (hasAnyP && sumP > 0 && Math.abs(sumP - 100) > 0.25) {
+      let remP = 100;
+      out.forEach((x, idx) => {
+        if (idx === out.length - 1) x.ratioPct = Math.round(Math.max(0, remP) * 10) / 10;
+        else {
+          const v = Math.round((((isFinite(x.ratioPct) && x.ratioPct > 0 ? x.ratioPct : 0) / sumP) * 100) * 10) / 10;
+          x.ratioPct = v;
+          remP = Math.round((remP - v) * 10) / 10;
+        }
+      });
+    } else if (hasAnyP && sumP > 0) {
+      let remP = 100;
+      const exact100 = Math.abs(sumP - 100) <= 0.05;
+      out.forEach((x, idx) => {
+        if (!isFinite(x.ratioPct) || x.ratioPct < 0) return;
+        if (exact100 && idx === out.length - 1) x.ratioPct = Math.round(Math.max(0, remP) * 10) / 10;
+        else {
+          const v = Math.round(x.ratioPct * 10) / 10;
+          x.ratioPct = v;
+          remP = Math.round((remP - v) * 10) / 10;
+        }
+      });
+    } else if (!hasAnyP && hasAllW && sumW > 0) {
+      let remP = 100;
+      out.forEach((x, idx) => {
+        if (idx === out.length - 1) x.ratioPct = Math.round(Math.max(0, remP) * 10) / 10;
+        else {
+          const v = Math.round(((x.weightG / sumW) * 100) * 10) / 10;
+          x.ratioPct = v;
+          remP = Math.round((remP - v) * 10) / 10;
+        }
+      });
+    }
+    return out;
   }
   function _coffeeIsBlend(co){
     return !!(co && (co.isBlend === true || co.isBlend === 'yes' || co.isBlend === 'true') && Array.isArray(co.blendComponents) && co.blendComponents.length >= 2);
@@ -846,7 +936,8 @@ var BTStorage;
     const rdIso = _btValidIsoDateRef(co.roast_date) ? co.roast_date : '';
     const days = rdIso ? _daysSinceRef(rdIso, now) : null;
     r.schema_version = '6.0';
-    r.id = s.id || _newUid();
+    const explicitId = (overrides && typeof overrides === 'object' && overrides.id != null) ? String(overrides.id).trim() : '';
+    r.id = explicitId || _newUid();
     r.coffee_id = co.id || '';
     r.saved_at = now.toISOString();
     r.cupping_date = _btValidIsoDateRef(s.cupping_date) ? s.cupping_date : _todayIso();
@@ -929,7 +1020,7 @@ var BTStorage;
         const rd = steepRead(mk, +tdsVal, +outVal, +doseVal, +waterVal);
         if (rd && rd.ey != null) r.brew_ey_total_pct = String(rd.ey);
       }
-      r.brew_water_type = b.water_type || b.waterType || '';
+      r.brew_water_type = b.waterLabel || b.water_label || b.water_type || b.waterType || '';
       const alkN = _numOrNull(b.water_alk != null ? b.water_alk : b.waterAlk);
       const ghN = _numOrNull(b.water_gh != null ? b.water_gh : b.waterGH);
       r.water_alkalinity_mgl = alkN == null ? '' : String(alkN);
@@ -995,6 +1086,8 @@ var BTStorage;
       const postSrc = b.faultPosterior || s.faultPosterior || b.v6_diag || s.v6_diag || null;
       if (postSrc && typeof postSrc === 'object') v6Block.faultPosterior = postSrc;
       if (b.slurryThermal || b.slurry_thermal) v6Block.slurryThermal = b.slurryThermal || b.slurry_thermal;
+      v6Block.tdsMeasured = (+tdsVal > 0);
+      adapOut.tdsMeasured = (+tdsVal > 0);
       const excl = !!(b.exclude_learning || s.exclude_learning || b.excludeLearning || s.excludeLearning);
       if (excl){
         v6Block.exclude_learning = true;
@@ -1144,41 +1237,82 @@ var BTStorage;
         if (js && js !== '{}' && js.length <= 8000) r.recipe_adaptation_json = js;
       } catch(e){}
     }
+    if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)){
+      const excl = !!(overrides.exclude_learning === true || overrides.excludeLearning === true);
+      COLUMNS.forEach(col => {
+        if (!col || col === '__proto__' || col === 'constructor' || col === 'prototype') return;
+        if (!Object.prototype.hasOwnProperty.call(overrides, col)) return;
+        const val = overrides[col];
+        if (val === undefined || val === null) return;
+        if (col === 'dial_locked'){
+          if (excl) r.dial_locked = '';
+          else if (val === true || String(val).trim().toLowerCase() === 'yes') r.dial_locked = 'yes';
+          else if (val === false || val === '') r.dial_locked = '';
+          else r.dial_locked = String(val);
+          return;
+        }
+        if (col === 'my_rating_stars'){
+          if (val === '') r.my_rating_stars = '';
+          else {
+            const sv = validStars(val);
+            r.my_rating_stars = sv ? String(sv) : (typeof val === 'string' ? val : '');
+          }
+          return;
+        }
+        if (typeof val === 'string') r[col] = val;
+        else if (typeof val === 'number' && isFinite(val)) r[col] = String(val);
+      });
+    }
     return r;
+  }
+
+  function _hasFlatOverrideCol(overrides, col){
+    if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) return false;
+    if (!col || col === '__proto__' || col === 'constructor' || col === 'prototype') return false;
+    if (!Object.prototype.hasOwnProperty.call(overrides, col)) return false;
+    const v = overrides[col];
+    return typeof v === 'string' || (typeof v === 'number' && isFinite(v));
   }
 
   function _buildRowImpl(overrides){
     const s = Object.assign({}, _getState(), overrides || {});
     const r = _baseRowImpl(overrides);
     const cv = s.cva, cupped = !!(cv && cv.cur >= 10);
-    const sv = s.stars ? validStars(s.stars) : 0;
-    r.my_rating_stars = sv ? String(sv) : '';
+    const hasOvStars = !!(overrides && Object.prototype.hasOwnProperty.call(overrides, 'stars') && overrides.stars !== undefined && overrides.stars !== null);
+    if (hasOvStars){
+      const sv = validStars(overrides.stars);
+      r.my_rating_stars = sv ? String(sv) : '';
+    } else if (!_hasFlatOverrideCol(overrides, 'my_rating_stars')){
+      const sv = s.stars ? validStars(s.stars) : 0;
+      r.my_rating_stars = sv ? String(sv) : '';
+    }
     if (cupped) Object.assign(r, cvaRowPart(cv));
-    else r.score_kind = 'quick';
-    r.mode = cupped ? 'single_cup' : 'quick';
-    r.general_notes = s.general_notes || '';
+    else if (!_hasFlatOverrideCol(overrides, 'score_kind')) r.score_kind = 'quick';
+    if (!_hasFlatOverrideCol(overrides, 'mode')) r.mode = cupped ? 'single_cup' : 'quick';
+    if (!_hasFlatOverrideCol(overrides, 'general_notes')) r.general_notes = s.general_notes || '';
     ['fragrance_aroma', 'flavor', 'aftertaste', 'acidity', 'body'].forEach(k => {
-      r['words_' + k] = ((s.words && s.words[k]) || []).join('; ');
+      if (!_hasFlatOverrideCol(overrides, 'words_' + k)) r['words_' + k] = ((s.words && s.words[k]) || []).join('; ');
     });
-    r.aroma_vials = (s.vials || []).join('; ');
-    if (Array.isArray(s.kit) && s.kit.length){
+    if (!_hasFlatOverrideCol(overrides, 'aroma_vials')) r.aroma_vials = (s.vials || []).join('; ');
+    if (Array.isArray(s.kit) && s.kit.length && !_hasFlatOverrideCol(overrides, 'aroma_kit')){
       const kn = typeof KIT_NAMES !== 'undefined' && KIT_NAMES ? KIT_NAMES : {};
       r.aroma_kit = s.kit.map(n => kn[n] ? (n + ' ' + kn[n]) : String(n)).join('; ');
     }
     if (s.quick && typeof s.quick === 'object'){
-      r.make_again = quickMakeAgain(s.quick.make || s.quick.makeAgain);
+      if (!_hasFlatOverrideCol(overrides, 'make_again')) r.make_again = quickMakeAgain(s.quick.make || s.quick.makeAgain);
       const areas = s.quick.areas || {};
-      QUICK_AREAS.forEach(qa => { r[qa.col] = quickGrade(areas[qa.key]); });
+      QUICK_AREAS.forEach(qa => { if (!_hasFlatOverrideCol(overrides, qa.col)) r[qa.col] = quickGrade(areas[qa.key]); });
       const fl = cleanFlavorLists(s.quick.liked, s.quick.notLiked);
-      r.flavors_liked = fl.liked.join('; ');
-      r.flavors_not_liked = fl.notLiked.join('; ');
+      if (!_hasFlatOverrideCol(overrides, 'flavors_liked')) r.flavors_liked = fl.liked.join('; ');
+      if (!_hasFlatOverrideCol(overrides, 'flavors_not_liked')) r.flavors_not_liked = fl.notLiked.join('; ');
     }
     if (!r.fix_symptom){
       const qsym = String((s.quick && s.quick.sym) || s.fix_symptom || s.sym || (cv && cv.sym) || '').trim().toLowerCase();
       if (/^[a-z_]{2,24}$/.test(qsym)) r.fix_symptom = qsym;
     }
     const isExclRow = !!(s.exclude_learning === true || s.excludeLearning === true);
-    if (!isExclRow && (s.dial_locked === 'yes' || s.dial_locked === true)) r.dial_locked = 'yes';
+    if (isExclRow) r.dial_locked = '';
+    else if (s.dial_locked === 'yes' || s.dial_locked === true) r.dial_locked = 'yes';
     const descSrc = Object.assign({}, (cv && cv.desc) || {}, (cv && cv.intensity) || {}, (s.quick && s.quick.desc) || {}, s.intensity || {}, s.intensities || {}, s.desc || {});
     if (s.pad_xy) descSrc.pad_xy = s.pad_xy;
     const v6Sens = Object.assign({}, (descSrc.v6 && typeof descSrc.v6 === 'object') ? descSrc.v6 : {}, (s.v6Sensory && typeof s.v6Sensory === 'object') ? s.v6Sensory : {}, (s.v6 && typeof s.v6 === 'object') ? s.v6 : {});
@@ -1205,6 +1339,7 @@ var BTStorage;
     if (Object.keys(v6Sens).length) descSrc.v6 = v6Sens;
     if (Object.keys(descSrc).length) syncRowIntensities(r, descSrc);
     ['acidity', 'body', 'sweetness'].forEach(dim => {
+      if (_hasFlatOverrideCol(overrides, 'vs_' + dim)) return;
       const vv = s.vs && s.vs[dim];
       if (vv === 'less' || vv === 'same' || vv === 'more') r['vs_' + dim] = vv;
     });
@@ -2083,7 +2218,8 @@ var BTStorage;
       const hasGh = Array.isArray(ac.palateGymHistory)
         ? ac.palateGymHistory.length > 0
         : !!(ac.palateGymHistory && typeof ac.palateGymHistory === 'object' && Object.keys(ac.palateGymHistory).some(k => !!ac.palateGymHistory[k]));
-      return !!(ac.bookmarkedIds.length || ac.completedModuleIds.length || (ac.completedLessonIds && ac.completedLessonIds.length) || (ac.quizPassedIds && ac.quizPassedIds.length) || hasGh);
+      const hasCt = Boolean(ac.cuppingTable && Array.isArray(ac.cuppingTable.bowls) && ac.cuppingTable.bowls.some(function (b) { return b && (b.touched || b.score != null || b.coffee || b.roaster || b.notes); }));
+      return !!(ac.bookmarkedIds.length || ac.completedModuleIds.length || (ac.completedLessonIds && ac.completedLessonIds.length) || (ac.quizPassedIds && ac.quizPassedIds.length) || hasGh || hasCt);
     },
     text:() => JSON.stringify(Object.assign({ format:'beantelligence-academy', v:1 }, readAcademyState())),
     look:t => {
@@ -2112,7 +2248,8 @@ var BTStorage;
         } else if (o.palateGymHistory && typeof o.palateGymHistory === 'object'){
           gh = Object.assign({}, (cur.palateGymHistory && typeof cur.palateGymHistory === 'object' && !Array.isArray(cur.palateGymHistory)) ? cur.palateGymHistory : {}, o.palateGymHistory);
         }
-        writeAcademyState({ bookmarkedIds:bm, completedModuleIds:cm, completedLessonIds:cl, quizPassedIds:qp, palateGymHistory:gh });
+        const ct = _cleanCuppingTable(o.cuppingTable) || cur.cuppingTable || null;
+        writeAcademyState({ bookmarkedIds:bm, completedModuleIds:cm, completedLessonIds:cl, quizPassedIds:qp, palateGymHistory:gh, cuppingTable:ct });
         return 'Academy progress: ' + (cm.length + cl.length) + ' completed, ' + bm.length + ' bookmarked.';
       } catch(e){ return ''; }
     }
@@ -2408,12 +2545,32 @@ var BTStorage;
       if (!opts.forceManual){
         const rawMeta = localStorage.getItem(SNAPSHOT_META_LS_KEY);
         if (rawMeta){
-          let meta = null; try { meta = JSON.parse(rawMeta); } catch(e){ meta = null; }
+          let meta = null;
+          let metaIsValidJsonObj = false;
+          try {
+            meta = JSON.parse(rawMeta);
+            metaIsValidJsonObj = !!(meta && typeof meta === 'object' && !Array.isArray(meta));
+          } catch(e){ meta = null; }
+          if (!metaIsValidJsonObj || (!meta.currentSchema && !meta.vaultKey)){
+            return { fastPath:true, preservedLegacy:true, tier:'legacy-opaque', vaultKey, meta:null };
+          }
           if (meta && meta.currentSchema === targetSchema){
             const hasLs = !!localStorage.getItem(SNAPSHOT_DATA_LS_KEY);
             if ((meta.empty === true && !opts.forceIfEmpty) || hasLs || meta.tier === 'idb-vault'){
               return { fastPath:true, tier:meta.tier || 'ls-raw', vaultKey, meta };
             }
+          }
+        }
+        const rawData = localStorage.getItem(SNAPSHOT_DATA_LS_KEY);
+        if (rawData){
+          let dataObj = null;
+          let dataIsValidJsonObj = false;
+          try {
+            dataObj = JSON.parse(rawData);
+            dataIsValidJsonObj = !!(dataObj && typeof dataObj === 'object' && !Array.isArray(dataObj));
+          } catch(e){ dataObj = null; }
+          if (!dataIsValidJsonObj || (!dataObj.keys && !dataObj.code && !dataObj.schema)){
+            return { fastPath:true, preservedLegacy:true, tier:'legacy-opaque', vaultKey, meta:null };
           }
         }
       }
@@ -3633,6 +3790,22 @@ var BTStorage;
       if (v.dialAdaptation && typeof v.dialAdaptation === 'object' && (!rec.dialAdaptation || vIsNewer)){
         rec.dialAdaptation = _cloneObj(v.dialAdaptation);
       }
+      const vWantsBlend = v.isBlend === true || v.isBlend === 'yes' || v.isBlend === 'true' || (v.isBlend !== false && v.isBlend !== 'no' && Array.isArray(v.blendComponents) && v.blendComponents.length >= 2);
+      const vCleanBc = vWantsBlend ? _cleanBlendComponents(v.blendComponents) : null;
+      const recHasStrongHistoryBlend = !!(rec.latestBrew && rec.isBlend && Array.isArray(rec.blendComponents) && rec.blendComponents.length >= 2);
+      if (vCleanBc && (!recHasStrongHistoryBlend || vTs > recTs)){
+        rec.isBlend = true;
+        rec.blendComponents = vCleanBc;
+        rec.blend = 'blend';
+        if (v.blendId) rec.blendId = String(v.blendId);
+      } else if (v.isBlend === true || v.isBlend === 'yes' || v.isBlend === 'true'){
+        if (!recHasStrongHistoryBlend){
+          rec.isBlend = true;
+          if (!rec.blend) rec.blend = 'blend';
+          if (v.blendId && !rec.blendId) rec.blendId = String(v.blendId);
+        }
+      }
+      if (v.blendId && rec.isBlend && (!rec.blendId || vTs > recTs)) rec.blendId = String(v.blendId);
       if (v.dial_locked === 'yes' && !rec.latestBrew) rec.dial_locked = 'yes';
       else if (Object.prototype.hasOwnProperty.call(v, 'dial_locked') && !v.dial_locked && !rec.lockedBrew) rec.dial_locked = '';
       if (vTs > rec.updatedAt) rec.updatedAt = vTs;

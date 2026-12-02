@@ -1363,187 +1363,9 @@ const BTChartKit = (function () {
   }
 
   /* --------------------------------------------------------------------------
-   * 6. Scrubbable Vernier Pill + BTPrecisionKeypad Bridge (ZERO number inputs!)
+   * 6. Accessible Numeric Stepper + Range Slider + Presets (Zero Drag Hacks)
    * -------------------------------------------------------------------------- */
-  let fallbackPadBackdrop = null;
-
-  function openFallbackPrecisionKeypad(cfg) {
-    if (window.BTTactile && window.BTTactile.BTPrecisionKeypad && typeof window.BTTactile.BTPrecisionKeypad.open === 'function') {
-      window.BTTactile.BTPrecisionKeypad.open(cfg);
-      return;
-    }
-    if (typeof BTPrecisionKeypad !== 'undefined' && BTPrecisionKeypad && typeof BTPrecisionKeypad.open === 'function') {
-      BTPrecisionKeypad.open(cfg);
-      return;
-    }
-    /* Self-contained tactile 56pt keypad sheet when tested standalone */
-    if (fallbackPadBackdrop && fallbackPadBackdrop.parentNode) {
-      fallbackPadBackdrop.parentNode.removeChild(fallbackPadBackdrop);
-    }
-    const min = numOr(cfg.min, 0);
-    const max = numOr(cfg.max, 10000);
-    const step = cfg.step > 0 ? cfg.step : 0.1;
-    let buf = String(cfg.value !== undefined ? cfg.value : '');
-    let fresh = true;
-
-    const prevFocused = (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.focus === 'function')
-      ? document.activeElement
-      : null;
-
-    const back = document.createElement('div');
-    back.className = 'bt-vernier-keypad-backdrop';
-    const sheet = document.createElement('div');
-    sheet.className = 'bt-vernier-keypad-sheet';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('tabindex', '-1');
-    sheet.setAttribute('aria-label', cfg.label || 'Enter precision value');
-
-    const head = document.createElement('div');
-    head.className = 'bt-vk-head';
-    const ttl = document.createElement('span');
-    ttl.className = 'bt-vk-title';
-    ttl.textContent = (cfg.label || 'Value') + (cfg.unit ? ' (' + cfg.unit + ')' : '');
-    const disp = document.createElement('strong');
-    disp.className = 'bt-vk-display num-tab';
-    disp.textContent = buf || '0';
-    head.appendChild(ttl);
-    head.appendChild(disp);
-
-    const grid = document.createElement('div');
-    grid.className = 'bt-vk-grid';
-    const keys = min < 0
-      ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'Bksp', '+/-']
-      : ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', 'Bksp'];
-
-    function onPadKeyDown(ev) {
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        closePad();
-      } else if (ev.key === 'Enter' && (!ev.target || ev.target.tagName !== 'BUTTON')) {
-        ev.preventDefault();
-        commitPad();
-      } else if (ev.key === 'Tab') {
-        const focusables = sheet.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])');
-        if (!focusables.length) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (ev.shiftKey && (document.activeElement === first || document.activeElement === sheet)) {
-          ev.preventDefault();
-          last.focus();
-        } else if (!ev.shiftKey && document.activeElement === last) {
-          ev.preventDefault();
-          first.focus();
-        }
-      }
-    }
-
-    function closePad() {
-      if (typeof document !== 'undefined' && document.removeEventListener) {
-        document.removeEventListener('keydown', onPadKeyDown, true);
-      }
-      if (back.parentNode) back.parentNode.removeChild(back);
-      fallbackPadBackdrop = null;
-      if (prevFocused && prevFocused.isConnected) {
-        try { prevFocused.focus(); } catch (_) {}
-      }
-    }
-
-    function commitPad() {
-      const parsed = parseFloat(buf);
-      if (Number.isFinite(parsed)) {
-        const finalV = roundStep(clamp(parsed, min, max, min), step, min);
-        if (typeof cfg.onCommit === 'function') cfg.onCommit(finalV);
-      }
-      haptic('snap');
-      closePad();
-    }
-
-    for (let i = 0; i < keys.length; i++) {
-      (function (k) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'bt-vk-key';
-        btn.textContent = k;
-        btn.addEventListener('click', function () {
-          haptic('tick');
-          if (k === 'Bksp') {
-            buf = fresh ? '' : buf.slice(0, -1);
-            fresh = false;
-          } else if (k === '+/-') {
-            fresh = false;
-            if (buf.startsWith('-')) buf = buf.slice(1);
-            else if (buf && buf !== '0') buf = '-' + buf;
-          } else if (k === '.') {
-            if (fresh) { buf = '0.'; fresh = false; }
-            else if (buf.indexOf('.') < 0) buf += '.';
-          } else {
-            if (fresh) { buf = k; fresh = false; }
-            else if (buf.length < 9) buf += k;
-          }
-          disp.textContent = buf || '0';
-        });
-        grid.appendChild(btn);
-      })(keys[i]);
-    }
-
-    const actions = document.createElement('div');
-    actions.className = 'bt-vk-actions';
-    const minusB = document.createElement('button');
-    minusB.type = 'button';
-    minusB.className = 'bt-vk-act';
-    minusB.textContent = '-' + step;
-    minusB.onclick = function () {
-      const cur = clamp(numOr(buf, cfg.value) - step, min, max, min);
-      buf = String(roundStep(cur, step, min));
-      fresh = false;
-      disp.textContent = buf;
-      haptic('tick');
-    };
-
-    const plusB = document.createElement('button');
-    plusB.type = 'button';
-    plusB.className = 'bt-vk-act';
-    plusB.textContent = '+' + step;
-    plusB.onclick = function () {
-      const cur = clamp(numOr(buf, cfg.value) + step, min, max, min);
-      buf = String(roundStep(cur, step, min));
-      fresh = false;
-      disp.textContent = buf;
-      haptic('tick');
-    };
-
-    const cancelB = document.createElement('button');
-    cancelB.type = 'button';
-    cancelB.className = 'bt-vk-act';
-    cancelB.textContent = 'Cancel';
-    cancelB.onclick = closePad;
-
-    const doneB = document.createElement('button');
-    doneB.type = 'button';
-    doneB.className = 'bt-vk-act is-primary';
-    doneB.textContent = 'Apply';
-    doneB.onclick = commitPad;
-
-    actions.appendChild(minusB);
-    actions.appendChild(plusB);
-    actions.appendChild(cancelB);
-    actions.appendChild(doneB);
-
-    sheet.appendChild(head);
-    sheet.appendChild(grid);
-    sheet.appendChild(actions);
-    back.appendChild(sheet);
-    back.addEventListener('click', function (ev) { if (ev.target === back) closePad(); });
-    document.body.appendChild(back);
-    fallbackPadBackdrop = back;
-    if (typeof document !== 'undefined' && document.addEventListener) {
-      document.addEventListener('keydown', onPadKeyDown, true);
-    }
-    try { doneB.focus(); } catch (_) {}
-  }
-
-  function vernierPill(cfg) {
+  function buildSliderStepperPair(cfg) {
     const c = cfg || {};
     const min = numOr(c.min, 0);
     const max = Math.max(min, numOr(c.max, 100));
@@ -1554,49 +1376,76 @@ const BTChartKit = (function () {
     let curVal = roundStep(clamp(c.value, min, max, min), step, min);
 
     const root = document.createElement('div');
-    root.className = 'bt-vernier-pill' + (c.compact ? ' is-compact' : '') + (c.cls ? ' ' + c.cls : '');
+    root.className = 'bt-lab-field-lbl bt-stepper-pair' + (c.compact ? ' is-compact' : '') + (c.cls ? ' ' + c.cls : '');
     if (c.id) root.id = c.id;
     if (c.title || c.hint) root.setAttribute('title', String(c.title || c.hint));
 
+    const headRow = document.createElement('div');
+    headRow.className = 'bt-stepper-pair-head';
+    const lhsWrap = document.createElement('span');
+    lhsWrap.className = 'bt-stepper-pair-lhs';
+    const lblSpan = document.createElement('span');
+    lblSpan.className = 'bt-stepper-pair-lbl';
+    lblSpan.textContent = c.label || 'Value';
+    lhsWrap.appendChild(lblSpan);
+    let helpNode = c.helpEl || null;
+    if (!helpNode && c.helpKey && typeof window !== 'undefined' && window.BTShell && typeof window.BTShell.buildFieldHelpButton === 'function') {
+      helpNode = window.BTShell.buildFieldHelpButton(c.helpKey, { label: '?' });
+    }
+    if (helpNode && helpNode.nodeType === 1) lhsWrap.appendChild(helpNode);
+    headRow.appendChild(lhsWrap);
+
+    const readoutEl = document.createElement('strong');
+    readoutEl.className = 'bt-stepper-pair-val num-tab';
+    headRow.appendChild(readoutEl);
+    root.appendChild(headRow);
+
+    const ctrlRow = document.createElement('div');
+    ctrlRow.className = 'bt-stepper-row';
+
     const decBtn = document.createElement('button');
     decBtn.type = 'button';
-    decBtn.className = 'bt-vp-step bt-vp-dec';
+    decBtn.className = 'bt-stepper-btn';
     decBtn.setAttribute('aria-label', 'Decrease ' + (c.label || 'value'));
     decBtn.textContent = '-';
 
-    const track = document.createElement('div');
-    track.className = 'bt-vp-track';
-    track.setAttribute('tabindex', '0');
-    track.setAttribute('role', 'slider');
-    track.setAttribute('aria-label', c.label || 'Value');
-    if (c.title || c.hint) track.setAttribute('title', String(c.title || c.hint));
-    track.setAttribute('aria-valuemin', String(min));
-    track.setAttribute('aria-valuemax', String(max));
-
-    const lblEl = document.createElement('span');
-    lblEl.className = 'bt-vp-label';
-    lblEl.textContent = c.label || '';
-
-    const valEl = document.createElement('span');
-    valEl.className = 'bt-vp-val num-tab';
-
-    const ticksEl = document.createElement('span');
-    ticksEl.className = 'bt-vp-ticks';
-    ticksEl.setAttribute('aria-hidden', 'true');
-
-    track.appendChild(lblEl);
-    track.appendChild(valEl);
-    track.appendChild(ticksEl);
+    const numIn = document.createElement('input');
+    numIn.type = 'number';
+    numIn.inputMode = 'decimal';
+    numIn.className = 'bt-stepper-input bt-lab-text-in bt-lab-num-in num-tab';
+    numIn.min = String(min);
+    numIn.max = String(max);
+    numIn.step = String(step);
+    numIn.setAttribute('aria-label', c.ariaLabel || c.label || 'Value');
 
     const incBtn = document.createElement('button');
     incBtn.type = 'button';
-    incBtn.className = 'bt-vp-step bt-vp-inc';
+    incBtn.className = 'bt-stepper-btn';
     incBtn.setAttribute('aria-label', 'Increase ' + (c.label || 'value'));
     incBtn.textContent = '+';
 
-    root.appendChild(decBtn);
-    root.appendChild(track);
-    root.appendChild(incBtn);
+    ctrlRow.appendChild(decBtn);
+    ctrlRow.appendChild(numIn);
+    ctrlRow.appendChild(incBtn);
+    if (c.unit) {
+      const unitEl = document.createElement('span');
+      unitEl.className = 'bt-stepper-pair-unit';
+      unitEl.textContent = c.unit;
+      ctrlRow.appendChild(unitEl);
+    }
+    root.appendChild(ctrlRow);
+
+    let rangeIn = null;
+    if (c.withRange !== false) {
+      rangeIn = document.createElement('input');
+      rangeIn.type = 'range';
+      rangeIn.className = 'bt-lab-range';
+      rangeIn.min = String(min);
+      rangeIn.max = String(max);
+      rangeIn.step = String(step);
+      rangeIn.setAttribute('aria-label', (c.ariaLabel || c.label || 'Value') + ' slider');
+      root.appendChild(rangeIn);
+    }
 
     function formatDisplay(v) {
       if (typeof c.formatValue === 'function') return c.formatValue(v);
@@ -1605,12 +1454,10 @@ const BTChartKit = (function () {
     }
 
     function syncDom() {
-      const txt = formatDisplay(curVal);
-      valEl.textContent = txt;
-      track.setAttribute('aria-valuenow', String(curVal));
-      track.setAttribute('aria-valuetext', (c.label ? c.label + ': ' : '') + txt);
-      const frac = max > min ? (curVal - min) / (max - min) : 0;
-      ticksEl.style.setProperty('--vp-pct', (frac * 100).toFixed(1) + '%');
+      const s = dec > 0 ? curVal.toFixed(dec) : String(Math.round(curVal));
+      if (document.activeElement !== numIn) numIn.value = s;
+      if (rangeIn && document.activeElement !== rangeIn) rangeIn.value = s;
+      readoutEl.textContent = formatDisplay(curVal);
     }
 
     function applyValue(nextRaw, commit) {
@@ -1633,110 +1480,40 @@ const BTChartKit = (function () {
       e.stopPropagation();
       applyValue(curVal + step, true);
     });
-
-    /* Velocity-adaptive horizontal drag + tap-to-PrecisionKeypad */
-    let pid = null;
-    let startX = 0;
-    let startY = 0;
-    let lastX = 0;
-    let lastT = 0;
-    let accumVal = curVal;
-    let dragged = false;
-    let lockedAxis = '';
-
-    track.addEventListener('pointerdown', function (e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      pid = e.pointerId;
-      startX = e.clientX;
-      startY = e.clientY;
-      lastX = e.clientX;
-      lastT = performance.now ? performance.now() : Date.now();
-      accumVal = curVal;
-      dragged = false;
-      lockedAxis = '';
+    numIn.addEventListener('input', function () {
+      const parsed = parseFloat(numIn.value);
+      if (Number.isFinite(parsed)) applyValue(parsed, false);
     });
-
-    track.addEventListener('pointermove', function (e) {
-      if (pid === null || e.pointerId !== pid) return;
-      const totDx = e.clientX - startX;
-      const totDy = e.clientY - startY;
-      if (!lockedAxis) {
-        if (Math.abs(totDx) < 5 && Math.abs(totDy) < 5) return;
-        if (Math.abs(totDy) > Math.abs(totDx) * 1.25) {
-          /* Release cleanly to native vertical scroll */
-          pid = null;
-          return;
-        }
-        lockedAxis = 'x';
-        dragged = true;
-        root.classList.add('is-scrubbing');
-        try { track.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-      if (e.cancelable) e.preventDefault();
-      const now = performance.now ? performance.now() : Date.now();
-      const dtS = Math.max(0.001, (now - lastT) / 1000);
-      const dx = e.clientX - lastX;
-      const velPx = Math.abs(dx) / dtS;
-      const gain = clamp(velPx / 180, 0.25, 3.0, 1.0);
-      accumVal = clamp(accumVal + step * (dx / 6) * gain, min, max, curVal);
-      lastX = e.clientX;
-      lastT = now;
-      applyValue(accumVal, false);
+    numIn.addEventListener('change', function () {
+      const parsed = parseFloat(numIn.value);
+      applyValue(Number.isFinite(parsed) ? parsed : curVal, true);
     });
-
-    function finishPointer(e, isCancel) {
-      if (pid === null || (e && e.pointerId !== pid)) return;
-      const wasDragged = dragged;
-      const p = pid;
-      pid = null;
-      dragged = false;
-      lockedAxis = '';
-      root.classList.remove('is-scrubbing');
-      try { if (wasDragged && track.releasePointerCapture) track.releasePointerCapture(p); } catch (_) {}
-      if (wasDragged) {
-        if (!isCancel && typeof c.onCommit === 'function') c.onCommit(curVal);
-      } else if (!isCancel && c.keypad !== false) {
-        openFallbackPrecisionKeypad({
-          label: c.label || 'Precision Value',
-          value: curVal,
-          unit: c.unit || '',
-          units: c.units || null,
-          min: min,
-          max: max,
-          step: step,
-          recValue: c.recValue,
-          onCommit: function (v) { applyValue(v, true); }
-        });
-      }
+    if (rangeIn) {
+      rangeIn.addEventListener('input', function () {
+        const parsed = parseFloat(rangeIn.value);
+        if (Number.isFinite(parsed)) applyValue(parsed, false);
+      });
+      rangeIn.addEventListener('change', function () {
+        const parsed = parseFloat(rangeIn.value);
+        applyValue(Number.isFinite(parsed) ? parsed : curVal, true);
+      });
     }
 
-    track.addEventListener('pointerup', function (e) { finishPointer(e, false); });
-    track.addEventListener('pointercancel', function (e) { finishPointer(e, true); });
-    track.addEventListener('lostpointercapture', function (e) { finishPointer(e, true); });
-
-    track.addEventListener('keydown', function (e) {
-      const m = e.shiftKey ? 5 : 1;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        applyValue(curVal + step * m, true);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        applyValue(curVal - step * m, true);
-      } else if ((e.key === 'Enter' || e.key === ' ') && c.keypad !== false) {
-        e.preventDefault();
-        openFallbackPrecisionKeypad({
-          label: c.label || 'Precision Value',
-          value: curVal,
-          unit: c.unit || '',
-          units: c.units || null,
-          min: min,
-          max: max,
-          step: step,
-          recValue: c.recValue,
-          onCommit: function (v) { applyValue(v, true); }
-        });
-      }
-    });
+    if (Array.isArray(c.presets) && c.presets.length) {
+      const pRow = document.createElement('div');
+      pRow.className = 'bt-lab-chip-row';
+      c.presets.forEach(function (pr) {
+        const pVal = typeof pr === 'object' ? pr.value : pr;
+        const pLbl = typeof pr === 'object' ? pr.label : formatDisplay(pVal);
+        const pb = document.createElement('button');
+        pb.type = 'button';
+        pb.className = 'bt-lab-chip';
+        pb.textContent = pLbl;
+        pb.addEventListener('click', function () { applyValue(pVal, true); });
+        pRow.appendChild(pb);
+      });
+      root.appendChild(pRow);
+    }
 
     syncDom();
     root.setValue = function (v, silent) {
@@ -2127,7 +1904,7 @@ const BTChartKit = (function () {
     monotoneCubicControlPoints: monotoneCubicControlPoints,
     monotoneCubicPath: monotoneCubicPath,
     computeSweetSpotIslands: computeSweetSpotIslands,
-    vernierPill: vernierPill,
+    buildSliderStepperPair: buildSliderStepperPair,
     dialInSparklineSvg: dialInSparklineSvg,
     dialInSparklineEl: dialInSparklineEl,
     createExplainer: createExplainer

@@ -672,7 +672,7 @@ function BTBoot() {
     go(qRouteRaw);
   } else if (qStepRaw) {
     const stepKey = (typeof normalizeBrewStep === 'function') ? normalizeBrewStep(qStepRaw) : qStepRaw;
-    go(ROUTE_MAP[stepKey] ? stepKey : 'door');
+    go(ROUTE_MAP[stepKey] ? stepKey : 'beans');
   } else if (qTabRaw) {
     const targetTab = qTabRaw === 'learn' ? 'academy' : ((qTabRaw === 'prefs' || qTabRaw === 'preferences') ? 'palate' : (TAB_DEFS[qTabRaw] ? qTabRaw : ''));
     if (targetTab) {
@@ -683,7 +683,7 @@ function BTBoot() {
     }
   } else if (hashKey && (ROUTE_MAP[hashKey] || TAB_DEFS[hashKey])) {
     go(hashKey);
-  } else if (app.screen && app.screen !== 'door' && ROUTE_MAP[app.screen] && !ROUTE_MAP[app.screen].sheet) {
+  } else if (app.screen && app.screen !== 'door' && app.screen !== 'beans' && ROUTE_MAP[app.screen] && !ROUTE_MAP[app.screen].sheet) {
     const mapped = ROUTE_MAP[app.screen];
     app.activeTab = mapped.tab;
     if (mapped.segment) app.tabSegments[mapped.tab] = mapped.segment;

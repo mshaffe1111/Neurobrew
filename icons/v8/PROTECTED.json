@@ -1,0 +1,862 @@
+{
+  "protected": true,
+  "doNotOverwrite": true,
+  "version": "8.0.0",
+  "assetCount": 122,
+  "files": {
+    "beanjamin-greet.png": {
+      "sha256": "8b7f9bbc3c8498a6833222cdd8597934b1a347c0c3c0b8f84101661754c38850",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 18363,
+      "borderAlphaZero": true
+    },
+    "beanjamin-pour.png": {
+      "sha256": "7614a3cc3cbc5818e8311545a71dc7ad2d0fdfd330ccd9d562d230f465b6b945",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 25015,
+      "borderAlphaZero": true
+    },
+    "beanjamin-detective.png": {
+      "sha256": "61022b1ba63f770baee3967a6c2ebddf6b8f7cc146347510cb4c5edf703b9740",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 25275,
+      "borderAlphaZero": true
+    },
+    "beanjamin-celebrate.png": {
+      "sha256": "09bb3d3faca5dbbd3cc13678dd4a462613f28893275515590cb8575fc5dbb299",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 20569,
+      "borderAlphaZero": true
+    },
+    "beanjamin-wince.png": {
+      "sha256": "1c71d593a4345597fcbb3753842e21cf40ca370553b7194b492bd3108ad15739",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 27748,
+      "borderAlphaZero": true
+    },
+    "beanjamin-talk.png": {
+      "sha256": "cf6981b053d133bfabfe070f4a6a0d91273f583b59a31fbeda5972eeaba6fe8f",
+      "width": 256,
+      "height": 256,
+      "opaquePixels": 27793,
+      "borderAlphaZero": true
+    },
+    "icon-brew-mug.png": {
+      "sha256": "485e0e798b333fd4298df39d0add2af926cb8f0f864c7dfd8591d0942c246a5b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5765,
+      "borderAlphaZero": true
+    },
+    "icon-beans.png": {
+      "sha256": "1c6bde0cc4bc37f8877867a5c64f35e7a2c7ccc5c2c8b6763b5ad940390cee06",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6480,
+      "borderAlphaZero": true
+    },
+    "icon-shop.png": {
+      "sha256": "99cd211d8c955f2387a13f6dab5be3291607564c4dce0c8b24180502a2b6c1f5",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 10426,
+      "borderAlphaZero": true
+    },
+    "icon-tools-scale.png": {
+      "sha256": "909c5b85fb3d9f15fdeb5db4a45b83866c1fff8ddbe57cfb11af9f6fc924bc86",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 11203,
+      "borderAlphaZero": true
+    },
+    "icon-menu.png": {
+      "sha256": "0ab4e2585b9239a6972d6f0f494ddd215de70e6b52bd90ca9b31f76502d039c3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 10319,
+      "borderAlphaZero": true
+    },
+    "icon-v60.png": {
+      "sha256": "017addb96807d126a376673c021b2c1d3d92eb2bfbc781c0c9758ff12accaff1",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5351,
+      "borderAlphaZero": true
+    },
+    "icon-xbloom.png": {
+      "sha256": "a04efeec57bdca7f60c49f4439e2ffb1e62b6cfa7eebaa3e4ece4aa9f8b6388c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6870,
+      "borderAlphaZero": true
+    },
+    "icon-espresso.png": {
+      "sha256": "ac70e7f99dd64e77759edd992e6ee54edce4615fd033b52ca532ba8f3331d74f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3714,
+      "borderAlphaZero": true
+    },
+    "icon-french-press.png": {
+      "sha256": "1be0f99f7681c840bbbc938502de782295be7b5e4fad81443a3f1f11e06a2375",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4946,
+      "borderAlphaZero": true
+    },
+    "icon-voice-mic.png": {
+      "sha256": "06ac54fd040e0b56dce1393a8480d11036d02d93b89a16fe209e3345ae365ee9",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3626,
+      "borderAlphaZero": true
+    },
+    "icon-ai-magnifier.png": {
+      "sha256": "3ba297959a361559941e4d638551e34723cbf1bed01a08ac1ffaf55762ed21a3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5409,
+      "borderAlphaZero": true
+    },
+    "icon-flowchart.png": {
+      "sha256": "e4077aaaf0d404cd6ea58563c79db02b713761712f3573448b408975cb345e6c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4812,
+      "borderAlphaZero": true
+    },
+    "icon-aeropress.png": {
+      "sha256": "6bfae6e4015e05741966666cd91e5c18cc097d485afa2eaefcbd44efd0993f26",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3214,
+      "borderAlphaZero": true
+    },
+    "icon-moka.png": {
+      "sha256": "246032ba21769def7aead216fd1054c2b688b1e5f3d9154c3bacc855f210ce85",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4774,
+      "borderAlphaZero": true
+    },
+    "icon-iced.png": {
+      "sha256": "5521f61c8bb6e02931ea498a01c56ae54833b6ab5cea4a9eeb73c43a4311c56c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4010,
+      "borderAlphaZero": true
+    },
+    "icon-grinder.png": {
+      "sha256": "35ab82fbfdcb4c798e069e115460e2241f116788b9abed276e7743d8a97dd2e4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 2987,
+      "borderAlphaZero": true
+    },
+    "icon-pod.png": {
+      "sha256": "880c5586daea99b7ca85a6865cca777475b3d8a92a719938f68d03daea91b92d",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 2979,
+      "borderAlphaZero": true
+    },
+    "icon-cupping.png": {
+      "sha256": "8bb25f95681e1d5c8ad367ff36e1419b0920690a21913d3f1a7f2bfcb622eb1a",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5993,
+      "borderAlphaZero": true
+    },
+    "icon-batch-aiden.png": {
+      "sha256": "103198ce0cf96f006de3e187345fb808a48f89ef6962f29ca2841bda1a169c32",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7533,
+      "borderAlphaZero": true
+    },
+    "icon-temp-water.png": {
+      "sha256": "810a795b67d1270c525df21c1504105f4987886aee7a02e899b5e4f25b446250",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4665,
+      "borderAlphaZero": true
+    },
+    "icon-origami.png": {
+      "sha256": "55a6e12673d9ac013ff7a1ed7804ddda01ccbcb3275f4881f798ecd0aac5ab2b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8571,
+      "borderAlphaZero": true
+    },
+    "icon-kalita.png": {
+      "sha256": "88c735bb8723da8c7cc27167c1f478f1d69888c1d9a7a9cdda646cecf7bc21e4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6073,
+      "borderAlphaZero": true
+    },
+    "icon-orea.png": {
+      "sha256": "dd0474dddbd89bae8fd9e84cd67b9f4fefea8cb24822f26c3f1cb40969b7309b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8351,
+      "borderAlphaZero": true
+    },
+    "icon-pulsar.png": {
+      "sha256": "ea086ae4cd5e417488208ddaeb060f5d59f5210479e9df060def1b98989ac541",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4690,
+      "borderAlphaZero": true
+    },
+    "icon-chemex.png": {
+      "sha256": "cdf6afa73cdf9b2f95e77e1043372659a91be0d4d729733b279fd072369ef454",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4970,
+      "borderAlphaZero": true
+    },
+    "icon-nel.png": {
+      "sha256": "45b7c9b706ea108ee5edf46feea98c3334495fc00342db7d8239e9ed92a62730",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5128,
+      "borderAlphaZero": true
+    },
+    "icon-drip.png": {
+      "sha256": "e954563ef700213788985c29d3c391dfb153590c903caba03938ce62f90ab8cc",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6640,
+      "borderAlphaZero": true
+    },
+    "icon-switch.png": {
+      "sha256": "f5f67d7e66862b1b2b01ae7efcafd874a6bbfb062e84202fc1438899ade1bb93",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7211,
+      "borderAlphaZero": true
+    },
+    "icon-clever.png": {
+      "sha256": "41a1479d6998e6037940c23c93430011b4598f67b573d6c58280ccb59c472412",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7811,
+      "borderAlphaZero": true
+    },
+    "icon-siphon.png": {
+      "sha256": "34e534f2f0e1513076e582fbf71520162c7946e459476ccf0fb21c4b4baa7298",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 2805,
+      "borderAlphaZero": true
+    },
+    "icon-turkish.png": {
+      "sha256": "51db9cdff0b86ba6ce4d3ef658b442ae2117ef9e194a4259e425095890b37a8f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4446,
+      "borderAlphaZero": true
+    },
+    "icon-phin.png": {
+      "sha256": "da35e6d72e58b3eb3a5015a8c0c2bc1655bc891979021ff34dea21644b673b96",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5335,
+      "borderAlphaZero": true
+    },
+    "icon-cold-drip.png": {
+      "sha256": "37428935c993e61eaa8e43417f80afd4df9123ff7a0c82e26f156016ae159b23",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3301,
+      "borderAlphaZero": true
+    },
+    "icon-lever-espresso.png": {
+      "sha256": "49707f529c8d71065e47a451592783f5e2a8b4d71d7d8ffcc77d7017c239eb29",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3586,
+      "borderAlphaZero": true
+    },
+    "icon-philips5500.png": {
+      "sha256": "623d343c4e61f282989344efa998b9834fe893412bd6ed1bc48827bf43a1b992",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6958,
+      "borderAlphaZero": true
+    },
+    "icon-instant.png": {
+      "sha256": "d3084715a8f494b269ce4ee9e5fb5905f66ccee4575c9472a83fba0e1e1d4cb3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3455,
+      "borderAlphaZero": true
+    },
+    "icon-calc-ratio.png": {
+      "sha256": "a554fcbe2390bf0edcaa162151b3be667cfbbfaab4d1ba7bfa2e565c2343b062",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 2863,
+      "borderAlphaZero": true
+    },
+    "icon-calc-yield.png": {
+      "sha256": "3d27c6f5d9c4dbdea11adca051da240fc33e4fb3211a2f8bc39a4640e28a1ca2",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5310,
+      "borderAlphaZero": true
+    },
+    "icon-calc-cost.png": {
+      "sha256": "d42ed73bab28a709bb39da1a6aaa44b911b2f40278384e1de5d4f672976fa970",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 9142,
+      "borderAlphaZero": true
+    },
+    "icon-calc-freshness.png": {
+      "sha256": "d96c52aba482efb8b3180ba29957950daa3f5e60bfd9065a4e2577ec76dd23f6",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8102,
+      "borderAlphaZero": true
+    },
+    "icon-calc-caffeine.png": {
+      "sha256": "4ce8ab7a8fd4cba29b3d2e02e3a37ed7063a1acecd05179a4118688716fd9f1f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6164,
+      "borderAlphaZero": true
+    },
+    "icon-mug-rescue.png": {
+      "sha256": "ab77cd591d76b2020643ed71407d1e7c744459805c4f1f78e0153b7637d3296c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5228,
+      "borderAlphaZero": true
+    },
+    "icon-brew-chart.png": {
+      "sha256": "fe9ad1728391576af81d59124b89d92a193d9958d35bf1acc62f5db1d368763d",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8653,
+      "borderAlphaZero": true
+    },
+    "icon-difficulty.png": {
+      "sha256": "93bf62713e1fd6f4f4349a8caf7d742db28122f8363d22d6a8a12e898cf59f6a",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4834,
+      "borderAlphaZero": true
+    },
+    "icon-palate-heart.png": {
+      "sha256": "5670c7e5dd39d782c812f075e7ec33dc6418a5a051c41c7052e652117692e66a",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7994,
+      "borderAlphaZero": true
+    },
+    "icon-buying-guide.png": {
+      "sha256": "016e72e00d80a68a3c0004bf907181771dc52cba1aeb499db800ea26eb929721",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7518,
+      "borderAlphaZero": true
+    },
+    "icon-flavor-wheel.png": {
+      "sha256": "3416c64dfe3864c679afea9aa3c19cab8e93b4f3985bc7acdfeba85e087c882d",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8110,
+      "borderAlphaZero": true
+    },
+    "icon-hardware-ble.png": {
+      "sha256": "71698ab245212e50d83c526911095f7f3c6b990cbaab8f4b2c1c15392129547f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5916,
+      "borderAlphaZero": true
+    },
+    "icon-learn-guides.png": {
+      "sha256": "edd64ebc7844203661f5b5821ee6bd8b109e724d884d5f65dabf45534796a1d4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7446,
+      "borderAlphaZero": true
+    },
+    "icon-glossary-myths.png": {
+      "sha256": "79f07e0d3b79d4034e655e73fb118c623a94049f2d59f6096f19717a32c6cb3c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7465,
+      "borderAlphaZero": true
+    },
+    "icon-backup-vault.png": {
+      "sha256": "53d54d1fc46b62ca6b10a32ad81814bb85878ae0a63cb288c6d8b5afdbe5c287",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 11644,
+      "borderAlphaZero": true
+    },
+    "icon-fresh-start.png": {
+      "sha256": "523fbad1d137ded4a7164adcf12466635543851171ceb2d42b52e13badc8ec19",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7972,
+      "borderAlphaZero": true
+    },
+    "icon-roaster-drum.png": {
+      "sha256": "a4d22ed3ddc01eb667f5121aceee6a5e8d7bee91012ebe7fe44a559dc43a86a0",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5925,
+      "borderAlphaZero": true
+    },
+    "icon-roast-light.png": {
+      "sha256": "8978d2c4376e714b12f3a29cb8a03092ab1168ade3289ca09e290eddce8714e4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7548,
+      "borderAlphaZero": true
+    },
+    "icon-roast-medium.png": {
+      "sha256": "3d5c2c67a37b888cfa8cf1ba7df33c1b55000986997c8febe74d5e1db083a9bb",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7559,
+      "borderAlphaZero": true
+    },
+    "icon-roast-dark.png": {
+      "sha256": "9e7bab7c83267481451719f0c11a3ae9ac2d8eaea9d0d167c64665ae92e6ecd9",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7585,
+      "borderAlphaZero": true
+    },
+    "icon-proc-washed.png": {
+      "sha256": "3966f8aea7cb2095b71720fa7e23b8ac7e4fc4cf4db8c8bd5614d654587d51cc",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5119,
+      "borderAlphaZero": true
+    },
+    "icon-proc-natural.png": {
+      "sha256": "53065e9a5520efdc8db155bcf4022c383e53cd561cb2137d5202dfaa367c74e3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4284,
+      "borderAlphaZero": true
+    },
+    "icon-proc-honey.png": {
+      "sha256": "820256407ecfd3fe3597eeb9f3d068065e596f2ae1289e6c34f023f5a6641778",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5263,
+      "borderAlphaZero": true
+    },
+    "icon-proc-anaerobic.png": {
+      "sha256": "8b4452a2fb4e55e35ec92db0039d94cba2962047518ce0ff622a9ce6f937feda",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4847,
+      "borderAlphaZero": true
+    },
+    "icon-elev-low.png": {
+      "sha256": "3461024df3715e095040dda64ccd7658884751a1d7b8efb9f92b88e573d2c655",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5603,
+      "borderAlphaZero": true
+    },
+    "icon-elev-mid.png": {
+      "sha256": "282aa5bec9644512db5f12605553b0ee185267c719e54da9fe8e1d11013c7a81",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5339,
+      "borderAlphaZero": true
+    },
+    "icon-elev-high.png": {
+      "sha256": "b58ce1abe6ff19050990a3cdb358dbb9fd9b2375f61a3d27c25e8507d6aa9cff",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5496,
+      "borderAlphaZero": true
+    },
+    "icon-blend-mix.png": {
+      "sha256": "90f34d3f4503cd255a65d2fc7eede38788ecda13ed4adca7503ccb79b78c65ce",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4163,
+      "borderAlphaZero": true
+    },
+    "icon-origin-globe.png": {
+      "sha256": "c594d2953566aba2f421f6a1043af67d9996610d8c423cd0fa0b5c88d5fab1d4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8105,
+      "borderAlphaZero": true
+    },
+    "icon-varietal-leaf.png": {
+      "sha256": "b35be0badde3e2d29b8277709b4f7c66103de51aebc3288ab6b12b28527e3c3e",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5714,
+      "borderAlphaZero": true
+    },
+    "icon-decaf-leaf.png": {
+      "sha256": "7e7f906622e6974805fd6f2517021a6183a418adeecd30b313394ad47e137af9",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6455,
+      "borderAlphaZero": true
+    },
+    "icon-bag-help.png": {
+      "sha256": "92483449b68049e73e72fa88248920a2892768c555b48e56623bccb8fa56fcec",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6856,
+      "borderAlphaZero": true
+    },
+    "icon-cva-fragrance.png": {
+      "sha256": "e5e783fc8b2f93765e608e472c2214444199da016a7fb6bf22fffdd31d495a0f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4923,
+      "borderAlphaZero": true
+    },
+    "icon-cva-aroma.png": {
+      "sha256": "ead23128e4a3a92809bb82f1bb1835883677dc4f21565cb5aa6571cdcb46935e",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3923,
+      "borderAlphaZero": true
+    },
+    "icon-cva-flavor.png": {
+      "sha256": "0d49838e114503a639bb2d4042237891a1ddc949a82ba411fd34719feecb67f3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6395,
+      "borderAlphaZero": true
+    },
+    "icon-cva-aftertaste.png": {
+      "sha256": "0a4f20f67d53bced71de0f6cd0d7f74c19f874d3ff5ec1f3d7bfaf6ab510b7e4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4964,
+      "borderAlphaZero": true
+    },
+    "icon-cva-acidity.png": {
+      "sha256": "298631d558efe0177c6662dcc08d30056680efc8f3bcf2f3c0cfb1e028eeedd2",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6451,
+      "borderAlphaZero": true
+    },
+    "icon-cva-sweetness.png": {
+      "sha256": "76f85a285dd4a1677be5b9ba336f7ea91ce312f9a5d1fba0dfc6e47d2105736d",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5040,
+      "borderAlphaZero": true
+    },
+    "icon-cva-body.png": {
+      "sha256": "31657a96d01b543a7f768a514c0d7b57144029f8a50ce53dfb03ffe8a36f7a80",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3378,
+      "borderAlphaZero": true
+    },
+    "icon-cva-cool-retaste.png": {
+      "sha256": "3a429763c15751034959e77b33466b974f85f9c3d21aa174c949f264966f4e2a",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6895,
+      "borderAlphaZero": true
+    },
+    "icon-fix-sour.png": {
+      "sha256": "4feacadb58148a95c58fc3cf3c4f49c467f85e8b021942eb1f496582728bb916",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5790,
+      "borderAlphaZero": true
+    },
+    "icon-fix-bitter.png": {
+      "sha256": "934f54e23810239171e19a8642d9cf5bb52e59f2bbcdd18026213530399947e3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3728,
+      "borderAlphaZero": true
+    },
+    "icon-fix-uneven.png": {
+      "sha256": "cb2df017b8e7c80fa8c221f4bbad43df0b6ca66b528497a53030ff45d551215c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5996,
+      "borderAlphaZero": true
+    },
+    "icon-fix-weak.png": {
+      "sha256": "261be5593604c584d972c39dde6ef9fd4ef4eb74ab9a6e5f871aa55921775804",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7287,
+      "borderAlphaZero": true
+    },
+    "icon-fix-strong.png": {
+      "sha256": "e82589e739c24f03ad66a1376a4712d389c4f327915f52da1da523ab14e737ca",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7141,
+      "borderAlphaZero": true
+    },
+    "icon-fix-dry.png": {
+      "sha256": "a9851465c471a9499ac05581d370b4ceb72b79d525f63013c3cd1f56ba772a08",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6819,
+      "borderAlphaZero": true
+    },
+    "icon-fix-muddy.png": {
+      "sha256": "05748d545cd99c8fd66c671cf695c8014481edcdfe663abf202d7fac13cff2f1",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7328,
+      "borderAlphaZero": true
+    },
+    "icon-fix-dialed.png": {
+      "sha256": "9e8f1c25c7dbff6acbaf53b004309603f806410021e418e8ad51d0c463a3af78",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5923,
+      "borderAlphaZero": true
+    },
+    "icon-drink-latte.png": {
+      "sha256": "719d0f090b2559da41002dac22dc4363882979ee6c4a7b83bbda5ef7014c0341",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6116,
+      "borderAlphaZero": true
+    },
+    "icon-drink-iced-latte.png": {
+      "sha256": "01a8e8ff89a53ba69b09c0c6a83a7931df030cb4f8cab97457fb901230a570a1",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5544,
+      "borderAlphaZero": true
+    },
+    "icon-drink-cappuccino.png": {
+      "sha256": "658f24c52599a50f03fa456d0780aaa472b59ef744fdfec3cb2178e4ea0d0d3b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6102,
+      "borderAlphaZero": true
+    },
+    "icon-drink-cortado.png": {
+      "sha256": "2ae4fbdfb131b9a7b6006cbe678827e6cc5d9b06f16ced19b27a793d26462d00",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6710,
+      "borderAlphaZero": true
+    },
+    "icon-drink-flatwhite.png": {
+      "sha256": "d33d772739696bae537c49b4f990e7892a45ff7434c4713fb57e7477349ecae9",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7141,
+      "borderAlphaZero": true
+    },
+    "icon-drink-americano.png": {
+      "sha256": "9c44c26f7823c6d799a3e9c73a089c1db91bf79f15de1e05c444eee36134352b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7670,
+      "borderAlphaZero": true
+    },
+    "icon-drink-mocha.png": {
+      "sha256": "278328cb2268e81db32d57c5c284ce9d1ac4ef11d82fe87c5a650f1bb3ea154f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5312,
+      "borderAlphaZero": true
+    },
+    "icon-drink-macchiato.png": {
+      "sha256": "42014b5043216ca692a9cea45b4f82eb3bd0eb43d86952a586cd99c8af8c65b2",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6975,
+      "borderAlphaZero": true
+    },
+    "icon-drink-pourover.png": {
+      "sha256": "bd2b2da3b4eb4a96f34415a6862cd5ff2d3e0d5f0bc635a26ddd2e854d212e4a",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5833,
+      "borderAlphaZero": true
+    },
+    "icon-drink-nitro.png": {
+      "sha256": "9344dbcf0da17e7552eb3592767a66c1aca589fcdab8cfdc41e966fd0e3c609b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4358,
+      "borderAlphaZero": true
+    },
+    "icon-drink-affogato.png": {
+      "sha256": "1e27583921b44c28f49e3e05d17a297de03da90deb6da83fb72920ee5524fc2e",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4117,
+      "borderAlphaZero": true
+    },
+    "icon-drink-signature.png": {
+      "sha256": "b42bacd50388ebb11cbce148cb651dc0af215edf393be4b42dc6afcb568f1836",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5435,
+      "borderAlphaZero": true
+    },
+    "icon-drink-matcha.png": {
+      "sha256": "fb7bd484d5478a13f064bff7874b98827f4aac8be43a93ebfcc84bbbf57f00f4",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6737,
+      "borderAlphaZero": true
+    },
+    "icon-drink-chai.png": {
+      "sha256": "5199473adce54f8c2d1428e040e2d98e0f21dca803673bcca15ad89f8e4b78a0",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6370,
+      "borderAlphaZero": true
+    },
+    "icon-drink-hotchoc.png": {
+      "sha256": "552bc13b0ca06ffc7cf2c7ab702f6a9607855027d788c54f8dced64f4a3f0163",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 8056,
+      "borderAlphaZero": true
+    },
+    "icon-drink-tea.png": {
+      "sha256": "261d7b25a537beaae155f9b495f71b2a10ae93e808cf8d7f26e39bedf70653cc",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5382,
+      "borderAlphaZero": true
+    },
+    "icon-learn-grown.png": {
+      "sha256": "dc90d7369b6f968671c7ffded83d752b81bcb5217ec9e18a5e7c4d3e265cfb56",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7193,
+      "borderAlphaZero": true
+    },
+    "icon-learn-picked.png": {
+      "sha256": "c4fda1bce9dd2780f7c473ba13b4f9fb08aa313158a8616efd5812dd7e0f36d2",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7210,
+      "borderAlphaZero": true
+    },
+    "icon-learn-roasted.png": {
+      "sha256": "268fa91b092738187d61965516018650f17ce9152df4407f5f1f21671bfcf004",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 3963,
+      "borderAlphaZero": true
+    },
+    "icon-learn-rested.png": {
+      "sha256": "b35f3be60adc61c373953294673de0eb7f71e008319a8ef039d10d7be39aea55",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7098,
+      "borderAlphaZero": true
+    },
+    "icon-learn-water-chem.png": {
+      "sha256": "7ff22269851322d107b23b21e5fac64c0a2ca2c9b59d2c85a1570a18c9f15855",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5199,
+      "borderAlphaZero": true
+    },
+    "icon-learn-refract.png": {
+      "sha256": "2bd1ce76f37b329a8ed0e66847d0517bca49d38e622bfc362138dd01dfde3a57",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5394,
+      "borderAlphaZero": true
+    },
+    "icon-learn-myth.png": {
+      "sha256": "86d0a951716df790216da049aa05887dc731d64a28b48d2977c49c7d5519894f",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6188,
+      "borderAlphaZero": true
+    },
+    "icon-learn-saline.png": {
+      "sha256": "9cec470efd03f3851f2b9cbcccf91dcd68b79dc21e0ffda9055a5a82ef98cb6e",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4061,
+      "borderAlphaZero": true
+    },
+    "icon-time-morning.png": {
+      "sha256": "638800ed4312abde4320fb6c1f116a165cb3ef93007e63d522aabb678af6b484",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5966,
+      "borderAlphaZero": true
+    },
+    "icon-time-afternoon.png": {
+      "sha256": "c5341480bcfc8d985bd61e0fd5785f441abf28b76f51698eebf8ca08bcb58c3b",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6759,
+      "borderAlphaZero": true
+    },
+    "icon-time-night.png": {
+      "sha256": "c4a53c165c675711ece207089b5ad50576a93e8df80b7a008f9eebef44fda3c7",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5603,
+      "borderAlphaZero": true
+    },
+    "icon-bean-star.png": {
+      "sha256": "14ad3198c87a4df85508d9ea73e627155447a297c7522e3d1977c837ba9862b3",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 7614,
+      "borderAlphaZero": true
+    },
+    "icon-verdict-love.png": {
+      "sha256": "f3e21983b0de6b1cd948b910e5e73552f987bc96962ca6b14cc448d69583aba1",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 6373,
+      "borderAlphaZero": true
+    },
+    "icon-verdict-meh.png": {
+      "sha256": "66f2ad8f07d0f55756ec0cdda27ee0da00e1356e4b4d6d96b069a4f4c8b6c99c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 5389,
+      "borderAlphaZero": true
+    },
+    "icon-verdict-nope.png": {
+      "sha256": "5aad5f7822b0ea90b0be350c84980f3bf240b6d104c9b343e99f83171d36c95c",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4883,
+      "borderAlphaZero": true
+    },
+    "icon-clone-home.png": {
+      "sha256": "d3948693f3c6bd095b05ec7ef800d3ed4ca1832c65db7c84d3f63111c39d1fd6",
+      "width": 128,
+      "height": 128,
+      "opaquePixels": 4762,
+      "borderAlphaZero": true
+    }
+  }
+}

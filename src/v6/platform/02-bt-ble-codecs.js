@@ -299,13 +299,17 @@
       pr.grindStep === 0xFE ||
       (pr.grindStep == null && o.wholeBean !== true && pr.wholeBean !== true)
     );
+    const isOriginal = pr.model === 'original' || pr.model === 'xbloom-original';
+    const maxGrindStep = isOriginal ? 30 : 80;
+    const rawStep = pr.grindStep != null ? +pr.grindStep : (isOriginal ? 18 : 45);
+    const rawRpm = pr.grindRpm != null ? +pr.grindRpm : (pr.rpm != null ? +pr.rpm : 90);
     const doseByte = Math.max(8, Math.min(25, Math.round(+pr.doseG || 15))) & 0xFF;
     const ratioX10 = Math.max(80, Math.min(250, Math.round((+pr.ratio || 16) * 10))) & 0xFF;
     const opcode = preGround ? 0x44 : 0x41;
-    const grindByte = preGround ? 0xFE : (Math.max(1, Math.min(80, Math.round(+pr.grindStep || 45))) & 0xFF);
+    const grindByte = preGround ? 0xFE : (Math.max(1, Math.min(maxGrindStep, Math.round(rawStep))) & 0xFF);
     const rpmByte = preGround
       ? 0x00
-      : (pr.model === 'original' ? 85 : (Math.max(60, Math.min(120, Math.round((+pr.grindRpm || 90) / 10) * 10)) & 0xFF));
+      : (isOriginal ? 85 : (Math.max(60, Math.min(120, Math.round(rawRpm / 10) * 10)) & 0xFF));
     const shakeLocked = !!(pr.agitationLockedOff || pr.vessel === 'third_party');
 
     const rawPours = Array.isArray(pr.pours) && pr.pours.length
@@ -317,22 +321,34 @@
       const p = rawPours[pi] || {};
       let rem = Math.max(1, Math.round(+p.volumeMl || 30));
       const tVal = p.temp != null ? p.temp : p.temperature;
-      const tByte = (tVal === 'RT' || tVal === 0)
+      const tByte = (tVal === 'RT' || tVal === 0 || String(tVal) === '0')
         ? 0
-        : (tVal === 'BP' || +tVal >= 100)
+        : (tVal === 'BP' || +tVal >= 95.5)
           ? 100
-          : Math.max(40, Math.min(99, Math.round(+tVal || 93)));
-      const patCode = p.pattern === 'center' ? 1 : p.pattern === 'circular' ? 2 : 3;
+          : Math.max(40, Math.min(95, Math.round(+tVal || 93)));
+      const patCode = p.pattern === 'center' ? 1 : (p.pattern === 'circular' || p.pattern === 'river') ? 2 : 3;
       const flowCode = Math.max(25, Math.min(40, Math.round((+p.flowRateMls || 3.3) * 10)));
       const pauseB = Math.max(0, Math.min(120, Math.round(+p.pauseS || 0)));
       const agitB = shakeLocked ? 0 : ({ none:0, before:1, after:2, both:3 }[p.agitation] || 0);
 
-      while (rem > 127 && segs.length < 11){
+      const reserveTail = Math.min(Math.max(0, rawPours.length - 1 - pi), 11);
+      const maxBeforeTail = Math.max(1, 12 - reserveTail);
+      while (rem > 127 && segs.length < (maxBeforeTail - 1)){
         segs.push([127, tByte, patCode, flowCode, 0, 0]);
         rem -= 127;
       }
       if (segs.length < 12){
-        segs.push([Math.min(127, rem), tByte, patCode, flowCode, pauseB, agitB]);
+        const put = Math.min(127, rem);
+        segs.push([put, tByte, patCode, flowCode, pauseB, agitB]);
+        rem -= put;
+      }
+      /* Preserve remaining volume in earlier segments with <127 headroom if near the 12-segment hardware ceiling */
+      for (let si = segs.length - 1; rem > 0 && si >= 0; si--){
+        if (segs[si][0] < 127){
+          const add = Math.min(127 - segs[si][0], rem);
+          segs[si][0] += add;
+          rem -= add;
+        }
       }
     }
 

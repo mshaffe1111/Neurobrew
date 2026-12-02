@@ -1,0 +1,359 @@
+// Tier 5: Adversarial White-Box Regression Suite (T5-01..T5-06)
+// Covers M6 Phase 2 Hardening Gaps 1–5 + Final Round 2 fixes across blend Mix persistence, saved 3-bag blend reload & Step 1 CTA lock preservation,
+// xBloom -> Espresso grinder restoration, v8.0.0 version check, 3D sprite / dead-widget cleanup, and Step 3/4 xBloom BP/RT temperature sync.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  assertBooted, assertBrewStep, assertNoBannedLegacyWidgets, assertNoRuntimeErrors,
+  assertZeroAlphaHalos, assertZeroOverflow, advanceBrewStep, bootV8, clickByText,
+  clickSelector, evalFn, fillInput, fillStep1Beans, navigateV8Tab, openBrewFlow,
+  openMenuSection, readVisibleBodyText, selectOption, selectStep2Gear, sleep, VIEWPORTS
+} from './helpers.mjs';
+
+function makeCase(id, feature, name, run) {
+  return { id, tier: 5, feature, name, run };
+}
+
+export function getTier5Tests(ctx) {
+  const { viewports, repoRoot } = ctx;
+  const mobileVp = viewports.find((v) => v.key === '390x844') || VIEWPORTS[0];
+
+  return [
+    makeCase('T5-01', 'F03,F14', 'Step 1 +Mix preserves Bag 2+ on Bag 1 saved load & routes Quick Bag Pills to activeBagIdx >= 1', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await evalFn(page, () => {
+          window.BTStorage.upsertCoffeeVaultRecord({
+            coffee_id: 'cf_t5_alpha',
+            name: 'Alpha Eth',
+            roaster: 'Sey',
+            roast: 'light',
+            process: 'washed',
+            origin: 'Ethiopia'
+          }, { method: 'v60' });
+          window.BTStorage.upsertCoffeeVaultRecord({
+            coffee_id: 'cf_t5_beta',
+            name: 'Beta Col',
+            roaster: 'Onyx',
+            roast: 'medium-light',
+            process: 'natural',
+            origin: 'Colombia'
+          }, { method: 'v60' });
+        });
+        await page.reload();
+        await assertBooted(page);
+        await openBrewFlow(page);
+
+        // Part A: Enable + Mix on Bag 1, load Alpha Eth from #bt-step1-saved-select -> must keep isBlend === true
+        await clickSelector(page, '#bt-step1-mix-toggle-btn');
+        await clickSelector(page, '[data-bag-tab="0"]');
+        await selectOption(page, '#bt-step1-saved-select', 'Alpha Eth');
+        await sleep(140);
+        const afterBag1 = await evalFn(page, () => {
+          const c = window.BTShell.app.coffee;
+          return {
+            isBlend: c.isBlend === true,
+            name: c.name,
+            comps: (c.blendComponents || []).map((x) => x.name),
+            mixCardOpen: Boolean(document.getElementById('bt-step1-coffee-b-card'))
+          };
+        });
+        assert.equal(afterBag1.isBlend, true, `Bag 1 saved load wiped +Mix mode: ${JSON.stringify(afterBag1)}`);
+        assert.equal(afterBag1.mixCardOpen, true, 'Mix workbench card disappeared after Bag 1 saved load');
+        assert.equal(afterBag1.comps[0], 'Alpha Eth', `Expected Bag 1 Alpha Eth, got ${JSON.stringify(afterBag1)}`);
+
+        // Part B: Switch to Bag 2 tab and click Quick Bag Pill "Beta Col" -> must preserve Bag 1 and update Bag 2
+        await clickSelector(page, '[data-bag-tab="1"]');
+        await clickByText(page, /Beta Col/i, { rootSelector: '.bt-ce-quick-bags-row' });
+        await sleep(140);
+        const afterBag2 = await evalFn(page, () => {
+          const c = window.BTShell.app.coffee;
+          return {
+            isBlend: c.isBlend === true,
+            name: c.name,
+            comps: (c.blendComponents || []).map((x) => x.name)
+          };
+        });
+        assert.equal(afterBag2.isBlend, true, `Quick Bag Pill exited +Mix mode: ${JSON.stringify(afterBag2)}`);
+        assert.equal(afterBag2.comps[0], 'Alpha Eth', `Quick Bag Pill on Bag 2 overwrote Bag 1: ${JSON.stringify(afterBag2)}`);
+        assert.equal(afterBag2.comps[1], 'Beta Col', `Quick Bag Pill on Bag 2 did not set Bag 2: ${JSON.stringify(afterBag2)}`);
+        await assertZeroOverflow(page, 'T5-01');
+        assertNoRuntimeErrors(page, 'T5-01');
+      })
+    ),
+
+    makeCase('T5-02', 'F03,F14,F16,F19', 'Saved 3-bag blend reload preserves blendComponents[0..2], single title on Step 3 & dynamic Bag N Vault labels', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await evalFn(page, () => {
+          window.BTStorage.upsertCoffeeVaultRecord({
+            coffee_id: 'cf_t5_helper',
+            name: 'Helper Single',
+            roaster: 'Heart',
+            roast: 'light',
+            process: 'washed'
+          }, { method: 'v60' });
+        });
+        await page.reload();
+        await assertBooted(page);
+        await openBrewFlow(page);
+
+        // Create 3-bag blend: TriA + TriB + TriC
+        await fillStep1Beans(page, { name: 'TriA', roast: 'Light', process: 'Washed' });
+        await clickSelector(page, '#bt-step1-mix-toggle-btn');
+        await clickSelector(page, '[data-bag-tab="1"]');
+        await fillInput(page, '#bt-step1-coffee-b-name', 'TriB');
+        await clickSelector(page, '#bt-step1-mix-add-bag-btn');
+        await clickSelector(page, '[data-bag-tab="2"]');
+
+        // Verify Vault picker when targeting Bag 3 shows "Pick Bag 3" / "Use as Bag 3" (never hardcoded Coffee B)
+        await clickSelector(page, '#bt-step1-pick-bag-b-btn');
+        await sleep(160);
+        const vaultTxt = await evalFn(page, () => (document.getElementById('bt-my-coffees-vault')?.innerText || '').replace(/\s+/g, ' '));
+        assert.match(vaultTxt, /Pick Bag 3/i, `Vault picker missing "Pick Bag 3" header: ${vaultTxt.slice(0, 200)}`);
+        assert.match(vaultTxt, /Use as Bag 3/i, `Vault picker missing "Use as Bag 3" button: ${vaultTxt.slice(0, 200)}`);
+        assert.doesNotMatch(vaultTxt, /Coffee B/i, `Vault picker still hardcoded "Coffee B" on Bag 3: ${vaultTxt.slice(0, 200)}`);
+        await clickByText(page, /^Back$/i, { rootSelector: '#bt-my-coffees-vault, #sheet' });
+        await sleep(120);
+
+        await fillInput(page, '#bt-step1-mix-bag-name-2', 'TriC');
+        await advanceBrewStep(page, 2);
+        await advanceBrewStep(page, 3);
+        await advanceBrewStep(page, 4);
+        await advanceBrewStep(page, 5);
+        await clickByText(page, /Just Right/i, { rootSelector: '#mount' });
+        await advanceBrewStep(page, 6);
+        await clickByText(page, /Lock.*Golden/i, { rootSelector: '#mount' });
+        await sleep(150);
+
+        // Reload cold and re-select the saved 3-bag blend from #bt-step1-saved-select
+        await page.reload();
+        await assertBooted(page);
+        await openBrewFlow(page);
+        await selectOption(page, '#bt-step1-saved-select', /TriA \+ TriB \+ TriC Blend/i);
+        await sleep(160);
+
+        const reloaded = await evalFn(page, () => {
+          const c = window.BTShell.app.coffee;
+          return {
+            isBlend: c.isBlend === true,
+            name: c.name,
+            comps: (c.blendComponents || []).map((x) => x.name),
+            recipeLocked: window.BTShell.app.recipeLocked === true,
+            attempt: Number(window.BTShell.app.attempt || 0)
+          };
+        });
+        assert.equal(reloaded.isBlend, true, `Reloaded saved blend lost isBlend: ${JSON.stringify(reloaded)}`);
+        assert.equal(reloaded.comps.length, 3, `Expected 3 blend components, got ${JSON.stringify(reloaded)}`);
+        assert.deepEqual(reloaded.comps, ['TriA', 'TriB', 'TriC'], `Corrupted blendComponents[0..2]: ${JSON.stringify(reloaded)}`);
+        assert.equal(reloaded.recipeLocked, true, `Reloaded saved blend did not restore recipeLocked: ${JSON.stringify(reloaded)}`);
+
+        // Click Step 1 Primary CTA (#bt-ce-sticky-cta .bt-ce-cta-primary) -> must preserve recipeLocked & attempt
+        await clickSelector(page, '#bt-ce-sticky-cta .bt-ce-cta-primary');
+        await sleep(160);
+        await assertBrewStep(page, 2);
+        const afterPrimaryCta = await evalFn(page, () => ({
+          recipeLocked: window.BTShell.app.recipeLocked === true,
+          attempt: Number(window.BTShell.app.attempt || 0),
+          name: window.BTShell.app.coffee.name,
+          comps: (window.BTShell.app.coffee.blendComponents || []).map((x) => x.name)
+        }));
+        assert.equal(afterPrimaryCta.recipeLocked, true, `Step 1 primary CTA wiped Golden Lock on reloaded blend: ${JSON.stringify(afterPrimaryCta)}`);
+        assert.equal(afterPrimaryCta.attempt, reloaded.attempt, `Step 1 primary CTA wiped attempt on reloaded blend: ${JSON.stringify(afterPrimaryCta)}`);
+
+        await advanceBrewStep(page, 3);
+        const step3Info = await evalFn(page, () => ({
+          name: window.BTShell.app.coffee.name,
+          comps: (window.BTShell.app.coffee.blendComponents || []).map((x) => x.name),
+          recipeLocked: window.BTShell.app.recipeLocked === true,
+          bodyTxt: (document.getElementById('mount')?.innerText || '').replace(/\s+/g, ' ')
+        }));
+        assert.equal(step3Info.name, 'TriA + TriB + TriC Blend', `Double-concatenated blend title: ${step3Info.name}`);
+        assert.deepEqual(step3Info.comps, ['TriA', 'TriB', 'TriC'], `Step 3 corrupted comps: ${JSON.stringify(step3Info.comps)}`);
+        assert.equal(step3Info.recipeLocked, true, `Step 3 lost recipeLocked on reloaded blend: ${JSON.stringify(step3Info)}`);
+        assert.doesNotMatch(step3Info.bodyTxt, /Blend\s*\+\s*TriB/i, `Step 3 rendered double-concatenated blend text: ${step3Info.bodyTxt.slice(0, 260)}`);
+        assertNoRuntimeErrors(page, 'T5-02');
+      })
+    ),
+
+    makeCase('T5-03', 'F02,F06,F15,F16', 'Switching brewer away from xBloom to Espresso restores external grinder (never sticks on xBloom Studio)', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await openBrewFlow(page);
+        await fillStep1Beans(page, { name: 'Switch Check Lot', roast: 'Light', process: 'Washed' });
+        await advanceBrewStep(page, 2);
+
+        // Start on an external grinder, switch to xBloom + xBloom Studio, verify Step 3 uses xBloom Studio
+        await selectStep2Gear(page, { grinder: 'Fellow Ode Gen 2' });
+        await selectStep2Gear(page, { brewer: /xBloom/i, grinder: 'xBloom Studio' });
+        await advanceBrewStep(page, 3);
+        const xbState = await evalFn(page, () => ({
+          method: window.BTShell.app.brew.method,
+          grinderKey: window.BTShell.app.brew.grinderKey,
+          gearGrinderKey: window.BTShell.app.prefs?.gear?.grinderKey || ''
+        }));
+        assert.equal(xbState.method, 'xbloom');
+        assert.equal(xbState.grinderKey, 'xbloom-studio');
+
+        // Go back to Step 2 and switch brewer to Espresso -> must restore external grinder (Fellow Ode Gen 2 or Comandante C40)
+        await clickByText(page, /Gear/i, { rootSelector: '#bt-trail-bar, .bt-trail-bar, nav' });
+        await assertBrewStep(page, 2);
+        await clickSelector(page, '[data-brewer-key="espresso"]');
+        await sleep(160);
+        const espState = await evalFn(page, () => ({
+          method: window.BTShell.app.brew.method,
+          grinderKey: window.BTShell.app.brew.grinderKey,
+          gearGrinderKey: window.BTShell.app.prefs?.gear?.grinderKey || '',
+          selectVal: document.getElementById('bt-step2-grinder-select')?.value || ''
+        }));
+        assert.equal(espState.method, 'espresso');
+        assert.notEqual(espState.grinderKey, 'xbloom-studio', `Espresso stuck on xbloom-studio: ${JSON.stringify(espState)}`);
+        assert.notEqual(espState.grinderKey, 'xbloom-original', `Espresso stuck on xbloom-original: ${JSON.stringify(espState)}`);
+        assert.equal(espState.gearGrinderKey, espState.grinderKey, `prefs.gear.grinderKey out of sync: ${JSON.stringify(espState)}`);
+        assert.equal(espState.selectVal, espState.grinderKey, `Grinder <select> UI did not update: ${JSON.stringify(espState)}`);
+
+        await advanceBrewStep(page, 3);
+        const s3Txt = await readVisibleBodyText(page);
+        assert.doesNotMatch(s3Txt, /xBloom Studio/i, `Espresso Step 3 rendered xBloom Studio grinder: ${s3Txt.slice(0, 240)}`);
+        assertNoRuntimeErrors(page, 'T5-03');
+      })
+    ),
+
+    makeCase('T5-04', 'F10', 'Menu -> Check for Updates reports v8.0.0 matching version.json & meta[name="bt-build"] without reload', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        const verPath = path.join(repoRoot, 'version.json');
+        assert.ok(fs.existsSync(verPath), 'Missing version.json at repo root');
+        const ver = JSON.parse(fs.readFileSync(verPath, 'utf8'));
+        assert.equal(ver.version, '8.0.0', `Expected version.json version === "8.0.0", got "${ver.version}"`);
+
+        const metaBuild = await evalFn(page, () => {
+          window.__btT5Alive = 'alive';
+          return document.querySelector('meta[name="bt-build"]')?.getAttribute('content') || '';
+        });
+        assert.equal(metaBuild, ver.build, `meta[name="bt-build"] (${metaBuild}) !== version.json build (${ver.build})`);
+
+        await openMenuSection(page, /Check for Updates/i);
+        await sleep(350);
+        const txt = await readVisibleBodyText(page);
+        assert.match(txt, /UP TO DATE/i, `Expected UP TO DATE status, got: ${txt.slice(0, 220)}`);
+        assert.ok(txt.includes('v8.0.0'), `Expected v8.0.0 in update status, got: ${txt.slice(0, 220)}`);
+        assert.ok(txt.includes(String(ver.build)), `Expected build id ${ver.build} in update status`);
+        assert.doesNotMatch(txt, /v7\.6\.0/i, `Stale v7.6.0 found in update status: ${txt.slice(0, 220)}`);
+        const alive = await evalFn(page, () => window.__btT5Alive);
+        assert.equal(alive, 'alive', 'Page reloaded unexpectedly during Check for Updates');
+        assertNoRuntimeErrors(page, 'T5-04');
+      })
+    ),
+
+    makeCase('T5-05', 'F12,F22', 'Dead ck.vernierPill removed & cherry-washed / omni-nir resolve to 3D icons/v8/*.png sprites', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await assertNoBannedLegacyWidgets(page);
+        const spriteCheck = await evalFn(page, () => {
+          const ckHasVernier = !!(window.BTChartKit && typeof window.BTChartKit.vernierPill === 'function');
+          const cwEl = window.BTIcons && window.BTIcons.el ? window.BTIcons.el('cherry-washed', { size: 20 }) : null;
+          const onEl = window.BTIcons && window.BTIcons.el ? window.BTIcons.el('omni-nir', { size: 20 }) : null;
+          const drum = window.BTBrewCellarShared && typeof window.BTBrewCellarShared.makeVernierOrDrum === 'function'
+            ? window.BTBrewCellarShared.makeVernierOrDrum({ label: 'Test', value: 12, min: 1, max: 30, step: 1 })
+            : null;
+          return {
+            ckHasVernier,
+            cwTag: cwEl ? cwEl.tagName : '',
+            cwSrc: cwEl ? (cwEl.getAttribute('src') || '') : '',
+            onTag: onEl ? onEl.tagName : '',
+            onSrc: onEl ? (onEl.getAttribute('src') || '') : '',
+            drumTag: drum ? drum.tagName : ''
+          };
+        });
+        assert.equal(spriteCheck.ckHasVernier, false, 'BTChartKit.vernierPill still defined');
+        assert.equal(spriteCheck.cwTag, 'IMG', `cherry-washed did not render <img>: ${JSON.stringify(spriteCheck)}`);
+        assert.match(spriteCheck.cwSrc, /icons\/v8\/icon-proc-washed\.png/i);
+        assert.equal(spriteCheck.onTag, 'IMG', `omni-nir did not render <img>: ${JSON.stringify(spriteCheck)}`);
+        assert.match(spriteCheck.onSrc, /icons\/v8\/icon-hardware-ble\.png/i);
+        assert.ok(spriteCheck.drumTag, 'makeVernierOrDrum fallback did not return a DOM node');
+
+        // Open Menu -> Hardware to verify DiFluid Omni renders 3D icon-hardware-ble.png cleanly with zero halos
+        await openMenuSection(page, /Hardware/i);
+        await sleep(180);
+        const omniImgCount = await evalFn(page, () =>
+          document.querySelectorAll('img[src*="icon-hardware-ble.png"]').length
+        );
+        assert.ok(omniImgCount >= 1, 'Menu -> Hardware did not render 3D icon-hardware-ble.png for DiFluid Omni');
+        await assertZeroAlphaHalos(page);
+        assertNoRuntimeErrors(page, 'T5-05');
+      })
+    ),
+
+    makeCase('T5-06', 'F06,F16,F17', 'Step 3 xBloom Cockpit Pour-by-Pour Table decodes BP/RT cleanly and syncs 1:1 with Step 4 Timer', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await openBrewFlow(page);
+        await fillStep1Beans(page, { name: 'Light Eth BP', roast: 'Light', process: 'Washed' });
+        await advanceBrewStep(page, 2);
+        await selectStep2Gear(page, { brewer: /xBloom/i, grinder: 'xBloom Studio' });
+        await advanceBrewStep(page, 3);
+
+        // Verify Step 3 Pour 1 decodes 'BP' as 212 °F (or 100 °C), never 199 °F (93 °C)
+        const beforeStep = await evalFn(page, () => {
+          const xb = window.BTShell.app.brew?.xbloomProfile;
+          const row0 = document.querySelector('#bt-xbloom-pour-table [data-xb-pour-idx="0"]');
+          return {
+            rawTemp0: xb && xb.pours && xb.pours[0] ? xb.pours[0].temp : null,
+            row0Text: row0 ? row0.innerText.replace(/\s+/g, ' ').trim() : '',
+            tempUnit: (window.BTShell.app.prefs && window.BTShell.app.prefs.tempUnit) || 'F'
+          };
+        });
+        assert.equal(beforeStep.rawTemp0, 'BP', `Expected Light/Washed xBloom Pour 1 raw temp 'BP', got ${JSON.stringify(beforeStep)}`);
+        assert.doesNotMatch(beforeStep.row0Text, /199\s*°?F|93\s*°?C/i, `Step 3 Pour 1 misread 'BP' as 93°C/199°F: ${beforeStep.row0Text}`);
+        if (beforeStep.tempUnit === 'C') {
+          assert.match(beforeStep.row0Text, /100\s*°?C/i, `Expected 100 °C on Step 3 Pour 1, got: ${beforeStep.row0Text}`);
+        } else {
+          assert.match(beforeStep.row0Text, /212\s*°?F/i, `Expected 212 °F on Step 3 Pour 1, got: ${beforeStep.row0Text}`);
+        }
+
+        // Verify Step 4 Timer shows 1:1 212°F / 100°C before editing
+        await advanceBrewStep(page, 4);
+        const step4SyncBefore = await evalFn(page, () => ({
+          syncBar: (document.getElementById('bt-timer-xbloom-sync')?.innerText || '').replace(/\s+/g, ' ').trim(),
+          activeStep: (document.getElementById('bt-timer-active-step')?.innerText || document.getElementById('mount')?.innerText || '').replace(/\s+/g, ' ').trim()
+        }));
+        assert.match(step4SyncBefore.syncBar, /212\s*°?F|100\s*°?C/i, `Step 4 xBloom sync bar did not display 212°F/100°C for BP: ${step4SyncBefore.syncBar}`);
+        assert.match(step4SyncBefore.activeStep, /212\s*°?F|100\s*°?C/i, `Step 4 active step did not display 212°F/100°C for BP: ${step4SyncBefore.activeStep.slice(0, 220)}`);
+
+        // Return to Step 3 and click '-' on Pour 1 temp -> must step cleanly from 100°C (to 95°C or 99°C, never 92°C)
+        await clickByText(page, /Recipe/i, { rootSelector: '#bt-trail-bar, .bt-trail-bar, nav' });
+        await assertBrewStep(page, 3);
+        await clickSelector(page, '[data-xb-pour-idx="0"] [aria-label="Decrease pour 1 temp"]');
+        await sleep(160);
+        const afterMinus = await evalFn(page, () => {
+          const xb = window.BTShell.app.brew?.xbloomProfile;
+          const row0 = document.querySelector('#bt-xbloom-pour-table [data-xb-pour-idx="0"]');
+          return {
+            rawTemp0: xb && xb.pours && xb.pours[0] ? xb.pours[0].temp : null,
+            brewTempC: window.BTShell.app.brew?.tempC,
+            row0Text: row0 ? row0.innerText.replace(/\s+/g, ' ').trim() : ''
+          };
+        });
+        assert.ok(afterMinus.rawTemp0 === 95 || afterMinus.rawTemp0 === 99,
+          `Expected Pour 1 '-' from BP (100°C) to step cleanly to 95°C or 99°C (not 92°C): ${JSON.stringify(afterMinus)}`);
+        assert.doesNotMatch(afterMinus.row0Text, /198\s*°?F|92\s*°?C/i, `Pour 1 '-' dropped erroneously to 92°C/198°F: ${afterMinus.row0Text}`);
+
+        // Verify Step 3 Pour 1 temp matches Step 4 Timer temp 1:1 after '-' step
+        await advanceBrewStep(page, 4);
+        const step4SyncAfter = await evalFn(page, () => ({
+          syncBar: (document.getElementById('bt-timer-xbloom-sync')?.innerText || '').replace(/\s+/g, ' ').trim(),
+          bodyTxt: (document.getElementById('mount')?.innerText || '').replace(/\s+/g, ' ').trim()
+        }));
+        const expectedC = afterMinus.rawTemp0;
+        const expectedF = Math.round(expectedC * 9 / 5 + 32);
+        const expRegex = new RegExp(`(${expectedF}\\s*°?F|${expectedC}\\s*°?C)`, 'i');
+        assert.match(step4SyncAfter.syncBar, expRegex, `Step 4 sync bar did not match Step 3 Pour 1 temp (${expectedF}°F/${expectedC}°C): ${step4SyncAfter.syncBar}`);
+        assert.match(step4SyncAfter.bodyTxt, expRegex, `Step 4 body did not match Step 3 Pour 1 temp (${expectedF}°F/${expectedC}°C)`);
+        assertNoRuntimeErrors(page, 'T5-06');
+      })
+    )
+  ];
+}

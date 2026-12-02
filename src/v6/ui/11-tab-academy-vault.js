@@ -201,8 +201,7 @@
         'save-backup-center': renderSaveBackupCenterSheet,
         'data-vault': renderDataVaultSheet,
         'onboarding-tour': renderOnboardingTourSheet,
-        'about-charter': renderAboutCharterSheet,
-        'sca-cupping': renderScaCuppingSheet
+        'about-charter': renderAboutCharterSheet
       };
       shell.BTSheet.open({
         id: sheetKey,
@@ -232,6 +231,52 @@
   /* ==========================================================================
    * ACADEMY PERSISTENCE ('brew-and-cup-academy-v1') & EXACT BINOMIAL MATH
    * ========================================================================== */
+  function sanitizeCuppingTable(ct) {
+    if (!ct || typeof ct !== 'object') return null;
+    const letters = ['A', 'B', 'C', 'D', 'E'];
+    const rawBowls = Array.isArray(ct.bowls) ? ct.bowls : [];
+    const bowls = letters.map(function (ltr, i) {
+      const b = rawBowls[i] && typeof rawBowls[i] === 'object' ? rawBowls[i] : {};
+      const hRaw = Array.isArray(b.hVals) ? b.hVals : [];
+      const hVals = [];
+      let anyVal = false;
+      for (let k = 0; k < 8; k++) {
+        const v = hRaw[k];
+        if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) {
+          const clamped = clamp(Math.round(Number(v) * 4) / 4, 1, 9, 5);
+          hVals.push(clamped);
+          anyVal = true;
+        } else {
+          hVals.push(null);
+        }
+      }
+      const touched = !!(b.touched || anyVal);
+      let score = null;
+      if (touched && anyVal) {
+        const valid = hVals.filter(function (x) { return x != null; });
+        const avg = valid.reduce(function (acc, c) { return acc + c; }, 0) / valid.length;
+        score = +clamp(60 + ((avg - 1) / 8) * 40, 60, 100, 60).toFixed(2);
+      }
+      return {
+        idx: i,
+        num: i + 1,
+        letter: ltr,
+        coffee: typeof b.coffee === 'string' ? b.coffee.slice(0, 80) : '',
+        roaster: typeof b.roaster === 'string' ? b.roaster.slice(0, 80) : '',
+        notes: typeof b.notes === 'string' ? b.notes.slice(0, 240) : '',
+        hVals: hVals,
+        touched: touched,
+        score: score
+      };
+    });
+    const activeIdx = clamp(parseInt(ct.activeIdx, 10) || 0, 0, 4, 0);
+    const ml = Number(ct.bowlSizeMl);
+    const bowlSizeMl = (ml === 150 || ml === 200 || ml === 250) ? ml : 200;
+    const quickSca = !!ct.quickSca;
+    const hasData = bowls.some(function (b) { return b.touched || b.coffee || b.roaster || b.notes; }) || quickSca || bowlSizeMl !== 200 || activeIdx !== 0;
+    return hasData ? { activeIdx: activeIdx, bowlSizeMl: bowlSizeMl, quickSca: quickSca, bowls: bowls } : null;
+  }
+
   function defaultAcademyData() {
     return {
       bookmarkedIds: [],
@@ -249,7 +294,8 @@
         salamiRuns: 0,
         blindBowlsRuns: 0,
         lastPlayedAt: ''
-      }
+      },
+      cuppingTable: null
     };
   }
 
@@ -283,7 +329,8 @@
           salamiRuns: Math.max(0, parseInt(gh.salamiRuns, 10) || 0),
           blindBowlsRuns: Math.max(0, parseInt(gh.blindBowlsRuns, 10) || 0),
           lastPlayedAt: typeof gh.lastPlayedAt === 'string' ? gh.lastPlayedAt.slice(0, 32) : def.palateGymHistory.lastPlayedAt
-        }
+        },
+        cuppingTable: sanitizeCuppingTable(p.cuppingTable)
       };
     } catch (_) {
       return defaultAcademyData();
@@ -291,12 +338,15 @@
   }
 
   function writeAcademyState(next) {
+    const prev = readAcademyState();
+    const ctNext = (next && next.cuppingTable !== undefined) ? sanitizeCuppingTable(next.cuppingTable) : prev.cuppingTable;
     const clean = {
-      bookmarkedIds: Array.from(new Set(next.bookmarkedIds || [])),
-      completedModuleIds: Array.from(new Set(next.completedModuleIds || [])),
-      completedLessonIds: Array.from(new Set(next.completedLessonIds || [])),
-      quizPassedIds: Array.from(new Set(next.quizPassedIds || [])),
-      palateGymHistory: Object.assign(defaultAcademyData().palateGymHistory, next.palateGymHistory || {})
+      bookmarkedIds: Array.from(new Set((next && next.bookmarkedIds) || [])),
+      completedModuleIds: Array.from(new Set((next && next.completedModuleIds) || [])),
+      completedLessonIds: Array.from(new Set((next && next.completedLessonIds) || [])),
+      quizPassedIds: Array.from(new Set((next && next.quizPassedIds) || [])),
+      palateGymHistory: Object.assign(defaultAcademyData().palateGymHistory, (next && next.palateGymHistory) || {}),
+      cuppingTable: ctNext
     };
     clean.palateGymHistory.triangleTrials = clamp(parseInt(clean.palateGymHistory.triangleTrials, 10) || 0, 0, 10000, 0);
     clean.palateGymHistory.triangleCorrect = clamp(parseInt(clean.palateGymHistory.triangleCorrect, 10) || 0, 0, clean.palateGymHistory.triangleTrials, 0);
@@ -350,58 +400,6 @@
   }
 
   window.exactTriangleBinomialPValue = exactTriangleBinomialPValue;
-
-  /* Exact CVA 104-2024 Affective Formula: S = 0.65625 * sum8 + 52.75 - 2*u - 4*d (u + d <= 5) */
-  function clampBowlCupDefects(nonUniformRaw, defectiveRaw) {
-    const u = clamp(Math.floor(Number(nonUniformRaw) || 0), 0, 5, 0);
-    const d = clamp(Math.floor(Number(defectiveRaw) || 0), 0, Math.max(0, 5 - u), 0);
-    return { nonUniformCups: u, defectiveCups: d };
-  }
-
-  function computeCvaBowlScore(bowl) {
-    const def = clampBowlCupDefects(bowl && bowl.nonUniformCups, bowl && bowl.defectiveCups);
-    if (bowl && bowl.scoringMode === 'quick_sca' && Number.isFinite(Number(bowl.quickBaseSca))) {
-      const quickBase = clamp(Number(bowl.quickBaseSca), 50, 100, 85);
-      const rawQ = quickBase - 2 * def.nonUniformCups - 4 * def.defectiveCups;
-      return +(Math.round(clamp(rawQ, 0, 100, 85) * 4) / 4).toFixed(2);
-    }
-    const hArr = Array.isArray(bowl && bowl.hVals) && bowl.hVals.length === 8 ? bowl.hVals : [6, 6, 6, 6, 6, 6, 6, 6];
-    let sum8 = 0;
-    for (let i = 0; i < 8; i++) {
-      sum8 += Math.round(clamp(hArr[i], 1, 9, 6));
-    }
-    const raw = 0.65625 * sum8 + 52.75 - 2 * def.nonUniformCups - 4 * def.defectiveCups;
-    return +(Math.round(clamp(raw, 0, 100, 84.25) * 4) / 4).toFixed(2);
-  }
-
-  function computeBowlStars(sc) {
-    return +clamp(Math.round((1.0 + ((sc - 58.0) / 34.0) * 4.0) * 4) / 4, 1.0, 5.0, 4.25).toFixed(2);
-  }
-
-  function bowlQualityTier(sc) {
-    if (sc >= 87.5) return { text: 'Specialty Outstanding', tone: 'is-good' };
-    if (sc >= 83.0) return { text: 'Very Good \u00B7 Balanced', tone: 'is-good' };
-    if (sc >= 79.0) return { text: 'Good Specialty', tone: 'is-gold' };
-    return { text: 'Needs Adjustment', tone: 'is-warn' };
-  }
-
-  function setBowlTargetScaBase(bowl, targetBaseSca) {
-    const cleanTarget = +(Math.round(clamp(Number(targetBaseSca), 58, 100, 85) * 4) / 4).toFixed(2);
-    bowl.scoringMode = 'quick_sca';
-    bowl.quickBaseSca = cleanTarget;
-    if (!Array.isArray(bowl.hVals) || bowl.hVals.length !== 8) {
-      bowl.hVals = [6, 6, 6, 6, 6, 6, 6, 6];
-    } else {
-      bowl.hVals = bowl.hVals.map(function (v) { return Math.round(clamp(v, 1, 9, 6)); });
-    }
-    bowl.score = computeCvaBowlScore(bowl);
-    return bowl.score;
-  }
-
-  function normalizeCvaTraitToIntensity5(val1to9) {
-    const v = clamp(Number(val1to9), 1, 9, 5);
-    return +(Math.round((1 + (v - 1) * 0.5) * 10) / 10).toFixed(1);
-  }
 
   /* ==========================================================================
    * BUILT-IN FALLBACK ENCYCLOPEDIA DATA & 19 INTERACTIVE LESSONS + QUIZZES
@@ -650,83 +648,11 @@
   /* ==========================================================================
    * LOCAL UI STATE FOR TAB 5 & SHEETS
    * ========================================================================== */
-  function makeDefaultScaBowl(idx, name, scaDefault) {
-    const code = String.fromCharCode(65 + idx);
-    const bowl = {
-      code: code,
-      coffee_id: '',
-      name: name || '',
-      roaster: '',
-      origin: '',
-      process: '',
-      roast: '',
-      varietal: '',
-      farm: '',
-      elevation_m: '',
-      agtron: '',
-      bag_notes: '',
-      flavors: [],
-      hVals: [6, 6, 6, 6, 6, 6, 6, 6],
-      scoringMode: 'cva_traits', /* 'cva_traits' | 'quick_sca' */
-      traitsCustomized: false,
-      quickBaseSca: scaDefault || 84.25,
-      nonUniformCups: 0,
-      defectiveCups: 0,
-      defects: 0,
-      defect_notes: '',
-      notes: '',
-      touched: false,
-      includeInSave: false,
-      score: 84.25
-    };
-    if (typeof scaDefault === 'number' && Number.isFinite(scaDefault) && Math.abs(scaDefault - 84.25) > 0.05) {
-      setBowlTargetScaBase(bowl, scaDefault);
-    } else {
-      bowl.score = computeCvaBowlScore(bowl);
-    }
-    return bowl;
-  }
-
-  function makeFreshScaBowls() {
-    return [
-      makeDefaultScaBowl(0),
-      makeDefaultScaBowl(1),
-      makeDefaultScaBowl(2),
-      makeDefaultScaBowl(3),
-      makeDefaultScaBowl(4)
-    ];
-  }
-
   const acadUi = {
-    subView: 'gym', /* 'gym' | 'curriculum' | 'glossary' | 'folk' | 'vault' */
+    subView: 'curriculum', /* 'curriculum' | 'glossary' | 'folk' | 'calibrator' | 'vault' */
     voiceEnabled: true,
     quizChoices: {},
     openLessonsSet: new Set(),
-
-    /* Editable 1-5 Bowl Multi-Coffee SCA/CVA Cupping */
-    sca: {
-      bowlCount: 3,
-      bowlMl: 150,
-      running: false,
-      elapsedSec: 0,
-      _baseSec: 0,
-      _t0Ms: 0,
-      rafId: 0,
-      blindMode: false,
-      revealed: true,
-      spoken4m: false,
-      spoken8m: false,
-      spoken12m: false,
-      _lastSavedSig: '',
-      _isSaving: false,
-      historyCoffeeFilter: '',
-      historyTraitFilter: '',
-      historyScaleFilter: 'cva_9', /* 'cva_9' | 'sca_10' */
-      historyCompareOpen: true,
-      historyCmpA: 0,
-      historyCmpB: 1,
-      bowls: makeFreshScaBowls()
-    },
 
     /* 6-Cup Kitchen Taste Calibrator (Sour vs Bitter Confusion Check) */
     kitchen: {
@@ -736,14 +662,12 @@
       quizAnswered: ''
     },
 
-    /* Beanjamin 2.0 Palate Gym Live Coach State (Single-per-viewport safe!) */
+    /* Beanjamin 2.0 Palate Coach State (Single-per-viewport safe!) */
     gymCoach: {
-      mood: 'curious',
-      title: 'Welcome to the Palate Gym!',
+      mood: 'greet',
+      title: '6-Cup Kitchen Calibrator & Taste Lab',
       speech: 'Play a 60-second Kitchen Taste Round or Blind Triangle Cup below — sharpening Sour vs. Bitter unlocks effortless dial-ins!'
     },
-
-    scaReturnToTaste: false,
 
     /* Salami 3-Glass Split Timer */
     salami: {
@@ -785,13 +709,6 @@
     tourStep: 0
   };
 
-  function cancelScaRaf() {
-    if (acadUi.sca.rafId) {
-      try { cancelAnimationFrame(acadUi.sca.rafId); } catch (_) {}
-      acadUi.sca.rafId = 0;
-    }
-  }
-
   function cancelSalamiRaf() {
     if (acadUi.salami.rafId) {
       try { cancelAnimationFrame(acadUi.salami.rafId); } catch (_) {}
@@ -811,36 +728,16 @@
   } catch (_) {}
 
   function resetAcademyInMemoryState() {
-    cancelScaRaf();
     cancelSalamiRaf();
     acadUi.quizChoices = {};
     acadUi.openLessonsSet = new Set();
-    acadUi.sca.bowlCount = 3;
-    acadUi.sca.bowlMl = 150;
-    acadUi.sca.running = false;
-    acadUi.sca.elapsedSec = 0;
-    acadUi.sca._baseSec = 0;
-    acadUi.sca._t0Ms = 0;
-    acadUi.sca.blindMode = false;
-    acadUi.sca.revealed = true;
-    acadUi.sca.spoken4m = false;
-    acadUi.sca.spoken8m = false;
-    acadUi.sca.spoken12m = false;
-    acadUi.sca._lastSavedSig = '';
-    acadUi.sca._isSaving = false;
-    acadUi.sca.historyCoffeeFilter = '';
-    acadUi.sca.historyTraitFilter = '';
-    acadUi.sca.historyScaleFilter = 'cva_9';
-    acadUi.sca.historyCmpA = 0;
-    acadUi.sca.historyCmpB = 1;
-    acadUi.sca.bowls = makeFreshScaBowls();
     acadUi.kitchen.waterMl = 250;
     acadUi.kitchen.citricHydrate = 'anhydrous';
     acadUi.kitchen.roundIdx = 0;
     acadUi.kitchen.quizAnswered = '';
     acadUi.gymCoach = {
-      mood: 'curious',
-      title: 'Welcome to the Palate Gym!',
+      mood: 'greet',
+      title: '6-Cup Kitchen Calibrator & Taste Lab',
       speech: 'Play a 60-second Kitchen Taste Round or Blind Triangle Cup below — sharpening Sour vs. Bitter unlocks effortless dial-ins!'
     };
     acadUi.salami.mode = 'pourover';
@@ -984,6 +881,48 @@
     const modules = getCurriculumModules();
     const lessons = getLessonsList();
 
+    /* 0. Seed-to-Cup Journey + Kitchen Science Aha! Cards (Sheet #8 3D Icons) */
+    const journeySteps = [
+      { icon: 'learn-grown', step: '1. Grown', sub: 'High-altitude cherries ripen slowly, packing dense sugars & bright organic acids.' },
+      { icon: 'learn-picked', step: '2. Picked & Processed', sub: 'Washed sparkles cleanly; Natural ferments berry sweetness; Honey bridges both.' },
+      { icon: 'learn-roasted', step: '3. Roasted', sub: 'Light roasts preserve fruit esters; dark roasts build caramel-cocoa body.' },
+      { icon: 'learn-rested', step: '4. Rested & Degassed', sub: 'CO2 vents over 5–21 days so hot water wets grounds evenly instead of fizzing.' }
+    ];
+    wrap.appendChild(domH('section', { class: 'bt-studio-card bt-journey-card' },
+      domH('div', { class: 'bt-lab-card-head' },
+        domH('div', { class: 'bt-lab-title-group' },
+          ic('learn-guides', { size: 22 }),
+          domH('div', null,
+            domH('h3', { text: 'Seed-to-Cup Journey & Core Brew Science' }),
+            domH('p', { class: 'bt-lab-sub', text: 'Bite-sized visual "Aha!" guides — zero dry textbooks.' })
+          )
+        )
+      ),
+      domH('div', { class: 'bt-journey-grid' },
+        journeySteps.map(function (js) {
+          return domH('div', { class: 'bt-lab-subcard bt-journey-tile' },
+            ic(js.icon, { size: 38 }),
+            domH('strong', { text: js.step }),
+            domH('p', { class: 'bt-lab-hint', text: js.sub })
+          );
+        })
+      ),
+      domH('div', { class: 'bt-journey-grid bt-science-aha-grid' },
+        [
+          { icon: 'learn-water-chem', title: 'Water Chemistry (98.5%)', body: 'Magnesium lifts berry brightness; high carbonate buffer flattens acidity.' },
+          { icon: 'learn-refract', title: 'Refractometry (%TDS × %EY)', body: 'Strength is how heavy the mug feels; Extraction is sweet vs sour balance.' },
+          { icon: 'learn-myth', title: 'Solid vs Folklore', body: 'Boiling water cannot burn roasted coffee beans — kettle temp just controls extraction speed.' },
+          { icon: 'learn-saline', title: 'Saline Drop Magic', body: 'One tiny drop of 20% salt water quiets harsh bitterness without tasting salty.' }
+        ].map(function (sc) {
+          return domH('div', { class: 'bt-lab-subcard bt-journey-tile' },
+            ic(sc.icon, { size: 34 }),
+            domH('strong', { text: sc.title }),
+            domH('p', { class: 'bt-lab-hint', text: sc.body })
+          );
+        })
+      )
+    ));
+
     wrap.appendChild(renderExplainCurrentCoffeeCard());
 
     /* 1. 19 Interactive Accordion Mini-Courses + Quiz Checkpoints */
@@ -994,7 +933,7 @@
     const lessonsCard = domH('section', { class: 'bt-studio-card', id: 'bt-academy-19-lessons' },
       domH('div', { class: 'bt-lab-card-head' },
         domH('div', { class: 'bt-lab-title-group' },
-          ic('academy', { size: 22 }),
+          ic('learn-guides', { size: 22 }),
           domH('div', null,
             domH('h3', { text: '19 Interactive Coffee Mini-Courses (' + doneLessonsCount + ' / ' + lessons.length + ' Mastered)' }),
             domH('p', { class: 'bt-lab-sub', text: 'Tap any lesson accordion to read in 60 seconds and pass its 1-question check!' })
@@ -1165,7 +1104,8 @@
   }
 
   /* ==========================================================================
-   * SEGMENT 2: EDITABLE 5-BOWL CUPPING, 6-CUP KITCHEN CALIBRATOR & PALATE GYM
+   * SEGMENT 2: 6-CUP KITCHEN CALIBRATOR, 3-GLASS SALAMI & BLIND TRIANGLE
+   *   (Multi-Bowl Cupping moved to Tools tab in 09-tab-lab-devices.js)
    * ========================================================================== */
   function polarDialXY(cx, cy, r, deg) {
     const rad = ((deg - 90) * Math.PI) / 180;
@@ -1299,1018 +1239,7 @@
     };
   }
 
-  /* ---- 1. Editable 1-5 Bowl Multi-Coffee Cupping Table ---- */
-  const CUPPING_TRAIT_GUIDES = [
-    { key: 'fragrance', name: 'Fragrance', hint: 'Smell of freshly ground dry coffee before pouring hot water' },
-    { key: 'aroma', name: 'Aroma', hint: 'Wet smell rising from the bowl on pour & when breaking the 4:00 crust' },
-    { key: 'flavor', name: 'Flavor', hint: 'Combined taste + aroma notes in your mouth when you slurp' },
-    { key: 'aftertaste', name: 'Aftertaste', hint: 'How sweet, clean, or lingering the finish stays after swallowing' },
-    { key: 'acidity', name: 'Acidity', hint: 'Bright, juicy fruit liveliness (like crisp apple or peach — NOT stomach acid!)' },
-    { key: 'sweetness', altKey: 'q_sweetness', name: 'Sweetness', hint: 'Smooth ripe-fruit, honey, or caramel roundness on your tongue' },
-    { key: 'body', name: 'Body (Mouthfeel)', hint: 'Weight & texture in your mouth (delicate tea-light vs. creamy/syrupy)' },
-    { key: 'overall', name: 'Overall', hint: 'Your complete personal enjoyment & harmony of the cup' }
-  ];
-
-  function fmtMmSs(secFloat) {
-    const s = Math.max(0, Math.floor(secFloat || 0));
-    const mm = Math.floor(s / 60);
-    const ss = s % 60;
-    return String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
-  }
-
-  function buildScaCockpitWidget(opts) {
-    const o = opts || {};
-    const isSheet = !!o.isSheet;
-    const sca = acadUi.sca;
-    cancelScaRaf();
-    function getDosePerBowlG() {
-      return +((8.25 * sca.bowlMl) / 150).toFixed(2);
-    }
-
-    const card = domH('section', {
-      class: 'bt-studio-card bt-sca-cockpit-card',
-      id: 'bt-sca-5bowl-table',
-      style: 'min-width:0;max-width:100%;box-sizing:border-box'
-    });
-    const phaseBanner = domH('p', { class: 'bt-lab-hint', text: '' });
-    const liveClockPill = domH('span', { class: 'bt-sca-mmss-pill num-tab', id: 'bt-sca-live-mmss', text: fmtMmSs(sca.elapsedSec || 0) + ' · ~93 °C' });
-    const headerSubEl = domH('p', {
-      class: 'bt-lab-sub num-tab',
-      style: 'overflow-wrap:anywhere',
-      text: 'Dose: ' + getDosePerBowlG() + ' g per ' + sca.bowlMl + ' mL bowl (93 °C) · Voice cues at 04:00 Break, 08:00 Skim & 12:00 Slurp'
-    });
-
-    const step1DescEl = domH('p', {
-      text: 'Weigh ' + getDosePerBowlG() + 'g medium-coarse coffee per ' + sca.bowlMl + ' mL bowl, smell dry grounds, then pour 93 °C water to rim.'
-    });
-    const stepCardsData = [
-      { idx: 0, time: '0:00', title: '1. Smell Dry & Pour', descEl: step1DescEl },
-      { idx: 1, time: '4:00', title: '2. Break Crust & Smell', desc: 'Put nose close to bowl and gently push top grounds 3× with spoon to release trapped aroma.' },
-      { idx: 2, time: '8:00', title: '3. Skim Foam', desc: 'Use 2 spoons to skim off floating grounds and foam so the cup cools cleanly.' },
-      { idx: 3, time: '12:00+', title: '4. Slurp Warm & Score', desc: 'Slurp briskly from spoon as bowls cool (62 °C \u2192 42 °C) and rate Overall Enjoyment (1–9) below!' }
-    ];
-    const stepCardNodes = stepCardsData.map(function (st) {
-      return domH('div', { class: 'bt-cupping-step-card' },
-        domH('span', { class: 'bt-cupping-step-time num-tab', text: st.time }),
-        domH('strong', { text: st.title }),
-        st.descEl || domH('p', { text: st.desc })
-      );
-    });
-
-    function getScaPhaseLabel(s) {
-      if (s === 0) return 'Step 1: Smell Dry Grounds';
-      if (s < 240) return 'Steeping Untouched \u2192 04:00';
-      if (s < 480) return '04:00 Break Crust & Smell';
-      if (s < 720) return '08:00 Skim & Cool to 70 °C';
-      return '12:00 Golden Slurp (55–62 °C)';
-    }
-
-    const scaChrono = mountGymChronoDial({
-      mode: 'cupping',
-      totalTargetS: 900,
-      elapsedS: sca.elapsedSec || 0,
-      ariaLabel: '5-Bowl Voice-Guided Cupping Timer',
-      phaseLabel: getScaPhaseLabel(sca.elapsedSec || 0),
-      phases: [
-        { label: 'Steep to 04:00', startS: 0, endS: 240, color: '#F5B041' },
-        { label: '04:00 Break Crust', startS: 240, endS: 480, color: '#E8844A' },
-        { label: '08:00 Skim & 70 °C Slurp', startS: 480, endS: 720, color: '#26A669' },
-        { label: '12:00 Golden Slurp', startS: 720, endS: 900, color: '#4BA3C7' }
-      ]
-    });
-
-    function syncScaChrono(secFloat) {
-      const doseG = getDosePerBowlG();
-      const s = Math.floor(secFloat);
-      const estTempC = +(22 + 71 * Math.exp(-secFloat / 720)).toFixed(1);
-      liveClockPill.textContent = fmtMmSs(secFloat) + ' · Est. ~' + estTempC + ' °C';
-      scaChrono.update(secFloat, getScaPhaseLabel(secFloat), 'Est. Bowl ~' + estTempC + ' °C');
-      const activeStepIdx = s < 240 ? 0 : (s < 480 ? 1 : (s < 720 ? 2 : 3));
-      stepCardNodes.forEach(function (nd, idx) {
-        nd.classList.toggle('is-active-phase', idx === activeStepIdx);
-      });
-      if (s === 0) phaseBanner.textContent = 'Step 1: Weigh ' + doseG + ' g per ' + sca.bowlMl + ' mL bowl (1:18.18). Smell dry fragrance, then pour 93 °C water to the rim & press Start.';
-      else if (s < 240) phaseBanner.textContent = 'Steeping untouched (' + fmtMmSs(240 - s) + ' left until 04:00 Break Crust voice cue).';
-      else if (s < 480) phaseBanner.textContent = '04:00 BREAK CRUST: Push top crust gently 3× nose-close to smell wet aroma, then get ready to skim!';
-      else if (s < 720) phaseBanner.textContent = '08:00–10:00 SKIM & COOL TO ~70 °C: Skim floating foam and take your first warm slurp from a spoon across all bowls.';
-      else phaseBanner.textContent = '12:00+ GOLDEN SLURP (~62 °C \u2192 42 °C): Hedonic peak (55–62 °C) into TRPM5 clarity (50–35 °C)! Score Overall Enjoyment (1–9) & cup consistency below.';
-    }
-
-    function syncBowlSizeReadouts() {
-      const doseG = getDosePerBowlG();
-      headerSubEl.textContent = 'Dose: ' + doseG + ' g per ' + sca.bowlMl + ' mL bowl (93 °C) · Voice cues at 04:00 Break, 08:00 Skim & 12:00 Slurp';
-      step1DescEl.textContent = 'Weigh ' + doseG + 'g medium-coarse coffee per ' + sca.bowlMl + ' mL bowl, smell dry grounds, then pour 93 °C water to rim.';
-      syncScaChrono(sca.elapsedSec || 0);
-    }
-
-    const SCA_MAX_SEC = 1800; /* 30-minute auto-stop safety cap */
-    const initStartLbl = sca.running
-      ? 'Pause Cupping Timer'
-      : ((sca.elapsedSec || 0) > 0 && (sca.elapsedSec || 0) < SCA_MAX_SEC ? 'Resume Cupping Timer' : 'Start Voice Cupping Timer');
-    const startBtnLbl = domH('span', { text: initStartLbl });
-
-    function tickScaRaf() {
-      if (!sca.running) {
-        cancelScaRaf();
-        return;
-      }
-      if (!card.isConnected) {
-        cancelScaRaf();
-        sca.running = false;
-        sca._baseSec = sca.elapsedSec || 0;
-        return;
-      }
-      const nowElapsed = (sca._baseSec || 0) + (performance.now() - (sca._t0Ms || performance.now())) / 1000;
-      if (nowElapsed >= SCA_MAX_SEC) {
-        sca.elapsedSec = SCA_MAX_SEC;
-        sca._baseSec = SCA_MAX_SEC;
-        sca.running = false;
-        cancelScaRaf();
-        startBtnLbl.textContent = 'Start Voice Cupping Timer';
-        syncScaChrono(SCA_MAX_SEC);
-        notify('Cupping timer auto-stopped at 30:00.');
-        return;
-      }
-      sca.elapsedSec = nowElapsed;
-      if (!sca.spoken4m && nowElapsed >= 240) {
-        sca.spoken4m = true;
-        CK.haptic('celebrate');
-        speakCueSafe('Four minutes. Break the crust gently three times and smell the wet aroma.', 'step');
-      }
-      if (!sca.spoken8m && nowElapsed >= 480) {
-        sca.spoken8m = true;
-        CK.haptic('sweetSpotLock');
-        speakCueSafe('Eight minutes. Skim foam and begin your seventy degree hot slurp.', 'step');
-      }
-      if (!sca.spoken12m && nowElapsed >= 720) {
-        sca.spoken12m = true;
-        CK.haptic('celebrate');
-        speakCueSafe('Twelve minutes. Golden slurp window open for peak sweetness and balance.', 'golden');
-      }
-      syncScaChrono(nowElapsed);
-      sca.rafId = requestAnimationFrame(tickScaRaf);
-    }
-
-    const bowlCountPills = [1, 2, 3, 4, 5].map(function (n) {
-      return domH('button', {
-        type: 'button',
-        class: 'bt-lab-chip' + (sca.bowlCount === n ? ' is-active' : ''),
-        'aria-pressed': String(sca.bowlCount === n),
-        onclick: function () {
-          sca.bowlCount = n;
-          while (sca.bowls.length < n) {
-            sca.bowls.push(makeDefaultScaBowl(sca.bowls.length));
-          }
-          CK.haptic('tick');
-          if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-          else rerenderAcademyTab();
-        }
-      }, n + (n === 1 ? ' Bowl' : ' Bowls'));
-    });
-
-    /* Load Open Bags from My Beans into Bowls */
-    const loadCellarBtn = domH('button', {
-      type: 'button',
-      class: 'bt-lab-chip',
-      onclick: function () {
-        const st = window.BTStorage || {};
-        let list = [];
-        if (typeof st.buildUnifiedCoffeesIndex === 'function') {
-          try { list = st.buildUnifiedCoffeesIndex() || []; } catch (_) { list = []; }
-        }
-        if (!list.length && typeof st.getCoffeesVaultList === 'function') {
-          try { list = st.getCoffeesVaultList() || []; } catch (_) { list = []; }
-        }
-        if (!list.length) {
-          const pr = typeof st.getPrices === 'function' ? st.getPrices() : null;
-          list = pr && Array.isArray(pr.list) ? pr.list : [];
-        }
-        if (!list.length) {
-          notify('No bags saved in My Beans yet — type sample names directly in each bowl below!');
-          return;
-        }
-        const take = Math.min(5, list.length);
-        sca.bowlCount = take;
-        sca._lastSavedSig = '';
-        while (sca.bowls.length < take) {
-          sca.bowls.push(makeDefaultScaBowl(sca.bowls.length));
-        }
-        for (let i = 0; i < take; i++) {
-          const b = list[i] || {};
-          const rawC = (b.coffee && typeof b.coffee === 'object') ? b.coffee : b;
-          const bInfo = extractAcademyRowBlendInfo(rawC);
-          const safeStr = function (v) { return (v == null || String(v) === 'undefined' || String(v) === 'NaN') ? '' : String(v).trim(); };
-          const bNotes = safeStr(rawC.bag_notes || rawC.notes || (Array.isArray(rawC.flavors) ? rawC.flavors.join(', ') : ''));
-          const fresh = makeDefaultScaBowl(i);
-          fresh.coffee_id = safeStr(rawC.coffee_id || rawC.id || b.coffee_id || b.id);
-          fresh.name = safeStr(rawC.name || rawC.coffee || b.name || b.coffee) || (bInfo.isBlend ? bInfo.namesLine : ('Sample #' + (i + 1)));
-          fresh.roaster = safeStr(rawC.roaster || b.roaster);
-          fresh.origin = safeStr(rawC.origin || b.origin) || (bInfo.isBlend ? '2-Coffee Blend' : '');
-          fresh.process = safeStr(rawC.process || b.process);
-          fresh.roast = safeStr(rawC.roast || rawC.rlevel || b.roast || b.rlevel);
-          fresh.varietal = safeStr(rawC.varietal || b.varietal);
-          fresh.farm = safeStr(rawC.farm || rawC.farm_or_station || b.farm);
-          fresh.elevation_m = safeStr(rawC.elevation_m || b.elevation_m);
-          fresh.agtron = safeStr(rawC.agtron || b.agtron);
-          /* Keep roaster bag_notes separate from live blind tasting notes so blind mode never leaks bag identity */
-          fresh.bag_notes = bNotes;
-          fresh.notes = '';
-          fresh.flavors = Array.isArray(rawC.flavors) ? rawC.flavors.filter(Boolean) : (bNotes ? bNotes.split(/[,;/]+/).map(function (s) { return s.trim(); }).filter(Boolean) : []);
-          fresh.touched = true;
-          fresh.includeInSave = true;
-          fresh.score = computeCvaBowlScore(fresh);
-          sca.bowls[i] = fresh;
-        }
-        CK.haptic('snap');
-        notify('Loaded ' + take + ' coffee(s) from My Beans into Cupping Bowls!');
-        if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-        else rerenderAcademyTab();
-      }
-    }, ic('fresh-bag', { size: 14 }), domH('span', { text: 'Load from My Beans' }));
-
-    const blindToggleBtn = domH('button', {
-      type: 'button',
-      id: 'bt-sca-blind-toggle-btn',
-      class: 'bt-lab-chip' + (!sca.revealed ? ' is-active' : ''),
-      onclick: function () {
-        sca.revealed = !sca.revealed;
-        sca.blindMode = !sca.revealed;
-        CK.haptic(sca.revealed ? 'celebrate' : 'tick');
-        if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-        else rerenderAcademyTab();
-      }
-    }, sca.revealed ? 'Blind Mode: Hide Coffees' : 'Reveal Blind Coffees');
-
-    const voiceToggleBtn = domH('button', {
-      type: 'button',
-      class: 'bt-lab-chip' + (acadUi.voiceEnabled ? ' is-active' : ''),
-      onclick: function () {
-        acadUi.voiceEnabled = !acadUi.voiceEnabled;
-        if (acadUi.voiceEnabled) {
-          unlockAudioSafe();
-          speakCueSafe('Cupping voice cues enabled.', 'step');
-        }
-        if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-        else rerenderAcademyTab();
-      }
-    }, acadUi.voiceEnabled ? 'Voice Cues ON' : 'Voice Cues Muted');
-
-    const scaHeroHost = domH('div', { id: 'bt-sca-score-hero', style: 'display:flex;flex-direction:column;gap:8px' });
-    const saveAllBtnLbl = domH('span', { text: '' });
-
-    function getSelectedBowlsForSave() {
-      const out = [];
-      for (let i = 0; i < sca.bowlCount; i++) {
-        const b = sca.bowls[i];
-        if (b && b.includeInSave) out.push(b);
-      }
-      return out;
-    }
-
-    function syncSaveAllBtnLabel() {
-      const sel = getSelectedBowlsForSave();
-      if (!sel.length) {
-        saveAllBtnLbl.textContent = 'Score or Check Bowls to Save to Journal';
-      } else if (sel.length === 1) {
-        saveAllBtnLbl.textContent = 'Save 1 Selected Cupping Bowl to Journal \u2192';
-      } else {
-        saveAllBtnLbl.textContent = 'Save ' + sel.length + ' Selected Cupping Bowls to Journal \u2192';
-      }
-    }
-
-    function paintScaHeroOnly() {
-      scaHeroHost.textContent = '';
-      let topScore = -1;
-      let topBowl = null;
-      const activeBowls = [];
-      for (let i = 0; i < sca.bowlCount; i++) {
-        const b = sca.bowls[i];
-        b.score = computeCvaBowlScore(b);
-        activeBowls.push(b);
-        if (b.score > topScore) { topScore = b.score; topBowl = b; }
-      }
-
-      if (sca.revealed && topBowl) {
-        scaHeroHost.appendChild(domH('div', { class: 'bt-sca-reveal-banner', id: 'bt-sca-reveal-banner' },
-          domH('div', { style: 'display:flex;align-items:center;gap:8px;min-width:0' },
-            ic('check-seal', { size: 20 }),
-            domH('div', null,
-              domH('strong', { style: 'font-size:0.9rem;display:block', text: 'Coffees Revealed \u00B7 Top Cup: Bowl ' + topBowl.code + ' (' + (topBowl.name || ('Sample ' + topBowl.code)) + ')' }),
-              domH('span', { class: 'bt-lab-hint', text: topBowl.score.toFixed(1) + ' / 100 SCA \u00B7 ' + computeBowlStars(topBowl.score).toFixed(2) + ' / 5 Stars \u00B7 ' + bowlQualityTier(topBowl.score).text })
-            )
-          ),
-          domH('span', { class: 'bt-tc-badge is-good num-tab', text: topBowl.score.toFixed(1) + ' SCA Leader' })
-        ));
-      } else {
-        scaHeroHost.appendChild(domH('div', { class: 'bt-tc-well', style: 'padding:9px 12px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px' },
-          domH('span', { style: 'font-size:0.84rem;font-weight:700', text: 'Blind Mode Active \u2014 Coffee names & pre-loaded bag notes are hidden until reveal!' }),
-          domH('button', {
-            type: 'button',
-            class: 'bt-tc-pill is-compact is-copper',
-            text: 'Reveal Coffees \u2192',
-            onclick: function () {
-              sca.revealed = true;
-              sca.blindMode = false;
-              CK.haptic('celebrate');
-              if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-              else rerenderAcademyTab();
-            }
-          })
-        ));
-      }
-
-      scaHeroHost.appendChild(domH('div', { class: 'bt-sca-hero-grid' },
-        activeBowls.map(function (b) {
-          const isLeader = topBowl && b === topBowl;
-          const stars = computeBowlStars(b.score);
-          const tier = bowlQualityTier(b.score);
-          const dispName = sca.revealed ? (b.name || ('Sample ' + b.code)) : ('Blind Bowl ' + b.code);
-          return domH('div', { class: 'bt-sca-bowl-mini' + (isLeader ? ' is-leader' : '') },
-            domH('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px' },
-              domH('strong', { style: 'font-size:0.8rem', text: 'Bowl ' + b.code + (b.includeInSave ? ' \u2713' : '') }),
-              domH('span', { class: 'bt-tc-badge ' + tier.tone, style: 'font-size:0.68rem;padding:2px 7px', text: tier.text })
-            ),
-            domH('span', { style: 'font-size:0.82rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', text: dispName }),
-            domH('div', { class: 'num-tab', style: 'display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:2px' },
-              domH('strong', { style: 'font-size:1.05rem', text: b.score.toFixed(1) + ' SCA' }),
-              domH('span', { style: 'font-size:0.78rem;font-weight:700;color:var(--accent)', text: stars.toFixed(2) + ' / 5' })
-            )
-          );
-        })
-      ));
-      syncSaveAllBtnLabel();
-    }
-
-    const bowlsGrid = domH('div', { class: 'bt-sca-bowls-grid' });
-    const SCA_PRESETS = [7.5, 8.0, 8.25, 8.5, 8.75, 9.0];
-
-    for (let i = 0; i < sca.bowlCount; i++) {
-      (function (bObj) {
-        const clampedDef = clampBowlCupDefects(bObj.nonUniformCups, bObj.defectiveCups);
-        bObj.nonUniformCups = clampedDef.nonUniformCups;
-        bObj.defectiveCups = clampedDef.defectiveCups;
-        bObj.score = computeCvaBowlScore(bObj);
-
-        const scoreBadge = domH('strong', { class: 'bt-sca-score-live num-tab', text: bObj.score.toFixed(2) + ' / 100 SCA \u00B7 ' + computeBowlStars(bObj.score).toFixed(2) + ' / 5' });
-        const tierBadge = domH('span', { class: 'bt-tc-badge ' + bowlQualityTier(bObj.score).tone, text: bowlQualityTier(bObj.score).text });
-
-        const includeChk = domH('input', {
-          type: 'checkbox',
-          checked: !!bObj.includeInSave,
-          'aria-label': 'Include Bowl ' + bObj.code + ' when saving to Journal',
-          onchange: function () {
-            bObj.includeInSave = !!includeChk.checked;
-            if (bObj.includeInSave) bObj.touched = true;
-            paintScaHeroOnly();
-          }
-        });
-        const includeWrap = domH('label', {
-          class: 'bt-sca-include-toggle',
-          style: 'display:inline-flex;align-items:center;gap:5px;font-size:0.76rem;font-weight:700;cursor:pointer'
-        }, includeChk, domH('span', { text: 'Save' }));
-
-        function markTouched() {
-          bObj.touched = true;
-          bObj.includeInSave = true;
-          includeChk.checked = true;
-          sca._lastSavedSig = '';
-        }
-
-        /* In Blind Mode, render a static non-input label (NEVER type="password") and hide pre-loaded bag_notes */
-        const nameFieldEl = sca.revealed
-          ? domH('input', {
-            type: 'text',
-            class: 'bt-lab-text-in',
-            value: bObj.name || '',
-            placeholder: 'Sample ' + bObj.code + ' coffee name (optional)...',
-            'aria-label': 'Bowl ' + bObj.code + ' coffee name',
-            oninput: function (ev) {
-              bObj.name = ev.target.value;
-              if (bObj.name.trim()) markTouched();
-              paintScaHeroOnly();
-            }
-          })
-          : domH('div', {
-            class: 'bt-lab-text-in bt-sca-blind-label',
-            role: 'note',
-            'aria-label': 'Blind Bowl ' + bObj.code + ' hidden coffee identity',
-            style: 'display:flex;align-items:center;justify-content:space-between;font-weight:700;opacity:0.88'
-          },
-            domH('span', { text: 'Blind Bowl ' + bObj.code }),
-            domH('span', { style: 'font-size:0.74rem;opacity:0.75', text: 'Hidden until reveal' })
-          );
-
-        const bagNotesHintEl = (bObj.bag_notes && String(bObj.bag_notes).trim())
-          ? domH('p', {
-            class: 'bt-lab-hint',
-            style: 'margin:0;font-size:0.76rem',
-            text: sca.revealed ? ('Bag notes: ' + bObj.bag_notes) : 'Pre-loaded bag notes hidden until reveal.'
-          })
-          : null;
-
-        const notesInput = domH('input', {
-          type: 'text',
-          class: 'bt-lab-text-in',
-          value: bObj.notes || '',
-          placeholder: sca.revealed
-            ? ('Bowl ' + bObj.code + ' tasting notes (e.g. jasmine, peach, juicy)...')
-            : ('Blind Bowl ' + bObj.code + ' live tasting notes...'),
-          'aria-label': 'Bowl ' + bObj.code + ' tasting notes',
-          oninput: function () {
-            bObj.notes = notesInput.value;
-            if (bObj.notes.trim()) markTouched();
-            paintScaHeroOnly();
-          }
-        });
-
-        const presetBtns = [];
-        const traitPillRefs = [];
-        const modeNoticeEl = domH('div', {
-          style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:0.75rem'
-        });
-
-        const minusBtn = domH('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          'aria-label': 'Bowl ' + bObj.code + ' minus 0.25',
-          text: '-0.25',
-          onclick: function () {
-            if (bObj.traitsCustomized) {
-              notify('8-Trait CVA mode is active — adjust 1–9 traits below or switch to Quick Score.');
-              return;
-            }
-            const curBase = bObj.score + 2 * (bObj.nonUniformCups || 0) + 4 * (bObj.defectiveCups || 0);
-            setBowlTargetScaBase(bObj, clamp(curBase - 0.25, 58, 100, 84.75));
-            markTouched();
-            CK.haptic('tick');
-            syncBowlCardVisuals();
-          }
-        });
-
-        const plusBtn = domH('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          'aria-label': 'Bowl ' + bObj.code + ' plus 0.25',
-          text: '+0.25',
-          onclick: function () {
-            if (bObj.traitsCustomized) {
-              notify('8-Trait CVA mode is active — adjust 1–9 traits below or switch to Quick Score.');
-              return;
-            }
-            const curBase = bObj.score + 2 * (bObj.nonUniformCups || 0) + 4 * (bObj.defectiveCups || 0);
-            setBowlTargetScaBase(bObj, clamp(curBase + 0.25, 58, 100, 85.25));
-            markTouched();
-            CK.haptic('tick');
-            syncBowlCardVisuals();
-          }
-        });
-
-        const taintBtn = domH('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact' + (bObj.nonUniformCups > 0 ? ' is-copper' : ' is-soft'),
-          title: 'CVA 104-2024 Non-Uniform Cup (-2 pts each; non-uniform + defective <= 5 cups)',
-          'aria-pressed': String(bObj.nonUniformCups > 0),
-          text: 'Non-Uniform (-2): ' + bObj.nonUniformCups + '/5',
-          onclick: function () {
-            const maxU = Math.max(0, 5 - (bObj.defectiveCups || 0));
-            bObj.nonUniformCups = maxU > 0 ? ((bObj.nonUniformCups + 1) % (maxU + 1)) : 0;
-            markTouched();
-            CK.haptic('tick');
-            syncBowlCardVisuals();
-          }
-        });
-
-        const faultBtn = domH('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact' + (bObj.defectiveCups > 0 ? ' is-copper' : ' is-soft'),
-          title: 'CVA 104-2024 Defective Cup (-4 pts each; non-uniform + defective <= 5 cups)',
-          'aria-pressed': String(bObj.defectiveCups > 0),
-          text: 'Defective (-4): ' + bObj.defectiveCups + '/5',
-          onclick: function () {
-            const maxD = Math.max(0, 5 - (bObj.nonUniformCups || 0));
-            bObj.defectiveCups = maxD > 0 ? ((bObj.defectiveCups + 1) % (maxD + 1)) : 0;
-            markTouched();
-            CK.haptic('tick');
-            syncBowlCardVisuals();
-          }
-        });
-
-        const defectResetBtn = domH('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact is-soft',
-          text: 'Clean (0/5)',
-          onclick: function () {
-            bObj.nonUniformCups = 0;
-            bObj.defectiveCups = 0;
-            CK.haptic('tick');
-            syncBowlCardVisuals();
-          }
-        });
-
-        function syncBowlCardVisuals() {
-          const defC = clampBowlCupDefects(bObj.nonUniformCups, bObj.defectiveCups);
-          bObj.nonUniformCups = defC.nonUniformCups;
-          bObj.defectiveCups = defC.defectiveCups;
-          bObj.score = computeCvaBowlScore(bObj);
-          const stars = computeBowlStars(bObj.score);
-          const tier = bowlQualityTier(bObj.score);
-          scoreBadge.textContent = bObj.score.toFixed(2) + ' / 100 SCA \u00B7 ' + stars.toFixed(2) + ' / 5';
-          tierBadge.className = 'bt-tc-badge ' + tier.tone;
-          tierBadge.textContent = tier.text;
-
-          const baseBeforeDef = bObj.score + 2 * bObj.nonUniformCups + 4 * bObj.defectiveCups;
-          const lockedByTraits = !!bObj.traitsCustomized;
-          presetBtns.forEach(function (pb) {
-            const on = !lockedByTraits && bObj.scoringMode === 'quick_sca' && Math.abs(baseBeforeDef - pb.val * 10) < 0.13;
-            pb.btn.className = 'bt-tc-pill is-compact num-tab' + (on ? ' is-active' : ' is-soft');
-            pb.btn.setAttribute('aria-pressed', String(on));
-            pb.btn.disabled = lockedByTraits;
-          });
-          minusBtn.disabled = lockedByTraits;
-          plusBtn.disabled = lockedByTraits;
-
-          taintBtn.className = 'bt-tc-pill is-compact' + (bObj.nonUniformCups > 0 ? ' is-copper' : ' is-soft');
-          taintBtn.setAttribute('aria-pressed', String(bObj.nonUniformCups > 0));
-          taintBtn.textContent = 'Non-Uniform (-2): ' + bObj.nonUniformCups + '/5';
-          faultBtn.className = 'bt-tc-pill is-compact' + (bObj.defectiveCups > 0 ? ' is-copper' : ' is-soft');
-          faultBtn.setAttribute('aria-pressed', String(bObj.defectiveCups > 0));
-          faultBtn.textContent = 'Defective (-4): ' + bObj.defectiveCups + '/5';
-
-          modeNoticeEl.textContent = '';
-          if (lockedByTraits) {
-            modeNoticeEl.appendChild(domH('span', {
-              class: 'bt-lab-hint',
-              style: 'margin:0',
-              text: '8-Trait CVA 1–9 active (\u00B10.25 locked so your integer traits stay intact).'
-            }));
-            modeNoticeEl.appendChild(domH('button', {
-              type: 'button',
-              class: 'bt-lab-chip',
-              style: 'font-size:0.72rem;padding:2px 8px;min-height:28px',
-              onclick: function () {
-                bObj.traitsCustomized = false;
-                setBowlTargetScaBase(bObj, clamp(baseBeforeDef, 58, 100, 85));
-                markTouched();
-                CK.haptic('tick');
-                syncBowlCardVisuals();
-              }
-            }, 'Use Quick Score'));
-          } else if (bObj.scoringMode === 'quick_sca') {
-            modeNoticeEl.appendChild(domH('span', {
-              class: 'bt-lab-hint',
-              style: 'margin:0',
-              text: 'Quick SCA mode active (tapping any 1–9 trait below switches cleanly to CVA 104-2024).'
-            }));
-          }
-
-          traitPillRefs.forEach(function (tr) {
-            const curH = Math.round(clamp(bObj.hVals[tr.aIdx], 1, 9, 6));
-            tr.valSpan.textContent = curH + ' / 9';
-            tr.btns.forEach(function (tb, bIdx) {
-              const on = bObj.scoringMode === 'cva_traits' && (bIdx + 1) === curH;
-              tb.className = 'bt-tc-pill is-compact num-tab' + (on ? ' is-active' : ' is-soft');
-              tb.setAttribute('aria-pressed', String(on));
-            });
-          });
-          paintScaHeroOnly();
-        }
-
-        const presetRow = domH('div', { class: 'bt-sca-preset-row', role: 'group', 'aria-label': 'Bowl ' + bObj.code + ' SCA presets' },
-          SCA_PRESETS.map(function (pv) {
-            const bBtn = domH('button', {
-              type: 'button',
-              class: 'bt-tc-pill is-compact is-soft num-tab',
-              text: String(pv),
-              onclick: function () {
-                if (bObj.traitsCustomized) {
-                  notify('8-Trait CVA mode is active — click "Use Quick Score" to switch.');
-                  return;
-                }
-                setBowlTargetScaBase(bObj, pv * 10);
-                markTouched();
-                CK.haptic('tick');
-                syncBowlCardVisuals();
-              }
-            });
-            presetBtns.push({ val: pv, btn: bBtn });
-            return bBtn;
-          })
-        );
-
-        const stepperRow = domH('div', { class: 'bt-sca-stepper-row' },
-          domH('div', { style: 'display:flex;align-items:center;gap:6px' }, minusBtn, plusBtn),
-          tierBadge
-        );
-
-        const attrDetails = domH('details', { class: 'bt-lab-details' },
-          domH('summary', { text: 'Score All 8 CVA Traits (Integer 1\u20139)' }),
-          domH('p', {
-            class: 'bt-lab-hint',
-            text: 'Tap integer 1 to 9 for each CVA 104-2024 trait (5 Okay \u00B7 6 Very Good \u00B7 7 Great \u00B7 8 Excellent \u00B7 9 Extraordinary).'
-          }),
-          domH('div', { class: 'bt-cva-attr-grid' },
-            CUPPING_TRAIT_GUIDES.map(function (tg, aIdx) {
-              const initH = Math.round(clamp(bObj.hVals[aIdx], 1, 9, 6));
-              const valSpan = domH('span', { class: 'num-tab bt-cva-val-pill', text: initH + ' / 9' });
-              const tBtns = [];
-              const pillGroup = domH('div', { class: 'bt-sca-trait-pills', role: 'radiogroup', 'aria-label': 'Bowl ' + bObj.code + ' ' + tg.name },
-                [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (v9) {
-                  const tb = domH('button', {
-                    type: 'button',
-                    class: 'bt-tc-pill is-compact num-tab' + (bObj.scoringMode === 'cva_traits' && initH === v9 ? ' is-active' : ' is-soft'),
-                    style: 'min-width:34px;min-height:36px;padding:3px 7px',
-                    'aria-pressed': String(bObj.scoringMode === 'cva_traits' && initH === v9),
-                    text: String(v9),
-                    onclick: function () {
-                      bObj.hVals[aIdx] = v9;
-                      bObj.scoringMode = 'cva_traits';
-                      bObj.traitsCustomized = true;
-                      markTouched();
-                      CK.haptic('tick');
-                      syncBowlCardVisuals();
-                    }
-                  });
-                  tBtns.push(tb);
-                  return tb;
-                })
-              );
-              traitPillRefs.push({ aIdx: aIdx, valSpan: valSpan, btns: tBtns });
-              return domH('div', { class: 'bt-cva-attr-block' },
-                domH('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px' },
-                  domH('strong', { text: tg.name }),
-                  valSpan
-                ),
-                pillGroup,
-                domH('span', { class: 'bt-cva-attr-desc', text: tg.hint })
-              );
-            })
-          )
-        );
-
-        syncBowlCardVisuals();
-
-        bowlsGrid.appendChild(domH('div', { class: 'bt-sca-bowl-card', style: 'min-width:0;max-width:100%;box-sizing:border-box' },
-          domH('div', { class: 'bt-sca-bowl-top', style: 'flex-wrap:wrap;min-width:0;gap:6px' },
-            domH('span', { class: 'bt-sca-bowl-badge', text: 'Bowl ' + bObj.code }),
-            scoreBadge,
-            includeWrap
-          ),
-          nameFieldEl,
-          bagNotesHintEl,
-          notesInput,
-          domH('div', { class: 'bt-sca-quick-wrap', style: 'display:flex;flex-direction:column;gap:8px' },
-            domH('span', { class: 'bt-lab-inline-lbl', text: 'Quick SCA Score (75\u201390) & \u00B10.25 Stepper:' }),
-            presetRow,
-            stepperRow,
-            modeNoticeEl,
-            domH('div', { class: 'bt-sca-defect-row' }, taintBtn, faultBtn, defectResetBtn)
-          ),
-          attrDetails
-        ));
-      })(sca.bowls[i]);
-    }
-    paintScaHeroOnly();
-
-    const startBtn = domH('button', {
-      type: 'button',
-      class: 'bt-lab-btn is-primary',
-      onclick: function () {
-        unlockAudioSafe();
-        if (sca.running) {
-          sca.running = false;
-          cancelScaRaf();
-          sca._baseSec = sca.elapsedSec;
-          startBtnLbl.textContent = 'Resume Cupping Timer';
-        } else {
-          if ((sca.elapsedSec || 0) >= SCA_MAX_SEC) {
-            sca.elapsedSec = 0;
-            sca._baseSec = 0;
-            sca.spoken4m = false;
-            sca.spoken8m = false;
-            sca.spoken12m = false;
-          }
-          cancelScaRaf();
-          sca.running = true;
-          sca._baseSec = sca.elapsedSec || 0;
-          sca._t0Ms = performance.now();
-          if ((sca.elapsedSec || 0) < 2) {
-            speakCueSafe('Cupping timer started. Steep untouched until four minutes.', 'step');
-          }
-          startBtnLbl.textContent = 'Pause Cupping Timer';
-          sca.rafId = requestAnimationFrame(tickScaRaf);
-        }
-        CK.haptic('snap');
-      }
-    }, ic('play', { size: 15 }), startBtnLbl);
-
-    /* 1-Tap Save Selected Cupped Samples to History (never writes untouched/unselected bowls!) */
-    const saveAllBtn = domH('button', {
-      type: 'button',
-      class: 'bt-lab-btn is-primary bt-chart-cta-btn',
-      onclick: function () {
-        if (sca._isSaving) return;
-        const selectedBowls = getSelectedBowlsForSave();
-        if (!selectedBowls.length) {
-          CK.haptic('snap');
-          notify('Edit a bowl or check "Save" on at least 1 bowl first so empty bowls never pollute your Journal.');
-          return;
-        }
-        const dosePerBowlG = getDosePerBowlG();
-        const flightSigParts = [sca.bowlCount, sca.bowlMl];
-        for (let si = 0; si < selectedBowls.length; si++) {
-          const sb = selectedBowls[si] || {};
-          const shArr = sb.scoringMode === 'cva_traits' && Array.isArray(sb.hVals)
-            ? sb.hVals.map(function (x) { return String(Math.round(clamp(x, 1, 9, 6))); }).join(',')
-            : ('Q:' + (+sb.quickBaseSca || sb.score || 85).toFixed(2));
-          flightSigParts.push([sb.code, sb.name, sb.notes, sb.scoringMode, shArr, sb.nonUniformCups || 0, sb.defectiveCups || 0].join('~'));
-        }
-        const flightSig = flightSigParts.join('|');
-        if (sca._lastSavedSig && sca._lastSavedSig === flightSig) {
-          notify('This cupping flight is already saved to your Taste History!');
-          return;
-        }
-
-        sca._isSaving = true;
-        try {
-          const st = window.BTStorage || {};
-          const todayIso = new Date().toISOString().slice(0, 10);
-          const nowIso = new Date().toISOString();
-          const batchTs = Date.now().toString(36);
-          const fmtIntTrait = function (v) {
-            return String(Math.round(clamp(v, 1, 9, 6)));
-          };
-          let savedN = 0;
-
-          for (let i = 0; i < selectedBowls.length; i++) {
-            const b = selectedBowls[i];
-            const sc = computeCvaBowlScore(b);
-            const stars = computeBowlStars(sc);
-            const cId = b.coffee_id || ('cf_sca_' + batchTs + '_' + i);
-            b.coffee_id = cId;
-            const cupNotes = String(b.notes || '').trim();
-            const bagNotes = String(b.bag_notes || cupNotes || '').trim();
-            const flavorsArr = (Array.isArray(b.flavors) && b.flavors.length)
-              ? b.flavors.slice()
-              : (cupNotes ? cupNotes.split(/[,;/]+/).map(function (x) { return x.trim(); }).filter(Boolean) : (bagNotes ? bagNotes.split(/[,;/]+/).map(function (x) { return x.trim(); }).filter(Boolean) : []));
-            const flavorsStr = cupNotes || flavorsArr.join(', ') || bagNotes;
-            const coffeeName = String(b.name || '').trim() || ('Cupping Bowl ' + b.code);
-            const ratioVal = Math.round((sca.bowlMl / Math.max(1, dosePerBowlG)) * 10) / 10;
-            const cupSummary = 'Multi-Bowl Cupping (' + sc.toFixed(2) + ' / 100)' + (cupNotes ? (' · ' + cupNotes) : '');
-            const isCvaTraits = b.scoringMode !== 'quick_sca';
-            const hArr = (Array.isArray(b.hVals) && b.hVals.length === 8)
-              ? b.hVals.map(function (v) { return Math.round(clamp(v, 1, 9, 6)); })
-              : [6, 6, 6, 6, 6, 6, 6, 6];
-            const clampedDef = clampBowlCupDefects(b.nonUniformCups, b.defectiveCups);
-            const nonUnif = clampedDef.nonUniformCups;
-            const defec = clampedDef.defectiveCups;
-            const defDeduct = 2 * nonUnif + 4 * defec;
-            const rowObj = (typeof emptyRowObj === 'function') ? emptyRowObj() : {};
-            if (typeof COLUMNS !== 'undefined' && Array.isArray(COLUMNS)) {
-              COLUMNS.forEach(function (ck) { if (rowObj[ck] === undefined) rowObj[ck] = ''; });
-            }
-            const traitFields = isCvaTraits
-              ? {
-                fragrance: fmtIntTrait(hArr[0]),
-                aroma: fmtIntTrait(hArr[1]),
-                fragrance_aroma: String(+((hArr[0] + hArr[1]) / 2).toFixed(1)),
-                flavor: fmtIntTrait(hArr[2]),
-                aftertaste: fmtIntTrait(hArr[3]),
-                acidity: fmtIntTrait(hArr[4]),
-                sweetness: fmtIntTrait(hArr[5]),
-                q_sweetness: fmtIntTrait(hArr[5]),
-                body: fmtIntTrait(hArr[6]),
-                overall: fmtIntTrait(hArr[7]),
-                acidity_intensity: String(normalizeCvaTraitToIntensity5(hArr[4])),
-                sweetness_intensity: String(normalizeCvaTraitToIntensity5(hArr[5])),
-                body_intensity: String(normalizeCvaTraitToIntensity5(hArr[6])),
-                score_kind: 'cva_affective'
-              }
-              : {
-                score_kind: 'quick_sca'
-              };
-            Object.assign(rowObj, {
-              schema_version: '6.0',
-              id: 'cup_sca_' + batchTs + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
-              coffee_id: cId,
-              saved_at: nowIso,
-              cupping_date: todayIso,
-              mode: 'single_cup',
-              coffee_name: coffeeName,
-              roaster: b.roaster || '',
-              origin: b.origin || '',
-              process: b.process || '',
-              roast_level: b.roast || '',
-              varietal: b.varietal || '',
-              farm: b.farm || '',
-              elevation_m: b.elevation_m || '',
-              agtron: b.agtron || '',
-              bag_notes: bagNotes,
-              brew_method: 'cupping',
-              brew_attempt: '1',
-              brew_dose_g: String(dosePerBowlG),
-              brew_water_g: String(sca.bowlMl),
-              brew_ratio: String(ratioVal),
-              brew_temp_c: '93',
-              brew_temp_f: '200',
-              taint_cups: String(nonUnif),
-              fault_cups: String(defec),
-              defect_deduction: String(defDeduct),
-              total_score: sc.toFixed(2),
-              my_rating_stars: String(stars),
-              flavors_liked: flavorsStr,
-              general_notes: cupSummary
-            }, traitFields);
-            let rowSaved = false;
-            if (typeof st.keepInBrowser === 'function') {
-              rowSaved = !!st.keepInBrowser(rowObj);
-            } else if (typeof st.appendTastingRow === 'function') {
-              rowSaved = !!st.appendTastingRow(rowObj);
-            }
-            if (rowSaved) {
-              savedN++;
-              if (typeof st.upsertCoffeeVaultRecord === 'function') {
-                try {
-                  st.upsertCoffeeVaultRecord({
-                    id: cId,
-                    coffee_id: cId,
-                    name: coffeeName,
-                    roaster: b.roaster || '',
-                    origin: b.origin || '',
-                    process: b.process || '',
-                    roast: b.roast || '',
-                    varietal: b.varietal || '',
-                    farm: b.farm || '',
-                    elevation_m: b.elevation_m || '',
-                    agtron: b.agtron || '',
-                    bag_notes: bagNotes,
-                    notes: cupNotes || bagNotes,
-                    flavors: flavorsArr,
-                    personal_note: cupSummary
-                  }, {
-                    method: 'cupping',
-                    dose: dosePerBowlG,
-                    water: sca.bowlMl,
-                    ratio: ratioVal,
-                    tempC: 93,
-                    tempF: 200,
-                    stars: stars,
-                    totalScore: +sc.toFixed(2),
-                    flavors_liked: flavorsStr
-                  });
-                } catch (_) {}
-              }
-            }
-          }
-
-          if (savedN > 0) {
-            sca._lastSavedSig = flightSig;
-            const acCur = readAcademyState();
-            acCur.palateGymHistory.blindBowlsRuns++;
-            acCur.palateGymHistory.lastPlayedAt = new Date().toISOString();
-            writeAcademyState(acCur);
-            acadUi.gymCoach = {
-              mood: 'celebrating',
-              title: 'Cupping Flight Logged!',
-              speech: 'Saved ' + savedN + ' selected cupping bowl(s) straight into your Tasting Journal!'
-            };
-            CK.haptic('celebrate');
-            notify('Saved ' + savedN + ' cupping bowl(s) to your Taste History!');
-            if (!isSheet) rerenderAcademyTab();
-          } else {
-            CK.haptic('snap');
-            notify('Could not save cupping bowls — browser storage is unavailable.');
-          }
-        } finally {
-          sca._isSaving = false;
-        }
-      }
-    }, ic('check-seal', { size: 16 }), saveAllBtnLbl);
-
-    const canBack = isSheet || acadUi.scaReturnToTaste || (typeof sh().canGoBack === 'function' && sh().canGoBack());
-    const topEscapeBtn = canBack ? domH('button', {
-      type: 'button',
-      class: 'bt-lab-btn is-sm bt-back-escape-btn',
-      id: 'bt-sca-back-btn',
-      onclick: function () {
-        if (isSheet && typeof sh().closeSheet === 'function') {
-          cancelScaRaf();
-          sh().closeSheet();
-          return;
-        }
-        if (acadUi.scaReturnToTaste) {
-          acadUi.scaReturnToTaste = false;
-          if (typeof sh().goBack === 'function' && typeof sh().canGoBack === 'function' && sh().canGoBack()) {
-            sh().goBack();
-          } else if (typeof sh().go === 'function') {
-            sh().go('taste');
-          }
-          return;
-        }
-        if (typeof sh().goBack === 'function') sh().goBack();
-      }
-    }, acadUi.scaReturnToTaste ? '\u2190 Back to Tasting' : '\u2190 Back') : null;
-
-    card.appendChild(domH('div', {
-      class: 'bt-lab-card-head bt-sca-header-row',
-      style: 'flex-wrap:wrap;align-items:flex-start;gap:10px;min-width:0;max-width:100%'
-    },
-      domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1 1 200px' },
-        ic('cafe-cup', { size: 22 }),
-        domH('div', { style: 'min-width:0;flex:1 1 160px' },
-          domH('h3', { style: 'margin:0;overflow-wrap:anywhere', text: '1–5 Bowl Side-by-Side Coffee Cupping Table' }),
-          headerSubEl
-        )
-      ),
-      domH('div', { class: 'bt-lab-chip-row', style: 'flex-wrap:wrap;min-width:0;max-width:100%;gap:6px' }, topEscapeBtn, epistemicPill('verified_science'))
-    ));
-    card.appendChild(scaHeroHost);
-    card.appendChild(domH('div', { class: 'bt-cupping-4steps-grid', 'aria-label': 'How to cup coffee at home in 4 steps' }, stepCardNodes));
-    card.appendChild(domH('div', {
-      class: 'bt-lab-chip-row bt-sca-controls-row',
-      style: 'flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%'
-    },
-      bowlCountPills,
-      loadCellarBtn,
-      blindToggleBtn,
-      voiceToggleBtn,
-      domH('div', { style: 'max-width:100%;min-width:0' },
-        CK.vernierPill({
-          label: 'Bowl Size',
-          value: sca.bowlMl,
-          min: 120,
-          max: 300,
-          step: 10,
-          unit: 'mL',
-          compact: true,
-          onChange: function (v) {
-            sca.bowlMl = v;
-            syncBowlSizeReadouts();
-          }
-        })
-      )
-    ));
-    card.appendChild(domH('div', { class: 'bt-chrono-gym-deck' },
-      domH('div', { class: 'bt-chrono-dial-col' }, scaChrono.el),
-      domH('div', { class: 'bt-chrono-info-col' },
-        domH('div', { class: 'bt-sca-timer-readout-row' },
-          domH('strong', { text: 'Live Cupping Clock:' }),
-          liveClockPill
-        ),
-        phaseBanner,
-        domH('div', { class: 'bt-lab-btn-row' },
-          startBtn,
-          domH('button', {
-            type: 'button',
-            class: 'bt-lab-btn',
-            onclick: function () {
-              sca.running = false;
-              cancelScaRaf();
-              sca.elapsedSec = 0;
-              sca._baseSec = 0;
-              sca.spoken4m = false;
-              sca.spoken8m = false;
-              sca.spoken12m = false;
-              startBtnLbl.textContent = 'Start Voice Cupping Timer';
-              syncScaChrono(0);
-            }
-          }, 'Reset 00:00'),
-          domH('button', {
-            type: 'button',
-            class: 'bt-lab-btn',
-            onclick: function () {
-              /* Shuffle bowls for self-blind cupping and hide names + bag_notes */
-              const activeSlice = sca.bowls.slice(0, sca.bowlCount);
-              for (let s = activeSlice.length - 1; s > 0; s--) {
-                const j = Math.floor(Math.random() * (s + 1));
-                const tmp = activeSlice[s]; activeSlice[s] = activeSlice[j]; activeSlice[j] = tmp;
-              }
-              for (let idx = 0; idx < activeSlice.length; idx++) {
-                activeSlice[idx].code = String.fromCharCode(65 + idx);
-                sca.bowls[idx] = activeSlice[idx];
-              }
-              sca.revealed = false;
-              sca.blindMode = true;
-              CK.haptic('snap');
-              notify('Shuffled bowl order & hid coffee identities + bag notes for blind cupping!');
-              if (isSheet && o.hostEl) renderScaCuppingSheet(o.hostEl);
-              else rerenderAcademyTab();
-            }
-          }, 'Blind Shuffle')
-        )
-      )
-    ));
-    card.appendChild(bowlsGrid);
-    card.appendChild(domH('div', { class: 'bt-chart-cta-bar' }, saveAllBtn));
-
-    syncScaChrono(sca.elapsedSec || 0);
-    if (sca.running) {
-      cancelScaRaf();
-      sca.rafId = requestAnimationFrame(tickScaRaf);
-    }
-    return card;
-  }
-
-  /* ---- 2. 6-Cup Kitchen Taste Calibrator (Sour vs Bitter Confusion Fix!) ---- */
+  /* ---- 6-Cup Kitchen Taste Calibrator (Sour vs Bitter Confusion Fix!) ---- */
   const KITCHEN_GAME_ROUNDS = [
     {
       q: 'Round 1 of 4: A sip makes the sides of your jaw water immediately and fades fast — what are you tasting?',
@@ -2414,19 +1343,36 @@
         })
       ),
       domH('div', { class: 'bt-lab-chip-row' },
-        CK.vernierPill({
-          label: 'Cup Water',
-          value: kt.waterMl,
-          min: 150,
-          max: 500,
-          step: 50,
-          unit: 'mL',
-          compact: true,
-          onChange: function (v) {
-            kt.waterMl = v;
-            syncKitchenRecipesInPlace();
-          }
-        }),
+        CK && typeof CK.buildSliderStepperPair === 'function'
+          ? CK.buildSliderStepperPair({
+            label: 'Cup Water',
+            value: kt.waterMl,
+            min: 150,
+            max: 500,
+            step: 50,
+            unit: 'mL',
+            compact: true,
+            presets: [150, 250, 350],
+            onChange: function (v) {
+              kt.waterMl = v;
+              syncKitchenRecipesInPlace();
+            }
+          })
+          : domH('label', { class: 'bt-lab-field-lbl' },
+            domH('span', { text: 'Cup Water (mL)' }),
+            domH('input', {
+              type: 'number',
+              class: 'bt-lab-text-in bt-lab-num-in',
+              min: '150',
+              max: '500',
+              step: '50',
+              value: String(kt.waterMl),
+              oninput: function (ev) {
+                const v = parseFloat(ev.target.value);
+                if (Number.isFinite(v)) { kt.waterMl = clamp(v, 150, 500, 250); syncKitchenRecipesInPlace(); }
+              }
+            })
+          ),
         hydBtn
       ),
       domH('div', { class: 'bt-kitchen-6grid' },
@@ -2497,8 +1443,10 @@
       : (totalWins >= 5 ? 'Calibrated Palate' : (totalWins >= 1 ? 'Rising Taster' : 'Curious Sipper'));
 
     const avatarHost = domH('div', { class: 'bt-gym-mascot-avatar' });
-    if (window.Beanjamin && typeof window.Beanjamin.svg === 'function') {
-      avatarHost.innerHTML = window.Beanjamin.svg(coach.mood || 'curious', { view: 'avatar', label: 'Beanjamin Palate Coach' });
+    const bjAnim = (typeof BTBeanjaminAnim !== 'undefined' && BTBeanjaminAnim) ? BTBeanjaminAnim : window.BTBeanjaminAnim;
+    if (bjAnim && typeof bjAnim.el === 'function') {
+      const poseMap = { celebrating: 'celebrate', eureka: 'celebrate', curious: 'detective', sympathetic: 'wince', greet: 'greet' };
+      avatarHost.appendChild(bjAnim.el(poseMap[coach.mood] || 'greet', { size: 54, medallion: true, label: 'Beanjamin Palate Coach' }));
     }
 
     return domH('section', { class: 'bt-studio-card bt-gym-coach-banner', id: 'bt-gym-beanjamin-banner' },
@@ -2530,453 +1478,6 @@
     );
   }
 
-  function buildLoggedCuppingsDrillDownCard() {
-    const st = window.BTStorage || {};
-    const histObj = typeof st.getHistory === 'function' ? st.getHistory() : null;
-    const allRows = histObj && Array.isArray(histObj.objs) ? histObj.objs : [];
-    const un = function (v) { return typeof unneutralize === 'function' ? unneutralize(v || '') : String(v || ''); };
-
-    const getTraitVal = function (r, tg) {
-      const raw = (r[tg.key] != null && r[tg.key] !== '') ? r[tg.key] : (tg.altKey ? r[tg.altKey] : '');
-      const n = parseFloat(raw);
-      return Number.isFinite(n) && n > 0 ? n : null;
-    };
-
-    const detectEntryTraitScale = function (r) {
-      const sk = String((r && r.score_kind) || '').toLowerCase();
-      if (sk === 'cva_affective' || sk === 'cva_104') return 'cva_9';
-      if (sk === 'sca_5cup' || sk === 'sca_2004' || sk === 'classic' || sk === 'sca_classic') return 'sca_10';
-      let mx = 0;
-      let mn = 99;
-      let hasQuarter = false;
-      CUPPING_TRAIT_GUIDES.forEach(function (tg) {
-        const v = getTraitVal(r, tg);
-        if (v == null) return;
-        if (v > mx) mx = v;
-        if (v < mn) mn = v;
-        if (Math.abs(v - Math.round(v)) >= 0.2) hasQuarter = true;
-      });
-      if (mx > 9.05 || (hasQuarter && mn >= 6 && mx <= 10)) return 'sca_10';
-      return 'cva_9';
-    };
-
-    const cuppingEntries = [];
-    allRows.forEach(function (r, idx) {
-      if (!r || typeof r !== 'object') return;
-      const mk = String(r.brew_method || '').toLowerCase();
-      const sk = String(r.score_kind || '').toLowerCase();
-      let traitCount = 0;
-      CUPPING_TRAIT_GUIDES.forEach(function (tg) { if (getTraitVal(r, tg) != null) traitCount++; });
-      if (mk === 'cupping' || sk === 'cva_affective' || sk === 'quick_sca' || traitCount >= 4) {
-        const bInfo = extractAcademyRowBlendInfo(r);
-        const rawSca = parseFloat(r.total_score);
-        const rawStars = parseFloat(r.my_rating_stars);
-        cuppingEntries.push({
-          r: r,
-          idx: idx,
-          coffee: un(r.coffee_name) || (bInfo.isBlend ? bInfo.namesLine : 'Cupped Sample'),
-          roaster: un(r.roaster),
-          date: String(r.cupping_date || r.brew_date || '').trim(),
-          sca: Number.isFinite(rawSca) && rawSca > 0 ? rawSca : 0,
-          stars: Number.isFinite(rawStars) && rawStars > 0 ? rawStars : 0,
-          notes: un(r.flavors_liked || r.bag_notes || ''),
-          scale: detectEntryTraitScale(r),
-          traitCount: traitCount,
-          blendInfo: bInfo
-        });
-      }
-    });
-
-    const card = domH('section', {
-      class: 'bt-studio-card bt-cupping-history-card',
-      id: 'bt-academy-cupping-history',
-      style: 'min-width:0;max-width:100%;box-sizing:border-box'
-    });
-
-    const openJournalCuppings = function () {
-      CK.haptic('tick');
-      if (window.BTCellarTab && typeof window.BTCellarTab.openJournalFilter === 'function') {
-        window.BTCellarTab.openJournalFilter('cupping', '');
-        return;
-      }
-      if (typeof sh().go === 'function') sh().go('history');
-    };
-
-    card.appendChild(domH('div', { class: 'bt-lab-card-head' },
-      domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1 1 200px' },
-        ic('spark-star', { size: 22 }),
-        domH('div', { style: 'min-width:0;flex:1' },
-          domH('h3', { text: 'Logged Cuppings & 8-Trait Attribute Drill-Down (' + cuppingEntries.length + ')' }),
-          domH('p', { class: 'bt-lab-sub', text: 'Inspect past cupping rounds by coffee name, compare Fragrance\u2013Overall strengths & weaknesses, and jump to full scorecards.' })
-        )
-      ),
-      domH('button', {
-        type: 'button',
-        class: 'bt-lab-btn is-sm is-primary',
-        onclick: openJournalCuppings
-      }, 'Journal Cuppings \u2192')
-    ));
-
-    if (!cuppingEntries.length) {
-      card.appendChild(domH('div', { class: 'bt-drill-drawer' },
-        domH('p', {
-          class: 'bt-lab-hint',
-          style: 'margin:0',
-          text: 'No cupping rounds logged yet. Score 1\u20135 bowls in the table above and tap "Save Selected Cupping Bowls to Journal" to unlock your 8-trait strengths, min\u2013max spread & side-by-side history!'
-        })
-      ));
-      return card;
-    }
-
-    const sca = acadUi.sca;
-    const coffeeMap = new Map();
-    cuppingEntries.forEach(function (ce) {
-      const k = ce.coffee.toLowerCase();
-      const cur = coffeeMap.get(k) || { key: k, label: ce.coffee, n: 0, maxSca: 0 };
-      cur.n++;
-      if (ce.sca > cur.maxSca) cur.maxSca = ce.sca;
-      coffeeMap.set(k, cur);
-    });
-    const coffeePills = Array.from(coffeeMap.values()).sort(function (a, b) { return b.maxSca - a.maxSca || b.n - a.n; });
-
-    if (sca.historyCoffeeFilter && !coffeeMap.has(sca.historyCoffeeFilter)) {
-      sca.historyCoffeeFilter = '';
-    }
-
-    const visibleEntries = sca.historyCoffeeFilter
-      ? cuppingEntries.filter(function (ce) { return ce.coffee.toLowerCase() === sca.historyCoffeeFilter; })
-      : cuppingEntries.slice();
-
-    /* Coffee Name Filter Bar */
-    card.appendChild(domH('div', { class: 'bt-rating-tier-bar', role: 'group', 'aria-label': 'Filter logged cuppings by coffee name' },
-      domH('button', {
-        type: 'button',
-        class: 'bt-rating-tier-btn bt-lab-chip bt-drillable' + (!sca.historyCoffeeFilter ? ' is-active' : ''),
-        'aria-pressed': String(!sca.historyCoffeeFilter),
-        onclick: function () { sca.historyCoffeeFilter = ''; CK.haptic('tick'); rerenderAcademyTab(); }
-      }, 'All Cupped Coffees (' + cuppingEntries.length + ')'),
-      coffeePills.slice(0, 10).map(function (cp) {
-        const on = sca.historyCoffeeFilter === cp.key;
-        return domH('button', {
-          type: 'button',
-          class: 'bt-rating-tier-btn bt-lab-chip bt-drillable' + (on ? ' is-active' : ''),
-          'aria-pressed': String(on),
-          onclick: function () {
-            sca.historyCoffeeFilter = on ? '' : cp.key;
-            CK.haptic('tick');
-            rerenderAcademyTab();
-          }
-        }, cp.label + ' (' + cp.n + ')');
-      })
-    ));
-
-    /* Separate CVA 1–9 entries from Legacy SCA 6–10 entries so averages never mix scales */
-    const cvaEntries = visibleEntries.filter(function (ce) { return ce.traitCount > 0 && ce.scale === 'cva_9'; });
-    const legacyEntries = visibleEntries.filter(function (ce) { return ce.traitCount > 0 && ce.scale === 'sca_10'; });
-    const hasBothScales = cvaEntries.length > 0 && legacyEntries.length > 0;
-    let activeScale = sca.historyScaleFilter === 'sca_10' ? 'sca_10' : 'cva_9';
-    if (activeScale === 'sca_10' && !legacyEntries.length && cvaEntries.length) activeScale = 'cva_9';
-    if (activeScale === 'cva_9' && !cvaEntries.length && legacyEntries.length) activeScale = 'sca_10';
-    sca.historyScaleFilter = activeScale;
-
-    const scaleEntries = activeScale === 'sca_10' ? legacyEntries : cvaEntries;
-    const maxScale = activeScale === 'sca_10' ? 10 : 9;
-    const scaleLabel = activeScale === 'sca_10' ? 'Legacy SCA 6\u201310' : 'CVA 104-2024 (1\u20139)';
-
-    /* 8-Trait Strengths & Weaknesses Grid (Fragrance..Overall) within single scale */
-    const traitAgg = CUPPING_TRAIT_GUIDES.map(function (tg) {
-      const vals = [];
-      scaleEntries.forEach(function (ce) {
-        const v = getTraitVal(ce.r, tg);
-        if (v != null) vals.push({ v: v, ce: ce });
-      });
-      if (!vals.length) return { tg: tg, n: 0, avg: 0, min: 0, max: 0, vals: [] };
-      const sum = vals.reduce(function (a, x) { return a + x.v; }, 0);
-      const mn = Math.min.apply(null, vals.map(function (x) { return x.v; }));
-      const mx = Math.max.apply(null, vals.map(function (x) { return x.v; }));
-      return { tg: tg, n: vals.length, avg: +(sum / vals.length).toFixed(2), min: mn, max: mx, vals: vals };
-    });
-    const scoredTraits = traitAgg.filter(function (t) { return t.n > 0; });
-    const hiAvg = scoredTraits.length ? Math.max.apply(null, scoredTraits.map(function (t) { return t.avg; })) : 0;
-    const loAvg = scoredTraits.length ? Math.min.apply(null, scoredTraits.map(function (t) { return t.avg; })) : 0;
-    const topTrait = scoredTraits.find(function (t) { return Math.abs(t.avg - hiAvg) < 0.01; }) || null;
-    const lowTrait = scoredTraits.find(function (t) { return Math.abs(t.avg - loAvg) < 0.01; }) || null;
-
-    const drillBox = domH('div', { class: 'bt-drill-drawer' },
-      domH('div', { class: 'bt-drill-drawer-head' },
-        domH('div', { style: 'min-width:0;flex:1' },
-          domH('div', { class: 'bt-pref-tile-lbl', text: '8-TRAIT ATTRIBUTE COMPARISON \u00B7 ' + scaleLabel.toUpperCase() + ' (TAP TO RANK ROUNDS)' }),
-          domH('strong', {
-            class: 'bt-drill-drawer-title',
-            text: (topTrait && lowTrait && hiAvg - loAvg >= 0.15)
-              ? ('Strongest: ' + topTrait.tg.name + ' (' + topTrait.avg.toFixed(1) + '/' + maxScale + ') \u00B7 Opportunity: ' + lowTrait.tg.name + ' (' + lowTrait.avg.toFixed(1) + '/' + maxScale + ')')
-              : ('Balanced Profile Across ' + (scaleEntries.length || visibleEntries.length) + ' Logged Round' + ((scaleEntries.length || visibleEntries.length) === 1 ? '' : 's'))
-          })
-        ),
-        domH('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' },
-          hasBothScales ? domH('div', { class: 'bt-lab-chip-row', role: 'group', 'aria-label': 'Cupping trait scale filter' },
-            domH('button', {
-              type: 'button',
-              class: 'bt-lab-chip' + (activeScale === 'cva_9' ? ' is-active' : ''),
-              'aria-pressed': String(activeScale === 'cva_9'),
-              onclick: function () { sca.historyScaleFilter = 'cva_9'; CK.haptic('tick'); rerenderAcademyTab(); }
-            }, 'CVA 1\u20139 (' + cvaEntries.length + ')'),
-            domH('button', {
-              type: 'button',
-              class: 'bt-lab-chip' + (activeScale === 'sca_10' ? ' is-active' : ''),
-              'aria-pressed': String(activeScale === 'sca_10'),
-              onclick: function () { sca.historyScaleFilter = 'sca_10'; CK.haptic('tick'); rerenderAcademyTab(); }
-            }, 'Legacy SCA 6\u201310 (' + legacyEntries.length + ')')
-          ) : null,
-          sca.historyTraitFilter ? domH('button', {
-            type: 'button',
-            class: 'bt-drill-close-btn bt-lab-btn is-sm',
-            onclick: function () { sca.historyTraitFilter = ''; CK.haptic('tick'); rerenderAcademyTab(); }
-          }, 'Clear Trait \u00D7') : null
-        )
-      ),
-      domH('div', { class: 'bt-sca-attr-grid', id: 'bt-academy-cva-attr-grid' },
-        traitAgg.map(function (ta) {
-          const active = sca.historyTraitFilter === ta.tg.key;
-          const isHi = ta.n > 0 && hiAvg - loAvg >= 0.2 && Math.abs(ta.avg - hiAvg) < 0.01;
-          const isLo = ta.n > 0 && hiAvg - loAvg >= 0.2 && Math.abs(ta.avg - loAvg) < 0.01;
-          const pct = ta.n > 0 ? Math.max(8, Math.min(100, Math.round((ta.avg / maxScale) * 100))) : 0;
-          return domH('button', {
-            type: 'button',
-            class: 'bt-sca-attr-pill bt-drillable' + (active ? ' is-active' : '') + (isHi ? ' is-high' : '') + (isLo ? ' is-low' : ''),
-            'aria-pressed': String(active),
-            'data-academy-trait': ta.tg.key,
-            onclick: function () {
-              sca.historyTraitFilter = active ? '' : ta.tg.key;
-              CK.haptic('tick');
-              rerenderAcademyTab();
-            }
-          },
-            domH('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:5px;width:100%' },
-              domH('span', { class: 'bt-sca-attr-name', text: ta.tg.name.replace(' (Mouthfeel)', '') }),
-              domH('strong', { class: 'bt-sca-attr-val num-tab', text: ta.n > 0 ? (ta.avg.toFixed(1) + '/' + maxScale) : '\u2014' })
-            ),
-            domH('div', { class: 'bt-rating-dist-track', style: 'width:100%' },
-              domH('div', { class: 'bt-rating-dist-fill', style: 'width:' + pct + '%' })
-            ),
-            domH('span', { class: 'bt-drill-cup-sub num-tab', text: ta.n > 0 ? (ta.min.toFixed(1).replace(/\.0$/, '') + '\u2013' + ta.max.toFixed(1).replace(/\.0$/, '')) : 'No data' })
-          );
-        })
-      )
-    );
-
-    const activeTraitObj = traitAgg.find(function (ta) { return ta.tg.key === sca.historyTraitFilter; }) || null;
-    if (activeTraitObj) {
-      drillBox.appendChild(domH('p', {
-        class: 'bt-lab-hint',
-        style: 'margin:0',
-        text: activeTraitObj.tg.name + ': ' + activeTraitObj.tg.hint + ' \u2014 rounds below are ranked highest to lowest on ' + activeTraitObj.tg.name + ' (' + scaleLabel + ').'
-      }));
-    }
-
-    const roundsPool = (activeTraitObj || hasBothScales) && scaleEntries.length ? scaleEntries : visibleEntries;
-    const sortedRounds = roundsPool.slice().sort(function (a, b) {
-      if (activeTraitObj) {
-        const va = getTraitVal(a.r, activeTraitObj.tg) || 0;
-        const vb = getTraitVal(b.r, activeTraitObj.tg) || 0;
-        if (Math.abs(vb - va) > 0.01) return vb - va;
-      }
-      if (Math.abs(b.sca - a.sca) > 0.05) return b.sca - a.sca;
-      return b.idx - a.idx;
-    });
-
-    drillBox.appendChild(domH('div', { class: 'bt-drill-cup-list' },
-      sortedRounds.slice(0, 8).map(function (ce) {
-        const ceScaleMax = ce.scale === 'sca_10' ? 10 : 9;
-        const selVal = activeTraitObj ? getTraitVal(ce.r, activeTraitObj.tg) : null;
-        /* Find this round's strongest & lowest trait */
-        let bestT = null, lowT = null;
-        CUPPING_TRAIT_GUIDES.forEach(function (tg) {
-          const v = getTraitVal(ce.r, tg);
-          if (v == null) return;
-          if (!bestT || v > bestT.v) bestT = { name: tg.name.replace(' (Mouthfeel)', ''), v: v };
-          if (!lowT || v < lowT.v) lowT = { name: tg.name.replace(' (Mouthfeel)', ''), v: v };
-        });
-        const traitSummary = (bestT && lowT && bestT.v - lowT.v >= 0.25)
-          ? ('Top: ' + bestT.name + ' (' + bestT.v.toFixed(1).replace(/\.0$/, '') + '/' + ceScaleMax + ') \u00B7 Low: ' + lowT.name + ' (' + lowT.v.toFixed(1).replace(/\.0$/, '') + '/' + ceScaleMax + ')')
-          : (bestT ? ('Uniform ~' + bestT.v.toFixed(1).replace(/\.0$/, '') + '/' + ceScaleMax + ' across traits') : '');
-
-        return domH('article', { class: 'bt-drill-cup-card' },
-          domH('div', { class: 'bt-drill-cup-head' },
-            domH('div', { style: 'min-width:0;flex:1 1 170px' },
-              domH('div', { class: 'bt-drill-cup-sub', text: [ce.roaster, ce.date, ce.scale === 'sca_10' ? 'Legacy SCA 6\u201310' : 'CVA 1\u20139'].filter(Boolean).join(' \u00B7 ') }),
-              domH('strong', { class: 'bt-drill-cup-title', text: ce.coffee })
-            ),
-            domH('div', { style: 'display:flex;gap:5px;flex-wrap:wrap;align-items:center' },
-              ce.blendInfo && ce.blendInfo.isBlend ? domH('span', { class: 'bt-tc-badge bt-journal-blend-badge is-copper', text: ce.blendInfo.pillText }) : null,
-              selVal != null ? domH('span', { class: 'bt-tc-badge is-gold num-tab', text: activeTraitObj.tg.name.replace(' (Mouthfeel)', '') + ' ' + selVal.toFixed(1).replace(/\.0$/, '') + '/' + ceScaleMax }) : null,
-              ce.sca > 0 ? domH('span', { class: 'bt-tc-badge is-good num-tab', text: ce.sca.toFixed(1) + ' SCA' }) : null,
-              ce.stars > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: ce.stars.toFixed(2) + ' \u2605' }) : null
-            )
-          ),
-          traitSummary ? domH('div', { class: 'bt-drill-cup-meta num-tab', text: traitSummary }) : null,
-          ce.notes ? domH('div', { class: 'bt-drill-cup-sub', text: 'Notes: ' + ce.notes }) : null,
-          domH('div', { class: 'bt-drill-cup-actions' },
-            domH('button', {
-              type: 'button',
-              class: 'bt-drill-action-pill bt-lab-btn is-sm is-primary',
-              onclick: function () {
-                CK.haptic('tick');
-                if (window.BTCellarTab && typeof window.BTCellarTab.openDetail === 'function') {
-                  window.BTCellarTab.openDetail(ce.r);
-                } else {
-                  openJournalCuppings();
-                }
-              }
-            }, 'Inspect Scorecard \u2192'),
-            domH('button', {
-              type: 'button',
-              class: 'bt-drill-action-pill bt-lab-btn is-sm',
-              onclick: function () {
-                /* Reset ALL Bowl A fields cleanly so prior coffee traits/metadata/defects never leak */
-                const freshA = makeDefaultScaBowl(0, ce.coffee);
-                freshA.coffee_id = ce.r.coffee_id || '';
-                freshA.name = ce.coffee;
-                freshA.roaster = ce.roaster || '';
-                freshA.origin = un(ce.r.origin);
-                freshA.process = un(ce.r.process);
-                freshA.roast = un(ce.r.roast_level || ce.r.roast || '');
-                freshA.varietal = un(ce.r.varietal || '');
-                freshA.farm = un(ce.r.farm || ce.r.farm_or_station || '');
-                freshA.elevation_m = un(ce.r.elevation_m || '');
-                freshA.agtron = un(ce.r.agtron || ce.r.ground_agtron || '');
-                freshA.bag_notes = un(ce.r.bag_notes || '');
-                freshA.notes = '';
-                freshA.flavors = [];
-                freshA.hVals = [6, 6, 6, 6, 6, 6, 6, 6];
-                freshA.scoringMode = 'cva_traits';
-                freshA.traitsCustomized = false;
-                freshA.quickBaseSca = 84.25;
-                freshA.nonUniformCups = 0;
-                freshA.defectiveCups = 0;
-                freshA.defects = 0;
-                freshA.defect_notes = '';
-                freshA.touched = true;
-                freshA.includeInSave = true;
-                freshA.score = computeCvaBowlScore(freshA);
-                sca.bowls[0] = freshA;
-                sca._lastSavedSig = '';
-                CK.haptic('snap');
-                notify('Loaded "' + ce.coffee + '" into Bowl A with clean traits & defects for re-cupping!');
-                rerenderAcademyTab();
-              }
-            }, 'Re-Cup in Bowl A')
-          )
-        );
-      })
-    ));
-
-    /* Side-by-Side 2-Round 8-Trait CVA Comparison (Academy 5-Bowl History) */
-    if (cuppingEntries.length >= 2) {
-      const cmpPool = cuppingEntries.slice().sort(function (a, b) {
-        return (b.sca - a.sca) || (b.idx - a.idx);
-      });
-      const idxA = (sca.historyCmpA >= 0 && sca.historyCmpA < cmpPool.length) ? sca.historyCmpA : 0;
-      const idxB = (sca.historyCmpB >= 0 && sca.historyCmpB < cmpPool.length && sca.historyCmpB !== idxA) ? sca.historyCmpB : (idxA === 0 ? 1 : 0);
-      sca.historyCmpA = idxA;
-      sca.historyCmpB = idxB;
-      const eA = cmpPool[idxA];
-      const eB = cmpPool[idxB];
-      const sameScale = eA.scale === eB.scale;
-      const maxA = eA.scale === 'sca_10' ? 10 : 9;
-      const maxB = eB.scale === 'sca_10' ? 10 : 9;
-
-      const cmpBox = domH('div', { id: 'bt-academy-cupping-compare', style: 'margin-top:10px;display:flex;flex-direction:column;gap:8px' },
-        domH('div', { class: 'bt-drill-drawer-head' },
-          domH('div', { style: 'min-width:0;flex:1' },
-            domH('div', { class: 'bt-pref-tile-lbl', text: 'SIDE-BY-SIDE 8-TRAIT CVA DELTA GRID' }),
-            domH('strong', { class: 'bt-drill-drawer-title', text: 'Compare 2 Cupping Rounds (A vs B)' })
-          ),
-          domH('button', {
-            type: 'button',
-            class: 'bt-lab-btn is-sm',
-            'aria-expanded': String(!!sca.historyCompareOpen),
-            onclick: function () { sca.historyCompareOpen = !sca.historyCompareOpen; CK.haptic('tick'); rerenderAcademyTab(); }
-          }, sca.historyCompareOpen ? 'Hide Compare \u25B2' : 'Compare 2 Rounds \u25BC')
-        )
-      );
-
-      if (sca.historyCompareOpen) {
-        const mkSel = function (curIdx, ariaLbl, onSet) {
-          return domH('select', {
-            class: 'bt-lab-select',
-            'aria-label': ariaLbl,
-            style: 'flex:1 1 140px;min-width:0',
-            onchange: function (ev) { onSet(parseInt(ev.target.value, 10) || 0); }
-          },
-            cmpPool.map(function (ce, ci) {
-              const sTag = ce.scale === 'sca_10' ? '6\u201310' : '1\u20139';
-              const opt = domH('option', { value: String(ci), text: ce.coffee + (ce.sca > 0 ? (' (' + ce.sca.toFixed(1) + ', ' + sTag + ')') : '') });
-              if (ci === curIdx) opt.selected = true;
-              return opt;
-            })
-          );
-        };
-
-        cmpBox.appendChild(domH('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
-          mkSel(idxA, 'Select Cupping Round A', function (v) { sca.historyCmpA = v; rerenderAcademyTab(); }),
-          domH('span', { class: 'bt-pref-tile-lbl', text: 'vs' }),
-          mkSel(idxB, 'Select Cupping Round B', function (v) { sca.historyCmpB = v; rerenderAcademyTab(); })
-        ));
-        if (!sameScale) {
-          cmpBox.appendChild(domH('p', {
-            class: 'bt-lab-hint',
-            style: 'margin:0',
-            text: 'Round A uses ' + (maxA === 10 ? 'Legacy SCA 6\u201310' : 'CVA 1\u20139') + ' traits while Round B uses ' + (maxB === 10 ? 'Legacy SCA 6\u201310' : 'CVA 1\u20139') + ' — per-trait deltas are omitted across differing scales (Total 0\u2013100 SCA remains directly comparable).'
-          }));
-        }
-
-        const tbody = domH('tbody');
-        CUPPING_TRAIT_GUIDES.forEach(function (tg) {
-          const vA = getTraitVal(eA.r, tg);
-          const vB = getTraitVal(eB.r, tg);
-          const diff = (sameScale && vA != null && vB != null) ? +(vA - vB).toFixed(2) : null;
-          const diffTxt = !sameScale
-            ? 'Diff. scale'
-            : (diff == null ? '\u2014' : (Math.abs(diff) < 0.01 ? '0.0' : ((diff > 0 ? '+' : '') + diff.toFixed(1).replace(/\.0$/, ''))));
-          const txtA = vA != null ? (vA.toFixed(1).replace(/\.0$/, '') + (sameScale ? '' : ('/' + maxA))) : '\u2014';
-          const txtB = vB != null ? (vB.toFixed(1).replace(/\.0$/, '') + (sameScale ? '' : ('/' + maxB))) : '\u2014';
-          tbody.appendChild(domH('tr', { class: diff != null && Math.abs(diff) >= 0.25 ? 'is-diff' : '' },
-            domH('td', null, domH('strong', { text: tg.name.replace(' (Mouthfeel)', '') })),
-            domH('td', { class: 'num-tab' + (diff != null && diff > 0.05 ? ' bt-compare-winner-col' : ''), text: txtA }),
-            domH('td', { class: 'num-tab' + (diff != null && diff < -0.05 ? ' bt-compare-winner-col' : ''), text: txtB }),
-            domH('td', { class: 'num-tab' + (diff != null && diff > 0.05 ? ' is-pos' : (diff != null && diff < -0.05 ? ' is-neg' : '')), text: diffTxt })
-          ));
-        });
-        const sDiff = (eA.sca > 0 && eB.sca > 0) ? +(eA.sca - eB.sca).toFixed(2) : null;
-        tbody.appendChild(domH('tr', { class: 'is-total-row' },
-          domH('td', null, domH('strong', { text: 'Total SCA' })),
-          domH('td', { class: 'num-tab' + (sDiff > 0 ? ' bt-compare-winner-col' : ''), text: eA.sca > 0 ? eA.sca.toFixed(2) : '\u2014' }),
-          domH('td', { class: 'num-tab' + (sDiff < 0 ? ' bt-compare-winner-col' : ''), text: eB.sca > 0 ? eB.sca.toFixed(2) : '\u2014' }),
-          domH('td', { class: 'num-tab', text: sDiff == null ? '\u2014' : ((sDiff > 0 ? '+' : '') + sDiff.toFixed(2)) })
-        ));
-
-        cmpBox.appendChild(domH('div', { class: 'bt-compare-scroll' },
-          domH('table', { class: 'bt-cupping-compare-table' },
-            domH('thead', null,
-              domH('tr', null,
-                domH('th', { text: 'Trait' }),
-                domH('th', { text: 'A: ' + (eA.coffee.length > 18 ? (eA.coffee.slice(0, 17) + '\u2026') : eA.coffee) }),
-                domH('th', { text: 'B: ' + (eB.coffee.length > 18 ? (eB.coffee.slice(0, 17) + '\u2026') : eB.coffee) }),
-                domH('th', { text: 'Delta' })
-              )
-            ),
-            tbody
-          )
-        ));
-      }
-      drillBox.appendChild(cmpBox);
-    }
-
-    card.appendChild(drillBox);
-    return card;
-  }
-
   function renderPalateGymView() {
     cancelSalamiRaf();
     const wrap = domH('div', { class: 'bt-academy-seg' });
@@ -2984,19 +1485,13 @@
     const sal = acadUi.salami;
     const tri = acadUi.triangle;
 
-    /* 0. Single-Per-Viewport Beanjamin 2.0 Coach & Live Scorecard */
+    /* 0. Single-Per-Viewport Beanjamin Coach & Live Scorecard */
     wrap.appendChild(buildGymBeanjaminScorecardBanner(acState));
 
-    /* 1. Editable 1-5 Bowl Multi-Coffee Cupping */
-    wrap.appendChild(buildScaCockpitWidget());
-
-    /* 1b. Logged Cuppings & 8-Trait Attribute Drill-Down Summary */
-    wrap.appendChild(buildLoggedCuppingsDrillDownCard());
-
-    /* 2. 6-Cup Kitchen Taste Calibrator */
+    /* 1. 6-Cup Kitchen Taste Calibrator */
     wrap.appendChild(buildKitchenTasteCalibratorCard());
 
-    /* 3. Guided 3-Glass Salami Taste-Split */
+    /* 2. Guided 3-Glass Salami Taste-Split */
     const stepDur = sal.mode === 'espresso' ? 9 : 55;
     const totalSalSec = stepDur * 3;
     const salamiDefs = [
@@ -3581,7 +2076,7 @@
     const deckCard = domH('section', { class: 'bt-studio-card bt-folk-deck-card' },
       domH('div', { class: 'bt-lab-card-head' },
         domH('div', { class: 'bt-lab-title-group' },
-          ic('xray-loupe', { size: 22 }),
+          ic('learn-myth', { size: 22 }),
           domH('div', null,
             domH('h3', { text: '32 Peer-Reviewed Coffee Myth-Busters (' + Math.max(totalCitations, claims.length) + ' Citations & DOIs)' }),
             domH('p', { class: 'bt-lab-sub', text: 'Test your intuition on Claim #' + (idx + 1) + ' of ' + claims.length + ' — or browse all 32 claims & DOI links' })
@@ -3967,7 +2462,7 @@
         ),
         _saveCenterUi.lastGeneratedUrl ? domH('div', {
           class: 'num-tab',
-          style: 'font-size:0.74rem;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.65);color:var(--ink,#1C130E);word-break:break-all;max-height:54px;overflow:hidden',
+          style: 'font-size:0.75rem;padding:6px 9px;border-radius:8px;background:var(--well,rgba(255,255,255,0.65));color:var(--ink,#1C130E);word-break:break-all;max-height:54px;overflow:hidden',
           text: _saveCenterUi.lastGeneratedUrl.length > 140
             ? (_saveCenterUi.lastGeneratedUrl.slice(0, 96) + '...' + _saveCenterUi.lastGeneratedUrl.slice(-32) + ' (' + _saveCenterUi.lastGeneratedUrl.length + ' chars copied)')
             : _saveCenterUi.lastGeneratedUrl
@@ -4286,7 +2781,7 @@
         format: 'beantelligence-backup',
         version: 2,
         madeAt: new Date().toISOString(),
-        appVersion: '7.6.0',
+        appVersion: '8.0.0',
         historyCsv: hist && hist.text ? hist.text : '',
         pricesCsv: pr && pr.list && typeof priceCsv === 'function' ? priceCsv(pr.list) : '',
         shopsCsv: shStore && shStore.store && typeof shopCsv === 'function' ? shopCsv(shStore.store) : '',
@@ -4765,7 +3260,9 @@
     const cur = slides[sIdx];
 
     const mascotBox = domH('div', { class: 'bt-tour-mascot' });
-    if (window.Beanjamin && typeof window.Beanjamin.svg === 'function') {
+    if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.el === 'function') {
+      mascotBox.appendChild(window.BTBeanjaminAnim.el('greet', { size: 72, medallion: true, label: 'Beanjamin' }));
+    } else if (window.Beanjamin && typeof window.Beanjamin.svg === 'function') {
       mascotBox.innerHTML = window.Beanjamin.svg('welcome', { view: 'full' });
     }
 
@@ -4839,20 +3336,13 @@
     return box;
   }
 
-  function renderScaCuppingSheet(arg0) {
-    const hostEl = arg0 && arg0.nodeType === 1 ? arg0 : null;
-    const box = domH('div', { class: 'bt-sheet-content' }, buildScaCockpitWidget({ isSheet: true, hostEl: hostEl }));
-    if (hostEl) { hostEl.textContent = ''; hostEl.appendChild(box); }
-    return box;
-  }
-
   /* ==========================================================================
-   * TAB 5 ('academy'): 5 CLEAN SEGMENTS & ROUTE REGISTRATION
+   * TAB 5 ('academy'): LEARN (4 SEGMENTS) & STANDALONE MENU -> DATA VAULT
    * ========================================================================== */
   let lastAcademyMount = null;
 
   function normalizeAcademySub(raw) {
-    if (raw === 'sca' || raw === 'blind' || raw === 'tastes' || raw === 'gym') return 'gym';
+    if (raw === 'gym' || raw === 'calibrator') return 'gym';
     if (raw === 'every' || raw === 'backup' || raw === 'files' || raw === 'vault') return 'vault';
     if (raw === 'glossary' || raw === 'folk' || raw === 'curriculum') return raw;
     return 'curriculum';
@@ -4863,7 +3353,6 @@
   }
 
   function renderAcademyTab(mountEl, ctx) {
-    cancelScaRaf();
     cancelSalamiRaf();
     if (mountEl && mountEl.nodeType === 1) lastAcademyMount = mountEl;
     const a = getApp();
@@ -4875,16 +3364,56 @@
     }
     a.tabSegments.academy = acadUi.subView;
 
-    const page = domH('div', { class: 'bt-tab-page bt-academy-page' });
-    const glCount = getGlossaryEntries().length;
+    const isVaultStandalone = acadUi.subView === 'vault';
+    const page = domH('div', { class: 'bt-tab-page bt-academy-page' + (isVaultStandalone ? ' is-vault-standalone' : '') });
+    const shApi = sh();
 
-    const nav = domH('nav', { class: 'bt-studio-pill-nav no-print', 'aria-label': 'Learn and Vault Sections' },
+    if (isVaultStandalone) {
+      const ovVault = (shApi && typeof shApi.buildScreenOverviewCard === 'function')
+        ? shApi.buildScreenOverviewCard('backup', { compact: true, inlineMascot: true })
+        : null;
+      page.appendChild(domH('section', { class: 'bt-hero-stage bt-vault-standalone-head' },
+        domH('div', { class: 'bt-lab-card-head' },
+          domH('div', { class: 'bt-lab-title-group' },
+            ic('backup-vault', { size: 28 }),
+            domH('div', null,
+              domH('h2', { text: 'Backup & Data Vault' }),
+              domH('p', { class: 'bt-lab-sub', text: '100% private local saves, spreadsheets, and multi-device sync codes — nothing leaves your device.' })
+            )
+          ),
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-sm',
+            onclick: function () { jumpToAcademy('curriculum'); }
+          }, 'Go to Learn \u2192')
+        ),
+        ovVault
+      ));
+      page.appendChild(renderDataVaultSheet(null));
+      if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
+        window.BTBeanjaminAnim.enforceSinglePerViewport(page);
+      }
+      if (mountEl && mountEl.nodeType === 1) {
+        mountEl.textContent = '';
+        mountEl.appendChild(page);
+      }
+      return page;
+    }
+
+    if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
+      const ovLearn = shApi.buildScreenOverviewCard('learn', { compact: true, inlineMascot: true });
+      if (ovLearn) page.appendChild(ovLearn);
+    }
+
+    const glCount = getGlossaryEntries().length;
+    const claimsCount = getFolkClaims().length;
+
+    const nav = domH('nav', { class: 'bt-studio-pill-nav no-print', 'aria-label': 'Learn Sections' },
       [
-        { id: 'gym', lbl: '5-Bowl Cupping Table', icon: 'cafe-cup' },
-        { id: 'curriculum', lbl: '19 Mini-Courses', icon: 'academy' },
-        { id: 'glossary', lbl: 'A–Z Glossary (' + glCount + ')', icon: 'search-filter' },
-        { id: 'folk', lbl: '32 Myth-Busters', icon: 'xray-loupe' },
-        { id: 'vault', lbl: 'Backup & Data Vault', icon: 'vault-shield' }
+        { id: 'curriculum', lbl: '19 Mini-Courses', icon: 'learn-guides' },
+        { id: 'glossary', lbl: 'A\u2013Z Glossary (' + glCount + ')', icon: 'glossary-myths' },
+        { id: 'folk', lbl: 'Solid or Folklore? (' + claimsCount + ')', icon: 'learn-myth' },
+        { id: 'gym', lbl: '6-Cup Taste Calibrator', icon: 'learn-saline' }
       ].map(function (t) {
         return domH('button', {
           type: 'button',
@@ -4903,7 +3432,7 @@
             CK.haptic('tick');
             rerenderAcademyTab();
           }
-        }, ic(t.icon, { size: 15 }), domH('span', { text: t.label || t.lbl }));
+        }, ic(t.icon, { size: 16 }), domH('span', { text: t.lbl }));
       })
     );
     page.appendChild(nav);
@@ -4911,9 +3440,11 @@
     if (acadUi.subView === 'gym') page.appendChild(renderPalateGymView());
     else if (acadUi.subView === 'glossary') page.appendChild(renderGlossaryView());
     else if (acadUi.subView === 'folk') page.appendChild(renderFolkloreDeckView());
-    else if (acadUi.subView === 'vault') page.appendChild(renderDataVaultSheet(null));
     else page.appendChild(renderCurriculumView());
 
+    if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
+      window.BTBeanjaminAnim.enforceSinglePerViewport(page);
+    }
     if (mountEl && mountEl.nodeType === 1) {
       mountEl.textContent = '';
       mountEl.appendChild(page);
@@ -4921,14 +3452,9 @@
     return page;
   }
 
-  function jumpToAcademy(sub, fromTaste) {
+  function jumpToAcademy(sub) {
     const normSub = normalizeAcademySub(sub || 'curriculum');
     acadUi.subView = normSub;
-    if (fromTaste) {
-      acadUi.scaReturnToTaste = true;
-      const P = sh().PARENT || (typeof PARENT !== 'undefined' ? PARENT : null);
-      if (P) P.sca = 'taste';
-    }
     const shell = sh();
     if (shell.app) {
       shell.app.tabSegments = shell.app.tabSegments || {};
@@ -4954,25 +3480,19 @@
       shell.registerSheet('data-vault', renderDataVaultSheet, { title: 'Backup & Data Vault', detent: 'full' });
       shell.registerSheet('onboarding-tour', renderOnboardingTourSheet, { title: 'Interactive Feature Tour', detent: 'full' });
       shell.registerSheet('about-charter', renderAboutCharterSheet, { title: 'About BeanTelligence & Epistemic Charter', detent: 'full' });
-      shell.registerSheet('sca-cupping', renderScaCuppingSheet, { title: '5-Bowl SCA/CVA Cupping Table', detent: 'full' });
     }
     if (typeof shell.registerRoute === 'function') {
       /* NOTE: Never register 'coffee' or 'loadshared' here — owned by Guided Home Brew in 02 & 05!
-         Also never duplicate 'tour'/'guide'/'about' here: 02-shell-router-state.js ROUTE_MAP already
-         maps them to 'onboarding-tour'/'about-charter' and opens BTSheet once cleanly. */
+         Also 'sca'/'blind'/'tastes' are owned by Tools Tab 4 (09-tab-lab-devices.js). */
       shell.registerRoute('academy', function () { jumpToAcademy('curriculum'); });
       shell.registerRoute('learn', function () { jumpToAcademy('curriculum'); });
       shell.registerRoute('folk', function () { jumpToAcademy('folk'); });
       shell.registerRoute('glossary', function () { jumpToAcademy('glossary'); });
-      shell.registerRoute('blind', function () { jumpToAcademy('gym'); });
-      shell.registerRoute('tastes', function () { jumpToAcademy('gym'); });
-      shell.registerRoute('sca', function () {
-        const a = getApp();
-        const cameFromTaste = !!(a && (a.activeTab === 'brew' || a.brewStep === 'taste' || a.screen === 'taste'));
-        jumpToAcademy('gym', cameFromTaste);
-      });
+      shell.registerRoute('gym', function () { jumpToAcademy('gym'); });
+      shell.registerRoute('calibrator', function () { jumpToAcademy('gym'); });
       shell.registerRoute('every', function () { jumpToAcademy('vault'); });
       shell.registerRoute('backup', function () { jumpToAcademy('vault'); });
+      shell.registerRoute('vault', function () { jumpToAcademy('vault'); });
       shell.registerRoute('files', function () { jumpToAcademy('vault'); });
     }
   }
@@ -5005,11 +3525,7 @@
     renderDataVaultSheet: renderDataVaultSheet,
     renderOnboardingTourSheet: renderOnboardingTourSheet,
     renderAboutCharterSheet: renderAboutCharterSheet,
-    renderScaCuppingSheet: renderScaCuppingSheet,
     exactTriangleBinomialPValue: exactTriangleBinomialPValue,
-    computeCvaBowlScore: computeCvaBowlScore,
-    clampBowlCupDefects: clampBowlCupDefects,
-    normalizeCvaTraitToIntensity5: normalizeCvaTraitToIntensity5,
     deriveLessonTier: deriveLessonTier,
     extractLessonFields: extractLessonFields,
     getQuizForLesson: getQuizForLesson,

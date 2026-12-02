@@ -135,15 +135,25 @@ const _SHELL_SHOP_DRAFT_KEY = 'brew-and-cup-shopdraft-v1';
 const _SHELL_PREFS_MIRROR_KEY = 'brew-and-cup-prefs-mirror-v1';
 const DRAFT_STALE_MS = 3 * 3600 * 1000;
 
-const VALID_BREW_STEPS = ['door', 'coffee', 'method', 'brew', 'timer', 'taste'];
+const VALID_BREW_STEPS = ['beans', 'gear', 'recipe', 'timer', 'review', 'adjust'];
+const TRAIL_STEPS = [
+  { key: 'beans',  num: '1', label: 'Beans' },
+  { key: 'gear',   num: '2', label: 'Gear' },
+  { key: 'recipe', num: '3', label: 'Recipe' },
+  { key: 'timer',  num: '4', label: 'Timer' },
+  { key: 'review', num: '5', label: 'Review' },
+  { key: 'adjust', num: '6', label: 'Adjust' }
+];
 
 function normalizeBrewStep(step) {
   const s = String(step || '').trim().toLowerCase();
-  if (s === 'start') return 'coffee';
-  if (s === 'brewer') return 'method';
-  if (s === 'recipe' || s === 'ready') return 'brew';
-  if (s === 'tasting' || s === 'perfect' || s === 'cup' || s === 'cupping' || s === 'dial' || s === 'fix') return 'taste';
-  return VALID_BREW_STEPS.indexOf(s) >= 0 ? s : 'door';
+  if (s === 'door' || s === 'start' || s === 'coffee' || s === 'beans') return 'beans';
+  if (s === 'method' || s === 'brewer' || s === 'gear') return 'gear';
+  if (s === 'brew' || s === 'recipe' || s === 'ready' || s === 'change') return 'recipe';
+  if (s === 'timer') return 'timer';
+  if (s === 'taste' || s === 'tasting' || s === 'cup' || s === 'cupping' || s === 'flavor' || s === 'review') return 'review';
+  if (s === 'perfect' || s === 'dial' || s === 'fix' || s === 'adjust') return 'adjust';
+  return VALID_BREW_STEPS.indexOf(s) >= 0 ? s : 'beans';
 }
 
 function _blankShopDraft() {
@@ -353,7 +363,7 @@ function _normalizeBlendCoffee(c) {
     if (!Array.isArray(c.blendComponents)) c.blendComponents = [];
     return c;
   }
-  const comps = Array.isArray(c.blendComponents) ? c.blendComponents.filter(function(x) { return x && typeof x === 'object'; }).slice(0, 2) : [];
+  const comps = Array.isArray(c.blendComponents) ? c.blendComponents.filter(function(x) { return x && typeof x === 'object'; }) : [];
   if (comps.length < 2) {
     if (comps.length === 1 && !c._blendSummaryOn) {
       c.blendComponents = comps;
@@ -385,14 +395,14 @@ function _finalizeBlendIfLeavingCoffee(targetStep) {
 
 function newApp() {
   const a = {
-    screen: 'door',
+    screen: 'beans',
     activeTab: 'brew',
-    brewStep: 'door',
+    brewStep: 'beans',
     focusFix: false,
     recipeLocked: false,
     staleResetNotice: false,
     justSavedTasting: null,
-    tabSegments: { brew: 'studio', cellar: 'shelf', lab: 'ey', palate: 'dna', academy: 'curriculum' },
+    tabSegments: { brew: 'studio', coffees: 'shelf', shop: 'cafes', tools: 'ey', menu: 'home', cellar: 'shelf', lab: 'ey', palate: 'dna', academy: 'curriculum' },
     routeSub: '',
     resume: '',
     cupFor: '',
@@ -412,12 +422,13 @@ function newApp() {
       machineProfile: null
     },
     prefs: {
-      waterUnit: 'g', coffeeUnit: 'g', tempUnit: 'F', elevUnit: 'm', theme: 'system',
+      waterUnit: 'g', coffeeUnit: 'g', tempUnit: 'F', elevUnit: 'm', theme: 'dark',
       scienceLens: 'hybrid', experienceLens: 'comfy', immersionBasis: 'liang',
       cupMode: '', coachTips: true, palateSeed: null, palateTargets: null, palateBias: null, toolModes: _defaultToolModes(),
       waterProfileKey: '', kettle: '', scale: '', ownedBrewers: ['v60', 'aeropress', 'switch', 'espresso'],
-      seenCupHelp: false, seenTermHint: false, cupView: '', taste: '',
-      timerAudioMode: 'voice', sound: 'voice', soundOff: false, coach: 'guide', level: 'comfortable',
+      seenCupHelp: false, seenTermHint: false, cupView: '', taste: 'cuppingfirst',
+      timerAudioMode: 'voice', sound: 'voice', soundOff: false, uiClicks: true, voiceName: '', mascotMotion: 'on',
+      coach: 'guide', level: 'comfortable',
       calib: {}, yieldCal: {}, caffeine: _defaultCaffeine(), roasterSites: {},
       brewerMaterials: {}, cryoTubes: [], pocketMicronCalib: null, philipsProfiles: {},
       gear: _defaultGear()
@@ -485,9 +496,9 @@ function resolvedTheme(t) {
   const m = normalizeTheme(t);
   if (m === 'system') {
     try {
-      return (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      return (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches && !window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark';
     } catch (e) {
-      return 'light';
+      return 'dark';
     }
   }
   return m;
@@ -525,11 +536,11 @@ function applyTheme(t) {
       ml.removeAttribute('media'); ml.setAttribute('content', '#FAF6F0');
       md.setAttribute('media', 'not all'); md.setAttribute('content', '#FAF6F0');
     } else if (pref === 'dark') {
-      md.removeAttribute('media'); md.setAttribute('content', '#13100E');
-      ml.setAttribute('media', 'not all'); ml.setAttribute('content', '#13100E');
+      md.removeAttribute('media'); md.setAttribute('content', '#16110E');
+      ml.setAttribute('media', 'not all'); ml.setAttribute('content', '#16110E');
     } else {
       ml.setAttribute('media', '(prefers-color-scheme: light)'); ml.setAttribute('content', '#FAF6F0');
-      md.setAttribute('media', '(prefers-color-scheme: dark)'); md.setAttribute('content', '#13100E');
+      md.setAttribute('media', '(prefers-color-scheme: dark)'); md.setAttribute('content', '#16110E');
     }
   }
   try {
@@ -560,6 +571,7 @@ function normalizeTimerAudioMode(m) {
   const s = String(m == null ? '' : m).trim().toLowerCase();
   if (s === 'silent' || s === 'off' || s === 'mute' || s === 'muted') return 'silent';
   if (s === 'chimes' || s === 'chime' || s === 'beep' || s === 'pips') return 'chimes';
+  if (s === 'concise' || s === 'short' || s === '6am' || s === '6-am' || s === 'brief') return 'concise';
   return 'voice';
 }
 
@@ -606,6 +618,9 @@ function hydratePrefsInto(dst, sp) {
   if (typeof sp.seenTermHint === 'boolean') dst.seenTermHint = sp.seenTermHint;
   if (sp.cupView === 'compact' || sp.cupView === 'full') dst.cupView = sp.cupView;
   if (sp.taste === 'quickonly' || sp.taste === 'cuppingfirst') dst.taste = sp.taste;
+  if (sp.mascotMotion === 'on' || sp.mascotMotion === 'off') dst.mascotMotion = sp.mascotMotion;
+  if (typeof sp.voiceName === 'string') dst.voiceName = sp.voiceName.slice(0, 120);
+  if (typeof sp.uiClicks === 'boolean') dst.uiClicks = sp.uiClicks;
 
   /* Round-trip safe Timer Audio Mode hydration */
   if (typeof sp.timerAudioMode === 'string' && sp.timerAudioMode.trim()) {
@@ -614,10 +629,12 @@ function hydratePrefsInto(dst, sp) {
     dst.timerAudioMode = 'silent';
   } else if (sp.sound === 'chime' || sp.sound === 'chimes') {
     dst.timerAudioMode = 'chimes';
+  } else if (sp.sound === 'concise') {
+    dst.timerAudioMode = 'concise';
   } else if (sp.sound === 'voice') {
     dst.timerAudioMode = 'voice';
   }
-  dst.sound = dst.timerAudioMode === 'silent' ? 'off' : (dst.timerAudioMode === 'chimes' ? 'chime' : 'voice');
+  dst.sound = dst.timerAudioMode === 'silent' ? 'off' : (dst.timerAudioMode === 'chimes' ? 'chime' : (dst.timerAudioMode === 'concise' ? 'concise' : 'voice'));
   dst.soundOff = dst.timerAudioMode === 'silent';
 
   if (['guide', 'steps'].indexOf(sp.coach) >= 0) dst.coach = sp.coach;
@@ -799,11 +816,11 @@ function loadDraft() {
       const savedAt = (isFinite(+d.at) && +d.at > 0) ? +d.at : Date.now();
       draftAt = savedAt;
 
-      /* 3-Hour Stale Draft Auto-Reset: return to 'door' while keeping saved bag & gear 100% intact */
+      /* 3-Hour Stale Draft Auto-Reset: return to 'beans' while keeping saved bag & gear 100% intact */
       if ((Date.now() - savedAt) > DRAFT_STALE_MS) {
-        if (a.brewStep !== 'door' || (a.activeTab === 'brew' && a.screen !== 'door')) {
-          a.brewStep = 'door';
-          a.screen = 'door';
+        if (normalizeBrewStep(a.brewStep) !== 'beans' || (a.activeTab === 'brew' && normalizeBrewStep(a.screen) !== 'beans')) {
+          a.brewStep = 'beans';
+          a.screen = 'beans';
           a.activeTab = 'brew';
           a.focusFix = false;
           a.timerSave = null;
@@ -868,14 +885,18 @@ function loadDraft() {
       if (!restored) {
         hydratePrefsInto(app.prefs, parsedMirror);
       } else if (parsedMirror && typeof parsedMirror === 'object') {
-        if (parsedMirror.experienceLens || parsedMirror.scienceLens || parsedMirror.level) {
+        if (parsedMirror.experienceLens || parsedMirror.scienceLens || parsedMirror.level || parsedMirror.taste || parsedMirror.timerAudioMode || parsedMirror.mascotMotion || parsedMirror.theme || parsedMirror.voiceName) {
           hydratePrefsInto(app.prefs, {
             experienceLens: parsedMirror.experienceLens,
             scienceLens: parsedMirror.scienceLens,
             level: parsedMirror.level,
+            taste: parsedMirror.taste,
+            theme: parsedMirror.theme,
             timerAudioMode: parsedMirror.timerAudioMode,
             sound: parsedMirror.sound,
-            soundOff: parsedMirror.soundOff
+            soundOff: parsedMirror.soundOff,
+            mascotMotion: parsedMirror.mascotMotion,
+            voiceName: parsedMirror.voiceName
           });
         }
         /* v7.4: overlay mirrored palate targets when the draft lacks them */
@@ -901,6 +922,8 @@ function loadDraft() {
   }
   applyTheme(app.prefs.theme);
   BTScienceLens.applyDom(app.prefs.scienceLens);
+  _applyDifficultyDom();
+  _applyMascotMotionDom();
   _syncToolModeDom();
 }
 
@@ -916,7 +939,13 @@ function writePrefsMirror() {
           scienceLens: normalizeScienceLens(app.prefs.experienceLens || app.prefs.scienceLens),
           experienceLens: normalizeExperienceLevel(app.prefs.experienceLens || app.prefs.scienceLens),
           level: app.prefs.level,
-          timerAudioMode: normalizeTimerAudioMode(app.prefs.timerAudioMode)
+          taste: app.prefs.taste || 'cuppingfirst',
+          theme: normalizeTheme(app.prefs.theme),
+          timerAudioMode: normalizeTimerAudioMode(app.prefs.timerAudioMode),
+          sound: app.prefs.sound,
+          soundOff: !!app.prefs.soundOff,
+          mascotMotion: app.prefs.mascotMotion === 'off' ? 'off' : 'on',
+          voiceName: typeof app.prefs.voiceName === 'string' ? app.prefs.voiceName : ''
         }
       );
     }
@@ -928,6 +957,8 @@ function writePrefsMirror() {
   } catch (e) {}
 }
 
+let _draftDirty = false;
+
 function writeDraftStores() {
   try {
     if (app && app.coffee) syncCoffeeAliases(app.coffee);
@@ -938,6 +969,7 @@ function writeDraftStores() {
     localStorage.setItem(_SHELL_DRAFT_KEY, JSON.stringify({ app: homeAppCopy, cup: state, state: state, at: draftAt }));
   } catch (e) {}
   writePrefsMirror();
+  _draftDirty = false;
   if (typeof window !== 'undefined') {
     window.__btPrefs = app.prefs;
     window.__btApp = app;
@@ -947,13 +979,19 @@ function writeDraftStores() {
 
 function scheduleDraft() {
   if (app && app.coffee) syncCoffeeAliases(app.coffee);
+  _draftDirty = true;
   draftAt = Date.now();
   clearTimeout(_draftTimer);
-  _draftTimer = setTimeout(writeDraftStores, 200);
+  _draftTimer = setTimeout(function() {
+    _draftTimer = null;
+    writeDraftStores();
+  }, 200);
 }
 
 function flushDraft() {
+  if (!_draftDirty && !_draftTimer) return;
   clearTimeout(_draftTimer);
+  _draftTimer = null;
   writeDraftStores();
 }
 
@@ -1004,6 +1042,95 @@ function freshAll(opts) {
   draftAt = Date.now();
   resetAll(opts);
   flushDraft();
+}
+
+/* ==================== BEHAVIORAL DIFFICULTY, CUPPING & MASCOT MOTION (v8.0) ==================== */
+function _normalizeDifficulty(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'beginner' || s === 'starter' || s === 'new' || s === 'surface') return 'beginner';
+  if (s === 'expert' || s === 'scientist' || s === 'xray' || s === 'lab') return 'expert';
+  return 'moderate';
+}
+
+function getDifficulty() {
+  const p = (app && app.prefs) || {};
+  return _normalizeDifficulty(p.level || p.experienceLens || p.scienceLens || 'moderate');
+}
+
+function difficultyLabel(val) {
+  const d = val ? _normalizeDifficulty(val) : getDifficulty();
+  if (d === 'beginner') return 'Beginner';
+  if (d === 'expert') return 'Expert';
+  return 'Moderate';
+}
+
+function _applyDifficultyDom() {
+  const d = getDifficulty();
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.setAttribute('data-difficulty', d);
+  }
+}
+
+function setDifficulty(val, opts) {
+  opts = opts || {};
+  const d = _normalizeDifficulty(val);
+  const expLens = d === 'beginner' ? 'starter' : (d === 'expert' ? 'scientist' : 'comfy');
+  if (app && app.prefs) {
+    app.prefs.level = d === 'beginner' ? 'new' : (d === 'expert' ? 'expert' : 'comfortable');
+    app.prefs.experienceLens = expLens;
+    app.prefs.scienceLens = d === 'beginner' ? 'surface' : (d === 'expert' ? 'xray' : 'hybrid');
+  }
+  _applyDifficultyDom();
+  return BTScienceLens.setMode(expLens, opts);
+}
+
+function getCuppingSetting() {
+  const p = (app && app.prefs) || {};
+  return (p.taste === 'quickonly' || p.cupMode === 'quick') ? 'fast-only' : 'fast-and-cupping';
+}
+
+function setCuppingSetting(mode, opts) {
+  opts = opts || {};
+  const s = String(mode || '').trim().toLowerCase();
+  const isFastOnly = s === 'fast-only' || s === 'fastonly' || s === 'quickonly' || s === 'quick';
+  if (app && app.prefs) {
+    app.prefs.taste = isFastOnly ? 'quickonly' : 'cuppingfirst';
+    app.prefs.cupMode = isFastOnly ? 'quick' : '';
+  }
+  writePrefsMirror();
+  scheduleDraft();
+  if (!opts.noRender) render();
+  return getCuppingSetting();
+}
+
+function getMascotMotion() {
+  const p = (app && app.prefs) || {};
+  return p.mascotMotion === 'off' ? 'off' : 'on';
+}
+
+function _applyMascotMotionDom() {
+  const on = getMascotMotion() !== 'off';
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.setAttribute('data-mascot-motion', on ? 'on' : 'off');
+  }
+  try {
+    if (typeof window !== 'undefined' && window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.setMotionEnabled === 'function') {
+      window.BTBeanjaminAnim.setMotionEnabled(on);
+    }
+  } catch (e) {}
+}
+
+function setMascotMotion(val, opts) {
+  opts = opts || {};
+  const off = val === false || String(val || '').trim().toLowerCase() === 'off' || String(val || '').trim().toLowerCase() === 'paused';
+  if (app && app.prefs) {
+    app.prefs.mascotMotion = off ? 'off' : 'on';
+  }
+  _applyMascotMotionDom();
+  writePrefsMirror();
+  scheduleDraft();
+  if (!opts.noRender) render();
+  return getMascotMotion();
 }
 
 /* ==================== WORKFLOW SENSOR & TOOL MODES ==================== */
@@ -1296,12 +1423,1009 @@ const BTScienceLens = (function() {
   return { level, setLevel, label, mode, setMode, cycle, toggle, applyDom, subscribe, epistemicBadge, wrap, atom, bindHoldPeek, showLoupe, hideLoupe };
 })();
 
-/* ==================== REAL WEB AUDIO + SPEECHSYNTHESIS KITCHEN COACH (BTTimerAudio) ==================== */
-const BTTimerAudio = (function() {
+/* ==================== CENTRALIZED BEANJAMIN VOICE & HELP CATALOG (BTBeanjaminCatalog) ==================== */
+const BTBeanjaminCatalog = {
+  /* Screen Overviews */
+  menu: {
+    title: 'The Roastery Desk',
+    pose: 'greet',
+    look: 'Your central command bar for difficulty depth, cupping level, Beanjamin voice, theme, gear, and updates.',
+    say: 'Difficulty, Cupping, Sound & Voice, Theme, My Gear, Learn & Backup.',
+    why: 'Controls how much coffee chemistry telemetry appears on your brew screens without cluttering your kettle.',
+    script: 'Welcome to the Roastery Desk! Pick Beginner for plain English, Moderate for playful tuning, or Expert for full %TDS, %EY, and micron telemetry — zero gatekeeping.',
+    beginnerScript: 'Welcome to the Menu! Think of this as your coffee kitchen closet — pick your comfort level, choose whether I speak out loud, and tap Fresh Coffee whenever you crack a new bag.',
+    expertScript: 'Roastery Desk controls: toggle Beginner, Moderate, or Expert telemetry, switch CVA Cool Retaste cupping, configure Beanjamin Neural TTS, or check build freshness.',
+    chips: ['Beginner', 'Moderate', 'Expert']
+  },
+  beans: {
+    title: 'Step 1 · Your Coffee Bag',
+    pose: 'greet',
+    look: 'Check the front label, roaster stamp, side flavor box, and bottom roast date.',
+    say: 'Roaster, Origin, Process (Washed/Natural/Honey), Roast Level, Roast Date.',
+    why: 'Bean density, roast development, and degassing age determine 70% of your grind size, bloom duration, and water temperature.',
+    script: 'Step 1 is Bag Intel! Tell me what is printed on the bag — or tap Unknown on anything missing — and I will translate roaster jargon into an exact grind and bloom plan.',
+    beginnerScript: 'Step 1! Just tell me what you see on the bag. Do not worry if half the details are missing — tap Unknown anytime and I will still nail your recipe.',
+    expertScript: 'Step 1 initializes bean density, solubility slope, and CO2 degassing decay from origin elevation, process, roast Agtron proxy, and days off-roast.',
+    chips: ['Unknown']
+  },
+  gear: {
+    title: 'Step 2 · Brewer & Grinder',
+    pose: 'pour',
+    look: 'Pick the dripper or machine in front of you, filter type, grinder clicks, and water profile.',
+    say: 'Brewer, Filter Paper, Grinder Model, Water Hardness.',
+    why: 'Every burr set cuts different particle spreads and every brewer drains at its own geometry speed.',
+    script: 'Step 2 matches your actual hardware! Choose your brewer and grinder so every click number or micron target fits your physical burrs instead of generic guesses.',
+    beginnerScript: 'Step 2 is Hardware! Pick the brewer sitting on your counter and your grinder — I will tell you the exact click setting to dial.',
+    expertScript: 'Step 2 locks burr geometry, particle size distribution slope, thermal mass compensation, and filter permeability into the extraction solver.',
+    chips: ['V60', 'AeroPress', 'Switch', 'Espresso']
+  },
+  recipe: {
+    title: 'Step 3 · Your Dialed Recipe',
+    pose: 'detective',
+    look: 'Dose, brew water, target time, grind setting, water temp, and pulse pour schedule.',
+    say: 'Ratio (1:16), Water Temp, Grind Size, Pour Schedule.',
+    why: 'One cohesive physics model connects grind resistance, slurry heat, and pour agitation so every gram of coffee extracts evenly.',
+    script: 'Step 3 is the Blueprint! Here is your exact dose, water weight, temperature, and step-by-step pour plan — tap any tile to tune strength or cup size live.',
+    beginnerScript: 'Step 3 is your Recipe Card! Follow the four clear steps below — or tap a cup size chip at the top to scale for one mug or a whole carafe.',
+    expertScript: 'Step 3 displays predicted %TDS, %EY, flow rate, thermal decay curve, and step-by-step pulse turbulence targets.',
+    chips: ['1:16 Balanced', '1:15 Rich', '1:17 Bright']
+  },
+  timer: {
+    title: 'Step 4 · Guided Brew Timer',
+    pose: 'pour',
+    look: 'Follow the central countdown ring, flow rate bar, and live pour cues.',
+    say: 'Bloom, Main Pour, Final Pour, Drawdown.',
+    why: 'Timing pours to CO2 degassing and keeping slurry temperature stable stops sour channeling and dry bitterness.',
+    script: 'Kettle ready! Hit Start and pour along with my live voice cues and warm marimba chimes. Keep the stream steady and calm.',
+    beginnerScript: 'Step 4 is Brew Time! Tap Start, follow the big target weights on screen, and let me call out each pour so you never lose track.',
+    expertScript: 'Step 4 tracks real-time mass target, flow-rate g/s discipline, 3-wave acid/sugar/bitter extraction windows, and drawdown timing.',
+    chips: ['Start', '6-AM Concise', 'Warm Chimes']
+  },
+  review: {
+    title: 'Step 5 · Tasting Review',
+    pose: 'celebrate',
+    look: 'Rate overall enjoyment or score acidity, sweetness, body, and finish as the cup cools.',
+    say: '5-Bean Quick Rating or 8-Attribute CVA Cupping.',
+    why: 'Comparing hot vs. cool tasting notes feeds your personal palate model so tomorrow morning starts even closer to delicious.',
+    script: 'Sip at 60 Celsius — the Golden Sip window! Log a quick bean rating or open full CVA cupping; one tap teaches me what flavors you crave.',
+    beginnerScript: 'Step 5 is Taste Test! Give it 1 to 5 beans and tap how it tasted — no fancy coffee vocabulary needed.',
+    expertScript: 'Step 5 logs %TDS/%EY telemetry alongside Fast 5-Bean or dual-pass CVA Hot + Cool Retaste attributes into Empirical Bayes palate weights.',
+    chips: ['Sweet & Balanced', 'Too Sour', 'Too Bitter']
+  },
+  adjust: {
+    title: 'Step 6 · Fix Next Cup',
+    pose: 'detective',
+    look: 'Follow the flowchart from Freshness and Water to the single taste symptom you noticed.',
+    say: 'One Lever at a Time — Grind, Temp, Ratio, or Bypass.',
+    why: 'Changing three variables at once hides which tweak fixed the cup; moving one lever isolates the real physics.',
+    script: 'Something taste off? Tell me the single symptom — sour, bitter, weak, or muddy — and I will prescribe one laser-focused lever fix for your next brew.',
+    beginnerScript: 'Step 6 fixes tomorrow cup! Pick whether it tasted sharp, bitter, watery, or awesome, and I will adjust just one number for next time.',
+    expertScript: 'Step 6 executes single-lever root-cause isolation across roast degassing, water alkalinity, drawdown channeling, and extraction yield.',
+    chips: ['Too Sour', 'Too Bitter', 'Weak', 'Dialed In']
+  },
+  coffees: {
+    title: 'My Coffees Cellar',
+    pose: 'greet',
+    look: 'Browse saved bags, freezer cryo tubes, past brews, and your best recipes.',
+    say: 'Freshness Window, Peak Flavor Days, Bag History.',
+    why: 'Peak rested flavor varies from 5 days for espresso dark roasts to 21 days for ultra-light washed beans.',
+    script: 'Welcome to your Coffee Cellar! Re-brew any favorite bag with one click, track resting days off roast, or launch a fresh brew.',
+    beginnerScript: 'Your Coffee Cellar keeps every bag and winning recipe safe so you never forget a favorite roast.',
+    expertScript: 'Cellar Vault tracks cross-bag degassing age, cryo tube storage, historical %EY peaks, and saved brewer calibrations.',
+    chips: ['Brew This Bag', 'Fresh Bag']
+  },
+  shop: {
+    title: 'Coffee Shop Logger',
+    pose: 'greet',
+    look: 'Type the drink menu name, cafe, size, price, and whether you would order it again.',
+    say: 'Menu Name, Drink Style, Verdict, Clone at Home.',
+    why: 'Tracking awesome (or terrible) cafe drinks sharpens your home palate and lets you clone favorites with your own beans.',
+    script: 'Ordering out? Snap the cafe drink name and honest verdict here — and if it blew your mind, tap Clone at Home to recreate it in your kitchen!',
+    beginnerScript: 'Log your coffee shop drinks here so you remember which cafe orders you loved and which ones to skip next time.',
+    expertScript: 'Cafe Telemetry captures 26-column drink size, milk matrix, espresso dose proxies, value verdict, and home Clone-at-Home recipe synthesis.',
+    chips: ['Order Again', 'Clone at Home']
+  },
+  tools: {
+    title: 'Coffee Tools & Calculators',
+    pose: 'detective',
+    look: 'Use clean calculators for Ratio, Extraction Yield, Cost per Cup, Freshness, Caffeine, and Mug Rescue.',
+    say: 'Ratio, Yield %EY, Cost, Freshness, Caffeine Cutoff, Water Chemistry.',
+    why: 'Quick, single-purpose math tools rescue strong cups, plan caffeine sleep cutoffs, and compare bags without spreadsheets.',
+    script: 'Welcome to the Science Bench! Rescue an overly strong mug with bypass water, map your sleep-safe caffeine cutoff, or inspect the glowing Brew Chart.',
+    beginnerScript: 'Handy mini-calculators for everyday coffee life — split water ratios, save an overly strong cup, or check when caffeine wears off before bedtime.',
+    expertScript: 'Precision calculator bench: Ratio/Dose scaling, %EY mass-conservation solver, Cost/cup, Degassing calendar, Caffeine half-life, and SCA Brewing Control Chart.',
+    chips: ['Ratio', 'Yield', 'Caffeine', 'Brew Chart']
+  },
+  palate: {
+    title: 'What Coffee Do I Like?',
+    pose: 'celebrate',
+    look: 'See the roast levels, origins, and flavor families that consistently earn your highest scores.',
+    say: 'Roast Sweet Spot, Process Favorite, Top Flavor Notes.',
+    why: 'Pattern-matching your own tastings beats guessing by pretty bag artwork in the grocery aisle.',
+    script: 'Here is your personal taste fingerprint! Every cup you log teaches me which roasts, processes, and tasting notes make your mornings happiest.',
+    beginnerScript: 'See what coffees you actually enjoy most so buying your next $20 bag is a sure thing.',
+    expertScript: 'Empirical Bayes preference posterior across roast Agtron bands, processing fermentation, and CVA flavor descriptors.',
+    chips: ['Buying Guide', 'Flavor Wheel']
+  },
+  hardware: {
+    title: 'Hardware & Smart Gear',
+    pose: 'pour',
+    look: 'Pair Bluetooth scales, DiFluid R2 refractometers, Omni roast scanners, or smart brewers.',
+    say: 'WebBLE Scales, DiFluid R2, Omni NIR, Fellow Aiden, xBloom.',
+    why: 'Live gram telemetry and %TDS readings turn subjective tasting into repeatable lab-grade recipes.',
+    script: 'Smart Gear Hub! Connect Bluetooth scales or refractometers here, or run Demo Scale simulation anytime to test live flow curves.',
+    beginnerScript: 'Got a smart coffee scale or smart brewer? Pair it here in one tap — or brew completely gear-free anytime.',
+    expertScript: '15-protocol / 5-slot WebBLE GATT telemetry bridge with DiFluid R2 thermal readiness and Omni Agtron integration.',
+    chips: ['Pair Scale', 'Demo Scale']
+  },
+  learn: {
+    title: 'Learn & Coffee Myths',
+    pose: 'talk',
+    look: 'Explore seed-to-cup steps, water chemistry basics, and Solid-vs-Folklore myth busting.',
+    say: 'Solid Science vs. Barista Folklore.',
+    why: 'Knowing which coffee rules are real physics versus internet superstition saves money and frustration every morning.',
+    script: 'Class is in session — Good Eats style! Discover why boiling water does not scorch coffee, why sourness means fast flow, and how water minerals rewrite flavor.',
+    beginnerScript: 'Fun, bite-sized coffee facts without boring textbooks — separate real science from coffee myths in 30 seconds.',
+    expertScript: 'Interactive coffee physics curriculum covering extraction kinetics, water buffer chemistry, saline micro-dosing, and myth-busting.',
+    chips: ['Solid vs Folklore', 'Aha! Science']
+  },
+  backup: {
+    title: 'Backup & Restore Vault',
+    pose: 'greet',
+    look: 'Export portable JSON backups or 129-column spreadsheets, or restore saved history.',
+    say: 'Full Backup, 129-Column CSV, Non-Destructive Restore.',
+    why: 'Your years of tasting notes stay 100% yours and portable — while private API keys never leave this device.',
+    script: 'Your Coffee Vault! Download every bag, brew, and shop rating in one portable file anytime — private local API keys stay strictly on this device.',
+    beginnerScript: 'Save a safe backup copy of all your coffees and brews in one click, or restore them on a new phone.',
+    expertScript: '18-key Continuity Vault exporter with 129-column strict schema lockstep and credential exclusion.',
+    chips: ['Export Backup', 'Export CSV']
+  },
+
+  /* Curated Build-145 COFFEE_Q Field Explanations */
+  roaster: {
+    title: 'Roaster Name',
+    pose: 'talk',
+    look: 'Usually the biggest logo on the front top or bottom edge of the bag.',
+    say: 'Look for phrases like "Roasted by..." or a local cafe emblem.',
+    why: 'Knowing the roaster predicts roast style (Nordic ultra-light vs. traditional medium) even before tasting.',
+    script: 'Check the bold logo at the top of the bag for the Roaster name. Knowing who roasted it gives huge clues about solubility and how hot to pour!',
+    beginnerScript: 'That is just the coffee company logo on the front of the bag! Type it in or tap Unknown.',
+    expertScript: 'Roaster identity sets baseline development ratio priors across Nordic light, modern medium, and traditional dark curves.',
+    chips: ['Unknown']
+  },
+  coffee_name: {
+    title: 'Coffee / Lot Name',
+    pose: 'talk',
+    look: 'Check the center label or sticker — often a farm, washing station, or blend title.',
+    say: 'May read "Finca El Paraíso", "Worka Sakaro", or a house blend name like "Hair Bender".',
+    why: 'Lets your Cellar remember this exact lot next season and match blend vs. single-origin curves.',
+    script: 'Pop in the specific coffee or farm name from the middle sticker so your Cellar recognizes it when it returns next harvest.',
+    beginnerScript: 'Type whatever fun name is in the middle of the bag — like a farm name or blend title.',
+    expertScript: 'Lot identifier anchors cross-session bag memory and seasonal harvest tracking in BTMyCoffeesVault.',
+    chips: ['House Blend', 'Unknown']
+  },
+  roast: {
+    title: 'Roast Level',
+    pose: 'talk',
+    look: 'Look on the front badge, side dots/meter, or back description.',
+    say: 'Words like "Light / Nordic / Cinnamon", "Medium / City / Filter", or "Dark / French / Espresso".',
+    why: 'Light roasts are dense and need hotter water + finer grinds; dark roasts dissolve super fast and need gentler heat to stay sweet.',
+    script: 'Roast level is our heat throttle! Light roasts stay tight and need hotter water around 95 C; darker roasts dissolve effortlessly at 88 to 90 C.',
+    beginnerScript: 'Light roasts taste tea-like and fruity; Medium tastes balanced and caramelly; Dark tastes bold and chocolatey. Look for dots or roast words on the bag!',
+    expertScript: 'Roast development sets bean porosity and brittleness: Light (~70-90 Agtron Whole) needs higher thermal energy; Dark (<50 Agtron) risks fast bitter phenolics.',
+    chips: ['Light', 'Medium-Light', 'Medium', 'Dark', 'Unknown']
+  },
+  process: {
+    title: 'Processing Method',
+    pose: 'talk',
+    look: 'Check the spec box on the front or side card under Origin/Variety.',
+    say: 'Look for "Washed" (Wet), "Natural" (Dry), "Honey / Pulped Natural", or "Anaerobic / Co-ferment".',
+    why: 'Natural & anaerobic coffees dissolve way faster and carry wild berry body; washed coffees are crisp and can take finer grinds without getting muddy.',
+    script: 'Process tells us how the fruit was removed from the seed! Washed tastes sparkling clean; Natural is jammy berry; Honey splits the middle; Anaerobic is extra soluble so brew slightly cooler.',
+    beginnerScript: 'Washed = crisp and clean. Natural = fruity and juicy. Honey = sweet and smooth. Check the little info box on your bag!',
+    expertScript: 'Fermentation process alters cell-wall porosity and sugar load: Anaerobic/Natural lots extract faster and channel sooner if pushed past 93 C.',
+    chips: ['Washed', 'Natural', 'Honey', 'Anaerobic', 'Unknown']
+  },
+  elevation: {
+    title: 'Growing Elevation (MASL)',
+    pose: 'talk',
+    look: 'Small print next to Origin/Varietal, usually in meters above sea level (m or masl) or feet.',
+    say: 'Look for numbers like "1,850 masl", "1,600-2,000m", or "5,500 ft".',
+    why: 'Higher altitude slows cherry ripening, packing denser sugars and bright acids inside the bean — demanding finer grinds or hotter water.',
+    script: 'Mountain coffee grows slower and packs denser flavor! Anything above 1,700 meters is high-density mountain fruit that loves warm water and patient extraction.',
+    beginnerScript: 'Higher mountain beans pack more natural sweetness and brightness. Look for a number ending in "m" or "masl" on the bag label!',
+    expertScript: 'Elevation (>1,700 masl) correlates with bean density (~0.70+ g/cm3), raising optimal thermal/grind energy before astringency onset.',
+    chips: ['1200m', '1650m', '1950m', 'Unknown']
+  },
+  roast_date: {
+    title: 'Roast Date (Freshness)',
+    pose: 'talk',
+    look: 'Check the bottom seam, back stamp, or sticker for "Roasted On" — NOT "Best By"!',
+    say: 'Look for "Roasted 11/18", "Roast Date", or "Rst". Note: "Best By" is usually 12 months later.',
+    why: 'Freshly roasted coffee traps CO2 gas for 5 to 21 days that pushes brew water away unless you extend the bloom.',
+    script: 'Always hunt for "Roasted On", never "Best By"! Beans within 7 days are bubbling with CO2 gas and need a generous bloom swirl; 2-to-4 weeks is peak sweet spot.',
+    beginnerScript: 'Check the bottom or back of the bag for a "Roasted On" stamp! Fresh beans need a slightly longer initial soak so bubbles escape.',
+    expertScript: 'Days post-roast drives CO2 degassing kinetics: 0-5d needs extended 45-60s warm bloom agitation; >35d benefits from tightening grind ~30 um.',
+    chips: ['Today', '7 days ago', '14 days ago', 'Unknown']
+  },
+  decaf: {
+    title: 'Decaf & Method',
+    pose: 'talk',
+    look: 'Marked clearly on front badge or process line — look for "Swiss Water", "Sugarcane EA", or "CO2".',
+    say: 'Look for "Decaf", "EA Sugarcane", "Mountain Water", or "Half-Caf".',
+    why: 'Decaf processing softens bean fibers, so decaf grinds faster, stalls paper filters sooner, and likes a touch coarser grind and 90 C water.',
+    script: 'Decaf beans have been soaked before roasting, making them porous and brittle! Grind slightly coarser and keep water around 90 Celsius so they pour sweet and clean.',
+    beginnerScript: 'Decaf beans brew faster than regular beans and get bitter quicker — just dial water temp down a notch and enjoy great sleep!',
+    expertScript: 'Decaffeination swells and weakens bean cellular matrix, increasing fines generation (~+18% <100 um) and accelerating soluble wash-out.',
+    chips: ['Regular', 'Sugarcane EA Decaf', 'Swiss Water Decaf']
+  },
+  origin: {
+    title: 'Country & Region',
+    pose: 'talk',
+    look: 'Check the top or side card for country names (Ethiopia, Colombia, Kenya, Guatemala, Brazil).',
+    say: 'Single Origin lists one country/region; Blend mixes multiple origins.',
+    why: 'East African heirlooms shine bright and floral; Central/South American lots sing chocolate, caramel, and nutty.',
+    script: 'Origin is your flavor compass! Ethiopia and Kenya burst with florals and berries, while Colombia, Guatemala, and Brazil bring silky chocolate, nuts, and stone fruit.',
+    beginnerScript: 'Where the coffee cherries grew! Check the front badge for country names like Ethiopia, Colombia, or Brazil.',
+    expertScript: 'Terroir and botanical cultivar heritage steer malic/citric vs. chocolate/nutty volatile profiles and slurry buffering.',
+    chips: ['Ethiopia', 'Colombia', 'Guatemala', 'Brazil', 'Blend', 'Unknown']
+  },
+  varietal: {
+    title: 'Coffee Varietal (Cultivar)',
+    pose: 'talk',
+    look: 'Listed near Origin/Process in the info grid.',
+    say: 'Look for names like "Bourbon", "Caturra", "Gesha", "SL28", "Pacamara", or "Heirloom".',
+    why: 'Varietals are like grape varieties in wine — Gesha explodes with jasmine tea while Bourbon brings classic sweet pastry.',
+    script: 'Coffee is fruit, and varietals are like grape varieties! SL28 brings blackcurrant zing, Pink Bourbon brings citrus candy, and Gesha brings delicate bergamot florals.',
+    beginnerScript: 'Just like apple or grape types! Look for words like Bourbon, Caturra, Gesha, or Heirloom — or tap Unknown anytime.',
+    expertScript: 'Botanical cultivar alters organic acid composition and seed geometry (e.g., longberry Gesha vs. round Bourbon).',
+    chips: ['Bourbon', 'Caturra', 'Gesha', 'Heirloom', 'Unknown']
+  },
+  brewer: {
+    title: 'Brewer Choice',
+    pose: 'pour',
+    look: 'Select the physical dripper, immersion brewer, espresso machine, or smart brewer on your counter.',
+    say: 'Percolation (V60, Kalita, Chemex) vs. Immersion (French Press, AeroPress, Switch).',
+    why: 'Percolation flows gravity-first for clarity; immersion steeps evenly for forgiving silky body.',
+    script: 'Conical V60s celebrate sparkling clarity; flat-bottom Kalitas bring cozy sweetness; AeroPress and Switch forgive almost anything!',
+    beginnerScript: 'Pick whichever brewer you are holding right now — I will tailor every drop of water and second of timing to match it.',
+    expertScript: 'Brewer selection governs percolation bypass geometry, column hydrostatic head, filter resistance, and thermal mass.',
+    chips: ['V60', 'Kalita', 'AeroPress', 'Espresso', 'Switch']
+  },
+  grinder: {
+    title: 'Grinder Calibration',
+    pose: 'detective',
+    look: 'Check the dial ring, click chart, or hopper numbers on your hand or electric grinder.',
+    say: 'Numbered dial (0-10, 0-40) or Stepped Clicks from True Zero.',
+    why: 'True burrs differ wildly in micron-per-click step size — a "20" on Comandante is totally different from a "20" on Encore.',
+    script: 'Every grinder speaks its own click language! Pick your grinder model so my micron target translates straight into exact dial clicks.',
+    beginnerScript: 'Tell me your grinder so I can translate coffee science straight into the exact number or click to turn your dial to!',
+    expertScript: 'Maps solver target D50 (um) onto calibrated burr travel curve per click/mark with zero/offset handling.',
+    chips: ['Comandante C40', 'Baratza Encore', '1Zpresso', 'Generic Fine/Med']
+  },
+  grind: {
+    title: 'Grind Size',
+    pose: 'detective',
+    look: 'Think kitchen texture: powdered sugar (espresso), table salt (V60), kosher salt (Chemex/Press).',
+    say: 'Finer = slower water & stronger extraction; Coarser = faster flow & brighter cup.',
+    why: 'Grind size is your #1 flavor steering wheel: tiny micron shifts dramatically alter contact time and bitterness.',
+    script: 'Grind size is your flavor brake pedal! Too sour or fast? Click finer to slow water down. Too bitter or choked? Click coarser to let it breathe.',
+    beginnerScript: 'Finer slows the drip down for richer flavor; coarser speeds it up so nothing tastes bitter. Aim for table salt for pour-over!',
+    expertScript: 'Target D50 governs Darcy bed permeability k and extraction surface area S; +/-45 um typically shifts EY ~1.0-1.4%.',
+    chips: ['2 clicks finer', 'On target', '2 clicks coarser']
+  },
+  water: {
+    title: 'Water Chemistry & Weight',
+    pose: 'pour',
+    look: 'Coffee is 98.5% water — tap hardness and carbonate buffer directly shape fruit vs. chalkiness.',
+    say: 'Soft Filtered, Third Wave Water, Tap Hard, or RO Remineralized.',
+    why: 'High alkalinity neutralizes tasty fruit acidity into dull flatness, while soft magnesium lifts sweetness and juiciness.',
+    script: 'Ninety-eight percent of your cup is water! Filtered soft water with gentle minerals lets delicate florals sparkle instead of getting smothered by chalky tap buffer.',
+    beginnerScript: 'Good filtered water beats straight hard tap water every time — if your coffee tastes dull or flat, water is the #1 sneaky culprit!',
+    expertScript: 'Total Hardness (GH, ideally Mg-rich 40-70 ppm) boosts aromatic extraction while Alkalinity (KH, 25-40 ppm CaCO3) buffers pleasant acidity.',
+    chips: ['Filtered Soft', 'Third Wave', 'Tap Water']
+  },
+  ratio: {
+    title: 'Brew Ratio (Coffee : Water)',
+    pose: 'detective',
+    look: '1:16 means 16 grams of water for every 1 gram of dry coffee (e.g., 15g -> 240g).',
+    say: '1:15 Rich & Syrupy · 1:16.5 Classic Sweet · 1:17.5 Tea-like Clarity.',
+    why: 'Ratio primarily sets beverage concentration (%TDS / strength), while grind and temp control flavor balance (%EY).',
+    script: 'Remember the golden distinction: Ratio drives Strength (how bold it feels), while Grind drives Extraction Balance (sour vs. bitter)!',
+    beginnerScript: '1:16 is the universal sweet spot (15g coffee to 240g water). Slide toward 1:15 if you like bold cups or 1:17 if you like lighter cups!',
+    expertScript: 'Brew ratio M_water / M_dose establishes %TDS trajectory for a fixed %EY via mass-balance conservation.',
+    chips: ['1:15 Rich', '1:16 Balanced', '1:17 Bright']
+  },
+  temp: {
+    title: 'Water Temperature',
+    pose: 'pour',
+    look: 'Kettle setpoint before pouring — 93-96 C (200-205 F) for light roasts, 86-90 C for dark.',
+    say: 'Boiling does NOT burn roasted coffee (beans were roasted past 200 C!) — cooler water simply extracts gentler.',
+    why: 'Higher heat unlocks stubborn sugars in dense light roasts; cooler water prevents over-extracting dark roasts.',
+    script: 'Myth alert! Hot water out of a kettle CANNOT burn beans that already survived a 200-Celsius roaster drum. Use 95 C for light roasts and 88 C for dark!',
+    beginnerScript: 'Light roasts love hot water near boiling; dark roasts taste smoother and chocolatey when you let the kettle cool a bit!',
+    expertScript: 'Slurry temperature accelerates molecular diffusion rate exponentially; high thermal energy targets dense high-altitude light lots without over-extracting darks.',
+    chips: ['88 C Dark', '93 C Medium', '96 C Light']
+  },
+  rating: {
+    title: '5-Bean Quick Rating',
+    pose: 'celebrate',
+    look: 'Pick 0.5 to 5.0 beans honestly — even 1-star disaster cups help calibrate your taste!',
+    say: '5 Stars = Golden Cup · 3 Stars = Good · 1 Star = Wincing Beanjamin Rescue.',
+    why: 'Beanjamin learns what works AND what flops so future recommendations dodge bitter or sour mistakes automatically.',
+    script: 'Be brutally honest! Give 5 beans when it sings and 1 bean if it tasted like campfire water — I learn fastest from both ends.',
+    beginnerScript: 'Tap 1 to 5 beans for how happy that sip made you — half-stars work too!',
+    expertScript: 'Scalar preference score calibrates Bayesian reward weights alongside taste direction adjustments.',
+    chips: ['5 Stars', '4 Stars', '3 Stars', '1 Star']
+  },
+  cva: {
+    title: 'CVA 8-Attribute Cupping + Cool Retaste',
+    pose: 'detective',
+    look: 'Score Fragrance, Aroma, Flavor, Aftertaste, Acidity, Sweetness, Mouthfeel, and Overall from 1 to 9 — then re-check as the cup cools!',
+    say: 'Pass 1 Hot (~65 C) -> Pass 2 Cool Retaste (~45 C).',
+    why: 'Flavors hide behind high heat; as coffee cools toward body temperature, true sweetness shines or defects show up cleanly.',
+    script: 'Real coffee pros always re-taste cool! Heat masks both sparkling berry sweetness and sneaky astringency — score hot first, then revisit at 45 Celsius.',
+    beginnerScript: 'Coffee tastes totally different when it cools down! Taste once warm and once lukewarm — you will be amazed how much sweeter it gets.',
+    expertScript: '8-attribute SCA CVA affective & descriptive protocol capturing Pass 1 thermal peak vs. Pass 2 Cool Retaste deltas across indices 2-7.',
+    chips: ['Fast Only', 'Fast & Cupping']
+  },
+  agitation: {
+    title: 'Pour Height & Swirl Agitation',
+    pose: 'pour',
+    look: 'Keep kettle spout low (~3-4 cm) and pour gently in tight spirals; avoid blasting high filter walls.',
+    say: 'Gentle Swirl · Low Laminar Stream · Calm Drawdown.',
+    why: 'Violent turbulent pours push fine silt straight into the paper filter pores, choking drawdown into muddy bitterness.',
+    script: 'Keep that gooseneck low and calm like pouring maple syrup! Gentle swirling settles grounds flat without driving fines into the filter paper.',
+    beginnerScript: 'Hold your kettle close to the coffee bed and pour slowly in circles — gentle pouring avoids clogged, bitter brews.',
+    expertScript: 'Laminar low-height pouring minimizes fines migration and wall-bypass while controlled Rao swirl levels bed hydrostatic resistance.',
+    chips: ['Gentle', 'Standard', 'Active']
+  },
+  voice_mode: {
+    title: '4 Beanjamin Voice & Chime Modes',
+    pose: 'talk',
+    look: 'Pick Beanjamin Witty, 6-AM Concise, Warm Chimes Only, or Silent — plus optional Tactile Clicks and private local Gemini key.',
+    say: 'Witty · 6-AM Concise · Warm Chimes · Silent.',
+    why: 'Full personality when you want a kitchen show host, crisp 3-word prompts before caffeine kicks in, or zero chatter when guests sleep.',
+    script: 'Pick the voice vibe that matches your morning! Full Good Eats wit, pre-coffee 6-AM shorthand, pure rosewood marimba chimes, or total silence.',
+    beginnerScript: 'Choose whether I chat cheerfully while you pour, keep it super brief at 6 AM, or only play gentle bells.',
+    expertScript: 'Configures BTBeanjaminVoice priority chain: static WAV manifest -> local-only gemini-3.8-flash-lite-tts + IDB cache -> Web Speech fallback.',
+    chips: ['Witty', '6-AM Concise', 'Warm Chimes', 'Silent']
+  },
+
+  /* Timer Cues */
+  bloom: { title: 'Bloom Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Time to bloom! Give the grounds a gentle swirl and let that carbon dioxide escape.' },
+  pour: { title: 'Main Pour Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Steady concentric spirals now. Keep the kettle low and let sweetness win.' },
+  second_pour: { title: 'Second Pour Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Second pour coming up. Smooth and steady — avoid blasting the filter walls.' },
+  final_pour: { title: 'Final Pour Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Final pour! Top off to your target weight and let gravity finish the extraction.' },
+  swirl: { title: 'Swirl Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Quick gentle swirl to level that coffee bed flat as a pancake.' },
+  drawdown: { title: 'Drawdown Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hands off the kettle — let that drawdown finish clean and bright.' },
+  finish: { title: 'Finish Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Time! Grab your favorite mug and take a celebratory sip.' },
+  golden_sip: { title: 'Golden Sip Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Sixty degrees Celsius — welcome to your Golden Sip tasting window.' },
+  preview: { title: 'Voice Preview', pose: 'talk', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hey, I am Beanjamin! Your Alton-Brown-meets-barista kettle coach is warmed up and ready to pour.' },
+
+  /* Verdict Quips */
+  verdict_love: { title: '5-Star Verdict', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Boom! Dialed right into the sweet spot — saving this winning formula to your Cellar!' },
+  verdict_meh: { title: '3-Star Verdict', pose: 'detective', style: 'curious, encouraging detective having an aha moment', script: 'Decent morning driver, yet we can squeeze way more sparkle out of this bag with one tiny lever tweak.' },
+  verdict_nope: { title: '1-Star Wince Verdict', pose: 'wince', style: 'comedically disgusted, dramatic gagging wince, playful horror', script: 'Oof — even my ceramic mug winced at that sip! Tap Fix Next Cup and I will rescue tomorrow morning.' },
+
+  /* Step 1–6 Build 145 & V8 Micro-Help Clips (Alton-Brown / Good Eats Edition) */
+  name: {
+    title: 'Coffee Name (On the Front Label)',
+    pose: 'greet',
+    look: 'Big banner title in the middle of the front label (for example: "Worka Sakaro" or "Hair Bender").',
+    say: 'A coffee name helps BeanTelligence remember this exact bag and track what worked when you buy it again.',
+    why: 'Same roaster + different coffee name = totally different roast curves, solubility, and ideal ratio.',
+    script: 'Give your bag its spotlight name — not just the roaster, the specific coffee or blend title in the middle of the bag.',
+    beginnerScript: 'Type the big coffee name printed on the front of the bag, or tap Not Sure if the label wore off.',
+    expertScript: 'Lot and blend identifiers anchor BeanTelligence history rows across repeated purchases and roast-date aging.',
+    chips: ['Front Label', 'Lot Name', 'Single Origin vs Blend']
+  },
+  blend: {
+    title: 'Multi-Bag Coffee Mix (Blend Lab)',
+    pose: 'talk',
+    look: 'Use "+ Mix Coffee" to combine 2, 3, or more bags from your bar with custom % or gram weights.',
+    say: 'Mixing a bright Ethiopian light roast with a chocolatey Colombian medium roast? I blend every bean property proportionally!',
+    why: 'Weighted averaging across roast level, density, process, and roast age lets our engine predict the combined extraction curve.',
+    script: 'Blending bags at the grinder is pure kitchen chemistry — weigh out each component and I will blend their physics automatically!',
+    beginnerScript: 'Pick two or three coffees you want to combine and drag the percentage split until they add up to 100%.',
+    expertScript: 'Component-weighted density, roast index, and degas factors synthesize a composite target temperature, grind, and ratio.',
+    chips: ['50/50 Split', '3-Bag House Blend', 'Density Balance']
+  },
+  bag_notes: {
+    title: 'Roaster Tasting Notes',
+    pose: 'talk',
+    look: 'Short flavor callouts printed on the front or back: "Blueberry, Jasmine, Dark Chocolate, Caramel".',
+    say: 'Those are not added flavors — they are the sensory target the roaster tasted on the cupping table.',
+    why: 'Seeing the roaster notes right next to your Review tab reveals whether your brew hit the bullseye or masked fruit behind bitterness.',
+    script: 'Roaster tasting notes are your treasure map — log them here so Step 5 shows whether you unlocked blueberry or buried it in roast.',
+    beginnerScript: 'Copy the 2 or 3 flavor words from the bag label, like "honey, peach, milk chocolate".',
+    expertScript: 'Bag notes store expectation anchors alongside CVA affective descriptors for flavor-hit correlation.',
+    chips: ['Fruit & Floral', 'Chocolate & Nutty', 'Flavor Target']
+  },
+  filter: {
+    title: 'Filter Paper & Flow Resistance',
+    pose: 'talk',
+    look: 'Bleached white paper, unbleached brown paper, thick Chemex bonded paper, cloth, or bare stainless steel mesh.',
+    say: 'Your filter decides what stays in the cup: paper traps cafestol oils for sparkle; metal lets body and velvety oils right through.',
+    why: 'Thick or slow-draining paper increases hydraulic resistance, meaning you grind slightly coarser to avoid stalling.',
+    script: 'Never underestimate a two-cent piece of paper! Chemex bonded filters clarify oils like a laboratory funnel while metal mesh gives full syrupy body.',
+    beginnerScript: 'Match the paper or metal filter in your drawer — white bleached paper usually tastes cleaner than brown.',
+    expertScript: 'Filter Darcy permeability shifts drawdown velocity, turbidity, and colloidal lipid retention in the finished cup.',
+    chips: ['Bleached Paper', 'Metal Mesh', 'Chemex Bonded']
+  },
+  style: {
+    title: 'Brew Style & Cup Goal',
+    pose: 'talk',
+    look: 'Choose Standard Balanced, Bright / Crisp, Sweet / Rich, Strong / Concentrated, or Iced / Japanese Flash Brew.',
+    say: 'Same beans, wildly different drinks: Flash Iced puts ice in the carafe and brews double-strength hot coffee straight onto it!',
+    why: 'Style shifts target strength (%TDS), water ratio, and agitation schedule without forcing you to do coffee math.',
+    script: 'Pick the mood of the mug! Flash Iced chills aromatics instantly over ice, while Sweet & Rich tightens the ratio and warmth.',
+    beginnerScript: 'Stick with Balanced for an everyday winner, or tap Iced Flash when you want refreshing iced coffee.',
+    expertScript: 'Style presets modulate target extraction ratio, bypass/ice partition, and thermal agitation envelopes.',
+    chips: ['Balanced', 'Bright & Juicy', 'Sweet & Rich', 'Iced Flash']
+  },
+  dose: {
+    title: 'Coffee Dose (Dry Grams)',
+    pose: 'pour',
+    look: 'Weight of whole beans or ground coffee in grams before water hits the bed (for example: 15g for 1 mug, 30g for 2).',
+    say: 'A $15 digital kitchen scale measuring to 0.1g is the single biggest upgrade in coffee — spoons lie because bean density varies!',
+    why: 'Dose sets bed depth; deeper beds slow water down and require a slightly coarser grind to keep contact time in the sweet spot.',
+    script: 'Measure by weight, never by scoop! Dark roasts are puffed up like popcorn, so one scoop weighs way less than a dense light roast.',
+    beginnerScript: '15g makes one generous mug (~250mL), and 30g makes two mugs (~500mL).',
+    expertScript: 'Dry mass governs bed thickness, thermal mass, and proportional grind coarseness scaling at high batch volumes.',
+    chips: ['0.1g Scale', '15g Single', '30g Carafe']
+  },
+  time: {
+    title: 'Total Brew Contact Time',
+    pose: 'pour',
+    look: 'Target elapsed clock from first water touching grounds until the main drawdown finishes.',
+    say: 'Time is a symptom, not a rule! If your brew tasted great at 2:40, trust your tongue over a rigid stopwatch target.',
+    why: 'Fast times (<2:00) often under-extract sour acids; sluggish times (>4:00) risk channeling or dry astringency.',
+    script: 'Watch the clock like a chef watches browning butter — time tells us how fast water actually moved through your grind bed.',
+    beginnerScript: 'Pour-overs usually land around 2:30 to 3:30. Follow the orb prompts and hit Done when dripping slows.',
+    expertScript: 'Observed drawdown delta vs predicted target feeds directly into Step 6 Flow vs Grind diagnostics.',
+    chips: ['Bloom Window', 'Drawdown', 'Symptom vs Rule']
+  },
+  xbloom_cockpit: {
+    title: 'xBloom Studio & Original 1:1 Cockpit',
+    pose: 'talk',
+    look: 'Full machine parity: Studio (1–80 grind) or Original (1–30), built-in vs External grinder, RPM (60–120), Dripper type, and exact pour table.',
+    say: 'Switching from an external grinder? Tell the cockpit so xBloom skips its burr chamber and Step 6 tunes the right grinder!',
+    why: 'Pour pattern (Center vs Spiral vs Circular), pause seconds, and agitation shakes shape bed turbulence inside Omni Dripper 2 and xPod.',
+    script: 'Welcome to mission control for your xBloom! Dial RPM, dripper geometry, and every pour pulse, then beam it straight over Bluetooth.',
+    beginnerScript: 'Pick Studio or Original, tap Beam to xBloom, or brew manually by following the live pour rows.',
+    expertScript: 'Synchronizes 1:1 BLE frame parameters (grinder RPM, dripper thermal retention, multi-pour pattern/agitation/pause) with Core physics.',
+    chips: ['Studio 1-80', 'Original 1-30', 'Beam BLE']
+  },
+  aiden_profile: {
+    title: 'Fellow Aiden Precision Profile',
+    pose: 'talk',
+    look: 'Single-serve vs Batch basket mode, bloom ratio, bloom duration, and numbered thermal pulses.',
+    say: 'Aiden holds temperature to the degree across every pulse — ramping down slightly on later pours keeps delicate florals sweet.',
+    why: 'Basket geometry changes between single-cone and flat-bottom batch baskets, shifting grind coarseness and pulse timing.',
+    script: 'Fellow Aiden turns pour-over geometry into push-button repeatability — let us lock your bloom and pulse temperatures right from the physics engine.',
+    beginnerScript: 'Check whether you loaded the green single-serve basket or blue batch basket, then copy these pulse numbers into Aiden.',
+    expertScript: 'Basket cross-section and pulse thermal decay profiles align Aiden showerhead flow with target extraction yield.',
+    chips: ['Single Basket', 'Batch Basket', 'Pulse Temps']
+  },
+  philips_console: {
+    title: 'Philips 5500 Superautomatic Console',
+    pose: 'talk',
+    look: 'Bean dial (1–12), Aroma Strength (1–5 beans), Temperature (Low / Medium / High), Volume (mL), and Extra Shot.',
+    say: 'Superautomatics use small internal brewers — never crank the bean dial overnight! Turn it only while the grinder is actively spinning.',
+    why: 'Aroma Strength adjusts internal dose (roughly 7g to 11g per puck) while Temperature and Volume govern crema and bitterness.',
+    script: 'Superautomatic rule #1: only turn the hopper grind dial one click at a time while the burrs are running! Here are your exact 5500 front-panel buttons.',
+    beginnerScript: 'Match the 5 bean icons, water temperature bar, and mL volume right on your Philips 5500 touchscreen.',
+    expertScript: 'Calibrates superautomatic puck mass (aroma level 1–5), thermoblock setting, and extraction volume while avoiding burr stall.',
+    chips: ['Turn While Grinding', 'Aroma 1-5', 'Volume mL']
+  },
+  flow_rate: {
+    title: 'Pour Flow Rate & Agitation',
+    pose: 'pour',
+    look: 'Gentle 3–5 g/s pour speed keeps the coffee bed level without blasting fines into the paper pores.',
+    say: 'Think of pouring like watering delicate seedlings, not pressure-washing a driveway!',
+    why: 'Excessive pour velocity drives micro-fines downward into the filter tip, choking drawdown and creating bitter pockets.',
+    script: 'Slow, steady spirals at 4 to 5 grams per second keep the slurry peaceful and extraction silky-sweet.',
+    beginnerScript: 'Pour gently in slow circles from the center outward — no splashing onto bare paper walls.',
+    expertScript: 'Controls slurry kinetic energy and fines migration to protect filter permeability.',
+    chips: ['4-5 g/s', 'Center-Out Spiral', 'Avoid Fines Clog']
+  },
+  cva_fragrance: {
+    title: 'CVA Fragrance (Dry Grounds)',
+    pose: 'talk',
+    look: 'Sniff the freshly ground dry coffee right before pouring bloom water (1 Poor, 5 Average, 9 Amazing).',
+    say: 'Dry grinding ruptures cell walls and releases high-note florals and toasted sugars before water washes them away.',
+    why: 'Flat cardboard or papery dry fragrance is your earliest clue that beans are past peak freshness.',
+    script: 'Stick your nose right over the dry grounds before a single drop of water hits — that dry perfume is Fragrance!',
+    beginnerScript: 'Rate how pleasant and aromatic the dry grounds smell from 1 (dull) to 9 (incredible).',
+    expertScript: 'SCA CVA dry-aroma affective scale (1–9) isolating volatile ester intensity prior to thermal hydrolysis.',
+    chips: ['Dry Grounds', '1-9 Scale', 'Freshness Clue']
+  },
+  cva_aroma: {
+    title: 'CVA Aroma (Wet Crust & Steam)',
+    pose: 'pour',
+    look: 'Smell the steam rising from the wet crust during bloom and right after pouring into your mug (1–9).',
+    say: 'Hot water unlocks deeper cocoa, spice, and caramel aromatics that cold dry grounds keep locked inside.',
+    why: 'Comparing Fragrance vs Aroma reveals whether extraction temperature matched the roast.',
+    script: 'Hover above the steaming mug right after pouring — wet Aroma tells you if heat woke up the sweetness.',
+    beginnerScript: 'Rate how rich and inviting the hot brewed coffee smells from 1 to 9.',
+    expertScript: 'Evaluates steam-volatilized Maillard and caramelization aromatics during infusion and drawdown.',
+    chips: ['Wet Crust', 'Steam Bloom', '1-9 Scale']
+  },
+  cva_flavor: {
+    title: 'CVA Flavor (The Main Taste Picture)',
+    pose: 'talk',
+    look: 'Take a slurp and judge the whole flavor picture when aroma and tongue taste combine (1–9).',
+    say: 'Ninety percent of "flavor" is retronasal smell — exhale gently through your nose right after swallowing!',
+    why: 'Flavor is where extraction balance lives: muddled flavor means grind or temperature needs a nudge.',
+    script: 'Slurp a spoonful so it sprays across your palate — Flavor is the orchestra of sweet, bright, and roasted notes together!',
+    beginnerScript: 'Rate overall taste deliciousness from 1 (bad) to 9 (best cup you have had).',
+    expertScript: 'Primary retronasal + gustatory affective synthesis across fruit, floral, caramel, and roast registers.',
+    chips: ['Retronasal Slurp', 'Clarity', '1-9 Scale']
+  },
+  cva_aftertaste: {
+    title: 'CVA Aftertaste (Lingering Finish)',
+    pose: 'talk',
+    look: 'Notice what stays on your tongue 10 to 20 seconds after swallowing: honey sweetness or dry charcoal?',
+    say: 'A great coffee leaves a clean honeyed echo; over-extraction leaves an ashy sandpaper coating at the back of your tongue.',
+    why: 'Dry, lingering bitterness is the textbook fingerprint of astringent over-extraction or channeling.',
+    script: 'Count to ten after your sip! Sweet cocoa lingering cleanly scores high; dry chalkboard mouth says pull the grind coarser.',
+    beginnerScript: 'Score 1 if it leaves a harsh, dry taste; score 7 to 9 if the finish feels sweet and clean.',
+    expertScript: 'Separates desirable length/sweetness from polyphenol astringency and dry-distillate bitterness.',
+    chips: ['Clean Finish', 'No Astringency', '10s Check']
+  },
+  cva_acidity: {
+    title: 'CVA Acidity (Juicy Brightness vs Sourness)',
+    pose: 'talk',
+    look: 'Score pleasant citrus/berry sparkle (high) vs dull chalkiness or battery-acid vinegar pucker (low, 1–9).',
+    say: 'Good acidity feels like biting into a crisp green apple or blood orange; under-extracted sourness feels like lemon juice on an empty stomach.',
+    why: 'Acidity clarity peaks as coffee cools down slightly toward 135°F / 57°C.',
+    script: 'Do not confuse crisp sparkle with sour! Great acidity waters your mouth like ripe tangerine, not raw vinegar.',
+    beginnerScript: 'High scores mean lively, pleasant brightness — not harsh sourness and not flat boring water.',
+    expertScript: 'Quality assessment of citric/malic sparkle vs under-extracted low-pH sharp sourness.',
+    chips: ['Crisp Sparkle', 'Not Vinegar', '1-9 Scale']
+  },
+  cva_sweetness: {
+    title: 'CVA Sweetness (Natural Sugars)',
+    pose: 'celebrate',
+    look: 'Does the cup taste naturally sweet like brown sugar or stone fruit without adding cream or sugar? (1–9)',
+    say: 'Sweetness is the golden sweet-spot of extraction: acids come out first, sugars in the middle, bitter tannins last!',
+    why: 'When both sourness and bitterness fade back, natural sucrose and caramelization flavors step onto center stage.',
+    script: 'Sweetness is our North Star! When grind and water temp land dead-center, black coffee tastes like melted caramel and peach.',
+    beginnerScript: 'Score how naturally sweet and smooth the black coffee tastes on its own.',
+    expertScript: 'Peak mid-extraction solubility balance between fast organic acids and late bitter alkaloids.',
+    chips: ['Golden Sweet Spot', 'Caramel / Fruit', '1-9 Scale']
+  },
+  cva_mouthfeel: {
+    title: 'CVA Mouthfeel (Body & Texture)',
+    pose: 'talk',
+    look: 'Think weight and texture on your tongue: watery tea, silky honey, or heavy velvety cream (1–9).',
+    say: 'Mouthfeel is all about texture, not flavor — paper gives tea-like silkiness, immersion and espresso give plush velvet.',
+    why: 'Thin watery body paired with hollow flavor signals too weak a ratio or channeling; gritty chalky mud signals over-fine grind.',
+    script: 'Close your eyes and feel the weight on your tongue: silk ribbon, melted chocolate, or thin dishwater?',
+    beginnerScript: 'Rate how pleasant the weight and smoothness feel in your mouth from 1 (thin/chalky) to 9 (silky/rich).',
+    expertScript: 'Evaluates viscosity, dissolved solids density, and suspended lipid silkiness.',
+    chips: ['Weight & Texture', 'Silk vs Velvet', '1-9 Scale']
+  },
+  cva_overall: {
+    title: 'CVA Overall Impression (Personal Verdict)',
+    pose: 'celebrate',
+    look: 'Step back from the microscope: would you pay $7 for this exact mug at a great cafe? (1–9)',
+    say: 'Your Overall score lets harmony outweigh technical nitpicks — sometimes a quirky cup is wildly memorable!',
+    why: 'Overall anchors long-term Bean Cellar rankings and tells Beanjamin when to propose a Golden Dial Lock.',
+    script: 'Forget the magnifying glass for one second — how happy did this cup make you? Give it your honest 1 to 9!',
+    beginnerScript: 'Your gut instinct score for the whole mug from 1 to 9.',
+    expertScript: 'Holistic hedonic impression weighted alongside objective defect tags and extraction symptoms.',
+    chips: ['Harmony', 'Cafe Worthy', '1-9 Scale']
+  },
+  cva_cool_retaste: {
+    title: 'Pass 2: Cool Retaste (3–5 Minutes Later)',
+    pose: 'detective',
+    look: 'Wait until the cup drops to warm sipping temperature (~125–135°F / 52–57°C) and rescore each slider.',
+    say: 'Heat is a magician that hides flaws! When coffee cools, sweetness shines on well-brewed cups — and sourness or bitterness unmasks immediately on flawed ones.',
+    why: 'SCA CVA cupping always scores across hot, warm, and cool temperatures so hidden defects never fool your next dial-in.',
+    script: 'Secret pro trick: let your mug cool for three minutes! Heat hides mistakes — cooling proves whether the brew actually nailed extraction.',
+    beginnerScript: 'Wait a few minutes for the mug to cool down, then re-score what changed (or tap "Same" if nothing shifted).',
+    expertScript: 'Thermal-decay re-evaluation isolates true sucrose sweetness from heat-masked astringency and volatile loss.',
+    chips: ['Wait 3–5 Min', 'Unmasks Flaws', 'Pro Cupping']
+  },
+  actual_brew_log: {
+    title: 'Actual Brew Time & Refractometer Log',
+    pose: 'detective',
+    look: 'Optional: record how long your brew actually took (M:SS or seconds) and measured %TDS if you own a refractometer.',
+    say: 'Comparing Actual Time against Target Time lets our Step 6 Flowchart spot choking, channeling, or too-coarse drain!',
+    why: 'Even without a refractometer, a single stopwatch time tells us whether water raced through or stalled.',
+    script: 'Got the real drawdown time? Drop it here so Detective Beanjamin can compare what actually happened against the plan.',
+    beginnerScript: 'Totally optional — if the timer recorded your real brew time, leave it as-is or tweak it here.',
+    expertScript: 'Feeds observed flow delta and optional VST/Atago %TDS into Step 6 EY calculation and Priority 2 flow branching.',
+    chips: ['Actual Seconds', 'Optional %TDS', 'Flow Comparison']
+  },
+  fix_sour: {
+    title: 'Symptom: Sour / Sharp / Thin',
+    pose: 'detective',
+    look: 'Pinches the sides of your tongue like unripe citrus or lemon juice; finishes fast and watery.',
+    say: 'Sour means under-extracted — water did not have enough time, fineness, or heat to dissolve the sweet sugars behind the bright acids!',
+    why: 'Step 6 responds by grinding finer, boosting water temperature, or slowing down rapid pour drain.',
+    script: 'Sourness means the coffee stopped extracting halfway through the recipe — we need finer particles or hotter water to unlock the sugar!',
+    beginnerScript: 'Pick this if the cup tastes sharp, vinegary, or tangy in an unpleasant way.',
+    expertScript: 'Under-extraction signature: increases surface area (finer grind) or thermal energy to pull middle sucrose compounds.',
+    chips: ['Under-Extracted', 'Grind Finer', 'Hotter Water']
+  },
+  fix_bitter: {
+    title: 'Symptom: Bitter / Dry / Ashy',
+    pose: 'wince',
+    look: 'Harsh dark-chocolate scorch, burnt toast, or chalky dryness clinging to the back of your tongue.',
+    say: 'Bitter means over-extracted — water kept pulling harsh late-stage tannins after all the sweet stuff was already gone!',
+    why: 'Step 6 eases extraction by grinding coarser, dropping water temperature, or shortening contact time.',
+    script: 'Chalkboard dryness at the back of your tongue? You extracted past the candy store into the campfire — let us coarsen the grind or cool the kettle!',
+    beginnerScript: 'Pick this if it tastes burnt, harsh, or leaves your mouth feeling dry.',
+    expertScript: 'Over-extraction / high-temp tannin pull: lowers temp or widens grind particle size to halt late astringency.',
+    chips: ['Over-Extracted', 'Grind Coarser', 'Cooler Water']
+  },
+  fix_uneven: {
+    title: 'Symptom: Both Sour & Bitter (Channeling)',
+    pose: 'detective',
+    look: 'Weirdly sour AND harshly dry in the very same sip — a classic sign of channeling.',
+    say: 'Water cheated! It punched a fast tunnel through one spot (over-extracting that lane) while starving the rest of the grounds.',
+    why: 'Blindly grinding finer makes channeling worse — Step 6 prioritizes pouring technique, bed distribution, and stepping slightly coarser.',
+    script: 'Sour and bitter at the same time is a crime scene called channeling! Water carved a canyon right through the puck or bed.',
+    beginnerScript: 'Pick this if the mug tastes confused — both sharp/sour and harsh/dry together.',
+    expertScript: 'Bimodal extraction via preferential flow paths: prioritizes bed distribution/gentle pour kinetics over finer grind.',
+    chips: ['Channeling', 'Fix Pour / Puck', 'Bimodal Cup']
+  },
+  fix_weak: {
+    title: 'Symptom: Too Weak / Watery',
+    pose: 'talk',
+    look: 'Flavor is pleasant (not sour, not bitter), just thin like flavored brown water.',
+    say: 'Good news: your extraction balance is close, you simply have too much water for the grams of coffee!',
+    why: 'Tightening the water-to-coffee ratio boosts strength (%TDS) without wrecking sweetness.',
+    script: 'The tune is right, the volume knob is just too low! Tightening your coffee-to-water ratio adds instant richness.',
+    beginnerScript: 'Pick this when the flavor tastes okay, just watered down.',
+    expertScript: 'Low %TDS at balanced EY: tightens beverage ratio (fewer grams water per gram dose) rather than chasing extreme grind.',
+    chips: ['Low Strength', 'Tighter Ratio', 'More Body']
+  },
+  fix_strong: {
+    title: 'Symptom: Too Strong / Heavy',
+    pose: 'talk',
+    look: 'Flavors are balanced, just overwhelmingly thick, syrupy, or punch-you-in-the-face intense.',
+    say: 'This is a ratio tweak, not a roast problem! Giving the grounds slightly more brew water opens up clarity immediately.',
+    why: 'Adding water (or tiny bypass) drops %TDS into a silky drinking range while keeping sweetness intact.',
+    script: 'Too much espresso punch in your mug? A touch more water opens the curtains so subtle berry and caramel notes can breathe.',
+    beginnerScript: 'Pick this when it tastes balanced but way too concentrated.',
+    expertScript: 'High %TDS density: widens brew ratio or recommends clean hot-water bypass to restore separation.',
+    chips: ['High Strength', 'Wider Ratio', 'Open Flavors']
+  },
+  fix_dry: {
+    title: 'Symptom: Dry / Papery / Hollow',
+    pose: 'wince',
+    look: 'Leaves lips and tongue puckered like strong over-steeped black tea, or flat cardboard emptiness.',
+    say: 'Check two suspects: stale beans past peak OR un-rinsed brown paper / late over-extraction!',
+    why: 'Our Step 6 Freshness node isolates whether aging beans or late astringency caused the dryness.',
+    script: 'Sandpaper tongue or wet cardboard? Let us check roast age first — stale beans and late drips both leave a dry curtain.',
+    beginnerScript: 'Pick this if the cup feels papery, flat, or leaves your mouth dry.',
+    expertScript: 'Astringency & volatile oxidation triage across roast age, filter rinse, and tail-end contact time.',
+    chips: ['Check Freshness', 'Rinse Filter', 'Cut Tail Draw']
+  },
+  fix_muddy: {
+    title: 'Symptom: Muddy / Sludgy / Choked',
+    pose: 'detective',
+    look: 'Gritty silt at the bottom of the cup, cloudy texture, or the dripper stalled way past target time.',
+    say: 'Too many microscopic fines clogged your filter — coarsen up 2–4 clicks and pour gently so fines stay suspended!',
+    why: 'Aggressive swirling or too-fine grinding jams paper pores and chokes drawdown.',
+    script: 'Muddy silt means fines clogged the filter floor like wet sand! Coarsen the grind and take it easy on the agitation.',
+    beginnerScript: 'Pick this if the cup feels gritty, heavy/cloudy, or took forever to finish dripping.',
+    expertScript: 'Fines migration and cake blinding: coarsens grind 15–25% and reduces late-stage swirl shear.',
+    chips: ['Fines Clog', 'Coarsen Grind', 'Gentle Pour']
+  },
+  fix_great: {
+    title: 'Dialed In! (Lock Golden Recipe)',
+    pose: 'celebrate',
+    look: 'Sweet, clean, balanced, and repeatable — zero major adjustments needed!',
+    say: 'Touch nothing except the Lock Golden Recipe button! Tomorrow morning starts right here.',
+    why: 'Locking saves your exact temperature, grind, and ratio to this bag so you never lose a winning dial.',
+    script: 'Bullseye! That is a Golden Recipe — lock it into your Vault right now so every cup from this bag hits just as hard.',
+    beginnerScript: 'Tap Lock as Golden Recipe so BeanTelligence remembers this winning setup forever!',
+    expertScript: 'Persists verified brew recipe parameters onto coffee row Golden Dial snapshot for instant recall.',
+    chips: ['Lock Golden', 'Save Dial', 'Zero Changes']
+  },
+  flowchart_freshness: {
+    title: 'Flowchart Step 1: Bean Freshness Gate',
+    pose: 'detective',
+    look: 'Checks days since roast: <5 days needs extra bloom degas; 7–28 days is Peak; >45 days needs a tighter ratio and warmer water.',
+    say: 'Wait before blaming your grinder! Ultra-fresh beans burp CO2 shields that repel water, while 2-month beans lose aromatics.',
+    why: 'Diagnosing roast age first prevents endlessly chasing grind clicks when the bean bag itself is still degassing.',
+    script: 'Detective rule #1: always inspect the roast date first! Brand-new beans trap CO2 bubbles that taste falsely sour unless you give them a generous bloom.',
+    beginnerScript: 'BeanTelligence checks your roast date automatically — or skips gracefully if the bag had no date.',
+    expertScript: 'Priority 1 gate adjusts bloom duration and ratio tolerance for CO2 degas resistance (<5d) vs volatile staling (>45d).',
+    chips: ['CO2 Degas', 'Peak 7-28d', 'Skip If Unknown']
+  },
+  flowchart_flow: {
+    title: 'Flowchart Step 2: Water Flow & Timing Gate',
+    pose: 'detective',
+    look: 'Compares your actual drawdown time against predicted target before altering grind or kettle temperature.',
+    say: 'If water finished 45 seconds late, the filter choked or bed channeled — blind thermal changes will not fix hydraulic resistance!',
+    why: 'Flow rate proves whether particle distribution or water temperature caused your taste symptom.',
+    script: 'Water speed never lies! Fast drain points to coarse grind or channeling; slow drain points straight to fines clogging the bed.',
+    beginnerScript: 'Looks at whether your brew dripped too fast, too slow, or right on schedule.',
+    expertScript: 'Priority 2 hydraulic branch isolates drawdown velocity delta before taste-driven grind/temp/ratio modifications.',
+    chips: ['Fast vs Slow', 'Bed Resistance', 'Hydraulic Check']
+  },
+  manual_override: {
+    title: 'Manual Next-Cup Recipe Override',
+    pose: 'talk',
+    look: 'Power-user sliders/inputs to tweak Next Temperature, Grind, Dose, or Water directly with hardware safety guardrails.',
+    say: 'Want to nudge just 2 degrees warmer or 1 click finer than my recommendation? Override right here — I keep every value inside safe hardware limits.',
+    why: 'Safety clamping prevents accidental 0-click burr lockup or out-of-range kettle numbers.',
+    script: 'You are the head barista! Override any parameter here and I will protect your grinder minimum setting and kettle limits automatically.',
+    beginnerScript: 'Switch to Moderate or Expert in Settings if you want manual recipe override controls.',
+    expertScript: 'Bounded manual override clamped to [100–212°F / 4–100°C], >= grinder minSafeRaw, [1–150g] dose, and [10–3000g] water.',
+    chips: ['Safe Clamping', 'Exact Clicks', 'Barista Control']
+  },
+  yield: {
+    title: 'Cup Yield & Flash-Iced Solver',
+    pose: 'pour',
+    look: 'Solve how much liquid lands in your mug after grounds absorb ~2.1x their weight, or split water into hot pour + ice cubes.',
+    say: 'Japanese Flash-Iced brews concentrated hot coffee directly over weighed ice so delicate fruit aromatics lock into the glass.',
+    why: 'Wet coffee grounds hold onto roughly double their dry weight in water — subtracting retention prevents half-empty mugs.',
+    script: 'Want an exact mug volume or sparkling Flash-Iced carafe? I subtract what the grounds drink so every gram in your cup is accounted for!',
+    beginnerScript: 'Pick how full you want your glass — I calculate the hot pour and ice cube weights automatically.',
+    expertScript: '3-Regime Flash-Iced enthalpy balance and wet-bed retention mass conservation (r_w = 2.1 g/g).',
+    chips: ['Flash-Iced', 'Carafe Yield', 'Retention Math']
+  },
+  cost: {
+    title: 'Cost & 2-Bag Value Compare',
+    pose: 'detective',
+    look: 'Compare two bags across grams, ounces, or pounds — factoring both $/cup and whether bulk beans go stale before you finish them.',
+    say: 'A cheap 2-pound bulk bag is only a bargain if you drink or freeze it before aroma fades past Day 26!',
+    why: 'Normalizing 200g, 250g, 12oz, and 2lb bags to $/100g and $/cup spots true specialty value instantly.',
+    script: 'Let us put two bags in the ring! Comparing 250g against 2lb side-by-side shows your real cost per cup and whether the freezer saves the day.',
+    beginnerScript: 'Type price, bag size, and pick g, oz, or lb — I tell you which bag actually saves you money.',
+    expertScript: 'Normalizes mass units (g/oz/lb) with dial-in purge waste and 26-day peak freshness ceiling.',
+    chips: ['g / oz / lb', 'Peak Cup Cost', 'Gear ROI']
+  },
+  bagcmp: {
+    title: '2-Bag Head-to-Head Compare',
+    pose: 'detective',
+    look: 'Enter price, weight, and unit (g / oz / lb) for Bag A and Bag B to see the true cost winner.',
+    say: 'Twelve-ounce bags are 340g, two-pound bags are 907g — unit conversion makes price per cup crystal clear.',
+    why: 'Roasters use different bag sizes so shelf stickers deceive at a glance; normalizing by gram exposes real savings.',
+    script: 'Bag A versus Bag B! Pick grams, ounces, or pounds and watch the real per-cup winner jump right off the ledger.',
+    beginnerScript: 'Compare any two coffee bags even when one is in grams and the other is in pounds.',
+    expertScript: 'Cross-unit $/100g and $/cup comparator with pace-capped peak freshness accounting.',
+    chips: ['Bag A vs B', 'Unit Convert', 'True Savings']
+  },
+  freshness: {
+    title: 'Bean Freshness & Freezer Calendar',
+    pose: 'greet',
+    look: 'Track days off-roast, peak flavor windows, remaining grams across your open bags, and -18 C freezer slowdown.',
+    say: 'Air-tight freezing at -18 C slows coffee staling roughly 12x — freeze extra doses right at peak flavor!',
+    why: 'Too fresh means trapped CO2 disrupts extraction; too old means flat cardboard. Peak windows keep every cup vibrant.',
+    script: 'Timing is everything! See which open bag is hitting its sweet-spot peak window today and how long a -18 C cryo freeze buys you.',
+    beginnerScript: 'Shows when your bags taste best and how many grams are left in your pantry.',
+    expertScript: 'Arrhenius -18 C 12.3x staling kinetics paired with live BTStorage bag inventory and peak-window trajectories.',
+    chips: ['Peak Window', 'Freeze -18 C', 'Bag Inventory']
+  },
+  caffeine: {
+    title: 'Daily Caffeine & Bedtime Cutoff',
+    pose: 'talk',
+    look: 'Plot morning, afternoon, and night caffeine curves against your safe Deep-Sleep bedtime cutoff.',
+    say: 'Caffeine has roughly a 5-hour half-life — an innocent 4 PM espresso can leave half its kick awake at 9 PM!',
+    why: 'Tracking active mg alongside plain-English Alertness protects deep N3 restorative sleep without giving up morning joy.',
+    script: 'Love coffee AND deep sleep? Drop your cups on the timeline to spot your exact Last Safe Sip before bedtime!',
+    beginnerScript: 'See when your afternoon coffee wears off so you fall asleep fast and wake up refreshed.',
+    expertScript: 'Borbely two-process alertness curve with Bateman 24h caffeine pharmacokinetics and SWS sleep threshold.',
+    chips: ['Bedtime Cutoff', 'Half-Life', 'Alertness']
+  },
+  cupping: {
+    title: 'Multi-Bowl Side-by-Side Cupping',
+    pose: 'detective',
+    look: 'Compare 1 to 5 coffees side-by-side cleanly: start blank, tap 1–9 trait scores per bowl, and track the 4m/8m/12m clock.',
+    say: 'Tasting two coffees side by side teaches your tongue ten times faster than drinking one mug alone!',
+    why: 'Direct bowl-to-bowl contrast immediately reveals differences in acidity sparkle, sweetness, and clean finish.',
+    script: 'Welcome to the cupping table! Every bowl starts completely blank — score Bowl 1, Bowl 2, and Bowl 3 side-by-side at your own pace.',
+    beginnerScript: 'Line up two or three coffees, tap 1 to 9 on any flavor box, and see which bowl wins!',
+    expertScript: 'Independent 1–5 bowl SCA/CVA 104-2024 comparative scoring cockpit with blind shuffle and defect deductions.',
+    chips: ['Blank Start', '1-9 Traits', 'Blind Shuffle']
+  },
+  rescue: {
+    title: 'In-Mug Rescue & Milk Guide',
+    pose: 'wince',
+    look: 'Save a flawed cup already sitting in your mug using bypass hot water, a tiny saline drop, cooling, or warm milk.',
+    say: 'A single tiny drop of 20% saline solution quiets harsh bitterness without making coffee taste salty!',
+    why: 'Sodium ions block bitter taste receptors on the tongue while hot bypass water rescues overly concentrated brews.',
+    script: 'Do not dump that mug down the sink yet! Tell me how it tastes and I will hand you a 10-second kitchen rescue.',
+    beginnerScript: 'Too strong, bitter, or sour right now? Tap the taste and save your cup in seconds.',
+    expertScript: 'Post-brew thermal, dilution, Na+ receptor gating, and whey denaturation (55-65 C vs 68 C+) rescue solver.',
+    chips: ['Saline Drop', 'Bypass Water', 'Milk Sweet Spot']
+  },
+  brewchart: {
+    title: 'Brew Chart (Strength x Extraction)',
+    pose: 'detective',
+    look: 'Extraction % runs left-to-right (Sour -> Bitter); Strength %TDS runs bottom-to-top (Tea-Like -> Syrupy).',
+    say: 'Think of the green Sweet Spot box as flavor paradise — balanced sweetness without sour pinch or dry bite!',
+    why: 'Separating Strength from Extraction shows whether you need a grind change (left/right) or a ratio change (up/down).',
+    script: 'Here is the classic Brewing Control Chart, zero squinting required! Every dot is a brew you logged — tap anywhere to aim your next cup.',
+    beginnerScript: 'Right and left control sour vs bitter; up and down control weak vs strong. Aim for the green Sweet Spot!',
+    expertScript: '2D %EY x %TDS control surface with KDE personal sweet-spot contours and mass-conservation iso-ratio curves.',
+    chips: ['Sweet Spot', 'Extraction %', 'Strength TDS']
+  },
+  agtron_bean: {
+    title: 'Whole Bean Agtron (Exterior)',
+    pose: 'detective',
+    look: 'Infrared roast lightness score of whole roasted beans (25 = very dark French, 65 = medium, 95+ = Nordic light).',
+    say: 'Comparing Whole Bean against Ground reveals whether the outside scorched faster than the center!',
+    why: 'Higher Agtron numbers mean lighter, denser roasts that reward hotter brew water and slightly finer grinding.',
+    script: 'Slide Whole Bean Agtron to match the outside shell color — paired with Ground Agtron it reveals roast evenness!',
+    beginnerScript: 'Lower numbers are darker roasts; higher numbers are lighter roasts.',
+    expertScript: 'NIR whole-bean reflectance on SCA Gourmet scale mapped against Commercial, Tonino, and Colorette.',
+    chips: ['Exterior Shell', '25-105 Scale', 'Roast Evenness']
+  },
+  agtron_ground: {
+    title: 'Ground Core Agtron (Interior)',
+    pose: 'detective',
+    look: 'Roast color after grinding exposes the bean interior — normally 3 to 10 points lighter than the whole bean shell.',
+    say: 'A huge +15 gap between Bean and Ground means fast exterior roasting; drop kettle heat 1-2 C to keep bitterness out.',
+    why: 'Brew water touches ground interiors directly, so Ground Agtron is our sharpest predictor of solubility and kettle temp.',
+    script: 'Ground Agtron peeks inside the roasted seed! Keep the Bean-to-Ground delta gentle for sweet, even extraction.',
+    beginnerScript: 'Measures the inside color of your ground coffee so we can pick the sweetest water temperature.',
+    expertScript: 'Core reflectance delta (Ground - Bean) quantifies conductive/convective roast gradient and thermal setpoint.',
+    chips: ['Interior Core', 'Bean-Ground Delta', 'Kettle Temp']
+  },
+  buy: {
+    title: 'Buying Guide (Will I Love This Bag?)',
+    pose: 'celebrate',
+    look: 'Check a coffee bag in the aisle — tap Origin, Roast, Process, Elevation, and Bag Notes (or Don\'t Know anytime).',
+    say: 'Before spending $22 on a mystery bag, match its label traits against what you actually loved at home!',
+    why: 'Combines your personal rating history with honest confidence weighting so you dodge dud bags and find hidden gems.',
+    script: 'Standing in front of a wall of coffee bags? Tap what is printed on the label and I will give you an honest match verdict!',
+    beginnerScript: 'Check whether a new bag fits your favorite flavors before you buy it.',
+    expertScript: 'Confidence-weighted shelf-bag compatibility scorer grounded in Empirical Bayes personal palate posteriors.',
+    chips: ['Match Verdict', 'Roast & Process', 'Confidence %']
+  },
+  flavorwheel: {
+    title: 'Readable Flavor Wheel & 36 Vials',
+    pose: 'greet',
+    look: 'Browse 8 clean flavor families and 85+ descriptors — tap any family to zoom in without squinting.',
+    say: 'You never need to taste 85 words at once! Start with broad family (Fruit, Floral, Sweet, Cocoa), then zoom closer.',
+    why: 'Training aroma recognition connects what you smell in the morning to words on roaster labels.',
+    script: 'No microscope needed! Tap any flavor family to zoom into crisp readable notes and explore the 36-vial sensory kit.',
+    beginnerScript: 'Pick a broad flavor family like Fruit or Chocolate first, then tap specific tastes you notice.',
+    expertScript: 'Hierarchical 8-family sensory wheel with zoomable family focus, constellation view, and Le Nez 36-vial tracker.',
+    chips: ['8 Families', 'Zoom In', '36 Vials']
+  },
+  wheels: {
+    title: 'Build 145: 5 Sensory & Fix Wheels',
+    pose: 'detective',
+    look: 'Switch across Smell, Taste, Finish, Mouthfeel, and Fix wheels to name what is in your mug.',
+    say: 'Mouthfeel is texture (silky vs chalky), Finish is what lingers after swallowing, and Fix turns any flaw into a next-cup move!',
+    why: 'Giving a cup accurate plain-English names makes diagnosing sour, astringent, or hollow brews effortless.',
+    script: 'Five classic wheels, zero gatekeeping! Spin through Smell, Taste, Finish, Mouthfeel, and What Do I Change to name every sip.',
+    beginnerScript: 'Tap a wheel to find plain-English words for what you smell, taste, and feel in your cup.',
+    expertScript: '5-wheel sensory & diagnostic taxonomy (AROMA, FLAVOR, AFTER, MOUTH, FIX) aligned with SCA-103 and Step 6 dial-in.',
+    chips: ['Smell', 'Taste', 'Mouthfeel', 'Fix']
+  },
+  folklore: {
+    title: 'Solid Science or Coffee Folklore?',
+    pose: 'talk',
+    look: 'Test popular barista claims against peer-reviewed brewing physics and sensory trials.',
+    say: 'Spoiler: boiling kettle water cannot burn beans that already survived 210 C in a roaster drum!',
+    why: 'Separating verified physics from internet superstition keeps your morning routine calm, cheap, and delicious.',
+    script: 'Grab your lab coat! Tap any famous coffee claim to see whether peer-reviewed evidence stamps it Solid Science or Folklore.',
+    beginnerScript: 'Fun myth-busting cards showing which coffee rules are real and which ones you can ignore!',
+    expertScript: 'Evidence-graded coffee claims citing primary thermodynamics, sensory trials, and pharmacokinetic studies.',
+    chips: ['Solid Science', 'Myth Debunked', 'Citations']
+  }
+};
+
+/* ==================== REAL WEB AUDIO + SPEECHSYNTHESIS + GEMINI PIXAR MASCOT VOICE (BTBeanjaminVoice / BTAudio / BTTimerAudio) ==================== */
+const _BT_GEMINI_LOCAL_LS_KEY = 'brew-and-cup-gemini-local-v1';
+const _BT_VOICE_ID_LOCAL_LS_KEY = 'brew-and-cup-beanjamin-voice-id-v1';
+const _BT_VOICE_IDB_NAME = 'bt-beanjamin-voice-cache-v1';
+const _BT_VOICE_IDB_STORE = 'clips';
+
+const _BT_VOICE_STYLES = {
+  celebrate: 'ecstatic, cheering, joyful celebration',
+  wince:     'comedically disgusted, dramatic wince and playful groan',
+  concise:   'gentle, cozy, calm early-morning warmth',
+  detective: 'curious, upbeat detective having a cheerful aha moment',
+  sidekick:  'cheerful, lively, and friendly'
+};
+
+function _resolveCatalogVoiceStyle(clipId, isConcise) {
+  if (isConcise) return _BT_VOICE_STYLES.concise;
+  const k = String(clipId || '').trim().toLowerCase();
+  const entry = BTBeanjaminCatalog[k];
+  if (entry && entry.style) return entry.style;
+  if (k === 'celebrate' || k === 'finish' || k === 'golden_sip' || k === 'verdict_love' || k === 'review' || k === 'palate') return _BT_VOICE_STYLES.celebrate;
+  if (k === 'wince' || k === 'verdict_nope') return _BT_VOICE_STYLES.wince;
+  if (k === 'adjust' || k === 'recipe' || k === 'tools' || k === 'grinder' || k === 'grind' || k === 'ratio' || k === 'verdict_meh') return _BT_VOICE_STYLES.detective;
+  return _BT_VOICE_STYLES.sidekick;
+}
+
+const BTAudio = (function() {
   let audioCtx = null;
   let unlocked = false;
   let lastSpokenText = '';
+  let speakingNow = false;
+  let bjManifestCache = null;
+  let bjManifestTried = false;
+  let bjManifestPromise = null;
+  let resolvedBeanjaminVoiceId = '';
+  let voiceIdPromise = null;
+  let currentExternalAudio = null;
   const listeners = new Set();
+  const speakingListeners = new Set();
+
+  const WITTY_CUES = {
+    bloom:       BTBeanjaminCatalog.bloom.script,
+    pour:        BTBeanjaminCatalog.pour.script,
+    second_pour: BTBeanjaminCatalog.second_pour.script,
+    final_pour:  BTBeanjaminCatalog.final_pour.script,
+    swirl:       BTBeanjaminCatalog.swirl.script,
+    drawdown:    BTBeanjaminCatalog.drawdown.script,
+    finish:      BTBeanjaminCatalog.finish.script,
+    golden_sip:  BTBeanjaminCatalog.golden_sip.script,
+    preview:     BTBeanjaminCatalog.preview.script
+  };
+
+  const CONCISE_CUES = {
+    bloom:       'Bloom. Gentle swirl.',
+    pour:        'Pour steady.',
+    second_pour: 'Second pour.',
+    final_pour:  'Final pour to target.',
+    swirl:       'Gentle swirl.',
+    drawdown:    'Drawdown.',
+    finish:      'Brew complete.',
+    golden_sip:  'Sixty degrees. Golden sip.',
+    preview:     'Six AM mode: concise brew cues active.'
+  };
+
+  function getGeminiApiKey() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        return String(localStorage.getItem(_BT_GEMINI_LOCAL_LS_KEY) || '').trim();
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function setGeminiApiKey(key) {
+    const clean = String(key == null ? '' : key).trim().slice(0, 256);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        if (clean) localStorage.setItem(_BT_GEMINI_LOCAL_LS_KEY, clean);
+        else localStorage.removeItem(_BT_GEMINI_LOCAL_LS_KEY);
+      }
+    } catch (e) {}
+    return !!clean;
+  }
+
+  function uiClicksEnabled() {
+    if (!app || !app.prefs) return true;
+    return app.prefs.uiClicks !== false;
+  }
+
+  function setUiClicks(on) {
+    if (app && app.prefs) {
+      app.prefs.uiClicks = !!on;
+      writePrefsMirror();
+      scheduleDraft();
+    }
+    return uiClicksEnabled();
+  }
+
+  function _setSpeaking(on) {
+    speakingNow = !!on;
+    speakingListeners.forEach(function(fn) {
+      try { fn(speakingNow); } catch (e) {}
+    });
+  }
+
+  function subscribeSpeaking(fn) {
+    if (typeof fn !== 'function') return function() {};
+    speakingListeners.add(fn);
+    return function() { speakingListeners.delete(fn); };
+  }
 
   function mode() {
     if (!app || !app.prefs) return 'voice';
@@ -1314,13 +2438,13 @@ const BTTimerAudio = (function() {
     const clean = normalizeTimerAudioMode(m);
     if (app && app.prefs) {
       app.prefs.timerAudioMode = clean;
-      app.prefs.sound = clean === 'silent' ? 'off' : (clean === 'chimes' ? 'chime' : 'voice');
+      app.prefs.sound = clean === 'silent' ? 'off' : (clean === 'chimes' ? 'chime' : (clean === 'concise' ? 'concise' : 'voice'));
       app.prefs.soundOff = clean === 'silent';
     }
-    if (clean !== 'voice') {
+    if (clean !== 'voice' && clean !== 'concise') {
       stopSpeech();
     }
-    if (clean === 'voice' || clean === 'chimes') {
+    if (clean !== 'silent') {
       unlock();
     }
     writePrefsMirror();
@@ -1329,6 +2453,35 @@ const BTTimerAudio = (function() {
       try { fn(clean); } catch (e) {}
     });
     return clean;
+  }
+
+  function cycleMode() {
+    const cur = mode();
+    const next = cur === 'voice' ? 'concise' : (cur === 'concise' ? 'chimes' : (cur === 'chimes' ? 'silent' : 'voice'));
+    return setMode(next);
+  }
+
+  function listVoices() {
+    try {
+      if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function') {
+        const all = window.speechSynthesis.getVoices() || [];
+        return Array.isArray(all) ? all.slice() : [];
+      }
+    } catch (e) {}
+    return [];
+  }
+
+  function getVoice() {
+    return (app && app.prefs && typeof app.prefs.voiceName === 'string') ? app.prefs.voiceName : '';
+  }
+
+  function setVoice(name) {
+    if (app && app.prefs) {
+      app.prefs.voiceName = String(name || '').slice(0, 120);
+      writePrefsMirror();
+      scheduleDraft();
+    }
+    return getVoice();
   }
 
   function subscribe(fn) {
@@ -1393,18 +2546,27 @@ const BTTimerAudio = (function() {
     }
   }
 
+  function playUiClick(opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    if (!uiClicksEnabled() && !(opts && opts.force)) return false;
+    const ok = _playTone(1580, 0.032, 0.065, 0, 'triangle');
+    _playTone(2340, 0.022, 0.03, 0.004, 'sine');
+    return ok;
+  }
+
   function playCountdownPip(secLeft, opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
     const s = Math.round(+secLeft || 1);
-    const freq = s <= 1 ? 698 : 587; /* 587 Hz (D5) at 3, 2 -> 698 Hz (F5) at 1 */
+    const freq = s <= 1 ? 740 : 587;
     return _playTone(freq, s <= 1 ? 0.13 : 0.11, 0.18, 0, 'sine');
   }
 
   function playStepChime(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* Warm harmonic fifth: 880 Hz (A5) + 1318.5 Hz (E6) */
-    const ok1 = _playTone(880, 0.42, 0.23, 0, 'sine');
-    _playTone(1318.5, 0.36, 0.11, 0.018, 'triangle');
+    /* Warm rosewood marimba + bronze kettle bell harmonic pour chime */
+    const ok1 = _playTone(880, 0.44, 0.22, 0, 'sine');
+    _playTone(1318.5, 0.36, 0.11, 0.02, 'triangle');
+    _playTone(1760, 0.28, 0.055, 0.055, 'sine');
     return ok1;
   }
 
@@ -1415,24 +2577,31 @@ const BTTimerAudio = (function() {
 
   function playFinishChord(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* C5 - E5 - G5 - C6 warm ascending arpeggio */
-    const notes = [523.25, 659.25, 783.99, 1046.50];
+    /* Golden celebration major-9th arpeggio */
+    const notes = [523.25, 659.25, 783.99, 1046.50, 1174.66];
     let ok = false;
     for (let i = 0; i < notes.length; i++) {
-      if (_playTone(notes[i], 0.46, 0.20, i * 0.11, 'sine')) ok = true;
+      if (_playTone(notes[i], 0.52, 0.18, i * 0.10, 'sine')) ok = true;
     }
     return ok;
   }
 
   function playGoldenSipBell(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* 1046.5 Hz + 1568 Hz soft porcelain bell for 60 C Golden Sip */
-    const ok = _playTone(1046.5, 0.62, 0.18, 0, 'sine');
+    const ok = _playTone(1046.5, 0.64, 0.18, 0, 'sine');
     _playTone(1568, 0.52, 0.09, 0.03, 'sine');
+    _playTone(2093, 0.40, 0.04, 0.06, 'triangle');
     return ok;
   }
 
   function stopSpeech() {
+    _setSpeaking(false);
+    try {
+      if (currentExternalAudio) {
+        currentExternalAudio.pause();
+        currentExternalAudio = null;
+      }
+    } catch (e) {}
     try {
       if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.speechSynthesis.cancel === 'function') {
         window.speechSynthesis.cancel();
@@ -1440,11 +2609,49 @@ const BTTimerAudio = (function() {
     } catch (e) {}
   }
 
+  function _speakWebSpeech(clean, opts) {
+    opts = opts || {};
+    try {
+      if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
+        window.speechSynthesis.cancel();
+        const utt = new window.SpeechSynthesisUtterance(clean);
+        utt.lang = opts.lang || 'en-US';
+        const isConciseMode = (opts.concise != null) ? !!opts.concise : (mode() === 'concise');
+        utt.rate = typeof opts.rate === 'number' ? opts.rate : (isConciseMode ? 0.98 : 1.06);
+        utt.pitch = typeof opts.pitch === 'number' ? opts.pitch : (isConciseMode ? 1.08 : 1.18);
+        utt.volume = typeof opts.volume === 'number' ? opts.volume : 1.0;
+        const voices = listVoices();
+        const preferred = getVoice();
+        const picked = (preferred ? voices.find(function(v) { return v.name === preferred || v.voiceURI === preferred; }) : null) ||
+          voices.find(function(v) { return /^en[-_]US/i.test(v.lang); }) ||
+          voices.find(function(v) { return /^en/i.test(v.lang); });
+        if (picked) utt.voice = picked;
+        _setSpeaking(true);
+        utt.onstart = function() { _setSpeaking(true); };
+        utt.onend = function() { _setSpeaking(false); };
+        utt.onerror = function() { _setSpeaking(false); };
+        window.speechSynthesis.speak(utt);
+        return true;
+      }
+    } catch (e) {
+      _setSpeaking(false);
+    }
+    return false;
+  }
+
+  function _resolveCueText(textOrKey, opts) {
+    const rawKey = String(textOrKey == null ? '' : textOrKey).trim();
+    const normKey = rawKey.toLowerCase();
+    const useConcise = (opts && opts.concise != null) ? !!opts.concise : (mode() === 'concise');
+    const pool = useConcise ? CONCISE_CUES : WITTY_CUES;
+    return (pool[normKey] || WITTY_CUES[normKey] || rawKey).replace(/\s+/g, ' ').trim();
+  }
+
   function speak(text, opts) {
     opts = opts || {};
     const curMode = mode();
     if (curMode === 'silent' && !opts.force) return false;
-    const clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    const clean = _resolveCueText(text, opts);
     if (!clean) return false;
     lastSpokenText = clean;
 
@@ -1453,51 +2660,343 @@ const BTTimerAudio = (function() {
       return false;
     }
 
-    try {
-      if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
-        window.speechSynthesis.cancel();
-        const utt = new window.SpeechSynthesisUtterance(clean);
-        utt.lang = opts.lang || 'en-US';
-        utt.rate = typeof opts.rate === 'number' ? opts.rate : 1.02;
-        utt.pitch = typeof opts.pitch === 'number' ? opts.pitch : 1.0;
-        utt.volume = typeof opts.volume === 'number' ? opts.volume : 1.0;
-        const voices = typeof window.speechSynthesis.getVoices === 'function' ? (window.speechSynthesis.getVoices() || []) : [];
-        const enVoice = voices.find(function(v) { return /^en[-_]US/i.test(v.lang); }) || voices.find(function(v) { return /^en/i.test(v.lang); });
-        if (enVoice) utt.voice = enVoice;
-        window.speechSynthesis.speak(utt);
-        return true;
-      }
-    } catch (e) {}
+    if (_speakWebSpeech(clean, opts)) return true;
 
-    /* Clean fallback to harmonic step chime when speechSynthesis is unavailable */
     if (opts.chimeFallback !== false) {
       playStepChime({ force: !!opts.force });
     }
     return false;
   }
 
-  function testSound() {
+  function _playBlobBytes(bytes, mimeType) {
+    try {
+      const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      stopSpeech();
+      const aud = new Audio(url);
+      currentExternalAudio = aud;
+      _setSpeaking(true);
+      aud.onended = function() {
+        _setSpeaking(false);
+        if (currentExternalAudio === aud) currentExternalAudio = null;
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      };
+      aud.onerror = function() {
+        _setSpeaking(false);
+        if (currentExternalAudio === aud) currentExternalAudio = null;
+        try { URL.revokeObjectURL(url); } catch (e) {}
+      };
+      return aud.play().then(function() { return true; }).catch(function() {
+        _setSpeaking(false);
+        return false;
+      });
+    } catch (e) {
+      _setSpeaking(false);
+      return Promise.resolve(false);
+    }
+  }
+
+  function _openVoiceIdb() {
+    try {
+      if (typeof indexedDB === 'undefined' || !indexedDB.open) return Promise.resolve(null);
+      return new Promise(function(resolve) {
+        try {
+          const req = indexedDB.open(_BT_VOICE_IDB_NAME, 1);
+          req.onupgradeneeded = function() {
+            const db = req.result;
+            if (db && !db.objectStoreNames.contains(_BT_VOICE_IDB_STORE)) {
+              db.createObjectStore(_BT_VOICE_IDB_STORE);
+            }
+          };
+          req.onsuccess = function() { resolve(req.result || null); };
+          req.onerror = function() { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
+  function _readVoiceIdb(cacheKey) {
+    return _openVoiceIdb().then(function(db) {
+      if (!db) return null;
+      return new Promise(function(resolve) {
+        try {
+          const tx = db.transaction(_BT_VOICE_IDB_STORE, 'readonly');
+          const req = tx.objectStore(_BT_VOICE_IDB_STORE).get(cacheKey);
+          req.onsuccess = function() { resolve(req.result || null); };
+          req.onerror = function() { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  function _writeVoiceIdb(cacheKey, bytes) {
+    return _openVoiceIdb().then(function(db) {
+      if (!db) return false;
+      return new Promise(function(resolve) {
+        try {
+          const tx = db.transaction(_BT_VOICE_IDB_STORE, 'readwrite');
+          tx.objectStore(_BT_VOICE_IDB_STORE).put(bytes, cacheKey);
+          tx.oncomplete = function() { resolve(true); };
+          tx.onerror = function() { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+
+  function ensureBeanjaminVoiceId(apiKey) {
+    if (resolvedBeanjaminVoiceId) return Promise.resolve(resolvedBeanjaminVoiceId);
+    return _loadBeanjaminManifest().then(function(man) {
+      if (man && man.voiceId) {
+        resolvedBeanjaminVoiceId = String(man.voiceId);
+        return resolvedBeanjaminVoiceId;
+      }
+      try {
+        if (typeof localStorage !== 'undefined') {
+          const storedId = String(localStorage.getItem(_BT_VOICE_ID_LOCAL_LS_KEY) || '').trim();
+          if (storedId) {
+            resolvedBeanjaminVoiceId = storedId;
+            return storedId;
+          }
+        }
+      } catch (e) {}
+      if (!apiKey || typeof fetch !== 'function' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return 'Puck';
+      }
+      if (voiceIdPromise) return voiceIdPromise;
+      voiceIdPromise = fetch('https://generativelanguage.googleapis.com/v1beta/voices?type=prompted&language_code=en-US', {
+        method: 'GET',
+        headers: { 'x-goog-api-key': apiKey }
+      }).then(function(r) {
+        return (r && r.ok) ? r.json() : null;
+      }).then(function(listDoc) {
+        const voicesArr = Array.isArray(listDoc && listDoc.voices) ? listDoc.voices : [];
+        const existing = voicesArr.find(function(v) { return v && v.display_name === 'Beanjamin Mascot' && v.id; });
+        if (existing && existing.id) return existing.id;
+        return fetch('https://generativelanguage.googleapis.com/v1beta/voices', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            store: true,
+            voice: {
+              model: 'gemini-3.8-flash-lite-tts',
+              type: 'prompted',
+              display_name: 'Beanjamin Mascot',
+              gender: 'male',
+              language_code: 'en-US',
+              prompted: {
+                input: 'An upbeat, animated male specialty barista in his early 30s with a bright, agile, expressive high-tenor character voice, crisp diction, and joyful comedic warmth.'
+              }
+            }
+          })
+        }).then(function(cr) {
+          return (cr && cr.ok) ? cr.json() : null;
+        }).then(function(createdVoice) {
+          const vid = createdVoice && (createdVoice.id || (createdVoice.voice && createdVoice.voice.id));
+          return vid ? String(vid) : 'Puck';
+        });
+      }).catch(function() { return 'Puck'; }).then(function(vid) {
+        const cleanVid = vid || 'Puck';
+        if (cleanVid !== 'Puck') {
+          resolvedBeanjaminVoiceId = cleanVid;
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(_BT_VOICE_ID_LOCAL_LS_KEY, cleanVid);
+            }
+          } catch (e) {}
+        }
+        voiceIdPromise = null;
+        return cleanVid;
+      });
+      return voiceIdPromise;
+    });
+  }
+
+  function _tryGeminiNeuralTts(clean, opts) {
+    const apiKey = getGeminiApiKey();
+    const cacheKey = opts && opts.idbKey ? String(opts.idbKey) : '';
+    const checkCached = cacheKey ? _readVoiceIdb(cacheKey) : Promise.resolve(null);
+    return checkCached.then(function(cachedBytes) {
+      if (cachedBytes && cachedBytes.byteLength > 0) {
+        return _playBlobBytes(cachedBytes, 'audio/wav');
+      }
+      if (!apiKey || typeof fetch !== 'function' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        return false;
+      }
+      const isConcise = (opts && opts.concise != null) ? !!opts.concise : (mode() === 'concise');
+      const styleStr = (opts && opts.style) || _resolveCatalogVoiceStyle(opts && opts.clipId, isConcise);
+      return ensureBeanjaminVoiceId(apiKey).then(function(voiceId) {
+        return fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            model: 'gemini-3.8-flash-lite-tts',
+            input: [{
+              type: 'user_input',
+              content: [{
+                type: 'text',
+                text: clean,
+                annotations: [{ type: 'speech_metadata', style: styleStr }]
+              }]
+            }],
+            response_format: { type: 'audio' },
+            generation_config: { speech_config: [{ voice: voiceId || 'Puck' }] }
+          })
+        });
+      }).then(function(res) {
+        if (!res || !res.ok) return false;
+        return res.json().then(function(doc) {
+          const steps = Array.isArray(doc && doc.steps) ? doc.steps : [];
+          let b64 = '';
+          const modelAudios = steps
+            .filter(function(s) { return s && s.type === 'model_output'; })
+            .reduce(function(acc, s) { return acc.concat(Array.isArray(s.content) ? s.content : []); }, [])
+            .filter(function(c) { return c && c.type === 'audio' && c.data; });
+          if (modelAudios.length) b64 = modelAudios[modelAudios.length - 1].data;
+          else if (doc && doc.output_audio && doc.output_audio.data) b64 = doc.output_audio.data;
+          if (!b64) return false;
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+          if (cacheKey) _writeVoiceIdb(cacheKey, bytes);
+          return _playBlobBytes(bytes, 'audio/wav');
+        });
+      }).catch(function() { return false; });
+    }).catch(function() { return false; });
+  }
+
+  function _loadBeanjaminManifest() {
+    if (typeof fetch !== 'function' || typeof location === 'undefined' || location.protocol === 'file:') {
+      return Promise.resolve(null);
+    }
+    if (bjManifestTried) return Promise.resolve(bjManifestCache);
+    if (bjManifestPromise) return bjManifestPromise;
+    bjManifestPromise = fetch('./audio/beanjamin/manifest.json', { cache: 'no-store' }).then(function(r) {
+      return (r && r.ok) ? r.json() : null;
+    }).catch(function() { return null; }).then(function(doc) {
+      bjManifestTried = true;
+      bjManifestCache = (doc && doc.clips && typeof doc.clips === 'object') ? doc : { clips: {} };
+      return bjManifestCache;
+    });
+    return bjManifestPromise;
+  }
+
+  function _tryStaticBeanjaminClip(clipId) {
+    const normKey = String(clipId || '').trim().toLowerCase();
+    if (!normKey) return Promise.resolve(false);
+    return _loadBeanjaminManifest().then(function(doc) {
+      /* Critical Zero-404 Console Guard: never fetch clip URL unless registered in manifest.clips */
+      const clipUrl = doc && doc.clips && doc.clips[normKey];
+      if (!clipUrl) return false;
+      return fetch(clipUrl).then(function(res) {
+        if (!res || !res.ok) return false;
+        return res.arrayBuffer().then(function(buf) {
+          return _playBlobBytes(new Uint8Array(buf), res.headers.get('content-type') || 'audio/wav');
+        });
+      }).catch(function() { return false; });
+    }).catch(function() { return false; });
+  }
+
+  function speakCue(cueOrText, opts) {
+    opts = opts || {};
+    const curMode = mode();
+    if (curMode === 'silent' && !opts.force) return Promise.resolve(false);
+    const rawKey = String(cueOrText == null ? 'preview' : cueOrText).trim();
+    const normKey = rawKey.toLowerCase();
+    const clean = _resolveCueText(rawKey, opts);
+    if (!opts.skipChime) playStepChime(opts);
+    if (curMode === 'chimes' && !opts.forceVoice) {
+      return Promise.resolve(true);
+    }
+    /* Priority Chain: (a) Static audio/beanjamin/<clipId>.wav (manifest-gated) -> (b) Local Gemini Key + IDB cache -> (c) Offline Web Speech */
+    return _tryStaticBeanjaminClip(normKey).then(function(playedStatic) {
+      if (playedStatic) {
+        lastSpokenText = clean;
+        return true;
+      }
+      return _tryGeminiNeuralTts(clean, Object.assign({ clipId: normKey, idbKey: opts.clipId || (WITTY_CUES[normKey] ? normKey : '') }, opts)).then(function(geminiPlayed) {
+        if (geminiPlayed) {
+          lastSpokenText = clean;
+          return true;
+        }
+        return speak(clean, Object.assign({ chimeFallback: false }, opts));
+      });
+    }).catch(function() {
+      return speak(clean, Object.assign({ chimeFallback: true }, opts));
+    });
+  }
+
+  function playExplanation(clipId, opts) {
+    opts = opts || {};
+    unlock();
+    const key = String(clipId || 'menu').trim().toLowerCase();
+    const entry = BTBeanjaminCatalog[key] || null;
+    const diff = getDifficulty();
+    const scriptText = entry
+      ? (diff === 'expert' && entry.expertScript ? entry.expertScript : (diff === 'beginner' && entry.beginnerScript ? entry.beginnerScript : (entry.script || [entry.title, entry.say, entry.why].filter(Boolean).join('. '))))
+      : String(clipId || '');
+    lastSpokenText = scriptText;
+    if (mode() === 'silent' && !opts.force) return Promise.resolve(false);
+    return _tryStaticBeanjaminClip(key).then(function(playedStatic) {
+      if (playedStatic) return true;
+      return _tryGeminiNeuralTts(scriptText, Object.assign({ clipId: key, style: _resolveCatalogVoiceStyle(key, mode() === 'concise'), idbKey: key + ':' + diff }, opts)).then(function(geminiPlayed) {
+        if (geminiPlayed) return true;
+        return _speakWebSpeech(scriptText, opts);
+      });
+    }).catch(function() {
+      return _speakWebSpeech(scriptText, opts);
+    });
+  }
+
+  function hearBeanjamin(cueOrText, opts) {
+    unlock();
+    const norm = String(cueOrText || 'preview').trim().toLowerCase();
+    if (BTBeanjaminCatalog[norm] && !WITTY_CUES[norm]) {
+      return playExplanation(norm, Object.assign({ force: true, forceVoice: true }, opts || {}));
+    }
+    return speakCue(cueOrText || 'preview', Object.assign({ force: true, forceVoice: true }, opts || {}));
+  }
+
+  function testSound(opts) {
     unlock();
     const cur = mode();
     playStepChime({ force: true });
-    if (cur === 'voice') {
-      speak('BeanTelligence voice timer ready', { force: true, forceVoice: true, chimeFallback: false });
-      toast('Audio unlocked: Voice + 880 Hz Chimes ready.');
+    if (cur === 'voice' || cur === 'concise') {
+      hearBeanjamin('preview', Object.assign({ skipChime: true }, opts || {}));
+      toast(cur === 'concise'
+        ? 'Audio ready: Beanjamin Concise 6-AM + Warm Marimba Chimes.'
+        : 'Audio ready: Beanjamin Witty Barista Voice + Marimba Chimes.');
     } else if (cur === 'chimes') {
-      toast('Audio unlocked: 880 Hz Harmonic Chimes + 3-2-1 pips ready.');
+      toast('Audio ready: Warm Chimes Only + 3-2-1 pips.');
     } else {
-      toast('Played test chime (Timer mode is currently Silent).');
+      toast('Played test chime (Mode is currently Silent).');
     }
     return true;
+  }
+
+  function modeLabel(m) {
+    const k = normalizeTimerAudioMode(m || mode());
+    if (k === 'chimes') return 'Warm Chimes';
+    if (k === 'silent') return 'Muted';
+    if (k === 'concise') return '6-AM Concise';
+    return 'Beanjamin Witty';
   }
 
   function buildAudioBar(opts) {
     opts = opts || {};
     const bar = h('div', { class: 'bt-audio-bar' });
     const modes = [
-      { key: 'voice',  label: 'Voice + Chimes', icon: 'volume-up' },
-      { key: 'chimes', label: 'Chimes + 3-2-1', icon: 'bell' },
-      { key: 'silent', label: 'Silent',         icon: 'volume-mute' }
+      { key: 'voice',   label: 'Beanjamin Witty',        short: 'Witty',   icon: 'volume-up' },
+      { key: 'concise', label: 'Beanjamin Concise 6-AM', short: '6-AM',    icon: 'caffeine-clock' },
+      { key: 'chimes',  label: 'Warm Chimes Only',       short: 'Chimes',  icon: 'bell' },
+      { key: 'silent',  label: 'Silent',                 short: 'Muted',   icon: 'volume-mute' }
     ];
     const seg = h('div', { class: 'bt-audio-seg', role: 'group', 'aria-label': 'Kitchen Timer Audio Mode' });
 
@@ -1522,7 +3021,7 @@ const BTTimerAudio = (function() {
           syncBtns();
           if (typeof opts.onChange === 'function') opts.onChange(m.key);
         }
-      }, BTIcons.el(m.icon, { size: 14 }), h('span', { text: m.label })));
+      }, BTIcons.el(m.icon, { size: 14 }), h('span', { text: opts.compact ? m.short : m.label })));
     });
 
     const testBtn = h('button', {
@@ -1532,36 +3031,385 @@ const BTTimerAudio = (function() {
         testSound();
         syncBtns();
       }
-    }, BTIcons.el('volume-up', { size: 14 }), h('span', { text: 'Test Sound' }));
+    }, BTIcons.el('volume-up', { size: 18 }), h('span', { text: 'Hear Beanjamin' }));
 
     bar.append(seg, testBtn);
     return bar;
   }
 
+  function buildMenuSettingsPanel() {
+    const wrap = h('div', { class: 'bt-audio-panel' });
+    const modes = [
+      { key: 'voice',   title: 'Beanjamin Witty (Witty Barista Voice)', desc: 'Alton-Brown-style spoken coffee science coach + warm marimba chimes', icon: 'volume-up' },
+      { key: 'concise', title: 'Beanjamin Concise 6-AM',                 desc: 'Short, pre-caffeine step cues only — zero banter before sunrise', icon: 'caffeine-clock' },
+      { key: 'chimes',  title: 'Warm Chimes Only (Clean Chimes)',        desc: 'Harmonic marimba bells & 3-2-1 countdown pips, zero speech', icon: 'bell' },
+      { key: 'silent',  title: 'Silent',                                 desc: 'Visual timer only — zero sound or speech', icon: 'volume-mute' }
+    ];
+
+    const choiceRows = modes.map(function(m) {
+      const btn = h('button', {
+        type: 'button',
+        class: 'bt-audio-choice',
+        'data-audio-mode': m.key,
+        'aria-pressed': String(mode() === m.key),
+        onclick: function() {
+          setMode(m.key);
+          for (let i = 0; i < choiceRows.length; i++) {
+            const b = choiceRows[i].querySelector('button');
+            if (b) b.setAttribute('aria-pressed', String(b.getAttribute('data-audio-mode') === m.key));
+          }
+          render();
+        }
+      },
+        h('span', { style: 'display:inline-flex;align-items:center;gap:10px' },
+          BTIcons.medallion(m.icon, { size: 18, variant: 'sm' }),
+          h('strong', { text: m.title })
+        )
+      );
+      return h('div', { class: 'bt-audio-choice-row' },
+        btn,
+        h('span', { class: 'bt-audio-choice-desc', text: m.desc })
+      );
+    });
+
+    const clickToggle = h('button', {
+      type: 'button',
+      class: 'bt-audio-choice',
+      'aria-pressed': String(uiClicksEnabled()),
+      onclick: function() {
+        const next = !uiClicksEnabled();
+        setUiClicks(next);
+        clickToggle.setAttribute('aria-pressed', String(next));
+        if (next) playUiClick({ force: true });
+        render();
+      }
+    },
+      h('span', { style: 'display:inline-flex;align-items:center;gap:10px' },
+        BTIcons.medallion('sliders', { size: 18, variant: 'sm' }),
+        h('strong', { text: 'Tactile UI Clicks: ' + (uiClicksEnabled() ? 'On' : 'Off') })
+      )
+    );
+
+    const voices = listVoices();
+    const curVoice = getVoice();
+    const voiceSel = h('select', {
+      class: 'bt-input',
+      'aria-label': 'Barista Voice Selection',
+      onchange: function() { setVoice(voiceSel.value); }
+    },
+      h('option', { value: '', text: voices.length ? 'Auto (Default English Voice)' : 'System Default / Chime Fallback' }),
+      voices.slice(0, 30).map(function(v) {
+        return h('option', { value: v.name, selected: v.name === curVoice, text: v.name + (v.lang ? ' (' + v.lang + ')' : '') });
+      })
+    );
+
+    const previewBtn = h('button', {
+      type: 'button',
+      class: 'bt-primary-cta bt-hero-cta bt-tactile-btn bt-tactile-btn--copper',
+      onclick: function() { testSound(); }
+    },
+      h('span', { class: 'bt-hero-cta-copy' },
+        h('span', { text: 'Preview Sound & Voice' }),
+        h('span', { class: 'bt-hero-cta-sub', text: 'Hear Beanjamin + warm marimba pour chime' })
+      ),
+      BTIcons.el('volume-up', { size: 18 })
+    );
+
+    const voiceHelpBtn = typeof buildFieldHelpButton === 'function'
+      ? buildFieldHelpButton('voice_mode', {
+          label: 'Ask Beanjamin \u00B7 Why 4 Voice Modes?',
+          onPick: function(choice) {
+            const mapChoice = { 'Witty': 'voice', '6-AM Concise': 'concise', 'Warm Chimes': 'chimes', 'Silent': 'silent' };
+            if (mapChoice[choice]) { setMode(mapChoice[choice]); render(); }
+          }
+        })
+      : null;
+
+    /* Private Local-Only Gemini API Key Card (NEVER exported or stored in app.prefs) */
+    const hasKey = !!getGeminiApiKey();
+    const keyInput = h('input', {
+      type: 'password',
+      class: 'bt-gemini-key-input',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      placeholder: hasKey ? 'Saved locally on this device (paste to replace)' : 'AQ... or AIza... (optional, local-only)',
+      'aria-label': 'Private Gemini API Key'
+    });
+    const keyBadge = h('span', {
+      class: 'bt-glow-pill ' + (hasKey ? 'bt-glow-pill--jade' : 'bt-glow-pill--citrus'),
+      text: hasKey ? 'Gemini Voice Active (Local-Only)' : 'Offline Mode Ready'
+    });
+    const keyCard = h('div', { class: 'bt-gemini-key-card' },
+      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        h('strong', { style: 'font-size:13px;color:var(--ink)', text: 'Gemini Neural Voice & Live Q&A (Optional)' }),
+        keyBadge
+      ),
+      h('span', { style: 'font-size:12px;color:var(--ink-muted);line-height:1.4', text: 'Stored ONLY in private device storage (' + _BT_GEMINI_LOCAL_LS_KEY + '). Never exported in CSVs, JSON backups, or setup shares.' }),
+      h('div', { class: 'bt-gemini-key-row' },
+        keyInput,
+        h('button', {
+          type: 'button',
+          class: 'bt-tactile-btn bt-tactile-btn--copper',
+          style: 'min-height:44px;padding:0 14px',
+          text: 'Save Key',
+          onclick: function() {
+            const val = String(keyInput.value || '').trim();
+            if (!val) { toast('Paste your Gemini API key first.'); return; }
+            setGeminiApiKey(val);
+            keyInput.value = '';
+            keyInput.placeholder = 'Saved locally on this device (paste to replace)';
+            keyBadge.className = 'bt-glow-pill bt-glow-pill--jade';
+            keyBadge.textContent = 'Gemini Voice Active (Local-Only)';
+            toast('Gemini API key saved locally only — excluded from all exports.');
+          }
+        }),
+        h('button', {
+          type: 'button',
+          class: 'bt-tactile-btn',
+          style: 'min-height:44px;padding:0 12px',
+          text: 'Clear',
+          onclick: function() {
+            setGeminiApiKey('');
+            keyInput.value = '';
+            keyInput.placeholder = 'AQ... or AIza... (optional, local-only)';
+            keyBadge.className = 'bt-glow-pill bt-glow-pill--citrus';
+            keyBadge.textContent = 'Offline Mode Ready';
+            toast('Local Gemini API key removed.');
+          }
+        })
+      )
+    );
+
+    wrap.append(
+      voiceHelpBtn,
+      choiceRows[0], choiceRows[1], choiceRows[2], choiceRows[3],
+      clickToggle,
+      h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
+        h('label', { style: 'font-size:13px;font-weight:700;color:var(--ink-secondary)', text: 'Offline Spoken Voice' }),
+        voiceSel
+      ),
+      previewBtn,
+      keyCard
+    );
+    return wrap;
+  }
+
+  /* ==================== ALTON BROWN "AHA!" VISUAL CARDS + ASK BEANJAMIN HOST ==================== */
+  const AHA_CARDS = [
+    {
+      id: 'sour-vs-bitter',
+      accent: 'copper',
+      pill: 'Extraction Physics',
+      title: 'Why Sour Means Too Fast (Not Too Strong)',
+      rule: 'Acids dissolve in 0-35s; sugars 35-85s; bitter phenolics last.',
+      beginner: 'If your cup tastes sour or sharp, water zoomed past the grounds too quickly. Grind a click or two finer so hot water hugs the coffee longer.',
+      moderate: 'Sourness is under-extraction: fast drawdown pulls bright acids before sweetness catches up. Tighten your grind or raise water temp 2 C.',
+      expert: 'At <18% EY, organic acids dominate buffering while caramelization sugars stay locked inside cellulose walls. Drop D50 ~45 um or push slurry thermal peak +2 C.'
+    },
+    {
+      id: 'bypass-eraser',
+      accent: 'berry',
+      pill: 'Strength vs Extraction',
+      title: 'Bypass Water: Your Flavor Eraser',
+      rule: 'Separates %EY (flavor balance) from %TDS (concentration).',
+      beginner: 'Cup too punchy or syrupy, yet tastes awesome? Add a splash of clean hot water straight into the mug instead of changing your grind.',
+      moderate: 'Bypass lowers strength (%TDS) without over-extracting bitter astringency through the spent coffee bed.',
+      expert: 'Hold percolation mass constant near 20-21% EY, then dilute post-drawdown to hit 1.32-1.38% TDS with zero dry phenolic tail.'
+    },
+    {
+      id: 'bloom-co2',
+      accent: 'citrus',
+      pill: 'Gas & Degassing',
+      title: 'Bloom: The CO2 Raincoat Problem',
+      rule: '2x-3x dose bloom wettings clear trapped gas pockets.',
+      beginner: 'Fresh beans puff up with CO2 bubbles that physically block water from touching the coffee. Wet them briefly and wait 40 seconds first!',
+      moderate: 'A 2.5x weight bloom bursts hydrophobic gas channels so your main pours extract evenly instead of tunneling around dry clumps.',
+      expert: 'Outgassing resistance scales inversely with days post-roast; ultra-light dense beans under 7 days benefit from 45-60s warm saturation and gentle WDT swirl.'
+    },
+    {
+      id: 'water-buffer',
+      accent: 'jade',
+      pill: 'Water Chemistry',
+      title: 'Magnesium & Buffer: Hidden Flavor EQ',
+      rule: 'Mg2+ grabs fruit esters; KH (bicarbonate) mutes zingy acidity.',
+      beginner: 'Tap water full of chalky minerals can turn juicy berry beans into flat cardboard. Filtered soft water wakes up fruit sweetness overnight.',
+      moderate: 'Aim for moderate hardness (40-70 ppm GH) for body and gentle alkalinity (25-45 ppm KH) so bright fruit notes sparkle without biting.',
+      expert: 'Bicarbonate >65 ppm as CaCO3 neutralizes malic/citric brightness; swap toward Mg-rich low-KH profiles (~55 GH / ~30 KH) to lift florals and crispness.'
+    }
+  ];
+
+  function buildAhaCardsGrid(opts) {
+    opts = opts || {};
+    const diff = getDifficulty();
+    const grid = h('div', { class: 'bt-aha-strip' });
+    AHA_CARDS.forEach(function(c) {
+      const bodyTxt = diff === 'expert' ? c.expert : (diff === 'beginner' ? c.beginner : c.moderate);
+      grid.appendChild(h('article', { class: 'bt-aha-card' },
+        h('div', { class: 'bt-aha-card-head' },
+          h('span', { class: 'bt-glow-pill bt-glow-pill--' + c.accent, text: c.pill }),
+          h('button', {
+            type: 'button',
+            class: 'bt-chip',
+            style: 'min-height:36px;padding:0 10px',
+            'aria-label': 'Hear Beanjamin explain ' + c.title,
+            onclick: function() {
+              hearBeanjamin(c.title + '. ' + bodyTxt);
+            }
+          }, BTIcons.el('volume-up', { size: 18 }), h('span', { text: 'Hear' }))
+        ),
+        h('h3', { class: 'bt-aha-card-title', text: c.title }),
+        h('div', { class: 'bt-aha-card-visual' },
+          BTIcons.medallion(c.accent === 'citrus' ? 'thermometer' : (c.accent === 'berry' ? 'water-drop' : (c.accent === 'jade' ? 'xray-loupe' : 'flowchart')), { size: 18, variant: 'xs' }),
+          h('span', { class: 'bt-aha-card-rule', text: c.rule })
+        ),
+        h('p', { class: 'bt-aha-card-body', text: bodyTxt })
+      ));
+    });
+    return grid;
+  }
+
+  function _offlineAskAnswer(question) {
+    const q = String(question || '').toLowerCase();
+    const bag = (app && app.coffee && (app.coffee.name || app.coffee.coffeeName || app.coffee.roaster)) ? (app.coffee.name || app.coffee.coffeeName || app.coffee.roaster) : 'your current coffee';
+    const method = (app && app.brew && app.brew.method) ? app.brew.method.toUpperCase() : 'V60';
+    const dose = (app && app.brew && app.brew.dose) ? app.brew.dose : 15;
+    const water = (app && app.brew && app.brew.water) ? app.brew.water : 250;
+    const tempC = (app && app.brew && app.brew.tempC) ? app.brew.tempC : 93;
+    const diff = getDifficulty();
+
+    if (/sour|acid|lemon|tart|thin|fast|weak/.test(q)) {
+      return (diff === 'expert'
+        ? 'Diagnosis for ' + bag + ' (' + method + ' ' + dose + 'g:' + water + 'g @ ' + tempC + 'C): Sourness signals under-extraction (<18.5% EY). Tighten grind by ~40-60 um or add 2 C slurry heat and one gentle center pulse.'
+        : 'Aha! Sourness means water zoomed through ' + bag + ' too fast and left the sugars behind. Keep your ' + dose + 'g:' + water + 'g recipe, grind 2 clicks finer on ' + method + ', or bump water temp +2 C!');
+    }
+    if (/bitter|dry|ash|burnt|choke|slow|harmless/.test(q)) {
+      return (diff === 'expert'
+        ? 'Astringent tail on ' + bag + ': You pulled late woody phenolics (>22% EY) or bypassed too little. Open grind ~50 um, cut final agitation, or swap 15% water into a clean bypass.'
+        : 'Too bitter or dry? We over-cooked the finish line! Try grinding 2 clicks coarser on ' + method + ', cooling kettle water by 2 C, or adding a quick 20g splash of clean bypass water.');
+    }
+    if (/bloom|gas|bubble|co2|fresh/.test(q)) {
+      return 'Think of fresh coffee CO2 like invisible bubble wrap repelling water. Pour ' + Math.round(dose * 2.5) + 'g (2.5x your ' + dose + 'g dose) first, give a gentle swirl, and wait 40 seconds so the main pour extracts evenly!';
+    }
+    if (/water|mineral|magnesium|tap|filter/.test(q)) {
+      return 'Water is 98.5% of your cup! Hard alkaline tap water mutes fruit into flat chalk; aim for clean filtered water with moderate magnesium and gentle buffer so ' + bag + ' tastes sparkling and sweet.';
+    }
+    if (/dial|bag|current|today|recommend|recipe/.test(q)) {
+      const notes = (app && app.coffee && (app.coffee.bag_notes || app.coffee.notes)) ? (' Notes on bag: ' + (app.coffee.bag_notes || app.coffee.notes) + '.') : '';
+      return 'Right now you are dialed on ' + method + ' at ' + dose + 'g coffee to ' + water + 'g water (' + tempC + 'C) for ' + bag + '.' + notes + ' Start with a ' + Math.round(dose * 2.5) + 'g bloom, aim for a clean level bed, and log your taste on Step 5 so my palate model learns what you love!';
+    }
+    return 'Great question! On ' + method + ' (' + dose + 'g:' + water + 'g @ ' + tempC + 'C for ' + bag + '), remember the Golden Rule: grind size controls speed & bitterness, temperature steers extraction yield, and bypass adjusts strength without hurting balance. Ask about sourness, bitterness, bloom, water, or dialing in your bag!';
+  }
+
+  function askBeanjamin(question) {
+    const cleanQ = String(question || '').trim();
+    const apiKey = getGeminiApiKey();
+    const offline = _offlineAskAnswer(cleanQ);
+    if (!apiKey || !cleanQ || typeof fetch !== 'function' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      return Promise.resolve({ text: offline, source: 'offline' });
+    }
+    const bagCtx = (app && app.coffee) ? JSON.stringify({
+      name: app.coffee.name || app.coffee.coffeeName || '',
+      roaster: app.coffee.roaster || '',
+      roast: app.coffee.roast || '',
+      process: app.coffee.process || '',
+      notes: app.coffee.bag_notes || app.coffee.notes || ''
+    }) : '{}';
+    const brewCtx = (app && app.brew) ? JSON.stringify({
+      method: app.brew.method,
+      dose: app.brew.dose,
+      water: app.brew.water,
+      tempC: app.brew.tempC
+    }) : '{}';
+    const sysInstr = 'You are Beanjamin, the Alton-Brown-meets-barista host of BeanTelligence. Answer concisely (2-4 crisp sentences), witty, scientifically accurate, tailored to difficulty=' + getDifficulty() + ', live bag=' + bagCtx + ', live brew=' + brewCtx + '.';
+    function _callInteractionsQa(modelId) {
+      return fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          model: modelId,
+          system_instruction: sysInstr,
+          input: [{ type: 'user_input', content: [{ type: 'text', text: cleanQ }] }],
+          store: false
+        })
+      }).then(function(res) {
+        if (!res || !res.ok) return null;
+        return res.json().then(function(doc) {
+          const steps = Array.isArray(doc && doc.steps) ? doc.steps : [];
+          const texts = steps
+            .filter(function(s) { return !s.type || s.type === 'model_output'; })
+            .reduce(function(acc, s) { return acc.concat(Array.isArray(s.content) ? s.content : []); }, [])
+            .filter(function(c) { return c && c.type === 'text' && c.text; })
+            .map(function(c) { return c.text; });
+          const joined = texts.length ? texts[texts.length - 1] : (doc && doc.output_text ? doc.output_text : '');
+          return (joined && String(joined).trim()) ? String(joined).trim() : null;
+        });
+      }).catch(function() { return null; });
+    }
+    return _callInteractionsQa('gemini-4-hydrogen').then(function(txt) {
+      if (txt) return { text: txt, source: 'gemini' };
+      return _callInteractionsQa('gemini-3.5-flash-lite').then(function(fbTxt) {
+        return fbTxt ? { text: fbTxt, source: 'gemini' } : { text: offline, source: 'offline' };
+      });
+    }).catch(function() {
+      return { text: offline, source: 'offline' };
+    });
+  }
+
   return {
+    WITTY_CUES: WITTY_CUES,
+    CONCISE_CUES: CONCISE_CUES,
+    AHA_CARDS: AHA_CARDS,
     unlock: unlock,
     mode: mode,
+    modeLabel: modeLabel,
     setMode: setMode,
+    cycleMode: cycleMode,
+    uiClicksEnabled: uiClicksEnabled,
+    setUiClicks: setUiClicks,
+    playUiClick: playUiClick,
+    getGeminiApiKey: getGeminiApiKey,
+    setGeminiApiKey: setGeminiApiKey,
+    ensureBeanjaminVoiceId: ensureBeanjaminVoiceId,
+    listVoices: listVoices,
+    getVoice: getVoice,
+    setVoice: setVoice,
     subscribe: subscribe,
+    subscribeSpeaking: subscribeSpeaking,
+    isSpeaking: function() { return speakingNow; },
     playCountdownPip: playCountdownPip,
     pip321: playCountdownPip,
     playStepChime: playStepChime,
+    playMarimbaPourChime: playStepChime,
     stepBell: playStepChime,
     playTargetWeightPip: playTargetWeightPip,
     playFinishChord: playFinishChord,
+    playGoldenCelebrationChord: playFinishChord,
     finishChord: playFinishChord,
     playGoldenSipBell: playGoldenSipBell,
     goldenSipBell: playGoldenSipBell,
     speak: speak,
-    speakCue: function(text, o) { playStepChime(o); return speak(text, Object.assign({ chimeFallback: false }, o || {})); },
+    speakCue: speakCue,
+    playExplanation: playExplanation,
+    hearBeanjamin: hearBeanjamin,
+    askBeanjamin: askBeanjamin,
+    buildAhaCardsGrid: buildAhaCardsGrid,
+    CATALOG: BTBeanjaminCatalog,
+    playCue: speakCue,
+    preview: function(cueOrText, opts) { return hearBeanjamin(cueOrText || 'preview', opts); },
     stopSpeech: stopSpeech,
     cancel: stopSpeech,
     testSound: testSound,
     testAudio: testSound,
     buildAudioBar: buildAudioBar,
+    buildMenuSettingsPanel: buildMenuSettingsPanel,
     lastSpoken: function() { return lastSpokenText; }
   };
 })();
+const BTTimerAudio = BTAudio;
+const BTBeanjaminVoice = BTAudio;
 
 /* ==================== TOAST & UNDO PILL HOST ==================== */
 function toast(message, opts) {
@@ -1940,6 +3788,7 @@ const BTSheet = (function() {
     let title = '';
     let detent = opts.detent || 'half';
     let renderFn = null;
+    let contentVal = null;
     let onClose = opts.onClose || null;
 
     if (typeof keyOrCfg === 'string') {
@@ -1954,6 +3803,7 @@ const BTSheet = (function() {
       title = _resolveSheetTitleWithCoffee(key, keyOrCfg.title || _sheetTitles[key] || 'Studio', payload);
       detent = keyOrCfg.detent || opts.detent || 'half';
       renderFn = keyOrCfg.render || null;
+      contentVal = keyOrCfg.content !== undefined ? keyOrCfg.content : null;
       onClose = keyOrCfg.onClose || onClose;
     }
 
@@ -1983,6 +3833,27 @@ const BTSheet = (function() {
       const res = renderFn(bodyEl, payload, api);
       if (res && res.nodeType && !bodyEl.contains(res)) {
         bodyEl.appendChild(res);
+      }
+    } else if (contentVal !== null && contentVal !== undefined) {
+      if (typeof contentVal === 'function') {
+        const res = contentVal(bodyEl, payload, api);
+        if (res && res.nodeType && !bodyEl.contains(res)) {
+          bodyEl.appendChild(res);
+        } else if (typeof res === 'string' && !bodyEl.childNodes.length) {
+          bodyEl.appendChild(h('div', { class: 'bt-card' }, h('p', { text: res })));
+        }
+      } else if (contentVal.nodeType) {
+        bodyEl.appendChild(contentVal);
+      } else if (Array.isArray(contentVal)) {
+        contentVal.forEach(function(item) {
+          if (!item) return;
+          if (item.nodeType) bodyEl.appendChild(item);
+          else bodyEl.appendChild(h('p', { text: String(item) }));
+        });
+      } else {
+        bodyEl.appendChild(h('div', { class: 'bt-card' },
+          h('p', { text: String(contentVal) })
+        ));
       }
     } else {
       bodyEl.appendChild(h('div', { class: 'bt-card' },
@@ -2246,20 +4117,41 @@ function _renderWorkflowToolsSheet(bodyEl, payload, api) {
       })
     ) : null,
     h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
-      h('div', { class: 'bt-seg-bar', style: 'min-width:160px' },
-        ['F', 'C'].map(function(u) {
-          return h('button', {
-            type: 'button',
-            'aria-pressed': String(app.prefs.tempUnit === u),
-            text: 'Temp °' + u,
-            onclick: function() {
-              app.prefs.tempUnit = u;
-              changed();
-              render();
-              rebuild();
-            }
-          });
-        })
+      h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+        h('div', { class: 'bt-seg-bar', style: 'min-width:160px', role: 'group', 'aria-label': 'Temperature unit' },
+          ['F', 'C'].map(function(u) {
+            return h('button', {
+              type: 'button',
+              'aria-pressed': String(app.prefs.tempUnit === u),
+              text: 'Temp °' + u,
+              onclick: function() {
+                app.prefs.tempUnit = u;
+                changed();
+                render();
+                rebuild();
+              }
+            });
+          })
+        ),
+        h('div', { class: 'bt-seg-bar', style: 'min-width:128px', role: 'group', 'aria-label': 'Coffee weight unit' },
+          ['g', 'oz'].map(function(u) {
+            const curUnit = (app.prefs && app.prefs.coffeeUnit) || 'g';
+            return h('button', {
+              type: 'button',
+              'aria-pressed': String(curUnit === u),
+              'aria-label': u === 'oz' ? 'Ounces oz' : 'Grams g',
+              text: u,
+              onclick: function() {
+                app.prefs.coffeeUnit = u;
+                app.prefs.waterUnit = (u === 'oz') ? 'floz' : 'g';
+                changed();
+                render();
+                paintStudioAside();
+                rebuild();
+              }
+            });
+          })
+        )
       ),
       h('button', {
         type: 'button',
@@ -2538,37 +4430,40 @@ function _renderWorkflowToolsSheet(bodyEl, payload, api) {
 BTSheet.register('workflow-tools', _renderWorkflowToolsSheet, { title: 'My Gear & Setup', detent: 'full' });
 BTSheet.register('bench-gear', _renderWorkflowToolsSheet, { title: 'My Gear & Setup', detent: 'full' });
 
-/* ==================== 5-TAB REGISTRY, GUIDED 5-STEP TRAIL & 55+ LEGACY ROUTES ==================== */
-const TAB_ORDER = ['brew', 'cellar', 'lab', 'palate', 'academy'];
+/* ==================== 5-TAB REGISTRY, GUIDED 6-STEP TRAIL & 55+ LEGACY ROUTES ==================== */
+const TAB_ORDER = ['brew', 'coffees', 'shop', 'tools', 'menu'];
 const TAB_DEFS = {
-  brew:    { key: 'brew',    label: 'Brew',        railLabel: 'Brew',          icon: 'brew',    title: 'Brew Studio' },
-  cellar:  { key: 'cellar',  label: 'Cellar',      railLabel: 'Cellar',        icon: 'cellar',  title: 'Cellar & Journal' },
-  lab:     { key: 'lab',     label: 'Lab & Tools', railLabel: 'Lab & Tools',   icon: 'lab',     title: 'Lab & Tools' },
-  palate:  { key: 'palate',  label: 'Prefs',       railLabel: 'Preferences',   icon: 'palate',  title: 'Preferences & Palate' },
-  academy: { key: 'academy', label: 'Learn',       railLabel: 'Learn & Vault', icon: 'academy', title: 'Learn & Data Vault' }
+  brew:    { key: 'brew',    label: 'Brew',    ariaLabel: 'Brew',       railLabel: 'Brew',       icon: 'brew',       title: 'Brew Studio' },
+  coffees: { key: 'coffees', label: 'Coffees', ariaLabel: 'My Coffees', railLabel: 'My Coffees', icon: 'beans',      title: 'My Coffees' },
+  shop:    { key: 'shop',    label: 'Shop',    ariaLabel: 'Shop',       railLabel: 'Shop',       icon: 'storefront', title: 'Coffee Shop' },
+  tools:   { key: 'tools',   label: 'Tools',   ariaLabel: 'Tools',      railLabel: 'Tools',      icon: 'tools',      title: 'Tools & Calculators' },
+  menu:    { key: 'menu',    label: 'Menu',    ariaLabel: 'Menu',       railLabel: 'Menu',       icon: 'menu',       title: 'Menu & Settings' }
 };
+const _MENU_SUBVIEWS = new Set(['palate', 'academy', 'hardware']);
 
 const PARENT = {
+  adjust:     'review',
+  review:     'timer',
   taste:      'timer',
   tasting:    'timer',
-  perfect:    'timer',
+  perfect:    'review',
   cup:        'timer',
-  dial:       'timer',
-  fix:        'timer',
-  timer:      'brew',
-  brew:       'method',
-  recipe:     'method',
-  ready:      'method',
-  change:     'brew',
-  method:     'coffee',
-  gear:       'method',
-  coffee:     'door',
-  start:      'door',
-  loadshared: 'door',
+  dial:       'review',
+  fix:        'review',
+  timer:      'recipe',
+  recipe:     'gear',
+  brew:       'gear',
+  ready:      'gear',
+  change:     'recipe',
+  gear:       'beans',
+  method:     'beans',
+  coffee:     'beans',
+  start:      'beans',
+  loadshared: 'beans',
   sperfect:   'staste',
   staste:     'sdrink',
   sdrink:     'shop',
-  shop:       'door',
+  shop:       'beans',
   detail:     'history',
   tastedit:   'detail',
   compare:    'history'
@@ -2577,73 +4472,84 @@ const PARENT = {
 const _tabRegistry = new Map();
 const _routeRegistry = new Map();
 
-/* Complete mapping for Guided 5-Step Flow + all 55 Legacy Route Keys + camelCase screen* aliases */
+/* Complete mapping for Guided 6-Step Flow + all 55 Legacy Route Keys + camelCase screen* aliases */
 const ROUTE_MAP = {
-  /* Guided 5-Step Home Flow */
-  door:         { tab: 'brew',    segment: 'studio', brewStep: 'door',   focusFix: false },
-  start:        { tab: 'brew',    segment: 'studio', brewStep: 'coffee', focusFix: false },
-  coffee:       { tab: 'brew',    segment: 'studio', brewStep: 'coffee', focusFix: false },
-  method:       { tab: 'brew',    segment: 'studio', brewStep: 'method', focusFix: false },
-  brewer:       { tab: 'brew',    segment: 'studio', brewStep: 'method', focusFix: false },
-  brew:         { tab: 'brew',    segment: 'studio', brewStep: 'brew',   focusFix: false },
-  recipe:       { tab: 'brew',    segment: 'studio', brewStep: 'brew',   focusFix: false },
-  ready:        { tab: 'brew',    segment: 'studio', brewStep: 'brew',   focusFix: false },
-  change:       { tab: 'brew',    segment: 'studio', brewStep: 'brew',   sub: 'units' },
+  /* Guided 6-Step Home Flow (v8.0) + Legacy Aliases */
+  beans:        { tab: 'brew',    segment: 'studio', brewStep: 'beans',  focusFix: false },
+  door:         { tab: 'brew',    segment: 'studio', brewStep: 'beans',  focusFix: false },
+  start:        { tab: 'brew',    segment: 'studio', brewStep: 'beans',  focusFix: false },
+  coffee:       { tab: 'brew',    segment: 'studio', brewStep: 'beans',  focusFix: false },
+  gear:         { tab: 'brew',    segment: 'studio', brewStep: 'gear',   focusFix: false },
+  method:       { tab: 'brew',    segment: 'studio', brewStep: 'gear',   focusFix: false },
+  brewer:       { tab: 'brew',    segment: 'studio', brewStep: 'gear',   focusFix: false },
+  recipe:       { tab: 'brew',    segment: 'studio', brewStep: 'recipe', focusFix: false },
+  brew:         { tab: 'brew',    segment: 'studio', brewStep: 'recipe', focusFix: false },
+  ready:        { tab: 'brew',    segment: 'studio', brewStep: 'recipe', focusFix: false },
+  change:       { tab: 'brew',    segment: 'studio', brewStep: 'recipe', sub: 'units' },
   timer:        { tab: 'brew',    segment: 'studio', brewStep: 'timer',  focusFix: false },
-  taste:        { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: false },
-  tasting:      { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: false },
-  cup:          { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: false },
-  cupping:      { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: false },
-  perfect:      { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: true },
-  dial:         { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: true },
-  fix:          { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: true },
-  flavor:       { tab: 'brew',    segment: 'studio', brewStep: 'taste',  focusFix: false },
+  review:       { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  taste:        { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  tasting:      { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  cup:          { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  cupping:      { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  flavor:       { tab: 'brew',    segment: 'studio', brewStep: 'review', focusFix: false },
+  adjust:       { tab: 'brew',    segment: 'studio', brewStep: 'adjust', focusFix: true },
+  perfect:      { tab: 'brew',    segment: 'studio', brewStep: 'adjust', focusFix: true },
+  dial:         { tab: 'brew',    segment: 'studio', brewStep: 'adjust', focusFix: true },
+  fix:          { tab: 'brew',    segment: 'studio', brewStep: 'adjust', focusFix: true },
 
-  /* Facts in Four Parts & Gear Sheets */
+  /* Facts in Four Parts & Vault Sheets */
   coffee_facts: { tab: 'brew',    segment: 'studio', sheet: 'coffee-facts', detent: 'full' },
-  gear:         { tab: 'brew',    segment: 'studio', sheet: 'workflow-tools', detent: 'full' },
   bean:         { tab: 'brew',    segment: 'studio', sheet: 'my-coffees', detent: 'full' },
 
-  /* Independent 4-Step Cafe Shop Trail */
-  shop:         { tab: 'cellar',  segment: 'cafes',  sub: 'shop',     shopStep: 'shop' },
-  sdrink:       { tab: 'cellar',  segment: 'cafes',  sub: 'sdrink',   shopStep: 'sdrink' },
-  staste:       { tab: 'cellar',  segment: 'cafes',  sub: 'staste',   shopStep: 'staste' },
-  sperfect:     { tab: 'cellar',  segment: 'cafes',  sub: 'sperfect', shopStep: 'sperfect' },
-  shops:        { tab: 'cellar',  segment: 'cafes' },
+  /* Promoted Coffee Shop Tab */
+  shop:         { tab: 'shop',    segment: 'cafes',  sub: 'shop',     shopStep: 'shop' },
+  sdrink:       { tab: 'shop',    segment: 'cafes',  sub: 'sdrink',   shopStep: 'sdrink' },
+  staste:       { tab: 'shop',    segment: 'cafes',  sub: 'staste',   shopStep: 'staste' },
+  sperfect:     { tab: 'shop',    segment: 'cafes',  sub: 'sperfect', shopStep: 'sperfect' },
+  shops:        { tab: 'shop',    segment: 'cafes' },
 
-  /* Cellar, Journal & Prices */
-  loadshared:   { tab: 'brew',    segment: 'studio', brewStep: 'door', sub: 'loadshared' },
-  history:      { tab: 'cellar',  segment: 'journal' },
-  perfecting:   { tab: 'cellar',  segment: 'shelf',  sub: 'trails' },
-  detail:       { tab: 'cellar',  segment: 'journal', sub: 'detail' },
-  tastedit:     { tab: 'cellar',  segment: 'journal', sub: 'edit' },
-  compare:      { tab: 'cellar',  segment: 'journal', sub: 'compare' },
-  prices:       { tab: 'cellar',  segment: 'prices' },
-  share:        { tab: 'cellar',  segment: 'journal', sub: 'share' },
+  /* My Coffees (Shelf, Journal & Prices) */
+  loadshared:   { tab: 'brew',    segment: 'studio', brewStep: 'beans', sub: 'loadshared' },
+  coffees:      { tab: 'coffees', segment: 'shelf' },
+  cellar:       { tab: 'coffees', segment: 'shelf' },
+  journal:      { tab: 'coffees', segment: 'journal' },
+  history:      { tab: 'coffees', segment: 'journal' },
+  perfecting:   { tab: 'coffees', segment: 'shelf',   sub: 'trails' },
+  detail:       { tab: 'coffees', segment: 'journal', sub: 'detail' },
+  tastedit:     { tab: 'coffees', segment: 'journal', sub: 'edit' },
+  compare:      { tab: 'coffees', segment: 'journal', sub: 'compare' },
+  prices:       { tab: 'coffees', segment: 'prices' },
+  share:        { tab: 'coffees', segment: 'journal', sub: 'share' },
 
-  /* Lab & Tools (All 14 Studios & BLE) */
-  chart:        { tab: 'lab',     segment: 'ey' },
-  tools:        { tab: 'lab',     segment: 'ey' },
-  calculators:  { tab: 'lab',     segment: 'ey' },
-  ey:           { tab: 'lab',     segment: 'ey' },
-  vessel:       { tab: 'lab',     segment: 'vessel' },
-  yield:        { tab: 'lab',     segment: 'vessel', sub: 'yield' },
-  ratio:        { tab: 'lab',     segment: 'vessel', sub: 'ratio' },
-  water:        { tab: 'lab',     segment: 'water' },
-  iced:         { tab: 'lab',     segment: 'vessel', sub: 'iced' },
-  milk:         { tab: 'lab',     segment: 'vessel', sub: 'milk' },
-  agtron:       { tab: 'lab',     segment: 'agtron' },
-  devices:      { tab: 'lab',     segment: 'devices', sheet: 'ble-devices', detent: 'full' },
-  cost:         { tab: 'lab',     segment: 'agtron', sub: 'cost' },
-  bagcmp:       { tab: 'lab',     segment: 'agtron', sub: 'bagcmp' },
-  fresh:        { tab: 'lab',     segment: 'agtron', sub: 'freshness' },
-  freshness:    { tab: 'lab',     segment: 'agtron', sub: 'freshness' },
-  caffeine:     { tab: 'lab',     segment: 'caffeine' },
-  cafdrink:     { tab: 'lab',     segment: 'caffeine', sub: 'add' },
-  cafresult:    { tab: 'lab',     segment: 'caffeine', sub: 'sleep' },
-  cafcup:       { tab: 'lab',     segment: 'caffeine', sub: 'cup' },
+  /* Tools & Calculators */
+  chart:        { tab: 'tools',   segment: 'ey' },
+  tools:        { tab: 'tools',   segment: 'ey' },
+  lab:          { tab: 'tools',   segment: 'ey' },
+  calculators:  { tab: 'tools',   segment: 'ey' },
+  ey:           { tab: 'tools',   segment: 'ey' },
+  vessel:       { tab: 'tools',   segment: 'vessel' },
+  yield:        { tab: 'tools',   segment: 'vessel', sub: 'yield' },
+  ratio:        { tab: 'tools',   segment: 'vessel', sub: 'ratio' },
+  water:        { tab: 'tools',   segment: 'water' },
+  iced:         { tab: 'tools',   segment: 'vessel', sub: 'iced' },
+  milk:         { tab: 'tools',   segment: 'vessel', sub: 'milk' },
+  agtron:       { tab: 'tools',   segment: 'agtron' },
+  cost:         { tab: 'tools',   segment: 'agtron', sub: 'cost' },
+  bagcmp:       { tab: 'tools',   segment: 'agtron', sub: 'bagcmp' },
+  fresh:        { tab: 'tools',   segment: 'agtron', sub: 'freshness' },
+  freshness:    { tab: 'tools',   segment: 'agtron', sub: 'freshness' },
+  caffeine:     { tab: 'tools',   segment: 'caffeine' },
+  cafdrink:     { tab: 'tools',   segment: 'caffeine', sub: 'add' },
+  cafresult:    { tab: 'tools',   segment: 'caffeine', sub: 'sleep' },
+  cafcup:       { tab: 'tools',   segment: 'caffeine', sub: 'cup' },
+  sca:          { tab: 'academy', segment: 'sca' },
 
-  /* Palate, Preferences & Smart Bag Buyer */
+  /* Menu Hosted Sub-Views (Palate, Learn, Hardware, Backup) */
+  menu:         { tab: 'menu',    segment: 'home' },
+  hardware:     { tab: 'hardware', segment: 'bench' },
+  devices:      { tab: 'hardware', segment: 'bench', sheet: 'ble-devices', detent: 'full' },
+  ble:          { tab: 'hardware', segment: 'bench' },
   wheels:       { tab: 'palate',  segment: 'wheels' },
   wheel:        { tab: 'palate',  segment: 'wheels' },
   flavorwheel:  { tab: 'palate',  segment: 'wheels' },
@@ -2656,11 +4562,8 @@ const ROUTE_MAP = {
   tpshops:      { tab: 'palate',  segment: 'dna', sub: 'shops' },
   tpbrewers:    { tab: 'palate',  segment: 'dna', sub: 'brewers' },
   tpmix:        { tab: 'palate',  segment: 'dna', sub: 'flavors' },
-
-  /* Learn, 5-Bowl SCA Cupping, Glossary & Vault */
   tastes:       { tab: 'academy', segment: 'gym' },
   blind:        { tab: 'academy', segment: 'gym', sub: 'blind' },
-  sca:          { tab: 'academy', segment: 'sca' },
   learn:        { tab: 'academy', segment: 'curriculum' },
   guide:        { tab: 'academy', segment: 'curriculum', sheet: 'onboarding-tour', detent: 'full' },
   tour:         { tab: 'academy', segment: 'curriculum', sheet: 'onboarding-tour', detent: 'full' },
@@ -2670,17 +4573,16 @@ const ROUTE_MAP = {
   files:        { tab: 'academy', segment: 'vault' },
   every:        { tab: 'academy', segment: 'vault' },
   backup:       { tab: 'academy', segment: 'vault' },
+  vault:        { tab: 'academy', segment: 'vault' },
+  palate:       { tab: 'palate',  segment: 'dna' },
+  academy:      { tab: 'academy', segment: 'curriculum' },
 
   /* Primary Tabs & Direct Machine Shortcuts */
-  home:         { tab: 'brew',    segment: 'studio', brewStep: 'door', focusFix: false },
-  cellar:       { tab: 'cellar',  segment: 'shelf' },
-  palate:       { tab: 'palate',  segment: 'dna' },
-  lab:          { tab: 'lab',     segment: 'ey' },
-  academy:      { tab: 'academy', segment: 'curriculum' },
-  philips5500:  { tab: 'brew',    segment: 'studio', brewStep: 'brew', brewMethod: 'philips5500' },
-  aiden:        { tab: 'brew',    segment: 'studio', brewStep: 'brew', brewMethod: 'aiden' },
-  xbloom:       { tab: 'brew',    segment: 'studio', brewStep: 'brew', brewMethod: 'xbloom' },
-  espresso:     { tab: 'brew',    segment: 'studio', brewStep: 'brew', brewMethod: 'espresso' }
+  home:         { tab: 'brew',    segment: 'studio', brewStep: 'beans', focusFix: false },
+  philips5500:  { tab: 'brew',    segment: 'studio', brewStep: 'recipe', brewMethod: 'philips5500' },
+  aiden:        { tab: 'brew',    segment: 'studio', brewStep: 'recipe', brewMethod: 'aiden' },
+  xbloom:       { tab: 'brew',    segment: 'studio', brewStep: 'recipe', brewMethod: 'xbloom' },
+  espresso:     { tab: 'brew',    segment: 'studio', brewStep: 'recipe', brewMethod: 'espresso' }
 };
 
 /* Register camelCase & lowercase screen* aliases (screenSca, screenDetail, screenCompare, screenCoffee, etc.) */
@@ -2889,11 +4791,11 @@ function canGoBack() {
     }
   } catch (e) {}
   if (BTSheet.isOpen()) return true;
-  if (_peekValidHistoryEntry()) return true;
   if (app && app.activeTab === 'brew') {
-    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'door');
-    return curStep !== 'door';
+    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'beans');
+    return curStep !== 'beans';
   }
+  if (_peekValidHistoryEntry()) return true;
   if (app && app.screen && PARENT[app.screen]) return true;
   if (app && app.activeTab && app.activeTab !== 'brew') return true;
   return false;
@@ -2904,16 +4806,16 @@ function backLabel() {
   const prev = _peekValidHistoryEntry();
   if (prev) return prev.label || _humanNavLabel(prev);
   if (app && app.activeTab === 'brew') {
-    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'door');
-    const pStep = PARENT[curStep] || 'door';
+    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'beans');
+    const pStep = PARENT[curStep] || 'beans';
     return _humanNavLabel({ tab: 'brew', brewStep: pStep, screen: pStep, segment: 'studio' });
   }
   if (app && app.screen && PARENT[app.screen]) {
     const pKey = PARENT[app.screen];
-    const pInfo = ROUTE_MAP[pKey] || ROUTE_MAP.door;
-    return _humanNavLabel({ tab: pInfo.tab || 'brew', brewStep: pInfo.brewStep || 'door', screen: pKey, segment: pInfo.segment || '' });
+    const pInfo = ROUTE_MAP[pKey] || ROUTE_MAP.beans;
+    return _humanNavLabel({ tab: pInfo.tab || 'brew', brewStep: pInfo.brewStep || 'beans', screen: pKey, segment: pInfo.segment || '' });
   }
-  return 'Command Center';
+  return 'Brew';
 }
 
 function pushNavState(customSnap) {
@@ -2928,11 +4830,13 @@ function pushNavState(customSnap) {
 }
 
 function setTabSegment(tabKey, segmentKey, subKey) {
-  const t = TAB_DEFS[tabKey] ? tabKey : (app.activeTab || 'brew');
-  _checkExpireJustSaved(t, app.brewStep || 'door', String(segmentKey || ''));
+  const t = _isKnownTab(tabKey) ? _normalizeTabKey(tabKey, segmentKey) : (app.activeTab || 'brew');
+  _checkExpireJustSaved(t, app.brewStep || 'beans', String(segmentKey || ''));
   const prev = _lastCommittedNav || _captureNavSnapshot();
   if (!app.tabSegments) app.tabSegments = {};
   app.tabSegments[t] = String(segmentKey || '');
+  if (t === 'coffees' || t === 'shop') app.tabSegments.cellar = String(segmentKey || '');
+  if (t === 'tools') app.tabSegments.lab = String(segmentKey || '');
   if (subKey !== undefined) app.routeSub = String(subKey || '');
   const next = _captureNavSnapshot();
   if (!_sameNavLocation(prev, next)) {
@@ -2978,30 +4882,11 @@ function buildBackPill(opts) {
   );
 }
 
-function buildBrewTrailBar(activeStep, opts) {
-  opts = opts || {};
-  const stepKey = normalizeBrewStep(activeStep || app.brewStep || 'coffee');
-  const activeIdx = Math.max(0, _BREW_TRAIL_DEFS.findIndex(function(s) { return s.key === stepKey; }));
-  const destLbl = backLabel();
+function buildBrewTrailBar(activeStep) {
+  const stepKey = normalizeBrewStep(activeStep || app.brewStep || 'beans');
+  const activeIdx = Math.max(0, TRAIL_STEPS.findIndex(function(s) { return s.key === stepKey; }));
 
-  const homeBtn = h('button', {
-    type: 'button',
-    class: 'bt-trail-home',
-    'aria-label': 'Morning Command Center Home',
-    title: 'Back to Command Center',
-    onclick: function() { go('door'); }
-  }, BTIcons.el('home', { size: 15 }));
-
-  const backBtn = opts.hideBack ? null : h('button', {
-    type: 'button',
-    id: 'backBtn',
-    class: 'bt-trail-back',
-    'aria-label': 'Back to ' + destLbl,
-    title: 'Back to ' + destLbl,
-    onclick: function() { goBack(); }
-  }, BTIcons.el('arrow-left', { size: 15 }));
-
-  const stepBtns = _BREW_TRAIL_DEFS.map(function(st, idx) {
+  const stepBtns = TRAIL_STEPS.map(function(st, idx) {
     const isCurrent = idx === activeIdx;
     const isDone = idx < activeIdx;
     return h('button', {
@@ -3010,7 +4895,7 @@ function buildBrewTrailBar(activeStep, opts) {
       'data-brew-step': st.key,
       'aria-current': isCurrent ? 'step' : false,
       onclick: function() {
-        if (st.key === 'timer') BTTimerAudio.unlock();
+        if (st.key === 'timer') BTAudio.unlock();
         go(st.key);
       }
     },
@@ -3022,44 +4907,41 @@ function buildBrewTrailBar(activeStep, opts) {
   return h('nav', {
     class: 'bt-trail-bar',
     'data-bt-trail': stepKey,
-    'aria-label': '5-Step Guided Brew Trail'
-  }, homeBtn, backBtn, stepBtns);
+    'aria-label': '6-Step Guided Brew Trail'
+  }, stepBtns);
 }
 
-function setPrimaryCta(cfg) {
-  const shelf = $('cta-shelf');
-  if (!shelf) return;
-  shelf.textContent = '';
-  if (!cfg) {
-    shelf.hidden = true;
-    return;
-  }
-  shelf.hidden = false;
-  const inner = h('div', { class: 'bt-sticky-cta-inner' });
-  if (cfg.secondaryText && typeof cfg.onSecondary === 'function') {
-    inner.appendChild(h('button', {
-      type: 'button',
-      class: 'bt-btn',
-      style: 'min-height:50px',
-      onclick: cfg.onSecondary,
-      text: cfg.secondaryText
-    }));
-  }
-  inner.appendChild(h('button', {
-    type: 'button',
-    class: 'bt-hero-cta',
-    onclick: cfg.onClick
-  },
-    h('span', { class: 'bt-hero-cta-copy' },
-      h('span', { text: cfg.label || 'Continue →' }),
-      cfg.sub ? h('span', { class: 'bt-hero-cta-sub', text: cfg.sub }) : null
-    ),
-    BTIcons.el('arrow-right', { size: 18 })
-  ));
-  shelf.appendChild(inner);
+function setPrimaryCta() {
+  /* Deprecated #cta-shelf removed in v8.0 shell; CTAs render inline inside #mount */
 }
 
 /* ==================== RENDER, NAVIGATION & BACK ==================== */
+function _isKnownTab(k) {
+  const s = String(k || '').trim().toLowerCase();
+  return !!(TAB_DEFS[s] || _MENU_SUBVIEWS.has(s) || s === 'cellar' || s === 'lab' || s === 'learn' || s === 'prefs' || s === 'preferences');
+}
+
+function _normalizeTabKey(k, segmentHint) {
+  const s = String(k || 'brew').trim().toLowerCase();
+  if (s === 'cellar') return segmentHint === 'cafes' ? 'shop' : 'coffees';
+  if (s === 'lab') return 'tools';
+  if (s === 'learn') return 'academy';
+  if (s === 'prefs' || s === 'preferences') return 'palate';
+  if (TAB_DEFS[s] || _MENU_SUBVIEWS.has(s)) return s;
+  return 'brew';
+}
+
+function _toLegacy05Step(v8Step) {
+  const s = normalizeBrewStep(v8Step);
+  if (s === 'beans') return { step: 'coffee', route: 'coffee', focusFix: false };
+  if (s === 'gear') return { step: 'method', route: 'method', focusFix: false };
+  if (s === 'recipe') return { step: 'brew', route: 'brew', focusFix: false };
+  if (s === 'timer') return { step: 'timer', route: 'timer', focusFix: false };
+  if (s === 'review') return { step: 'review', route: 'review', focusFix: false };
+  if (s === 'adjust') return { step: 'adjust', route: 'adjust', focusFix: true };
+  return { step: 'coffee', route: 'coffee', focusFix: false };
+}
+
 function _renderFallbackTab(tabKey, mountEl) {
   const meta = TAB_DEFS[tabKey] || TAB_DEFS.brew;
   const seg = (app.tabSegments && app.tabSegments[tabKey]) || 'studio';
@@ -3075,35 +4957,74 @@ function _renderFallbackTab(tabKey, mountEl) {
 
 function _renderTabInto(tabKey, mountEl, routeKey) {
   if (!mountEl) return;
-  const detailPane = $('detail-pane');
-  if (detailPane) detailPane.textContent = '';
-  setPrimaryCta(null);
+  if (tabKey === 'menu') {
+    renderMenuTab(mountEl);
+    Beanjamin.enforceSinglePerViewport(mountEl);
+    return;
+  }
 
-  const fn = _tabRegistry.get(tabKey);
+  let fn = _tabRegistry.get(tabKey);
+  if (!fn && tabKey === 'coffees') fn = _tabRegistry.get('cellar');
+  if (!fn && tabKey === 'shop') fn = _tabRegistry.get('cellar');
+  if (!fn && tabKey === 'tools') fn = _tabRegistry.get('lab');
+
+  let legacyCtxStep = app.brewStep || 'beans';
+  let legacyCtxRoute = routeKey || app.screen || tabKey;
+  let savedV8Step = null;
+
+  if (tabKey === 'brew') {
+    const v8Step = normalizeBrewStep(app.brewStep || 'beans');
+    const mapped = _toLegacy05Step(v8Step);
+    legacyCtxStep = mapped.step;
+    legacyCtxRoute = mapped.route;
+    if (v8Step === 'adjust') app.focusFix = true;
+    /* Bridge pre-M3 05-tab-brew-studio.js without polluting persisted v8 step */
+    savedV8Step = v8Step;
+    app.brewStep = mapped.step;
+  }
+  if (tabKey === 'shop') {
+    app.tabSegments = app.tabSegments || {};
+    app.tabSegments.cellar = 'cafes';
+    app.tabSegments.shop = 'cafes';
+  }
+  if (tabKey === 'coffees') {
+    app.tabSegments = app.tabSegments || {};
+    const curSeg = app.tabSegments.coffees || app.tabSegments.cellar || 'shelf';
+    app.tabSegments.cellar = curSeg === 'cafes' ? 'shelf' : curSeg;
+  }
+  if (tabKey === 'tools') {
+    app.tabSegments = app.tabSegments || {};
+    app.tabSegments.lab = app.tabSegments.tools || app.tabSegments.lab || 'ey';
+  }
+
   const ctx = {
-    tab: tabKey,
-    brewStep: app.brewStep || 'door',
+    tab: tabKey === 'coffees' || tabKey === 'shop' ? 'cellar' : (tabKey === 'tools' ? 'lab' : tabKey),
+    brewStep: legacyCtxStep,
     focusFix: !!app.focusFix,
-    segment: (app.tabSegments && app.tabSegments[tabKey]) || '',
+    segment: (app.tabSegments && (app.tabSegments[tabKey] || app.tabSegments.cellar || app.tabSegments.lab)) || '',
     sub: app.routeSub || '',
-    route: routeKey || app.screen || tabKey,
-    detailPane: detailPane,
-    studioAside: $('studio-aside'),
+    route: legacyCtxRoute,
+    detailPane: null,
+    studioAside: null,
     isSplit: typeof window !== 'undefined' && window.innerWidth >= 1024,
     shell: BTShell
   };
 
-  if (typeof fn === 'function') {
-    const res = fn(mountEl, ctx);
-    if (res && res.nodeType && !mountEl.contains(res)) {
-      mountEl.appendChild(res);
+  try {
+    if (typeof fn === 'function') {
+      const res = fn(mountEl, ctx);
+      if (res && res.nodeType && !mountEl.contains(res)) {
+        mountEl.appendChild(res);
+      }
+    } else {
+      _renderFallbackTab(tabKey, mountEl);
     }
-  } else {
-    _renderFallbackTab(tabKey, mountEl);
+  } finally {
+    if (savedV8Step) {
+      app.brewStep = normalizeBrewStep(app.brewStep || savedV8Step);
+    }
   }
 
-  /* Top chrome (#top-back-btn on <1024px) & desktop left rail (#rail-back-btn on >=1024px)
-     provide persistent app-level <- Back without stacking a duplicate bar inside #mount. */
   Beanjamin.enforceSinglePerViewport(mountEl);
 }
 
@@ -3119,11 +5040,11 @@ function render() {
   if (!mountEl) return;
   mountEl.textContent = '';
 
-  const tabKey = TAB_DEFS[app.activeTab] ? app.activeTab : 'brew';
+  const segHint = (app.tabSegments && (app.tabSegments[app.activeTab] || app.tabSegments.cellar)) || '';
+  const tabKey = _normalizeTabKey(app.activeTab, segHint);
   app.activeTab = tabKey;
-  if (!app.brewStep) app.brewStep = 'door';
+  app.brewStep = normalizeBrewStep(app.brewStep || 'beans');
 
-  /* Commit navigation transition BEFORE _renderTabInto so canGoBack() / buildBackPill() see the exact prior view */
   _commitRenderedNav();
 
   if (typeof document !== 'undefined' && document.body) {
@@ -3133,8 +5054,9 @@ function render() {
   }
 
   _renderTabInto(tabKey, mountEl, app.screen);
+  _applyDifficultyDom();
+  _applyMascotMotionDom();
   paintChrome();
-  paintStudioAside();
 }
 
 let _navNoteSeq = 0;
@@ -3183,9 +5105,10 @@ function _restoreNavSnapshot(snap, opts) {
   const prevSuppress = _suppressHistoryPush;
   _suppressHistoryPush = true;
   try {
-    const t = TAB_DEFS[snap.tab] ? snap.tab : 'brew';
-    const nextSt = normalizeBrewStep(snap.brewStep || 'door');
-    _checkExpireJustSaved(t, nextSt, snap.segment || '');
+    const segHint = snap.segment || '';
+    const t = _isKnownTab(snap.tab) ? _normalizeTabKey(snap.tab, segHint) : 'brew';
+    const nextSt = normalizeBrewStep(snap.brewStep || 'beans');
+    _checkExpireJustSaved(t, nextSt, segHint);
     app.activeTab = t;
     app.brewStep = nextSt;
     app.screen = snap.screen || (t === 'brew' ? app.brewStep : t);
@@ -3213,9 +5136,10 @@ function _restoreNavSnapshot(snap, opts) {
 
 function switchTab(tabKey, opts) {
   opts = opts || {};
-  const k = String(tabKey || 'brew').trim().toLowerCase();
-  const target = k === 'learn' ? 'academy' : ((k === 'prefs' || k === 'preferences') ? 'palate' : (TAB_DEFS[k] ? k : 'brew'));
-  _finalizeBlendIfLeavingCoffee(target === 'brew' ? 'door' : '');
+  const rawK = String(tabKey || 'brew').trim().toLowerCase();
+  const target = _normalizeTabKey(rawK, opts.segment);
+  if (target !== 'menu') _menuExpandedSection = '';
+  _finalizeBlendIfLeavingCoffee(target === 'brew' ? 'beans' : '');
   if (BTSheet.isOpen()) BTSheet.close();
 
   const prevSuppress = _suppressHistoryPush;
@@ -3223,38 +5147,48 @@ function switchTab(tabKey, opts) {
 
   try {
     const nextSeg = opts.segment ? String(opts.segment) : ((app.tabSegments && app.tabSegments[target]) || '');
-    const nextStep = target === 'brew' ? ((app.activeTab === 'brew' && app.brewStep !== 'door') ? 'door' : (app.brewStep || 'door')) : (app.brewStep || 'door');
+    const curStep = normalizeBrewStep(app.brewStep || 'beans');
+    const timerBusy = (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.isTimerRunning === 'function' && window.BTBrewStudio.isTimerRunning());
+    const nextStep = target === 'brew' ? (timerBusy ? 'timer' : ((app.activeTab !== 'brew' || curStep !== 'beans') ? 'beans' : curStep)) : curStep;
     _checkExpireJustSaved(target, nextStep, nextSeg);
 
     if (target === 'brew') {
-      if (app.activeTab === 'brew' && app.brewStep !== 'door') {
-        app.brewStep = 'door';
-        app.screen = 'door';
-        app.focusFix = false;
-      } else {
-        app.activeTab = 'brew';
-        app.screen = app.brewStep || 'door';
-      }
+      app.activeTab = 'brew';
+      app.brewStep = nextStep;
+      app.screen = nextStep;
+      if (nextStep === 'beans') app.focusFix = false;
     } else {
       app.activeTab = target;
       app.screen = target;
       app.routeSub = '';
+      app.tabSegments = app.tabSegments || {};
       if (opts.segment) {
-        app.tabSegments = app.tabSegments || {};
         app.tabSegments[target] = String(opts.segment);
+      }
+      if (target === 'shop') {
+        app.tabSegments.cellar = 'cafes';
+        app.tabSegments.shop = 'cafes';
+      } else if (target === 'coffees') {
+        const segC = opts.segment || app.tabSegments.coffees || app.tabSegments.cellar || 'shelf';
+        app.tabSegments.coffees = segC === 'cafes' ? 'shelf' : segC;
+        app.tabSegments.cellar = app.tabSegments.coffees;
+      } else if (target === 'tools') {
+        const segT = opts.segment || app.tabSegments.tools || app.tabSegments.lab || 'ey';
+        app.tabSegments.tools = segT;
+        app.tabSegments.lab = segT;
       }
     }
 
     draftAt = Date.now();
     render();
-    if (app.justSavedTasting && app.activeTab === 'brew' && app.brewStep === 'door' && !app.justSavedTasting._shownOnPalate) {
+    if (app.justSavedTasting && app.activeTab === 'brew' && app.brewStep === 'beans' && !app.justSavedTasting._shownOnPalate) {
       app.justSavedTasting._shownOnDoor = true;
     }
     navNote(!opts.fromBack);
     if (typeof window !== 'undefined' && window.scrollTo) {
       try { window.scrollTo({ top: 0 }); } catch (e) {}
     }
-    scheduleDraft();
+    if (target !== 'menu') scheduleDraft();
   } finally {
     _suppressHistoryPush = prevSuppress;
   }
@@ -3265,14 +5199,13 @@ function go(routeOrTabKey, payload) {
   const key = raw.toLowerCase();
   const fromBack = !!(payload && typeof payload === 'object' && (payload.fromBack || payload._skipHistoryPush));
 
-  /* Direct registered sheet shortcut if called via go('workflow-tools') / go('my-coffees') */
   if (_sheetRegistry.has(key) && !ROUTE_MAP[key] && !TAB_DEFS[key]) {
     BTSheet.open(key, payload);
     return;
   }
 
   {
-    const peekInfo = ROUTE_MAP[key] || (TAB_DEFS[key] ? { tab: key } : ROUTE_MAP.door);
+    const peekInfo = ROUTE_MAP[key] || (_isKnownTab(key) ? { tab: _normalizeTabKey(key) } : ROUTE_MAP.beans);
     const peekStep = (peekInfo && (peekInfo.tab || 'brew') === 'brew') ? normalizeBrewStep(peekInfo.brewStep || key) : '';
     _finalizeBlendIfLeavingCoffee(peekStep);
   }
@@ -3281,17 +5214,21 @@ function go(routeOrTabKey, payload) {
   if (fromBack) _suppressHistoryPush = true;
 
   try {
-    const info = ROUTE_MAP[key] || (TAB_DEFS[key] ? { tab: key, segment: app.tabSegments[key] || '' } : ROUTE_MAP.door);
-    const targetTab = info.tab || 'brew';
-    _checkExpireJustSaved(targetTab, info.brewStep || app.brewStep || 'door', info.segment || '');
+    const info = ROUTE_MAP[key] || (_isKnownTab(key) ? { tab: _normalizeTabKey(key), segment: app.tabSegments[key] || '' } : ROUTE_MAP.beans);
+    const targetTab = _normalizeTabKey(info.tab || 'brew', info.segment);
+    _checkExpireJustSaved(targetTab, info.brewStep || app.brewStep || 'beans', info.segment || '');
 
-    app.screen = ROUTE_MAP[key] ? key : (TAB_DEFS[key] ? key : 'door');
+    app.screen = ROUTE_MAP[key] ? key : (_isKnownTab(key) ? key : 'beans');
     app.activeTab = targetTab;
-    if (info.segment) app.tabSegments[targetTab] = info.segment;
+    if (info.segment) {
+      app.tabSegments[targetTab] = info.segment;
+      if (targetTab === 'coffees' || targetTab === 'shop') app.tabSegments.cellar = info.segment;
+      if (targetTab === 'tools') app.tabSegments.lab = info.segment;
+    }
     app.routeSub = (payload && typeof payload === 'object' && typeof payload.sub === 'string') ? payload.sub : (info.sub || '');
 
     if (info.brewStep) {
-      app.brewStep = info.brewStep;
+      app.brewStep = normalizeBrewStep(info.brewStep);
     }
     if (typeof info.focusFix === 'boolean') {
       app.focusFix = info.focusFix;
@@ -3325,7 +5262,7 @@ function go(routeOrTabKey, payload) {
           segment: app.tabSegments[targetTab],
           sub: app.routeSub,
           mount: $('mount'),
-          detailPane: $('detail-pane'),
+          detailPane: null,
           shell: BTShell
         });
       } finally {
@@ -3352,7 +5289,7 @@ function go(routeOrTabKey, payload) {
       navNote(!fromBack);
     }
 
-    if (app.justSavedTasting && app.activeTab === 'brew' && app.brewStep === 'door' && !app.justSavedTasting._shownOnPalate) {
+    if (app.justSavedTasting && app.activeTab === 'brew' && app.brewStep === 'beans' && !app.justSavedTasting._shownOnPalate) {
       app.justSavedTasting._shownOnDoor = true;
     }
     if (typeof window !== 'undefined' && window.scrollTo && !BTSheet.isOpen()) {
@@ -3377,7 +5314,15 @@ function goBack(opts) {
     return true;
   }
 
-  /* Pop any duplicate entries matching current state, then restore the latest genuine previous snapshot */
+  /* When inside Brew Steps 2..6, always walk cleanly along the 6-step Brew Trail (6->5->4->3->2->1) */
+  if (app.activeTab === 'brew') {
+    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'beans');
+    if (curStep === 'beans') return false;
+    const parentStep = PARENT[curStep] || 'beans';
+    go(parentStep, { fromBack: true });
+    return true;
+  }
+
   const cur = _captureNavSnapshot();
   while (_navHistoryStack.length > 0 && _sameNavLocation(_navHistoryStack[_navHistoryStack.length - 1], cur)) {
     _navHistoryStack.pop();
@@ -3387,20 +5332,12 @@ function goBack(opts) {
     return _restoreNavSnapshot(prev, opts);
   }
 
-  /* Cold-reload fallback along PARENT hierarchy without pushing a ping-pong loop */
-  if (app.activeTab === 'brew') {
-    const curStep = normalizeBrewStep(app.brewStep || app.screen || 'door');
-    if (curStep === 'door') return false;
-    const parentStep = PARENT[curStep] || 'door';
-    go(parentStep, { fromBack: true });
-    return true;
-  }
   const parentRoute = PARENT[app.screen];
   if (parentRoute) {
     go(parentRoute, { fromBack: true });
     return true;
   }
-  go('door', { fromBack: true });
+  go('beans', { fromBack: true });
   return true;
 }
 
@@ -3503,28 +5440,226 @@ function _readBleSummary() {
 }
 
 function _buildNavItems(isDock) {
+  const effectiveActive = _MENU_SUBVIEWS.has(app.activeTab) ? 'menu' : app.activeTab;
   return TAB_ORDER.map(function(k) {
     const def = TAB_DEFS[k];
-    const isCurrent = app.activeTab === k;
+    const isCurrent = effectiveActive === k;
     return h('button', {
       type: 'button',
       class: isDock ? 'bt-dock-tab' : 'bt-rail-tab',
       'data-tab-btn': k,
       'aria-current': isCurrent ? 'page' : false,
-      'aria-label': def.title,
+      'aria-label': def.ariaLabel || def.title,
       onclick: function() { switchTab(k); }
     },
-    BTIcons.el(def.icon, { size: isDock ? 21 : 20 }),
+    BTIcons.medallion(def.icon, { size: isDock ? 20 : 22, variant: isDock ? 'dock' : 'rail' }),
     h('span', { text: isDock ? def.label : def.railLabel }));
   });
 }
 
+function _openDifficultySheet() {
+  const cur = getDifficulty();
+  const opts = [
+    { key: 'beginner', title: 'Beginner', desc: 'Plain-English guidance, hidden advanced numbers, and gentle steps.' },
+    { key: 'moderate', title: 'Moderate', desc: 'Everyday specialty controls, Filter & Water options, and Cup Size picker.' },
+    { key: 'expert',   title: 'Expert',   desc: 'Full %TDS, %EY, target microns, manual overrides, and lab telemetry.' }
+  ];
+  const body = h('div', { class: 'bt-audio-panel' },
+    opts.map(function(o) {
+      return h('button', {
+        type: 'button',
+        class: 'bt-audio-choice',
+        'aria-pressed': String(cur === o.key),
+        onclick: function() {
+          setDifficulty(o.key);
+          BTSheet.close();
+        }
+      },
+        h('span', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px' },
+          h('strong', { text: o.title }),
+          h('span', { style: 'font-size:12px;color:var(--ink-muted);font-weight:500', text: o.desc })
+        )
+      );
+    })
+  );
+  BTSheet.open({ title: 'Difficulty Level', detent: 'half', render: function(bodyEl) { bodyEl.appendChild(body); } });
+}
+
+function _openCuppingOptionSheet() {
+  const cur = getCuppingSetting();
+  const opts = [
+    { key: 'fast-only',        title: 'Fast only',        desc: 'Quick 5-bean star rating & taste shortcuts only on Step 5.' },
+    { key: 'fast-and-cupping', title: 'Fast & Cupping',   desc: 'Includes full 1-9 CVA Hot + Cool Retaste cupping mode on Step 5.' }
+  ];
+  const body = h('div', { class: 'bt-audio-panel' },
+    opts.map(function(o) {
+      return h('button', {
+        type: 'button',
+        class: 'bt-audio-choice',
+        'aria-pressed': String(cur === o.key),
+        onclick: function() {
+          setCuppingSetting(o.key);
+          BTSheet.close();
+        }
+      },
+        h('span', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px' },
+          h('strong', { text: o.title }),
+          h('span', { style: 'font-size:12px;color:var(--ink-muted);font-weight:500', text: o.desc })
+        )
+      );
+    })
+  );
+  BTSheet.open({ title: 'Cupping Option', detent: 'half', render: function(bodyEl) { bodyEl.appendChild(body); } });
+}
+
+function _openMascotMotionSheet() {
+  const curOn = getMascotMotion() !== 'off';
+  const body = h('div', { class: 'bt-audio-panel' },
+    h('button', {
+      type: 'button',
+      class: 'bt-audio-choice',
+      'aria-pressed': String(curOn),
+      onclick: function() {
+        setMascotMotion('on');
+        BTSheet.close();
+      }
+    },
+      h('span', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px' },
+        h('strong', { text: 'Active' }),
+        h('span', { style: 'font-size:12px;color:var(--ink-muted);font-weight:500', text: 'Beanjamin floats, pours, and cheers gently.' })
+      )
+    ),
+    h('button', {
+      type: 'button',
+      class: 'bt-audio-choice',
+      'aria-pressed': String(!curOn),
+      onclick: function() {
+        setMascotMotion('off');
+        BTSheet.close();
+      }
+    },
+      h('span', { style: 'display:flex;flex-direction:column;align-items:flex-start;gap:2px' },
+        h('strong', { text: 'Off (Pause Animations)' }),
+        h('span', { style: 'font-size:12px;color:var(--ink-muted);font-weight:500', text: 'Keeps Beanjamin completely still.' })
+      )
+    )
+  );
+  BTSheet.open({ title: 'Mascot Motion', detent: 'half', render: function(bodyEl) { bodyEl.appendChild(body); } });
+}
+
+/* ==================== REUSABLE PER-SCREEN & PER-FIELD ASK BEANJAMIN HELPERS ==================== */
+function _resolveCatalogScript(entry, diff) {
+  if (!entry) return '';
+  const d = diff || getDifficulty();
+  if (d === 'expert' && entry.expertScript) return entry.expertScript;
+  if (d === 'beginner' && entry.beginnerScript) return entry.beginnerScript;
+  return entry.script || [entry.title, entry.say, entry.why].filter(Boolean).join('. ');
+}
+
+function openFieldHelpSheet(fieldKey, opts) {
+  opts = opts || {};
+  const k = String(fieldKey || 'beans').trim().toLowerCase();
+  const entry = BTBeanjaminCatalog[k] || BTBeanjaminCatalog.beans;
+  BTSheet.open('field-help', {
+    fieldKey: k,
+    title: opts.title || entry.title || 'Field Guide',
+    chips: opts.chips || entry.chips || ['Unknown'],
+    onPick: opts.onPick
+  }, { detent: 'half' });
+}
+
+function buildFieldHelpButton(fieldKey, opts) {
+  opts = opts || {};
+  const k = String(fieldKey || 'beans').trim().toLowerCase();
+  const entry = BTBeanjaminCatalog[k] || BTBeanjaminCatalog.beans;
+  const lbl = opts.label || '';
+  return h('button', {
+    type: 'button',
+    class: 'bt-chip bt-field-help-btn' + (opts.cls ? ' ' + opts.cls : ''),
+    style: 'min-height:44px;padding:0 ' + (lbl ? '12px' : '10px') + ';display:inline-flex;align-items:center;gap:6px',
+    'data-bj-field-help': k,
+    'aria-label': opts.ariaLabel || ('Ask Beanjamin about ' + (entry.title || k)),
+    title: opts.title || ('Ask Beanjamin: ' + (entry.title || k)),
+    onclick: function(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      openFieldHelpSheet(k, opts);
+    }
+  },
+    BTIcons.el('voice-sound', { size: 19, label: '' }),
+    h('span', { text: lbl || '?' })
+  );
+}
+
+function buildScreenOverviewCard(screenKey, opts) {
+  opts = opts || {};
+  const k = String(screenKey || (app && (app.brewStep || app.activeTab)) || 'menu').trim().toLowerCase();
+  const entry = BTBeanjaminCatalog[k] || BTBeanjaminCatalog.menu;
+  const diff = getDifficulty();
+  const summary = _resolveCatalogScript(entry, diff);
+  const compact = opts.compact === true;
+  const showInlineMascot = opts.inlineMascot === true;
+
+  if (compact) {
+    return h('div', {
+      class: 'bt-witty-callout bt-overview-plaque' + (opts.cls ? ' ' + opts.cls : ''),
+      style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap',
+      'data-bj-overview': k
+    },
+      h('div', { style: 'display:flex;align-items:center;gap:10px;flex:1 1 200px;min-width:0' },
+        showInlineMascot
+          ? BTBeanjaminAnim.el(entry.pose || 'talk', { size: 44, medallion: true, label: '' })
+          : BTIcons.medallion('voice-sound', { size: 20, variant: 'sm' }),
+        h('div', { style: 'min-width:0;display:flex;flex-direction:column;gap:2px' },
+          h('strong', { class: 'bt-overview-title', style: 'font-size:13px', text: 'Ask Beanjamin \u00B7 ' + entry.title }),
+          h('span', { class: 'bt-overview-sub', style: 'font-size:12.5px;line-height:1.35', text: summary })
+        )
+      ),
+      h('div', { style: 'display:inline-flex;gap:6px;flex-wrap:wrap;flex:none' },
+        h('button', {
+          type: 'button',
+          class: 'bt-tactile-btn bt-tactile-btn--copper',
+          style: 'min-height:44px;padding:0 12px;font-size:12.5px',
+          onclick: function() { BTAudio.playExplanation(k); }
+        }, BTIcons.el('volume-up', { size: 18, label: '' }), h('span', { text: 'Hear Overview' })),
+        h('button', {
+          type: 'button',
+          class: 'bt-tactile-btn',
+          style: 'min-height:44px;padding:0 12px;font-size:12.5px',
+          onclick: function() { BTSheet.open('ask-beanjamin', { screenKey: k }, { detent: 'full' }); }
+        }, h('span', { text: 'Ask' }))
+      )
+    );
+  }
+
+  return h('section', { class: 'bt-card-sculpted bt-overview-plaque' + (opts.cls ? ' ' + opts.cls : ''), 'data-bj-overview': k },
+    h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px' },
+      h('div', { style: 'display:flex;align-items:center;gap:10px' },
+        showInlineMascot
+          ? BTBeanjaminAnim.el(entry.pose || 'talk', { size: 48, medallion: true, label: '' })
+          : BTIcons.medallion('voice-sound', { size: 22, variant: 'sm' }),
+        h('div', {},
+          h('span', { class: 'bt-glow-pill bt-glow-pill--copper', text: 'Ask Beanjamin \u00B7 Overview' }),
+          h('h3', { class: 'bt-overview-title', style: 'margin:4px 0 0;font-family:var(--font-display);font-size:1.05rem', text: entry.title })
+        )
+      ),
+      h('button', {
+        type: 'button',
+        class: 'bt-tactile-btn bt-tactile-btn--copper',
+        style: 'min-height:44px;padding:0 14px',
+        onclick: function() { BTAudio.playExplanation(k); }
+      }, BTIcons.el('volume-up', { size: 19, label: '' }), h('span', { text: 'Hear Overview' }))
+    ),
+    h('p', { class: 'bt-overview-sub', style: 'margin:0;font-size:0.9rem;line-height:1.48', text: summary })
+  );
+}
+
+/* Register reusable Field Help & upgraded Ask Beanjamin drawers */
 let _navBuilt = false;
 
 function buildStaticChrome() {
   if (_navBuilt) return;
 
-  /* Mobile 52px Top Back Button + Brand Mark + Wordmark */
+  /* Uncluttered Top Chrome: <- Back, Brand Mark + Title, Difficulty Badge, Menu */
   const topBrand = $('top-brand-btn');
   if (topBrand) {
     if (!$('top-back-btn') && topBrand.parentNode) {
@@ -3544,107 +5679,360 @@ function buildStaticChrome() {
     }
     topBrand.textContent = '';
     topBrand.append(
-      h('span', { class: 'bt-top-brand-mark', html: BTBrand.logoSvg({ size: 28, optical: 'micro' }) }),
+      h('span', { class: 'bt-top-brand-mark', html: BTBrand.logoSvg({ size: 26, optical: 'micro' }) }),
       h('span', { class: 'bt-top-brand-name', html: 'Bean<span>Telligence</span>' })
     );
-    topBrand.onclick = function() { go('door'); };
+    topBrand.onclick = function() { go('beans'); };
   }
 
-  /* Desktop Left Rail Brand + Contextual Back Button */
-  const railWm = $('rail-wordmark-btn');
+  const diffBadge = $('top-diff-badge');
+  if (diffBadge) {
+    if (!$('top-ask-beanjamin-btn') && diffBadge.parentNode) {
+      const askBtn = h('button', {
+        type: 'button',
+        id: 'top-ask-beanjamin-btn',
+        class: 'bt-ask-bj-btn',
+        'aria-label': 'Ask Beanjamin',
+        title: 'Ask Beanjamin — Coffee Science & Brew Help',
+        onclick: function() {
+          BTSheet.open('ask-beanjamin', {}, { detent: 'full' });
+        }
+      },
+        BTIcons.el('voice-sound', { size: 17, label: '' }),
+        h('span', { class: 'bt-ask-bj-lbl', text: 'Ask Beanjamin' })
+      );
+      diffBadge.parentNode.insertBefore(askBtn, diffBadge);
+    }
+    diffBadge.onclick = function() { _openDifficultySheet(); };
+  }
+
+  /* Delegated subtle tactile UI click for chunky 3D controls */
+  if (typeof document !== 'undefined' && !window._btUiClickBound) {
+    window._btUiClickBound = true;
+    document.addEventListener('click', function(ev) {
+      try {
+        const tgt = ev && ev.target && ev.target.closest ? ev.target.closest('button, .bt-chip, .bt-dock-tab, .bt-rail-tab') : null;
+        if (!tgt || tgt.hasAttribute('data-audio-mode') || tgt.classList.contains('bt-audio-test-btn') || tgt.id === 'bt-timer-start-pause-btn') return;
+        BTAudio.playUiClick();
+      } catch (e) {}
+    }, { passive: true });
+  }
+
+  /* Register reusable "field-help" drawer for M2-M5 ? / Ask Beanjamin buttons */
+  if (!_sheetRegistry.has('field-help')) {
+    BTSheet.register('field-help', function(bodyEl, payload) {
+      payload = payload || {};
+      const fk = String(payload.fieldKey || 'beans').trim().toLowerCase();
+      const entry = BTBeanjaminCatalog[fk] || BTBeanjaminCatalog.beans;
+      const diff = getDifficulty();
+      const script = _resolveCatalogScript(entry, diff);
+      const waveBars = h('span', { class: 'bt-soundwave-bars' + (BTAudio.isSpeaking() ? ' is-speaking' : ''), 'aria-hidden': 'true' },
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' })
+      );
+      const unsubSp = BTAudio.subscribeSpeaking(function(on) {
+        if (waveBars && waveBars.classList) waveBars.classList.toggle('is-speaking', !!on);
+      });
+      const chips = Array.isArray(payload.chips) && payload.chips.length ? payload.chips : (entry.chips || ['Unknown']);
+
+      const box = h('div', { class: 'bt-ask-bj-sheet' },
+        h('section', { class: 'bt-hero-stage bt-ask-bj-stage' },
+          BTBeanjaminAnim.el(entry.pose || 'talk', { size: 68, medallion: true, label: 'Beanjamin coach' }),
+          h('div', { style: 'flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px' },
+            h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+              h('span', { class: 'bt-hero-kicker', text: entry.title || fk }),
+              waveBars
+            ),
+            h('p', { style: 'margin:0;font-size:0.88rem;line-height:1.42;color:#FFF5E8', text: script }),
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+              h('button', {
+                type: 'button',
+                class: 'bt-tactile-btn bt-tactile-btn--copper',
+                style: 'min-height:44px;padding:0 14px',
+                onclick: function() { BTAudio.playExplanation(fk); }
+              }, BTIcons.el('volume-up', { size: 19, label: '' }), h('span', { text: 'Hear Beanjamin' }))
+            )
+          )
+        ),
+        entry.look ? h('div', { class: 'bt-card-sculpted' },
+          h('strong', { style: 'display:block;font-size:12.5px;color:var(--copper,#E87931);margin-bottom:4px', text: 'WHERE TO LOOK' }),
+          h('p', { style: 'margin:0;font-size:0.88rem;color:var(--ink)', text: entry.look })
+        ) : null,
+        entry.say ? h('div', { class: 'bt-card-sculpted' },
+          h('strong', { style: 'display:block;font-size:12.5px;color:var(--citrus,#F5B731);margin-bottom:4px', text: 'ROASTER PHRASES & CLUES' }),
+          h('p', { style: 'margin:0;font-size:0.88rem;color:var(--ink)', text: entry.say })
+        ) : null,
+        entry.why ? h('div', { class: 'bt-card-sculpted' },
+          h('strong', { style: 'display:block;font-size:12.5px;color:var(--jade,#26B378);margin-bottom:4px', text: 'WHY IT CHANGES THE CUP' }),
+          h('p', { style: 'margin:0;font-size:0.88rem;color:var(--ink)', text: entry.why })
+        ) : null,
+        chips.length ? h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
+          h('strong', { style: 'font-size:12px;color:var(--ink-muted)', text: 'QUICK FILL / PICK' }),
+          h('div', { class: 'bt-ask-bj-chips' },
+            chips.map(function(chVal) {
+              return h('button', {
+                type: 'button',
+                class: 'bt-chip',
+                style: 'min-height:44px;padding:0 12px',
+                text: String(chVal),
+                onclick: function() {
+                  if (typeof payload.onPick === 'function') {
+                    payload.onPick(chVal);
+                    BTSheet.close();
+                  } else {
+                    toast('Tip noted: ' + chVal);
+                  }
+                }
+              });
+            })
+          )
+        ) : null
+      );
+      bodyEl.appendChild(box);
+      return function() { if (typeof unsubSp === 'function') unsubSp(); };
+    }, { title: 'Beanjamin Field Guide', detent: 'half' });
+  }
+
+  /* Register global "Ask Beanjamin" drawer */
+  if (!_sheetRegistry.has('ask-beanjamin')) {
+    BTSheet.register('ask-beanjamin', function(bodyEl, payload) {
+      payload = payload || {};
+      const activeScreenKey = String(payload.screenKey || (app && (app.activeTab === 'brew' ? app.brewStep : app.activeTab)) || 'menu').toLowerCase();
+      const screenEntry = BTBeanjaminCatalog[activeScreenKey] || BTBeanjaminCatalog.menu;
+      const waveBars = h('span', { class: 'bt-soundwave-bars' + (BTAudio.isSpeaking() ? ' is-speaking' : ''), 'aria-hidden': 'true' },
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' }),
+        h('span', { class: 'bt-soundwave-bar' })
+      );
+      const answerBox = h('div', { class: 'bt-ask-bj-answer' },
+        h('p', { style: 'margin:0', text: _resolveCatalogScript(screenEntry, getDifficulty()) })
+      );
+      const qInput = h('input', {
+        type: 'search',
+        class: 'bt-ask-bj-input',
+        placeholder: 'Ask Beanjamin anything...',
+        'aria-label': 'Ask Beanjamin a coffee question'
+      });
+
+      function submitQuestion(qText) {
+        const q = String(qText == null ? qInput.value : qText).trim();
+        if (!q) return;
+        qInput.value = q;
+        answerBox.textContent = 'Beanjamin is tasting the telemetry...';
+        BTAudio.askBeanjamin(q).then(function(res) {
+          answerBox.textContent = '';
+          answerBox.append(
+            h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap' },
+              h('span', { class: 'bt-glow-pill ' + (res.source === 'gemini' ? 'bt-glow-pill--jade' : 'bt-glow-pill--copper'), text: res.source === 'gemini' ? 'Gemini Live Coach' : 'Offline Science Engine' }),
+              h('button', {
+                type: 'button',
+                class: 'bt-chip',
+                style: 'min-height:36px;padding:0 10px',
+                onclick: function() { BTAudio.hearBeanjamin(res.text); }
+              }, BTIcons.el('volume-up', { size: 18 }), h('span', { text: 'Hear Answer' }))
+            ),
+            h('p', { style: 'margin:0', text: res.text })
+          );
+        });
+      }
+
+      const unsubSp = BTAudio.subscribeSpeaking(function(on) {
+        if (waveBars && waveBars.classList) waveBars.classList.toggle('is-speaking', !!on);
+      });
+
+      const bagName = (app && app.coffee && (app.coffee.name || app.coffee.roaster)) ? (app.coffee.name || app.coffee.roaster) : 'Unknown Coffee Bag';
+      const methodLabel = (app && app.brew && app.brew.method) ? String(app.brew.method).toUpperCase() : 'V60';
+      const handoffPrompt = 'Specialty coffee coach help for "' + bagName + '" on ' + methodLabel + ' (' + ((app && app.brew && app.brew.dose) || 15) + 'g:' + ((app && app.brew && app.brew.water) || 250) + 'g @ ' + ((app && app.brew && app.brew.tempC) || 93) + 'C). ' + (qInput.value.trim() || 'Suggest ideal roast level, process, grind microns, and pour tips.');
+      const pasteInput = h('textarea', {
+        class: 'bt-input',
+        rows: 2,
+        placeholder: 'Paste answer or tasting notes from any external AI web chat here...',
+        'aria-label': 'Paste AI Web Lookup reply'
+      });
+
+      const quickFieldKeys = ['roast', 'process', 'roast_date', 'grind', 'temp', 'ratio', 'water', 'cva'];
+
+      const sheetWrap = h('div', { class: 'bt-ask-bj-sheet' },
+        h('section', { class: 'bt-hero-stage bt-ask-bj-stage' },
+          BTBeanjaminAnim.el('talk', { size: 74, medallion: true, label: 'Beanjamin talking host' }),
+          h('div', { style: 'flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px' },
+            h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+              h('span', { class: 'bt-hero-kicker', text: 'Host · ' + screenEntry.title }),
+              waveBars
+            ),
+            h('strong', { style: 'font-family:var(--font-display);font-size:1.12rem;color:#FFF8EE', text: 'Alton Brown meets your favorite barista.' }),
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+              h('button', {
+                type: 'button',
+                class: 'bt-tactile-btn bt-tactile-btn--copper',
+                style: 'min-height:44px;padding:0 14px',
+                onclick: function() { BTAudio.playExplanation(activeScreenKey); }
+              }, BTIcons.el('volume-up', { size: 19 }), h('span', { text: 'Hear Overview' })),
+              h('button', {
+                type: 'button',
+                class: 'bt-tactile-btn',
+                style: 'min-height:44px;padding:0 12px',
+                text: 'Voice Settings',
+                onclick: function() {
+                  BTSheet.close();
+                  _menuExpandedSection = 'audio';
+                  switchTab('menu');
+                }
+              })
+            )
+          )
+        ),
+        h('div', { class: 'bt-ask-bj-chips' },
+          ['Why is my cup sour?', 'How to fix bitter?', 'Bloom physics?', 'Dial in current bag'].map(function(topic) {
+            return h('button', {
+              type: 'button',
+              class: 'bt-chip',
+              style: 'min-height:44px;padding:0 12px',
+              text: topic,
+              onclick: function() { submitQuestion(topic); }
+            });
+          })
+        ),
+        h('form', {
+          class: 'bt-ask-bj-form',
+          onsubmit: function(e) { e.preventDefault(); submitQuestion(); }
+        },
+          qInput,
+          h('button', { type: 'submit', class: 'bt-tactile-btn bt-tactile-btn--copper', style: 'min-height:48px;padding:0 16px', text: 'Ask' })
+        ),
+        answerBox,
+        h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
+          h('strong', { style: 'font-size:0.86rem;color:var(--ink)', text: 'Field Quick-Jumps (Where to look & Why)' }),
+          h('div', { class: 'bt-ask-bj-chips' },
+            quickFieldKeys.map(function(fk) {
+              const fe = BTBeanjaminCatalog[fk];
+              return h('button', {
+                type: 'button',
+                class: 'bt-chip',
+                style: 'min-height:40px;padding:0 11px;font-size:12px',
+                text: (fe && fe.title) ? fe.title.split(' (')[0] : fk,
+                onclick: function() {
+                  BTAudio.playExplanation(fk);
+                  answerBox.textContent = '';
+                  answerBox.append(
+                    h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap' },
+                      h('span', { class: 'bt-glow-pill bt-glow-pill--citrus', text: fe.title }),
+                      h('button', {
+                        type: 'button',
+                        class: 'bt-chip',
+                        style: 'min-height:36px;padding:0 10px',
+                        onclick: function() { BTAudio.playExplanation(fk); }
+                      }, BTIcons.el('volume-up', { size: 18 }), h('span', { text: 'Replay' }))
+                    ),
+                    h('p', { style: 'margin:0 0 6px;font-weight:700;color:var(--ink)', text: 'Look: ' + fe.look }),
+                    h('p', { style: 'margin:0', text: _resolveCatalogScript(fe, getDifficulty()) })
+                  );
+                }
+              });
+            })
+          )
+        ),
+        h('div', { class: 'bt-card-sculpted', style: 'display:flex;flex-direction:column;gap:8px' },
+          h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+            h('strong', { style: 'font-size:0.88rem;color:var(--ink)', text: 'Copy / Paste AI Web Lookup Handoff' }),
+            h('button', {
+              type: 'button',
+              class: 'bt-chip',
+              style: 'min-height:38px;padding:0 12px',
+              text: 'Copy Context Prompt',
+              onclick: function() {
+                try {
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(handoffPrompt);
+                  }
+                } catch (e) {}
+                toast('Copied coffee bag & brew context prompt!');
+              }
+            })
+          ),
+          pasteInput,
+          h('div', { style: 'display:flex;justify-content:flex-end' },
+            h('button', {
+              type: 'button',
+              class: 'bt-tactile-btn',
+              style: 'min-height:40px;padding:0 12px;font-size:12.5px',
+              text: 'Summarize Pasted Reply',
+              onclick: function() {
+                const rawPaste = String(pasteInput.value || '').trim();
+                if (!rawPaste) { toast('Paste an AI reply first.'); return; }
+                answerBox.textContent = '';
+                answerBox.append(
+                  h('span', { class: 'bt-glow-pill bt-glow-pill--jade', style: 'margin-bottom:6px', text: 'Imported AI Summary' }),
+                  h('p', { style: 'margin:6px 0 0', text: rawPaste.slice(0, 420) })
+                );
+              }
+            })
+          )
+        ),
+        h('div', { style: 'display:flex;flex-direction:column;gap:8px' },
+          h('strong', { style: 'font-size:0.92rem;color:var(--ink)', text: 'Coffee Science "Aha!" Cards (' + difficultyLabel() + ' Depth)' }),
+          BTAudio.buildAhaCardsGrid()
+        )
+      );
+      bodyEl.appendChild(sheetWrap);
+      return function() { if (typeof unsubSp === 'function') unsubSp(); };
+    }, { title: 'Ask Beanjamin', detent: 'full' });
+  }
+
+  const topMenuBtn = $('top-menu-btn');
+  if (topMenuBtn) {
+    topMenuBtn.textContent = '';
+    topMenuBtn.appendChild(BTIcons.medallion('menu', { size: 19, variant: 'xs' }));
+    topMenuBtn.onclick = function() { switchTab('menu'); };
+  }
+
+  /* Desktop Left Rail Brand (non-interactive div so #side-nav has strictly 5 nav buttons) */
+  const railWm = $('rail-wordmark');
   if (railWm) {
     railWm.textContent = '';
     railWm.append(
-      h('span', { style: 'width:32px;height:32px;flex:none', html: BTBrand.logoSvg({ optical: 'standard' }) }),
+      h('span', { class: 'bt-rail-logo-crest', html: BTBrand.logoSvg({ optical: 'standard', theme: 'dark', size: 28 }) }),
       h('div', { style: 'min-width:0' },
         h('div', { class: 'bt-rail-brand-title', html: 'Bean<span>Telligence</span>' }),
-        h('div', { class: 'bt-rail-brand-sub', text: 'Specialty Studio' })
+        h('div', { class: 'bt-rail-brand-sub', text: 'Roast \u00B7 Brew \u00B7 Dial In' })
       )
     );
-    railWm.onclick = function() { go('door'); };
-    if (!$('rail-back-btn') && railWm.parentNode) {
-      const railBackBtn = h('button', {
-        type: 'button',
-        id: 'rail-back-btn',
-        class: 'bt-rail-back-btn',
-        hidden: true,
-        'aria-label': 'Back',
-        title: 'Back',
-        onclick: function() { goBack(); }
-      },
-        BTIcons.el('arrow-left', { size: 15 }),
-        h('span', { id: 'rail-back-label', text: 'Back' })
-      );
-      railWm.parentNode.insertBefore(railBackBtn, railWm.nextSibling);
-    }
   }
 
-  /* Top My Gear Pill (ALWAYS opens 'workflow-tools' -> 'My Gear & Setup') */
-  const gearPill = $('top-gear-pill');
-  if (gearPill) {
-    gearPill.onclick = function() {
-      BTSheet.open('workflow-tools', {}, { detent: 'full', title: 'My Gear & Setup' });
-    };
-  }
-
-  /* Top BLE / Smart Gear Button (ALWAYS opens 'ble-devices' whether active or unpaired) */
-  const blePill = $('top-ble-pill');
-  if (blePill) {
-    blePill.onclick = function() {
-      if (_sheetRegistry.has('ble-devices')) {
-        BTSheet.open('ble-devices', null, { detent: 'full', title: 'Bluetooth Scales, R2, Omni & Smart Gear' });
-      } else {
-        BTSheet.open('workflow-tools', null, { detent: 'full' });
-      }
-    };
-  }
-
-  /* Top Compact Start | Comfy | Sci Experience Lens Pill */
-  const lensSeg = $('top-lens-seg');
-  if (lensSeg) {
-    const segBtns = lensSeg.querySelectorAll('button[data-lens-mode]');
-    for (let i = 0; i < segBtns.length; i++) {
-      segBtns[i].onclick = function() {
-        BTScienceLens.setMode(this.getAttribute('data-lens-mode'));
-      };
-    }
-  }
-
-  /* Top Light / Dark Theme Button */
-  const themeBtn = $('top-theme-btn');
-  if (themeBtn) {
-    themeBtn.onclick = function() {
-      const next = resolvedTheme(app.prefs.theme) === 'dark' ? 'light' : 'dark';
-      app.prefs.theme = next;
-      applyTheme(next);
-      try { if (window.BTHaptics && window.BTHaptics.tick) window.BTHaptics.tick(); } catch (e) {}
-      writePrefsMirror();
-      scheduleDraft();
-      paintChrome();
-      paintStudioAside();
-    };
-  }
-
-  /* Mobile Keyboard Viewport Guard */
+  /* Mobile Keyboard Viewport Guard — only hide dock when an actual soft keyboard shrinks visualViewport */
   if (typeof document !== 'undefined') {
     let kbBlurTimer = null;
+    let kbInputFocused = false;
+    function _syncKbClass() {
+      if (!document.documentElement) return;
+      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      const softKbOpen = !!(typeof window !== 'undefined' && window.innerWidth < 1024 && vv && (window.innerHeight - vv.height) > 120);
+      if (kbInputFocused && softKbOpen) document.documentElement.classList.add('bt-kb-open');
+      else document.documentElement.classList.remove('bt-kb-open');
+    }
     document.addEventListener('focusin', function(e) {
       const t = e && e.target;
       if (!t || !t.tagName) return;
       const tag = t.tagName.toUpperCase();
       if (tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color)$/i.test(t.type || 'text'))) {
         clearTimeout(kbBlurTimer);
-        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-          document.documentElement.classList.add('bt-kb-open');
-        }
+        kbInputFocused = true;
+        _syncKbClass();
       }
     });
     document.addEventListener('focusout', function() {
       clearTimeout(kbBlurTimer);
       kbBlurTimer = setTimeout(function() {
-        if (document.documentElement) document.documentElement.classList.remove('bt-kb-open');
+        kbInputFocused = false;
+        _syncKbClass();
       }, 90);
     });
+    if (typeof window !== 'undefined' && window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', _syncKbClass);
+    }
   }
 
   BTSheet.bindGestures();
@@ -3807,16 +6195,10 @@ function paintChrome() {
   _bindShellPopState();
   _bindShellBleSubscription();
 
-  /* 0. Universal Top-Chrome & Desktop Rail Back Buttons */
-  const hasBack = canGoBack();
+  /* 0. Universal Top-Chrome Back Button (hidden on Brew Step 1 'beans', visible Steps 2-6 & subviews) */
+  const onRootStep1 = !!(app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || app.screen || 'beans') === 'beans' && !BTSheet.isOpen());
+  const showTopBack = !onRootStep1 && canGoBack();
   const destLabel = backLabel();
-  const mountElForBack = $('mount');
-  const inGuidedTrailStep = !!(app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || app.screen || 'door') !== 'door');
-  const mountHasVisibleBack = !BTSheet.isOpen() && (
-    inGuidedTrailStep ||
-    !!(mountElForBack && mountElForBack.querySelector && mountElForBack.querySelector('.bt-trail-back:not([hidden]), .bt-back-pill:not([hidden]), .bt-tc-back-pill:not([hidden])'))
-  );
-  const showTopBack = hasBack && !mountHasVisibleBack;
   const topBackBtn = $('top-back-btn');
   if (topBackBtn) {
     topBackBtn.hidden = !showTopBack;
@@ -3827,502 +6209,436 @@ function paintChrome() {
       topBackBtn.parentNode.classList.toggle('has-back', showTopBack);
     }
   }
-  const railBackBtn = $('rail-back-btn');
-  if (railBackBtn) {
-    railBackBtn.hidden = !hasBack;
-    const rTip = 'Back to ' + destLabel;
-    railBackBtn.setAttribute('aria-label', rTip);
-    railBackBtn.title = rTip;
-    const rLbl = $('rail-back-label');
-    if (rLbl) rLbl.textContent = rTip;
+
+  /* 1. Compact Difficulty Badge */
+  const diffBadge = $('top-diff-badge');
+  if (diffBadge) {
+    const dl = difficultyLabel();
+    diffBadge.textContent = dl;
+    diffBadge.setAttribute('aria-label', 'Difficulty Level: ' + dl + ' (tap to change)');
+    diffBadge.title = 'Difficulty: ' + dl;
   }
 
-  /* 1. Gear & BLE Pills */
-  paintGearPill();
-  paintBlePill();
-
-  /* 2. Experience Lens Pill (Mobile Start | Comfy | Sci + Desktop Left Rail) */
-  const lv = BTScienceLens.level();
-  const lensSeg = $('top-lens-seg');
-  if (lensSeg) {
-    const btns = lensSeg.querySelectorAll('button[data-lens-mode]');
-    for (let i = 0; i < btns.length; i++) {
-      const bm = normalizeExperienceLevel(btns[i].getAttribute('data-lens-mode'));
-      btns[i].setAttribute('aria-pressed', String(bm === lv));
-    }
-  }
-
-  const railLensBox = $('rail-lens-box');
-  if (railLensBox) {
-    railLensBox.textContent = '';
-    _appendKids(railLensBox, [
-      h('div', { class: 'bt-rail-box-label', text: 'Experience Lens' }),
-      [
-        ['starter',   'Just Starting'],
-        ['comfy',     'Comfy Brewer'],
-        ['scientist', 'Bean Scientist']
-      ].map(function(item) {
-        const on = lv === item[0];
-        return h('button', {
-          type: 'button',
-          class: 'bt-rail-lens-btn',
-          'data-lens-mode': item[0],
-          'aria-pressed': String(on),
-          onclick: function() { BTScienceLens.setMode(item[0]); }
-        },
-          h('span', { text: item[1] }),
-          on ? BTIcons.el('check-seal', { size: 15 }) : null
-        );
-      })
-    ]);
-  }
-
-  /* 3. Theme Toggle */
-  const actualTheme = resolvedTheme(app.prefs.theme);
-  const themeBtn = $('top-theme-btn');
-  if (themeBtn) {
-    themeBtn.textContent = '';
-    themeBtn.appendChild(BTIcons.el(actualTheme === 'dark' ? 'sun-light' : 'moon-dark', { size: 17 }));
-    const thLbl = actualTheme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
-    themeBtn.setAttribute('aria-label', thLbl);
-    themeBtn.title = thLbl;
-  }
-
-  /* 4. Bottom Dock & Desktop Left Rail Tabs */
+  /* 2. Bottom Dock & Desktop Left Rail Tabs (5 items) — update aria-current in-place to preserve loaded img nodes */
+  const effectiveActive = _MENU_SUBVIEWS.has(app.activeTab) ? 'menu' : app.activeTab;
   const dock = $('bottom-dock');
   if (dock) {
-    dock.textContent = '';
-    _appendKids(dock, _buildNavItems(true));
+    const existingDock = dock.querySelectorAll('button.bt-dock-tab');
+    if (existingDock.length === TAB_ORDER.length) {
+      for (let i = 0; i < existingDock.length; i++) {
+        const k = existingDock[i].getAttribute('data-tab-btn');
+        if (effectiveActive === k) existingDock[i].setAttribute('aria-current', 'page');
+        else existingDock[i].removeAttribute('aria-current');
+      }
+    } else {
+      dock.textContent = '';
+      _appendKids(dock, _buildNavItems(true));
+    }
   }
   const railTabs = $('rail-tabs');
   if (railTabs) {
-    railTabs.textContent = '';
-    _appendKids(railTabs, _buildNavItems(false));
+    const existingRail = railTabs.querySelectorAll('button.bt-rail-tab');
+    if (existingRail.length === TAB_ORDER.length) {
+      for (let i = 0; i < existingRail.length; i++) {
+        const k = existingRail[i].getAttribute('data-tab-btn');
+        if (effectiveActive === k) existingRail[i].setAttribute('aria-current', 'page');
+        else existingRail[i].removeAttribute('aria-current');
+      }
+    } else {
+      railTabs.textContent = '';
+      _appendKids(railTabs, _buildNavItems(false));
+    }
   }
+}
 
-  /* 5. Desktop Left Rail My Gear, Cupping Table, BLE & Theme Box */
-  const railFooter = $('rail-footer');
-  if (railFooter) {
-    railFooter.textContent = '';
-    const ble = _readBleSummary();
-    const grinderShort = _resolveActiveGrinderShort();
-    _appendKids(railFooter, [
-      h('div', { class: 'bt-rail-box-label', text: 'My Gear & Cupping' }),
-      h('button', {
-        type: 'button',
-        class: 'bt-rail-tool-btn',
-        'data-rail-gear': '1',
-        title: grinderShort ? ('My Gear & Setup · ' + grinderShort) : 'My Gear & Setup',
-        'aria-label': grinderShort ? ('My Gear & Setup: ' + grinderShort) : 'My Gear & Setup',
-        onclick: function() { BTSheet.open('workflow-tools', {}, { detent: 'full', title: 'My Gear & Setup' }); }
-      },
-        h('span', { style: 'display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1' },
-          BTIcons.el('grinder-burr', { size: 15 }),
-          h('span', { style: 'display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.2' },
-            h('span', { text: 'My Gear' }),
-            grinderShort ? h('span', { style: 'font-size:10.5px;color:var(--ink-muted);font-weight:500;white-space:normal;overflow-wrap:anywhere;text-align:left', text: grinderShort }) : null
-          )
-        ),
-        BTIcons.el('chevron-right', { size: 14 })
-      ),
-      h('button', {
-        type: 'button',
-        class: 'bt-rail-tool-btn',
-        'data-rail-cupping': '1',
-        onclick: function() { go('sca'); }
-      },
-        h('span', { style: 'display:inline-flex;align-items:center;gap:7px' },
-          BTIcons.el('salami-cups', { size: 15 }),
-          h('span', { text: 'Cupping Table' })
-        ),
-        BTIcons.el('chevron-right', { size: 14 })
-      ),
-      h('button', {
-        type: 'button',
-        class: 'bt-rail-tool-btn',
-        'data-rail-ble': '1',
-        onclick: function() {
-          if (_sheetRegistry.has('ble-devices')) {
-            BTSheet.open('ble-devices', null, { detent: 'full', title: 'Bluetooth Scales, R2, Omni & Smart Gear' });
-          } else {
-            BTSheet.open('workflow-tools', {}, { detent: 'full', title: 'My Gear & Setup' });
+/* ==================== ORGANIZED MENU DIRECTORY & SMART UPDATE CHECK (F10) ==================== */
+let _menuExpandedSection = '';
+let _menuQuipIdx = 0;
+
+const _MENU_QUIPS = {
+  beginner: [
+    'Zero coffee snobbery here. Tell me what bag you grabbed and I will handle the math.',
+    'No need to memorize extraction percentages \u2014 I will keep your morning cup delicious.',
+    'Tap me anytime. Unlike a barista at 7 AM, I am thrilled to explain things twice.'
+  ],
+  moderate: [
+    'Dialing in by taste beats guessing with a spreadsheet. Usually. Mostly.',
+    'Between your palate and my brew physics, stale diner coffee does not stand a chance.',
+    'Good beans deserve better than eyeballing scoops. Let us make the next cup sing.'
+  ],
+  expert: [
+    'Refractometer warmed up, microns calibrated, illusions of perfection fully intact.',
+    'Yes, I brought the full %TDS, %EY, and micron readouts. Try not to over-agitate.',
+    'Fine-tuning extraction to the micron \u2014 because pretty good never won a blind cupping.'
+  ]
+};
+
+function _getLocalBuildId() {
+  try {
+    const sentinel = '__BT_BUILD_' + 'ID__';
+    const stamped = '__BT_BUILD_ID__';
+    if (stamped && stamped !== sentinel) return stamped;
+    if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
+    if (typeof document !== 'undefined') {
+      const m = document.querySelector('meta[name="bt-build"]');
+      if (m && m.content && m.content !== sentinel) return String(m.content);
+    }
+  } catch (e) {}
+  return 'dev';
+}
+
+function renderMenuTab(mountEl) {
+  if (!mountEl) return;
+  const diffKey = getDifficulty();
+  const curDiff = difficultyLabel();
+  const curCup = getCuppingSetting() === 'fast-only' ? 'Fast only' : 'Fast & Cupping';
+  const curAudio = BTAudio.modeLabel();
+  const curMotion = getMascotMotion() === 'off' ? 'Off' : 'On';
+  const curTheme = resolvedTheme(app && app.prefs && app.prefs.theme) === 'dark' ? 'dark' : 'light';
+  const quipPool = _MENU_QUIPS[diffKey] || _MENU_QUIPS.moderate;
+  const bjPose = diffKey === 'expert' ? 'detective' : (diffKey === 'moderate' ? 'celebrate' : 'greet');
+
+  const updateHost = h('div', { class: 'bt-update-status', id: 'bt-menu-update-status', hidden: true });
+
+  async function runUpdateCheck() {
+    updateHost.hidden = false;
+    updateHost.className = 'bt-update-status';
+    updateHost.textContent = 'Checking for updates...';
+    const localBuild = _getLocalBuildId();
+    try {
+      const res = await fetch('./version.json', { cache: 'no-store' });
+      if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'error'));
+      const ver = await res.json();
+      if (!ver || !ver.build) throw new Error('Malformed version.json');
+      const remoteBuild = String(ver.build);
+      if (remoteBuild === localBuild || localBuild === 'dev') {
+        updateHost.className = 'bt-update-status is-current';
+        updateHost.textContent = 'UP TO DATE \u2022 BUILD ' + remoteBuild + ' (v' + (ver.version || '8.0.0') + ')';
+        return;
+      }
+      /* Newer build: flush CacheStorage & refresh SW, NEVER touch localStorage or IndexedDB */
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        for (let i = 0; i < keys.length; i++) {
+          await caches.delete(keys[i]);
+        }
+      }
+      try {
+        if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          for (let j = 0; j < regs.length; j++) {
+            await regs[j].update();
           }
         }
-      },
-        h('span', { style: 'display:inline-flex;align-items:center;gap:7px;min-width:0' },
-          h('span', { class: 'bt-status-dot' + (ble.active ? (ble.sim ? ' is-sim' : ' is-live') : '') }),
-          h('span', { class: 'bt-rail-ble-txt', style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: ble.active ? ble.title : 'Bluetooth Gear' })
-        ),
-        BTIcons.el('ble-wave', { size: 15 })
-      ),
-      h('button', {
-        type: 'button',
-        class: 'bt-rail-tool-btn',
-        onclick: function() {
-          const next = resolvedTheme(app.prefs.theme) === 'dark' ? 'light' : 'dark';
-          app.prefs.theme = next;
-          applyTheme(next);
-          writePrefsMirror();
-          scheduleDraft();
-          paintChrome();
-          paintStudioAside();
-        }
-      },
-        h('span', { style: 'display:inline-flex;align-items:center;gap:7px' },
-          BTIcons.el(actualTheme === 'dark' ? 'sun-light' : 'moon-dark', { size: 15 }),
-          h('span', { text: actualTheme === 'dark' ? 'Light Alabaster Theme' : 'Dark Espresso Theme' })
+      } catch (swErr) {}
+      updateHost.className = 'bt-update-status is-current';
+      updateHost.textContent = '';
+      updateHost.append(
+        h('span', { text: 'Update Ready: v' + (ver.version || '8.0.0') + ' (BUILD ' + remoteBuild + ') \u2014 Caches refreshed, saves preserved.' }),
+        h('button', {
+          type: 'button',
+          class: 'bt-primary-cta bt-hero-cta bt-tactile-btn bt-tactile-btn--copper',
+          onclick: function() { if (typeof location !== 'undefined') location.reload(); }
+        }, h('span', { text: 'Reload App' }), BTIcons.el('rotate-ccw', { size: 16 }))
+      );
+    } catch (err) {
+      updateHost.className = 'bt-update-status is-error';
+      updateHost.textContent = 'Unable to check for updates (offline or server error) \u2014 please retry later.';
+    }
+  }
+
+  function menuRow(iconName, label, rhsText, onClick, subText) {
+    return h('button', {
+      type: 'button',
+      class: 'bt-menu-row',
+      onclick: onClick
+    },
+      h('span', { class: 'bt-menu-row-lhs' },
+        BTIcons.medallion(iconName, { size: 22 }),
+        h('span', { class: 'bt-menu-row-text' },
+          h('span', { class: 'bt-menu-row-title', text: label }),
+          subText ? h('span', { class: 'bt-menu-row-sub', text: subText }) : null
         )
+      ),
+      h('span', { class: 'bt-menu-row-rhs' },
+        rhsText ? h('span', { text: rhsText }) : null,
+        BTIcons.el('chevron-right', { size: 16 })
       )
-    ]);
-  }
-}
-
-/* ==================== DESKTOP RIGHT LIVE TELEMETRY & STUDIO COACH (#studio-aside) ==================== */
-function _formatFreshnessBadge(c) {
-  if (!c) return 'Ready to Brew';
-  if (c.is_frozen === 'yes' || c.is_frozen === true) return 'Frozen -18 °C · Peak Locked';
-  if (c.roast_date && /^\d{4}-\d{2}-\d{2}$/.test(c.roast_date)) {
-    const a = Date.UTC(+c.roast_date.slice(0, 4), +c.roast_date.slice(5, 7) - 1, +c.roast_date.slice(8, 10));
-    const now = new Date();
-    const b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const days = Math.max(0, Math.round((b - a) / 86400000));
-    return 'Day ' + days + (days >= 4 && days <= 21 ? ' · Peak Window' : (days < 4 ? ' · Degassing' : ' · Rested'));
-  }
-  return '30s Baseline Bloom';
-}
-
-function paintStudioAside() {
-  const aside = $('studio-aside');
-  if (!aside) return;
-  aside.textContent = '';
-
-  const lv = BTScienceLens.level();
-  const c = (app && app.coffee) || {};
-  const b = (app && app.brew) || {};
-  const ble = _readBleSummary();
-  const bleState = (typeof window !== 'undefined' && window.BTBle && typeof window.BTBle.getState === 'function') ? (window.BTBle.getState() || {}) : {};
-
-  /* Respect <= 1 Beanjamin per viewport: only render Beanjamin in aside if #mount doesn't already show one */
-  const mountEl = $('mount');
-  const mountHasBj = !!(mountEl && mountEl.querySelector && mountEl.querySelector('.bj-svg'));
-  const bjMood = app.brewStep === 'taste' ? 'zen' : (app.brewStep === 'timer' ? 'focused' : (lv === 'scientist' ? 'eureka' : 'welcome'));
-  const coachCopy = lv === 'starter'
-    ? 'Plain-English guidance active. Every physics adjustment is translated into simple kitchen steps.'
-    : lv === 'scientist'
-    ? 'Bean Scientist telemetry active: Darcy permeability, Smrke CO2 kinetics, and Empirical Bayes priors visible.'
-    : 'Comfy Brewer active: clean countertop numbers up front, tactile tuners one tap away.';
-
-  const avatarBox = h('div', { class: 'bt-aside-avatar' });
-  if (!mountHasBj && typeof Beanjamin !== 'undefined' && Beanjamin && typeof Beanjamin.svg === 'function') {
-    avatarBox.innerHTML = Beanjamin.svg(bjMood, { view: 'avatar', animate: true, label: 'Beanjamin Studio Coach' });
-  } else {
-    avatarBox.innerHTML = BTBrand.logoSvg({ optical: 'micro' });
+    );
   }
 
-  const coachCard = h('div', { class: 'bt-aside-coach' },
-    avatarBox,
-    h('div', { class: 'bt-aside-copy' },
-      h('b', { text: 'Beanjamin Studio Coach' }),
-      h('span', { text: coachCopy })
+  function expandableMenuRow(sectionKey, iconName, label, statusText, buildSubpanelFn, subText) {
+    const isOpen = _menuExpandedSection === sectionKey;
+    const triggerBtn = h('button', {
+      type: 'button',
+      class: 'bt-menu-row',
+      'aria-expanded': String(isOpen),
+      onclick: function() {
+        _menuExpandedSection = isOpen ? '' : sectionKey;
+        render();
+      }
+    },
+      h('span', { class: 'bt-menu-row-lhs' },
+        BTIcons.medallion(iconName, { size: 22 }),
+        h('span', { class: 'bt-menu-row-text' },
+          h('span', { class: 'bt-menu-row-title', text: label }),
+          subText ? h('span', { class: 'bt-menu-row-sub', text: subText }) : null
+        )
+      ),
+      BTIcons.el('chevron-right', { size: 16 })
+    );
+    return [
+      h('div', { class: 'bt-menu-row-wrap' },
+        triggerBtn,
+        statusText ? h('span', { class: 'bt-menu-row-status', text: statusText }) : null
+      ),
+      isOpen ? h('div', { class: 'bt-menu-subpanel', 'data-menu-subpanel': sectionKey }, buildSubpanelFn()) : null
+    ];
+  }
+
+  function buildDifficultyInlinePanel() {
+    const cur = getDifficulty();
+    const opts = [
+      { key: 'beginner', title: 'Beginner', desc: 'Warm coaching, plain English, zero extraction math intimidation.' },
+      { key: 'moderate', title: 'Moderate', desc: 'Everyday sweet spot: filter, water, cup size & playful tweaks.' },
+      { key: 'expert',   title: 'Expert',   desc: 'Full %TDS, %EY, target microns, manual overrides & lab telemetry.' }
+    ];
+    return h('div', { class: 'bt-audio-panel' },
+      opts.map(function(o) {
+        return h('div', { class: 'bt-menu-choice-row' },
+          h('button', {
+            type: 'button',
+            class: 'bt-audio-choice',
+            'aria-pressed': String(cur === o.key),
+            onclick: function() {
+              setDifficulty(o.key);
+              _menuExpandedSection = '';
+              render();
+            }
+          }, h('strong', { text: o.title })),
+          h('span', { class: 'bt-menu-choice-desc', text: o.desc })
+        );
+      })
+    );
+  }
+
+  function buildCuppingInlinePanel() {
+    const cur = getCuppingSetting();
+    const opts = [
+      { key: 'fast-only',        title: 'Fast only',        desc: 'Quick 5-bean star rating & instant taste shortcuts on Step 5.' },
+      { key: 'fast-and-cupping', title: 'Fast & Cupping',   desc: 'Unlocks full 1-9 CVA Hot + Cool Retaste scoring on Step 5.' }
+    ];
+    return h('div', { class: 'bt-audio-panel' },
+      opts.map(function(o) {
+        return h('div', { class: 'bt-menu-choice-row' },
+          h('button', {
+            type: 'button',
+            class: 'bt-audio-choice',
+            'aria-pressed': String(cur === o.key),
+            onclick: function() {
+              setCuppingSetting(o.key);
+              _menuExpandedSection = '';
+              render();
+            }
+          }, h('strong', { text: o.title })),
+          h('span', { class: 'bt-menu-choice-desc', text: o.desc })
+        );
+      })
+    );
+  }
+
+  function buildMascotMotionInlinePanel() {
+    const curOn = getMascotMotion() !== 'off';
+    return h('div', { class: 'bt-audio-panel' },
+      h('div', { class: 'bt-menu-choice-row' },
+        h('button', {
+          type: 'button',
+          class: 'bt-audio-choice',
+          'aria-pressed': String(curOn),
+          onclick: function() {
+            setMascotMotion('on');
+            render();
+          }
+        }, h('strong', { text: 'Active' })),
+        h('span', { class: 'bt-menu-choice-desc', text: 'Beanjamin waves, pours, sleuths & cheers with lively spring.' })
+      ),
+      h('div', { class: 'bt-menu-choice-row' },
+        h('button', {
+          type: 'button',
+          class: 'bt-audio-choice',
+          'aria-pressed': String(!curOn),
+          onclick: function() {
+            setMascotMotion('off');
+            render();
+          }
+        }, h('strong', { text: 'Off (Paused)' })),
+        h('span', { class: 'bt-menu-choice-desc', text: 'Freezes mascot motion for calm, zero-distraction reading.' })
+      )
+    );
+  }
+
+  function buildMyGearInlinePanel() {
+    const bodyEl = h('div', { class: 'bt-my-gear-inline' });
+    const reg = _sheetRegistry.get('workflow-tools');
+    if (reg && typeof reg.render === 'function') {
+      const api = {
+        key: 'workflow-tools',
+        payload: {},
+        opts: {},
+        close: function() { _menuExpandedSection = ''; render(); },
+        setDetent: function() {},
+        setTitle: function() {},
+        body: bodyEl
+      };
+      const res = reg.render(bodyEl, {}, api);
+      if (res && res.nodeType && !bodyEl.contains(res)) bodyEl.appendChild(res);
+    } else {
+      bodyEl.appendChild(h('p', { text: 'Brewer, Grinder & Unit Setup' }));
+    }
+    return bodyEl;
+  }
+
+  const quipEl = h('span', { class: 'bt-witty-callout-quip', text: '"' + quipPool[_menuQuipIdx % quipPool.length] + '"' });
+  const bjNode = BTBeanjaminAnim.el(bjPose, { size: 88, label: 'Coffee bean coach greeting' });
+  const bjStageBtn = h('button', {
+    type: 'button',
+    class: 'bt-menu-hero-stage-bj',
+    'aria-label': 'Tap Beanjamin for a witty barista quip',
+    onclick: function() {
+      _menuQuipIdx = (_menuQuipIdx + 1) % quipPool.length;
+      quipEl.textContent = '"' + quipPool[_menuQuipIdx] + '"';
+      if (bjNode && bjNode.classList) {
+        bjNode.classList.remove('is-tapped');
+        void bjNode.offsetWidth;
+        bjNode.classList.add('is-tapped');
+        setTimeout(function() { if (bjNode && bjNode.classList) bjNode.classList.remove('is-tapped'); }, 560);
+      }
+      if (BTAudio.mode() !== 'silent') BTAudio.playCountdownPip();
+    }
+  },
+    bjNode,
+    h('span', { class: 'bt-menu-hero-bj-hint', text: 'Tap Beanjamin' })
+  );
+
+  const diffSub = diffKey === 'beginner'
+    ? 'Beginner mode: warm coaching, zero jargon'
+    : (diffKey === 'expert' ? 'Expert mode: full %TDS, %EY & micron telemetry' : 'Moderate mode: balanced flavor & playful controls');
+
+  const stack = h('div', { class: 'bt-menu-stack', id: 'bt-menu-root' },
+    h('section', { class: 'bt-menu-hero bt-hero-stage' },
+      h('div', { class: 'bt-menu-hero-copy' },
+        h('span', { class: 'bt-hero-kicker', text: 'The Roastery Desk' }),
+        h('div', { class: 'bt-menu-hero-title-row' },
+          h('h1', { text: 'Menu' })
+        ),
+        h('p', { class: 'bt-menu-hero-sub', text: 'Your beans, your gear, and zero coffee-snob gatekeeping.' }),
+        h('div', { class: 'bt-witty-callout' }, quipEl),
+        h('div', { class: 'bt-menu-hero-plaques' },
+          h('span', { class: 'bt-espresso-plaque', text: 'Level: ' + curDiff }),
+          h('span', { class: 'bt-espresso-plaque', text: 'Tasting: ' + curCup }),
+          h('span', { class: 'bt-espresso-plaque', text: curAudio }),
+          h('button', {
+            type: 'button',
+            class: 'bt-tactile-btn bt-tactile-btn--copper',
+            style: 'min-height:44px;padding:0 14px;font-size:12.5px',
+            onclick: function() { BTAudio.playExplanation('menu'); }
+          }, BTIcons.el('volume-up', { size: 18, label: '' }), h('span', { text: 'Hear Overview' })),
+          h('button', {
+            type: 'button',
+            class: 'bt-tactile-btn',
+            style: 'min-height:44px;padding:0 14px;font-size:12.5px',
+            onclick: function() { BTSheet.open('ask-beanjamin', { screenKey: 'menu' }, { detent: 'full' }); }
+          }, BTIcons.el('voice-sound', { size: 18, label: '' }), h('span', { text: 'Ask Beanjamin' }))
+        )
+      ),
+      bjStageBtn
+    ),
+
+    h('section', { class: 'bt-menu-group bt-menu-group--copper', 'aria-label': 'Start and Settings' },
+      h('div', { class: 'bt-menu-group-head' }, BTIcons.medallion('brew', { size: 20, variant: 'sm' }), h('span', { text: 'Start & Settings' })),
+      menuRow('fresh-start', 'Fresh Coffee', 'Step 1', function() {
+        freshAll({ freshCoffeeMode: true, targetBrewStep: 'beans' });
+        go('beans');
+      }, 'New bag, clean slate, zero judgment'),
+      expandableMenuRow('difficulty', 'difficulty', 'Difficulty Level', curDiff, buildDifficultyInlinePanel, diffSub),
+      expandableMenuRow('cupping', 'cupping', 'Cupping Option', curCup, buildCuppingInlinePanel, 'Quick 5-Bean vibe check or full 1-9 pro tasting'),
+      expandableMenuRow('audio', 'volume-up', 'Beanjamin Sound & Voice', curAudio, function() { return BTAudio.buildMenuSettingsPanel(); }, 'Witty coach, 6-AM concise cues, marimba chimes & local Gemini voice'),
+      expandableMenuRow('motion', 'glossary-myths', 'Mascot Animations', curMotion, buildMascotMotionInlinePanel, 'Keep Beanjamin caffeinated and bouncy'),
+      h('div', { class: 'bt-menu-row bt-menu-theme-row' },
+        h('span', { class: 'bt-menu-row-lhs' },
+          BTIcons.medallion(curTheme === 'dark' ? 'moon-dark' : 'sun-light', { size: 22 }),
+          h('span', { class: 'bt-menu-row-text' },
+            h('span', { class: 'bt-menu-row-title', text: 'Theme' }),
+            h('span', { class: 'bt-menu-row-sub', text: 'Rich espresso studio dark or sunlit crema light' })
+          )
+        ),
+        h('div', { style: 'display:inline-flex;gap:8px;flex-wrap:wrap', role: 'group', 'aria-label': 'Theme Selection' },
+          h('button', {
+            type: 'button',
+            class: 'bt-chip',
+            style: 'min-height:44px;padding:0 14px',
+            'aria-pressed': String(curTheme === 'light'),
+            text: 'Light Cream',
+            onclick: function() {
+              app.prefs.theme = 'light';
+              applyTheme('light');
+              writePrefsMirror();
+              scheduleDraft();
+              render();
+            }
+          }),
+          h('button', {
+            type: 'button',
+            class: 'bt-chip',
+            style: 'min-height:44px;padding:0 14px',
+            'aria-pressed': String(curTheme === 'dark'),
+            text: 'Dark Espresso',
+            onclick: function() {
+              app.prefs.theme = 'dark';
+              applyTheme('dark');
+              writePrefsMirror();
+              scheduleDraft();
+              render();
+            }
+          })
+        )
+      ),
+      expandableMenuRow('my-gear', 'grinder-burr', 'My Gear', '', buildMyGearInlinePanel, 'Your grinders, brewers & daily drivers')
+    ),
+
+    h('section', { class: 'bt-menu-group bt-menu-group--citrus', 'aria-label': 'Coffee Science Aha Cards' },
+      h('div', { class: 'bt-menu-group-head' }, BTIcons.medallion('flowchart', { size: 20, variant: 'sm' }), h('span', { text: 'Alton Brown "Aha!" Science (' + curDiff + ')' })),
+      BTAudio.buildAhaCardsGrid()
+    ),
+
+    h('section', { class: 'bt-menu-group bt-menu-group--berry', 'aria-label': 'My Taste' },
+      h('div', { class: 'bt-menu-group-head' }, BTIcons.medallion('palate-heart', { size: 20, variant: 'sm' }), h('span', { text: 'My Taste' })),
+      menuRow('palate-heart', 'What Coffee Do I Like?', '', function() { go('palate'); }, 'Your roast, process & flavor fingerprint'),
+      menuRow('buying-guide', 'Buying Guide', '', function() { go('buy'); }, 'Spot a bag you will love before spending $24'),
+      menuRow('flavor-wheel', 'Flavor Wheel', '', function() { go('wheels'); }, 'Interactive tasting map, zero sommelier pretense')
+    ),
+
+    h('section', { class: 'bt-menu-group bt-menu-group--jade', 'aria-label': 'Hardware' },
+      h('div', { class: 'bt-menu-group-head' }, BTIcons.medallion('hardware-ble', { size: 20, variant: 'sm' }), h('span', { text: 'Hardware' })),
+      menuRow('hardware-ble', 'Hardware & Smart Gear', 'R2 \u00B7 Omni \u00B7 BLE', function() {
+        go('hardware');
+      }, 'Bluetooth scales, DiFluid R2, Omni & smart brewers')
+    ),
+
+    h('section', { class: 'bt-menu-group bt-menu-group--copper', 'aria-label': 'Learn and Backup' },
+      h('div', { class: 'bt-menu-group-head' }, BTIcons.medallion('learn-guides', { size: 20, variant: 'sm' }), h('span', { text: 'Learn & Backup' })),
+      menuRow('learn-guides', 'Learn & Glossary', '', function() { go('learn'); }, 'Coffee myths debunked & plain-English terms'),
+      menuRow('backup-vault', 'Backup & Restore', '', function() { go('backup'); }, 'Export or restore every bag, brew & cafe note'),
+      menuRow('buying-guide', 'Check for Updates', 'BUILD ' + _getLocalBuildId(), runUpdateCheck, 'Verify you are brewing on the freshest build'),
+      updateHost
     )
   );
 
-  /* Live Coffee Passport Card */
-  const cname = _cleanDisplayName(c.name);
-  const croaster = _cleanDisplayName(c.roaster);
-  const isUnkAside = function(v, flag) {
-    if (flag === 'yes' || flag === true) return true;
-    const s = String(v == null ? '' : v).trim().toLowerCase();
-    return s === 'unknown' || s === 'unsure' || s === 'not sure' || s === "don't know" || s === 'dont know' || s === '--' || s === 'undefined' || s === 'null';
-  };
-  const roastRaw = _cleanDisplayName(c.roast);
-  const procRaw = _cleanDisplayName(c.process);
-  const origRaw = _cleanDisplayName(c.origin);
-  const regRaw = _cleanDisplayName(c.region);
-  const varietalRaw = _cleanDisplayName(c.varietal);
-  const roastLbl = isUnkAside(c.roast, c.roastUnsure || c.roast_unknown) ? 'Don\'t Know' : (roastRaw || 'Light-Medium').replace(/_/g, '-');
-  const procLbl = isUnkAside(c.process, c.processUnsure || c.process_unknown) ? 'Don\'t Know' : (procRaw || 'Washed').replace(/_/g, ' ');
-  const origLbl = isUnkAside(c.origin, c.originUnsure || c.origin_unknown) ? 'Don\'t Know' : (origRaw || 'Not set');
-  const regionDisp = (regRaw && origLbl !== 'Not set' && origLbl !== 'Don\'t Know' && String(origLbl).toLowerCase().indexOf(String(regRaw).toLowerCase()) < 0)
-    ? (origLbl + ' · ' + regRaw)
-    : origLbl;
-    const asideNotes = _cleanDisplayName(c.bag_notes || c.notes);
-    const asidePersonal = _cleanDisplayName(c.personal_note);
-    const asideElev = (isFinite(+c.elevation_m) && +c.elevation_m > 0) ? (Math.round(+c.elevation_m) + ' masl') : '';
-    const asideProducer = _cleanDisplayName(c.producer || c.farm_or_station);
-    const hasNotesWell = (asideNotes && !isUnkAside(asideNotes, '')) || asidePersonal || asideElev || asideProducer;
-    const notesWellEl = hasNotesWell ? h('div', {
-      class: 'bt-aside-notes-well',
-      style: 'padding:8px 10px;border-radius:var(--r-xs);background:var(--bg-subtle);border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--ink-secondary);line-height:1.4;overflow-wrap:anywhere'
-    },
-      (asideNotes && !isUnkAside(asideNotes, '')) ? h('div', null,
-        h('b', { style: 'color:var(--ink);font-weight:700', text: 'Tasting Notes: ' }),
-        h('span', { text: asideNotes })
-      ) : null,
-      (asideElev || asideProducer) ? h('div', { style: 'font-size:11px;color:var(--ink-muted)' },
-        [asideProducer ? ('Lot: ' + asideProducer) : '', asideElev ? ('Elevation: ' + asideElev) : ''].filter(Boolean).join(' · ')
-      ) : null,
-      asidePersonal ? h('div', { style: 'font-size:11px;color:var(--ink-secondary)' },
-        h('b', { style: 'color:var(--ink)', text: 'My Note: ' }),
-        h('span', { text: asidePersonal })
-      ) : null
-    ) : null;
+  mountEl.appendChild(stack);
+}
 
-    /* v7.4: 2-Coffee Blend weights (10g A + 8g B) */
-    let asideBlendMetaEl = null;
-    if (c.isBlend === true && Array.isArray(c.blendComponents) && c.blendComponents.length >= 2) {
-      const bA = c.blendComponents[0] || {};
-      const bB = c.blendComponents[1] || {};
-      const doseNow = +b.dose > 0 ? +b.dose : 15;
-      let gA = +bA.weightG > 0 ? +bA.weightG : 0;
-      let gB = +bB.weightG > 0 ? +bB.weightG : 0;
-      if (!(gA > 0 && gB > 0)) {
-        const pA = +bA.ratioPct > 0 ? +bA.ratioPct / 100 : 0.5;
-        gA = Math.round(doseNow * pA * 10) / 10;
-        gB = Math.round((doseNow - gA) * 10) / 10;
-      }
-      const fmtG = function(g) { return (Math.round(g * 10) / 10).toString().replace(/\.0$/, '') + 'g'; };
-      const pctA = Math.round((gA / Math.max(0.1, gA + gB)) * 100);
-      asideBlendMetaEl = h('div', {
-        class: 'bt-aside-blend-meta',
-        id: 'bt-aside-blend-meta',
-        style: 'display:flex;flex-direction:column;gap:2px;font-size:11.5px;color:var(--ink-secondary);line-height:1.35;overflow-wrap:anywhere'
-      },
-        h('b', { class: 'mono', style: 'color:var(--ink);font-weight:700', text: '2-Coffee Blend: ' + fmtG(gA) + ' A + ' + fmtG(gB) + ' B (' + pctA + '/' + (100 - pctA) + ')' }),
-        h('span', { text: 'A: ' + (_cleanDisplayName(bA.name) || 'Coffee A') + ' \u00B7 B: ' + (_cleanDisplayName(bB.name) || 'Coffee B') })
-      );
-    }
-
-    const passportCard = h('div', { class: 'bt-passport-card' },
-      h('div', { style: 'display:flex;flex-direction:column;gap:5px' },
-        h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
-          h('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted)', text: croaster || 'Active Coffee Bag' }),
-          h('span', { class: 'bt-badge good', text: _formatFreshnessBadge(c) })
-        ),
-        h('div', { id: 'bt-aside-coffee-name', class: 'bt-serif', style: 'font-size:16px;font-weight:700;line-height:1.28;overflow-wrap:anywhere;word-break:break-word', text: cname || 'No coffee loaded yet' }),
-        asideBlendMetaEl
-      ),
-      h('div', { class: 'bt-passport-grid' },
-        h('div', { class: 'bt-passport-cell' },
-          h('span', { text: 'Origin' }),
-          h('b', { style: 'white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;overflow-wrap:anywhere', text: regionDisp })
-        ),
-        h('div', { class: 'bt-passport-cell' },
-          h('span', { text: 'Roast' }),
-          h('b', null,
-            h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:' + _roastColorFor(c.roast) }),
-            roastLbl + (lv === 'scientist' && c.agtron ? ' · Ag ' + c.agtron : '')
-          )
-        ),
-        h('div', { class: 'bt-passport-cell' },
-          h('span', { text: 'Process' }),
-          h('b', { text: procLbl })
-        ),
-        h('div', { class: 'bt-passport-cell' },
-          h('span', { text: 'Varietal' }),
-          h('b', { text: varietalRaw || 'Specialty Lot' })
-        )
-      ),
-      notesWellEl,
-      h('div', { style: 'display:flex;gap:6px' },
-        h('button', {
-          type: 'button',
-          class: 'bt-chip',
-          style: 'flex:1;min-height:44px;font-size:12px',
-          'aria-label': cname ? ('Edit ' + cname + ' coffee bag') : 'Enter coffee bag details',
-          onclick: function() { go('coffee'); }
-        }, BTIcons.el('edit-pen', { size: 13 }), h('span', { text: cname ? 'Edit Bag' : 'Enter Coffee' })),
-        _sheetRegistry.has('my-coffees') ? h('button', {
-          type: 'button',
-          class: 'bt-chip',
-          style: 'min-height:44px;font-size:12px',
-          'aria-label': 'Open Saved Coffee Vault',
-          onclick: function() { BTSheet.open('my-coffees', null, { detent: 'full' }); }
-        }, BTIcons.el('cellar', { size: 13 }), h('span', { text: 'Saved Vault' })) : null
-      )
-    );
-
-  /* Live Recipe & Physics / BLE Telemetry Card */
-  const doseG = +b.dose > 0 ? +b.dose : 15;
-  const waterG = +b.water > 0 ? +b.water : 250;
-  const ratio = +b.ratio > 0 ? +b.ratio : +(waterG / Math.max(1, doseG)).toFixed(1);
-  const tempF = +b.tempF > 0 ? Math.round(+b.tempF) : (+b.tempC > 0 ? Math.round(+b.tempC * 9 / 5 + 32) : 200);
-  const tempC = +b.tempC > 0 ? Math.round(+b.tempC) : Math.round((tempF - 32) * 5 / 9);
-  const tempDisp = app.prefs.tempUnit === 'C' ? (tempC + ' °C (' + tempF + ' °F)') : (tempF + ' °F (' + tempC + ' °C)');
-
-  let predTxt = '~1.38% · ~20.2% Extraction (%EY)';
-  try {
-    if (typeof window !== 'undefined' && window.BTCoreV6 && typeof window.BTCoreV6.simulateBrew === 'function') {
-      const sim = window.BTCoreV6.simulateBrew({
-        method: b.method || 'v60',
-        doseG: doseG,
-        waterG: waterG,
-        tempC: tempC
-      });
-      const tds = sim && (sim.tdsPct != null ? sim.tdsPct : sim.tds);
-      const ey = sim && (sim.eyPct != null ? sim.eyPct : sim.ey);
-      if (isFinite(+tds) && isFinite(+ey) && +tds > 0) {
-        predTxt = (+tds).toFixed(2) + '% · ' + (+ey).toFixed(1) + '% Extraction (%EY)';
-      }
-    }
-  } catch (e) {}
-
-  const dialAd = (b && b.dialAdaptation && (b.dialAdaptation.adapted || b.dialAdaptation.locked)) ? b.dialAdaptation : null;
-  const dialTryNext = dialAd ? (dialAd.nextTry || ((+dialAd.fromTry || 1) + 1)) : 2;
-  const dialBadgeText = dialAd
-    ? (dialAd.locked
-      ? ('Gold Lock · Try #' + (+dialAd.fromTry || 1))
-      : ('Try #' + dialTryNext + ' Fix Loaded'))
-    : '';
-  const dialRawSummary = dialAd
-    ? (dialAd.summaryBanner || (dialAd.prevClickDisplay && dialAd.nextClickDisplay ? (dialAd.prevClickDisplay + ' \u2192 ' + dialAd.nextClickDisplay) : (dialAd.reason || '')))
-    : '';
-  const dialSummaryText = dialRawSummary
-    ? (cname
-      ? ((dialAd && dialAd.locked ? 'Gold Recipe for ' : 'Saved Fix for ') + cname + ': ' + dialRawSummary)
-      : dialRawSummary)
-    : '';
-
-  const printIcon = BTIcons.el('printer', { size: 14 });
-
-  const shopActive = !!(app.shopDraft && app.shopDraft.on && (app.shopDraft.name || app.shopDraft.shop || app.shopDraft.drink));
-  /* v7.4: applied declining temperature profile (96 -> 90 °C step-down) */
-  const tProf = (function() {
-    const cands = [b.tempProfile, b.recipe && b.recipe.tempProfile, b._lastSynth && b._lastSynth.tempProfile, b.lastSynth && b.lastSynth.tempProfile, b.synth && b.synth.tempProfile];
-    for (let i = 0; i < cands.length; i++) {
-      const tp = cands[i];
-      if (tp && typeof tp === 'object' && isFinite(+tp.startTempC) && isFinite(+tp.tailTempC) && +tp.startTempC > 0 && +tp.tailTempC > 0 && Math.abs(+tp.startTempC - +tp.tailTempC) >= 0.5) return tp;
-    }
-    return null;
-  })();
-  const tProfTxt = tProf ? (function() {
-    const sC = Math.round(+tProf.startTempC), tC = Math.round(+tProf.tailTempC);
-    const cTxt = sC + ' \u2192 ' + tC + ' \u00B0C';
-    const fTxt = Math.round(sC * 9 / 5 + 32) + ' \u2192 ' + Math.round(tC * 9 / 5 + 32) + ' \u00B0F';
-    return (app.prefs.tempUnit === 'F' ? fTxt : cTxt) + ' ' + (tProf.type === 'step-down' || tC < sC ? 'step-down' : 'step-up');
-  })() : '';
-  const telemetryCard = h('div', { class: 'bt-passport-card' },
-    h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
-      h('span', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted)', text: 'Live Recipe & Telemetry' }),
-      h('div', { style: 'display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap' },
-        dialAd ? h('span', {
-          id: 'bt-aside-dial-badge',
-          class: 'bt-aside-dial-badge bt-badge ' + (dialAd.locked ? 'good' : ''),
-          style: dialAd.locked
-            ? 'font-size:10px;padding:2px 7px'
-            : 'font-size:10px;padding:2px 7px;background:var(--accent-soft);color:var(--accent);border:1px solid rgba(217,139,38,0.42)',
-          text: dialBadgeText
-        }) : null,
-        h('span', { class: 'bt-badge sci mono', text: String(b.method || 'v60').toUpperCase() })
-      )
-    ),
-    dialSummaryText ? h('div', {
-      style: 'font-size:11px;line-height:1.35;padding:6px 8px;border-radius:var(--r-xs);background:' + (dialAd && dialAd.locked ? 'var(--good-bg)' : 'var(--accent-soft)') + ';color:' + (dialAd && dialAd.locked ? 'var(--good)' : 'var(--ink)') + ';font-weight:600;overflow-wrap:anywhere',
-      text: dialSummaryText
-    }) : null,
-    tProfTxt ? h('div', {
-      class: 'bt-aside-temp-pill mono',
-      id: 'bt-aside-temp-profile',
-      title: 'Declining temperature pour: start hot, finish cooler to keep the tail sweet.',
-      style: 'align-self:flex-start;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--bg-subtle);border:1px solid var(--line-soft);color:var(--ink)',
-      text: 'Temp Profile: ' + tProfTxt
-    }) : null,
-    h('div', { class: 'bt-passport-grid' },
-      h('div', { class: 'bt-passport-cell' },
-        h('span', { text: 'Dose : Water' }),
-        h('b', { class: 'mono', text: doseG.toFixed(1) + 'g : ' + Math.round(waterG) + 'g' })
-      ),
-      h('div', { class: 'bt-passport-cell' },
-        h('span', { text: 'Ratio & Temp' }),
-        h('b', { class: 'mono', text: '1:' + ratio.toFixed(1) + ' · ' + (app.prefs.tempUnit === 'C' ? tempC + '°C' : tempF + '°F') })
-      ),
-      h('div', { class: 'bt-passport-cell' },
-        h('span', { text: 'Grind Setting' }),
-        h('b', { class: 'mono', text: b.grind_setting || b.grinderName || 'Auto-calibrated' })
-      ),
-      h('div', { class: 'bt-passport-cell' },
-        h('span', { text: lv === 'starter' ? 'Strength Aim' : 'Est. Extraction' }),
-        h('b', { class: 'mono', text: lv === 'starter' ? 'Balanced Sweet' : predTxt })
-      )
-    ),
-    h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:var(--r-xs);background:var(--bg-subtle);font-size:11.5px' },
-      h('span', { style: 'display:inline-flex;align-items:center;gap:6px;font-weight:600' },
-        h('span', { class: 'bt-status-dot' + (ble.active ? (ble.sim ? ' is-sim' : ' is-live') : '') }),
-        h('span', { 'data-aside-fsm': '1', text: 'Smart Scale: ' + (ble.fsmHuman || _humanFsmLabel(ble.fsm)) })
-      ),
-      bleState.lastTds ? h('b', { class: 'mono', style: 'color:var(--science)', text: (+bleState.lastTds).toFixed(2) + '% TDS' }) : h('span', { class: 'mono', style: 'color:var(--ink-muted)', text: app.prefs.tempUnit === 'C' ? (tempC + '°C') : (tempF + '°F') })
-    ),
-    h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px' },
-      h('button', {
-        type: 'button',
-        id: 'bt-aside-print-btn',
-        class: 'bt-chip',
-        'aria-label': 'Print or save recipe as PDF (Ctrl+P)',
-        title: 'Print or Save Recipe PDF (Ctrl+P)',
-        style: 'flex:1;min-height:44px;font-size:11.5px;justify-content:space-between;padding:4px 10px',
-        onclick: function() { if (typeof window !== 'undefined' && typeof window.print === 'function') window.print(); }
-      },
-        h('span', { style: 'display:inline-flex;align-items:center;gap:6px' }, printIcon, h('span', { text: 'Print Recipe' })),
-        h('kbd', { style: 'font-family:var(--font-mono);font-size:10px;padding:1px 5px;border-radius:5px;border:1px solid var(--line);background:var(--bg-subtle);color:var(--ink-muted)', text: 'Ctrl+P' })
-      )
-    ),
-    shopActive ? h('div', { style: 'font-size:11px;color:var(--ink-secondary);line-height:1.35' },
-      'Dual Drafts Isolated: Cafe visit (' + (app.shopDraft.name || app.shopDraft.shop || 'Cafe') + ') saved separately.'
-    ) : null
-  );
-
-  /* Latest Brewed Cup Card with Explicit Coffee Name */
-  const latestCup = _resolveLatestTastingRow();
-  let lastCupCard = null;
-  if (latestCup) {
-    const ratingBadgeKids = latestCup.stars
-      ? [h('span', { text: latestCup.stars.toFixed(1) }), BTIcons.el('spark-star', { size: 12 })]
-      : [h('span', { text: latestCup.score ? (latestCup.score.toFixed(0) + ' pt') : 'Logged' })];
-    const metaSub = [latestCup.roaster, latestCup.method, latestCup.date].filter(Boolean).join(' \u00B7 ');
-    lastCupCard = h('div', { class: 'bt-passport-card', id: 'bt-aside-last-cup-card' },
-      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px' },
-        h('span', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted)', text: 'Last Cup Logged' }),
-        h('span', { class: 'bt-badge good mono' }, ratingBadgeKids)
-      ),
-      h('button', {
-        type: 'button',
-        id: 'bt-aside-last-cup-btn',
-        class: 'bt-aside-last-cup-btn',
-        style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px',
-        'aria-label': 'Inspect last cup tasting detail for ' + latestCup.coffeeName,
-        onclick: function() {
-          if (_sheetRegistry.has('screen-detail')) {
-            BTSheet.open('screen-detail', { row: latestCup.row, rowIdx: latestCup.rowIdx }, {
-              title: latestCup.coffeeName + ' \u00B7 Tasting Passport',
-              detent: 'full'
-            });
-          } else {
-            go('history');
-          }
-        }
-      },
-        h('span', { style: 'min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;flex:1 1 auto;max-width:100%' },
-          h('span', { class: 'bt-aside-last-cup-name', style: 'display:block;flex:0 0 auto;font-weight:700;font-size:13px;color:var(--ink);line-height:1.25;overflow-wrap:anywhere;word-break:break-word', text: 'Last Cup: ' + latestCup.coffeeName }),
-          metaSub ? h('span', { style: 'display:block;flex:0 0 auto;font-size:11px;color:var(--ink-muted);line-height:1.25;overflow-wrap:anywhere', text: metaSub }) : null
-        ),
-        h('span', { style: 'font-size:11.5px;font-weight:700;color:var(--accent);white-space:nowrap;flex:none', text: 'Inspect \u2192' })
-      )
-    );
-  } else {
-    lastCupCard = h('div', { class: 'bt-passport-card', id: 'bt-aside-last-cup-empty' },
-      h('span', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-muted)', text: 'Last Cup' }),
-      h('p', { style: 'margin:0;font-size:11.5px;color:var(--ink-secondary);line-height:1.4', text: '0 tastings saved yet \u2014 brew a cup and save your first rating in Step 5 to unlock Palate DNA & dial-in history.' }),
-      h('button', {
-        type: 'button',
-        class: 'bt-chip',
-        style: 'min-height:44px;font-size:12px;width:100%;justify-content:center',
-        'aria-label': 'Start your first brew',
-        onclick: function() { go('coffee'); }
-      }, h('span', { text: 'Start Your First Brew \u2192' }))
-    );
-  }
-
-  aside.append(coachCard, passportCard, telemetryCard, lastCupCard);
+function paintStudioAside() {
+  /* #studio-aside removed in v8.0 clean mobile-first shell; kept as safe no-op for legacy callers */
 }
 
 if (typeof window !== 'undefined' && !window._btPrintShortcutBound) {
@@ -4356,7 +6672,16 @@ const BTShell = {
   syncCoffeeAliases: syncCoffeeAliases,
   newApp: newApp,
   newCup: newCup,
+  TRAIL_STEPS: TRAIL_STEPS,
+  VALID_BREW_STEPS: VALID_BREW_STEPS,
   normalizeBrewStep: normalizeBrewStep,
+  getDifficulty: getDifficulty,
+  setDifficulty: setDifficulty,
+  difficultyLabel: difficultyLabel,
+  getCuppingSetting: getCuppingSetting,
+  setCuppingSetting: setCuppingSetting,
+  getMascotMotion: getMascotMotion,
+  setMascotMotion: setMascotMotion,
   buildBrewTrailBar: buildBrewTrailBar,
   buildBackPill: buildBackPill,
   canGoBack: canGoBack,
@@ -4404,7 +6729,13 @@ const BTShell = {
   BTSheet: BTSheet,
   trapFocus: trapFocus,
   BTScienceLens: BTScienceLens,
-  BTTimerAudio: BTTimerAudio,
+  BTAudio: BTAudio,
+  BTTimerAudio: BTAudio,
+  BTBeanjaminVoice: BTAudio,
+  BTBeanjaminCatalog: BTBeanjaminCatalog,
+  buildScreenOverviewCard: buildScreenOverviewCard,
+  buildFieldHelpButton: buildFieldHelpButton,
+  openFieldHelpSheet: openFieldHelpSheet,
   btToolMode: btToolMode,
   btSetToolMode: btSetToolMode,
   SCREENS: SCREENS,
@@ -4453,7 +6784,15 @@ if (typeof window !== 'undefined') {
   window.BTShell = BTShell;
   window.BTSheet = BTSheet;
   window.BTScienceLens = BTScienceLens;
-  window.BTTimerAudio = BTTimerAudio;
+  window.BTAudio = BTAudio;
+  window.BTTimerAudio = BTAudio;
+  window.BTBeanjaminVoice = BTAudio;
+  window.BTBeanjaminCatalog = BTBeanjaminCatalog;
+  window.buildScreenOverviewCard = buildScreenOverviewCard;
+  window.buildFieldHelpButton = buildFieldHelpButton;
+  window.openFieldHelpSheet = openFieldHelpSheet;
+  window.TRAIL_STEPS = TRAIL_STEPS;
+  window.VALID_BREW_STEPS = VALID_BREW_STEPS;
   window.btToolMode = btToolMode;
   window.btSetToolMode = btSetToolMode;
   window.PARENT = PARENT;

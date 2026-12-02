@@ -1,11 +1,11 @@
 /* ============================================================================
- * BeanTelligence v7.6 — Offline-First Non-Intrusive Service Worker (sw.js)
- * Cache Version: bt-pwa-v7.6.0
+ * BeanTelligence v8.0 — Offline-First Non-Intrusive Service Worker (sw.js)
+ * Cache Version: bt-pwa-v8.0.0
  * Brew-Safe Guarantee: Never forces mid-session takeover or reload during brews
  * ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'bt-pwa-v7.6.0';
+const CACHE_NAME = 'bt-pwa-v8.0.0';
 const CRITICAL_PRECACHE_URLS = [
   './index.html',
   './manifest.webmanifest'
@@ -18,7 +18,130 @@ const PRECACHE_URLS = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/icon-maskable-512.png',
+  './icons/v8/beanjamin-greet.png',
+  './icons/v8/beanjamin-pour.png',
+  './icons/v8/beanjamin-detective.png',
+  './icons/v8/beanjamin-celebrate.png',
+  './icons/v8/beanjamin-wince.png',
+  './icons/v8/beanjamin-talk.png',
+  './icons/v8/icon-brew-mug.png',
+  './icons/v8/icon-beans.png',
+  './icons/v8/icon-shop.png',
+  './icons/v8/icon-tools-scale.png',
+  './icons/v8/icon-menu.png',
+  './icons/v8/icon-v60.png',
+  './icons/v8/icon-xbloom.png',
+  './icons/v8/icon-espresso.png',
+  './icons/v8/icon-french-press.png',
+  './icons/v8/icon-voice-mic.png',
+  './icons/v8/icon-ai-magnifier.png',
+  './icons/v8/icon-flowchart.png',
+  './icons/v8/icon-aeropress.png',
+  './icons/v8/icon-moka.png',
+  './icons/v8/icon-iced.png',
+  './icons/v8/icon-grinder.png',
+  './icons/v8/icon-pod.png',
+  './icons/v8/icon-cupping.png',
+  './icons/v8/icon-batch-aiden.png',
+  './icons/v8/icon-temp-water.png',
+  './icons/v8/icon-origami.png',
+  './icons/v8/icon-kalita.png',
+  './icons/v8/icon-orea.png',
+  './icons/v8/icon-pulsar.png',
+  './icons/v8/icon-chemex.png',
+  './icons/v8/icon-nel.png',
+  './icons/v8/icon-drip.png',
+  './icons/v8/icon-switch.png',
+  './icons/v8/icon-clever.png',
+  './icons/v8/icon-siphon.png',
+  './icons/v8/icon-turkish.png',
+  './icons/v8/icon-phin.png',
+  './icons/v8/icon-cold-drip.png',
+  './icons/v8/icon-lever-espresso.png',
+  './icons/v8/icon-philips5500.png',
+  './icons/v8/icon-instant.png',
+  './icons/v8/icon-calc-ratio.png',
+  './icons/v8/icon-calc-yield.png',
+  './icons/v8/icon-calc-cost.png',
+  './icons/v8/icon-calc-freshness.png',
+  './icons/v8/icon-calc-caffeine.png',
+  './icons/v8/icon-mug-rescue.png',
+  './icons/v8/icon-brew-chart.png',
+  './icons/v8/icon-difficulty.png',
+  './icons/v8/icon-palate-heart.png',
+  './icons/v8/icon-buying-guide.png',
+  './icons/v8/icon-flavor-wheel.png',
+  './icons/v8/icon-hardware-ble.png',
+  './icons/v8/icon-learn-guides.png',
+  './icons/v8/icon-glossary-myths.png',
+  './icons/v8/icon-backup-vault.png',
+  './icons/v8/icon-fresh-start.png',
+  './icons/v8/icon-roaster-drum.png',
+  './icons/v8/icon-roast-light.png',
+  './icons/v8/icon-roast-medium.png',
+  './icons/v8/icon-roast-dark.png',
+  './icons/v8/icon-proc-washed.png',
+  './icons/v8/icon-proc-natural.png',
+  './icons/v8/icon-proc-honey.png',
+  './icons/v8/icon-proc-anaerobic.png',
+  './icons/v8/icon-elev-low.png',
+  './icons/v8/icon-elev-mid.png',
+  './icons/v8/icon-elev-high.png',
+  './icons/v8/icon-blend-mix.png',
+  './icons/v8/icon-origin-globe.png',
+  './icons/v8/icon-varietal-leaf.png',
+  './icons/v8/icon-decaf-leaf.png',
+  './icons/v8/icon-bag-help.png',
+  './icons/v8/icon-cva-fragrance.png',
+  './icons/v8/icon-cva-aroma.png',
+  './icons/v8/icon-cva-flavor.png',
+  './icons/v8/icon-cva-aftertaste.png',
+  './icons/v8/icon-cva-acidity.png',
+  './icons/v8/icon-cva-sweetness.png',
+  './icons/v8/icon-cva-body.png',
+  './icons/v8/icon-cva-cool-retaste.png',
+  './icons/v8/icon-fix-sour.png',
+  './icons/v8/icon-fix-bitter.png',
+  './icons/v8/icon-fix-uneven.png',
+  './icons/v8/icon-fix-weak.png',
+  './icons/v8/icon-fix-strong.png',
+  './icons/v8/icon-fix-dry.png',
+  './icons/v8/icon-fix-muddy.png',
+  './icons/v8/icon-fix-dialed.png',
+  './icons/v8/icon-drink-latte.png',
+  './icons/v8/icon-drink-iced-latte.png',
+  './icons/v8/icon-drink-cappuccino.png',
+  './icons/v8/icon-drink-cortado.png',
+  './icons/v8/icon-drink-flatwhite.png',
+  './icons/v8/icon-drink-americano.png',
+  './icons/v8/icon-drink-mocha.png',
+  './icons/v8/icon-drink-macchiato.png',
+  './icons/v8/icon-drink-pourover.png',
+  './icons/v8/icon-drink-nitro.png',
+  './icons/v8/icon-drink-affogato.png',
+  './icons/v8/icon-drink-signature.png',
+  './icons/v8/icon-drink-matcha.png',
+  './icons/v8/icon-drink-chai.png',
+  './icons/v8/icon-drink-hotchoc.png',
+  './icons/v8/icon-drink-tea.png',
+  './icons/v8/icon-learn-grown.png',
+  './icons/v8/icon-learn-picked.png',
+  './icons/v8/icon-learn-roasted.png',
+  './icons/v8/icon-learn-rested.png',
+  './icons/v8/icon-learn-water-chem.png',
+  './icons/v8/icon-learn-refract.png',
+  './icons/v8/icon-learn-myth.png',
+  './icons/v8/icon-learn-saline.png',
+  './icons/v8/icon-time-morning.png',
+  './icons/v8/icon-time-afternoon.png',
+  './icons/v8/icon-time-night.png',
+  './icons/v8/icon-bean-star.png',
+  './icons/v8/icon-verdict-love.png',
+  './icons/v8/icon-verdict-meh.png',
+  './icons/v8/icon-verdict-nope.png',
+  './icons/v8/icon-clone-home.png',
+  './audio/beanjamin/manifest.json'
 ];
 
 /* Per-client active brew timer tracking (safe across multiple tabs) */
@@ -114,6 +237,11 @@ self.addEventListener('fetch', function(event){
 
   /* Never intercept cross-origin API calls (e.g. local bridge or DiFluid Cloud) */
   if (url.origin !== self.location.origin) return;
+
+  /* Always bypass SW cache for version.json or explicit no-store update checks */
+  if (/\/version\.json$/i.test(url.pathname) || req.cache === 'no-store') {
+    return;
+  }
 
   const isNavigation = req.mode === 'navigate' ||
     (req.headers.get('accept') || '').indexOf('text/html') >= 0;

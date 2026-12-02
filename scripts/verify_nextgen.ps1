@@ -855,7 +855,7 @@ window.addEventListener('load', async () => {
       window.BTShell.go(st);
       auditCurrentScreen('light:step:' + st);
     }
-    const tabs5 = ['brew', 'cellar', 'lab', 'palate', 'academy'];
+    const tabs5 = ['brew', 'coffees', 'shop', 'tools', 'menu'];
     for (const tb of tabs5) {
       window.BTShell.switchTab(tb);
       auditCurrentScreen('light:tab:' + tb);
@@ -881,11 +881,12 @@ window.addEventListener('load', async () => {
       check(ta.indexOf('pan-y') >= 0, 'chart touch-action!=' + ta);
     }
 
-    /* 3. Toggle Dark Theme and sweep 5 Tabs + 6 Guided Steps + key legacy screens */
-    const themeBtn = document.getElementById('top-theme-btn');
-    check(themeBtn !== null, 'Missing #top-theme-btn');
-    if (themeBtn) {
-      if (document.documentElement.getAttribute('data-theme') !== 'dark') themeBtn.click();
+    /* 3. Toggle Dark Theme via v8.0 Menu and sweep 5 Tabs + 6 Guided Steps + key legacy screens */
+    window.BTShell.switchTab('menu');
+    const darkBtn = Array.from(document.querySelectorAll('#mount button')).find(b => /Dark Espresso/i.test(b.innerText || ''));
+    check(darkBtn !== null && darkBtn !== undefined, 'Missing Dark Espresso theme button in Menu');
+    if (darkBtn) {
+      if (document.documentElement.getAttribute('data-theme') !== 'dark') darkBtn.click();
       check(document.documentElement.getAttribute('data-theme') === 'dark', 'Dark theme did not activate');
       for (const tb of tabs5) { window.BTShell.switchTab(tb); auditCurrentScreen('dark:tab:' + tb); }
       for (const st of guidedSteps) { window.BTShell.go(st); auditCurrentScreen('dark:step:' + st); }
@@ -893,7 +894,9 @@ window.addEventListener('load', async () => {
         window.BTShell.go(rk);
         auditCurrentScreen('dark:legacy:' + rk);
       }
-      themeBtn.click();
+      window.BTShell.switchTab('menu');
+      const lightBtn = Array.from(document.querySelectorAll('#mount button')).find(b => /Light Cream/i.test(b.innerText || ''));
+      if (lightBtn) lightBtn.click();
     }
 
     /* 4. Interactive Check: Sheet Modal Focus Trap & #app-shell.inert (P0-25) */
@@ -923,26 +926,20 @@ window.addEventListener('load', async () => {
       check(/Start/i.test(afterRstTxt), 'Timer Reset did not restore Start state: ' + afterRstTxt);
     }
 
-    /* 6. Interactive Check: BTBeanSweep Keyboard Enter on Star 5 gives 5.0 (P0-27) */
-    check(typeof window.BTBeanSweep === 'function', 'BTBeanSweep not exported');
-    if (typeof window.BTBeanSweep === 'function') {
-      let ratedVal = 0;
-      const bsHost = document.createElement('div');
-      document.body.appendChild(bsHost);
-      const bs = window.BTBeanSweep({ value: 0, onChange: v => { ratedVal = v; } });
-      bsHost.appendChild(bs.el || bs);
-      const starBtns = bsHost.querySelectorAll('.bt-bean-btn, [role="radio"]');
-      check(starBtns.length === 5, 'BTBeanSweep expected 5 star controls, got ' + starBtns.length);
-      if (starBtns.length === 5) {
-        const s5 = starBtns[4];
-        s5.focus();
-        s5.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-        if (ratedVal !== 5) {
-          s5.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: 0, clientY: 0, detail: 0 }));
-        }
-        check(ratedVal === 5, 'P0-27: BTBeanSweep Star 5 keyboard activation gave ' + ratedVal + ' (expected 5)');
-      }
-      bsHost.remove();
+    /* 6. Interactive Check: Deleted dead widgets absent & v8.0 BTPrecisionKeypad / BTBeanjaminAnim / BTAudio active */
+    ['BTRoastArc', 'BTGrinderDial', 'BTThermalBar', 'BTBeanSweep', 'BTTastePad2D'].forEach(dead => {
+      check(typeof window[dead] === 'undefined', 'Dead v7.6 widget still exported: ' + dead);
+    });
+    check(typeof window.BTPrecisionKeypad === 'object' && typeof window.BTPrecisionKeypad.open === 'function', 'BTPrecisionKeypad missing');
+    check(typeof window.BTBeanjaminAnim === 'object' && typeof window.BTBeanjaminAnim.el === 'function', 'BTBeanjaminAnim missing');
+    check(typeof window.BTAudio === 'object' && typeof window.BTAudio.speakCue === 'function', 'BTAudio missing');
+    if (window.BTPrecisionKeypad && typeof window.BTPrecisionKeypad.open === 'function') {
+      let kpCommitted = null;
+      window.BTPrecisionKeypad.open({ label: 'Verify', value: '18', min: 1, max: 100, step: 0.5, unit: 'g', onCommit: v => { kpCommitted = v; } });
+      check(window.BTPrecisionKeypad.isOpen() === true, 'BTPrecisionKeypad failed to open');
+      const doneBtn = Array.from(document.querySelectorAll('#keypad-host button')).find(b => /^Done$/i.test((b.innerText || '').trim()));
+      if (doneBtn) doneBtn.click();
+      check(kpCommitted === 18 && window.BTPrecisionKeypad.isOpen() === false, 'BTPrecisionKeypad commit/close failed: ' + kpCommitted);
     }
 
     /* 7. Interactive Check: BTScienceLens.setMode('lab') maps to scientist/xray */
@@ -1047,9 +1044,14 @@ window.addEventListener('load', () => {
             $mobArgs = @('--headless=new','--no-sandbox','--disable-gpu','--window-size=375,812','--no-first-run','--no-default-browser-check','--disable-extensions','--allow-file-access-from-files',"--user-data-dir=$tmpMobProf",'--virtual-time-budget=6000','--dump-dom',$mobUri)
             $mProc = Start-Process -FilePath $edgeExe -ArgumentList $mobArgs -RedirectStandardOutput $tmpMobOut -RedirectStandardError $tmpMobErr -PassThru -WindowStyle Hidden
             if ($mProc.WaitForExit(20000)) {
-              Start-Sleep -Milliseconds 150
+              Start-Sleep -Milliseconds 250
               if (Test-Path -LiteralPath $tmpMobOut) {
-                $mDump = [System.IO.File]::ReadAllText($tmpMobOut, [System.Text.Encoding]::UTF8)
+                $mfs = New-Object System.IO.FileStream($tmpMobOut, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+                try {
+                  $msr = New-Object System.IO.StreamReader($mfs, [System.Text.Encoding]::UTF8)
+                  $mDump = $msr.ReadToEnd()
+                  $msr.Dispose()
+                } finally { $mfs.Dispose() }
                 if ($mDump -match '<div id="btV6MobVerdict">V6_MOB_PASS</div>') {
                   $ranMobDom = $true
                   Assert-Check $true "Headless Edge Mobile 375x812 probe: Step 4 Timer Start visible & non-overlapping above #bottom-dock (P0-26)"

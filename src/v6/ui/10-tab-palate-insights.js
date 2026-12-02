@@ -1738,9 +1738,9 @@
 
     return domH('section', { class: 'bt-studio-card', id: 'bt-palate-pref-targets' },
       domH('div', { class: 'bt-lab-card-head' },
-        domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1 1 200px' },
+        domH('div', { class: 'bt-lab-title-group' },
           ic('sliders', { size: 22 }),
-          domH('div', { style: 'min-width:0;flex:1' },
+          domH('div', null,
             domH('h3', { text: 'Interactive Palate Targets & Recipe Bias' }),
             domH('p', { class: 'bt-lab-sub', text: 'Dial in your ideal brightness, strength (%TDS), and texture — actively steers Cup #1 recipes in Brew Studio & filters matching cups.' })
           )
@@ -1860,9 +1860,9 @@
 
     const card = domH('section', { class: 'bt-studio-card', id: 'bt-palate-bean-scorecards' },
       domH('div', { class: 'bt-lab-card-head' },
-        domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1' },
+        domH('div', { class: 'bt-lab-title-group' },
           ic('fresh-bag', { size: 22 }),
-          domH('div', { style: 'min-width:0;flex:1' },
+          domH('div', null,
             domH('h3', { text: 'Per-Coffee Scorecard Leaderboard (' + scoredBeans.length + ' Logged Bean' + (scoredBeans.length === 1 ? '' : 's') + ')' }),
             domH('p', { class: 'bt-lab-sub', text: 'Sorted by Golden seal & best rating — tap any coffee to expand all tries #1..#N, %TDS/%EY progression & 1-tap Brew Next.' })
           )
@@ -1968,9 +1968,9 @@
     return card;
   }
 
-  const RADAR_CX = 190;
-  const RADAR_CY = 152;
-  const RADAR_RMAX = 94;
+  const RADAR_CX = 210;
+  const RADAR_CY = 158;
+  const RADAR_RMAX = 88;
 
   function radarPolarPt(axisIdx, val1to5, unclamped) {
     const ang = (-90 + axisIdx * 72) * (Math.PI / 180);
@@ -1993,7 +1993,7 @@
       wrap.appendChild(domH('div', { class: 'bt-lab-subcard bt-coldstart-card' },
         domH('div', { class: 'bt-lab-card-head' },
           domH('div', { class: 'bt-lab-title-group' },
-            ic('spark-star', { size: 20 }),
+            ic('palate-heart', { size: 22 }),
             domH('div', null,
               domH('strong', { text: 'Day-1 Palate Seed — Zero Brews Logged Yet' }),
               domH('p', { class: 'bt-lab-sub', text: 'Pick a starting taste vibe below or preview our sample sensory dataset (never adds junk CSV rows).' })
@@ -2138,7 +2138,7 @@
       const activeBayes = hasScopedMatch ? computeBayesianPalate(scope.rows, { scoped: true }) : curBayes;
 
       const radarSvg = CK.svgEl('svg', {
-        viewBox: '0 0 380 296',
+        viewBox: '0 0 420 310',
         class: 'bt-chart-svg bt-radar-svg',
         'aria-label': hasScopedMatch
           ? ('5-Axis Personal Taste Profile filtered by ' + scope.scopeLabel)
@@ -2150,19 +2150,31 @@
         radarSvg.appendChild(CK.svgEl('polygon', { points: pts, class: 'bt-radar-ring' }));
       });
 
+      const AXIS_LABEL_SPEC = [
+        { rVal: 5.85, anchor: 'middle', dy1: -14, dy2: 14 }, /* 0: -90deg Acidity */
+        { rVal: 5.55, anchor: 'start',  dy1: -5,  dy2: 14 }, /* 1: -18deg Sweetness */
+        { rVal: 5.75, anchor: 'start',  dy1: 0,   dy2: 14 }, /* 2: +54deg Body Weight */
+        { rVal: 5.75, anchor: 'end',    dy1: 0,   dy2: 14 }, /* 3: +126deg Roast Depth */
+        { rVal: 5.55, anchor: 'end',    dy1: -5,  dy2: 14 }  /* 4: +198deg Funk vs Clarity */
+      ];
       activeBayes.axes.forEach(function (ax, idx) {
         const tip = radarPolarPt(idx, 5.0, false);
-        /* Unclamped label radius (5.82) sits cleanly outside the outer 5.0 pentagon vertices */
-        const lblPt = radarPolarPt(idx, 5.82, true);
+        const spec = AXIS_LABEL_SPEC[idx] || { rVal: 5.75, anchor: 'middle', dy1: 0, dy2: 14 };
+        const lblPt = radarPolarPt(idx, spec.rVal, true);
         radarSvg.appendChild(CK.svgEl('line', { x1: RADAR_CX, y1: RADAR_CY, x2: tip[0].toFixed(1), y2: tip[1].toFixed(1), class: 'bt-radar-spoke' }));
         const t = CK.svgEl('text', {
           x: lblPt[0].toFixed(1),
-          y: lblPt[1].toFixed(1),
-          'text-anchor': 'middle',
+          y: (lblPt[1] + spec.dy1).toFixed(1),
+          'text-anchor': spec.anchor,
           'dominant-baseline': 'central',
           class: 'bt-radar-lbl'
         });
-        t.textContent = ax.label + ' (' + ax.val.toFixed(1) + ')';
+        const ts1 = CK.svgEl('tspan', { x: lblPt[0].toFixed(1) });
+        ts1.textContent = ax.label;
+        const ts2 = CK.svgEl('tspan', { x: lblPt[0].toFixed(1), dy: String(spec.dy2) });
+        ts2.textContent = ' (' + ax.val.toFixed(1) + ')';
+        t.appendChild(ts1);
+        t.appendChild(ts2);
         radarSvg.appendChild(t);
       });
 
@@ -2197,9 +2209,9 @@
           : (curBayes.uniqueCoffees + ' unique coffee(s) across ' + curBayes.totalRows + ' cup(s) \u00B7 Personal Average ' + curBayes.globalMean + '/5.0'));
 
       radarContentHost.appendChild(domH('div', { class: 'bt-lab-card-head' },
-        domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1' },
+        domH('div', { class: 'bt-lab-title-group' },
           ic('palate', { size: 22 }),
-          domH('div', { style: 'min-width:0;flex:1' },
+          domH('div', null,
             domH('h3', { text: isScienceXray() ? '5-Axis Bayesian Palate DNA Radar' : '5-Axis Personal Taste Profile' }),
             domH('p', { class: 'bt-lab-sub', id: 'bt-radar-subtitle', text: subLine })
           )
@@ -2337,7 +2349,7 @@
 
     /* Persistent Time-Lapse Footer: never destroyed during drag; hidden/disabled when N < 2 */
     if (allRows.length >= 2) {
-      const timelapsePill = CK.vernierPill({
+      const timelapsePill = CK.buildSliderStepperPair({
         label: 'Palate Evolution Time-Lapse',
         value: palateState.timelapsePct,
         min: 20,
@@ -2428,9 +2440,9 @@
 
     const prefsCard = domH('section', { class: 'bt-studio-card bt-prefs-summary-card', id: 'bt-top-preferences-card' },
       domH('div', { class: 'bt-lab-card-head' },
-        domH('div', { class: 'bt-lab-title-group', style: 'min-width:0;flex:1 1 210px' },
-          ic('spark-star', { size: 22 }),
-          domH('div', { style: 'min-width:0;flex:1 1 160px' },
+        domH('div', { class: 'bt-lab-title-group' },
+          ic('palate-heart', { size: 24 }),
+          domH('div', null,
             domH('h3', { text: 'Your Top Coffee Preferences' }),
             domH('p', {
               class: 'bt-lab-sub',
@@ -2474,6 +2486,73 @@
     );
     wrap.appendChild(prefsCard);
 
+    /* 2b. Build 145 "What Leans So Far" Plain-English Bars + Still Perfecting Dial-In Card */
+    (function appendTendAndPerfectingCards() {
+      const rowsRaw = getHistoryRows(100);
+      if (typeof window !== 'undefined' && typeof window.tendencies === 'function' && rowsRaw.length >= 2) {
+        try {
+          const td = window.tendencies(rowsRaw);
+          if (td && Array.isArray(td.bars) && td.bars.length) {
+            wrap.appendChild(domH('section', { class: 'bt-studio-card bt-tend-bars-card' },
+              domH('div', { class: 'bt-lab-card-head' },
+                domH('div', { class: 'bt-lab-title-group' },
+                  ic('palate-heart', { size: 22 }),
+                  domH('div', null,
+                    domH('h3', { text: 'What Leans So Far (Plain-English Taste Pattern)' }),
+                    domH('p', { class: 'bt-lab-sub', text: td.summary || 'Shows which direction your highest-rated cups consistently point.' })
+                  )
+                )
+              ),
+              domH('div', { class: 'bt-tend-bars-list' },
+                td.bars.slice(0, 5).map(function (bar) {
+                  const pct = clamp(Number(bar.pct || bar.leanPct || 50), 8, 96, 50);
+                  return domH('div', { class: 'bt-tend-bar-row' },
+                    domH('div', { class: 'bt-tend-bar-head' },
+                      domH('span', { text: bar.label || bar.trait || 'Trait' }),
+                      domH('strong', { class: 'num-tab', text: bar.verdict || bar.sideLabel || '' })
+                    ),
+                    domH('div', { class: 'bt-rating-dist-track' },
+                      domH('div', { class: 'bt-rating-dist-fill', style: 'width:' + pct + '%' })
+                    )
+                  );
+                })
+              )
+            ));
+          }
+        } catch (_) {}
+      }
+
+      const appNow = getApp();
+      const actCoffee = (appNow && appNow.coffee && appNow.coffee.name) ? appNow.coffee : null;
+      const hasPendingDial = !!(appNow && appNow.brew && (appNow.brew.pendingNextRecipe || appNow.brew.dialAdaptation)) || !!(actCoffee && (actCoffee.pendingNextRecipe || actCoffee.dialAdaptation));
+      if (actCoffee || hasPendingDial) {
+        wrap.appendChild(domH('section', { class: 'bt-studio-card bt-still-perfecting-card', id: 'bt-still-perfecting-card' },
+          domH('div', { class: 'bt-lab-card-head' },
+            domH('div', { class: 'bt-lab-title-group' },
+              ic('brew', { size: 22 }),
+              domH('div', null,
+                domH('h3', { text: 'Still Perfecting' }),
+                domH('p', {
+                  class: 'bt-lab-sub',
+                  text: (actCoffee && actCoffee.name)
+                    ? ('Active dial-in: ' + actCoffee.name + ' — continue tuning your next cup for sweet clarity.')
+                    : 'Open your active dial-in trail to lock in your next cup.'
+                })
+              )
+            ),
+            domH('button', {
+              type: 'button',
+              class: 'bt-lab-btn is-sm is-primary',
+              onclick: function () {
+                if (typeof sh().go === 'function') sh().go('perfecting');
+                else if (typeof sh().switchTab === 'function') sh().switchTab('brew');
+              }
+            }, 'Continue Dial-In \u2192')
+          )
+        ));
+      }
+    })();
+
     /* 3. Real Cartographic Coffee Belt World Map (52 Origins + Closest-Pin Hit-Testing + Collision-Safe Labels) */
     const mapCard = domH('section', { class: 'bt-studio-card', id: 'bt-palate-world-map' });
     const byOriginScore = new Map();
@@ -2508,18 +2587,6 @@
     mapSvg.appendChild(CK.svgEl('line', { x1: '0', y1: yCancer.toFixed(1), x2: '664', y2: yCancer.toFixed(1), class: 'bt-map-tropic' }));
     mapSvg.appendChild(CK.svgEl('line', { x1: '0', y1: yEquator.toFixed(1), x2: '664', y2: yEquator.toFixed(1), class: 'bt-map-equator' }));
     mapSvg.appendChild(CK.svgEl('line', { x1: '0', y1: yCapricorn.toFixed(1), x2: '664', y2: yCapricorn.toFixed(1), class: 'bt-map-tropic' }));
-
-    if (!isZoomed) {
-      const lblCan = CK.svgEl('text', { x: '10', y: (yCancer - 3).toFixed(1), class: 'bt-map-lat-lbl' });
-      lblCan.textContent = '23.5\u00B0N Tropic of Cancer';
-      mapSvg.appendChild(lblCan);
-      const lblEq = CK.svgEl('text', { x: '10', y: (yEquator - 3).toFixed(1), class: 'bt-map-lat-lbl' });
-      lblEq.textContent = '0\u00B0 Equator';
-      mapSvg.appendChild(lblEq);
-      const lblCap = CK.svgEl('text', { x: '10', y: (yCapricorn + 9).toFixed(1), class: 'bt-map-lat-lbl' });
-      lblCap.textContent = '23.5\u00B0S Tropic of Capricorn';
-      mapSvg.appendChild(lblCap);
-    }
 
     /* Multi-Point Recognizable Continental & Island Coastlines */
     const landG = CK.svgEl('g', { class: 'bt-map-continents' });
@@ -2906,7 +2973,17 @@
       domH('span', { class: 'bt-lab-inline-lbl', text: 'Quick Passport:' }),
       quickCountryPills
     ));
-    mapCard.appendChild(domH('div', { class: 'bt-chart-stage' }, mapSvg));
+    const mapLegend = domH('div', { class: 'bt-map-belt-legend' },
+      domH('span', { class: 'bt-map-leg-item' },
+        domH('span', { class: 'bt-map-leg-line is-tropic', 'aria-hidden': 'true' }),
+        domH('span', { text: '23.5\u00B0N Cancer \u2013 23.5\u00B0S Capricorn Bean Belt' })
+      ),
+      domH('span', { class: 'bt-map-leg-item' },
+        domH('span', { class: 'bt-map-leg-line is-equator', 'aria-hidden': 'true' }),
+        domH('span', { text: '0\u00B0 Equator' })
+      )
+    );
+    mapCard.appendChild(domH('div', { class: 'bt-chart-stage' }, mapSvg, mapLegend));
     mapCard.appendChild(mapInfoBox);
     wrap.appendChild(mapCard);
 
@@ -3206,8 +3283,29 @@
       if (bk === 'cafes') {
         const shopsObj = window.BTStorage && typeof window.BTStorage.getShops === 'function' ? window.BTStorage.getShops() : null;
         const drinks = shopsObj && shopsObj.store && Array.isArray(shopsObj.store.drinks) ? shopsObj.store.drinks : [];
-        const shopMean = drinks.length
-          ? (drinks.reduce(function (s, d) { return s + (parseFloat(d.stars || d.rating) || 4.0); }, 0) / drinks.length).toFixed(2)
+        const SHOP_KIND_HUMAN_MAP = {
+          espresso: 'Espresso', cortado: 'Cortado', flatwhite: 'Flat white', cappuccino: 'Cappuccino',
+          latte: 'Latte', americano: 'Americano', pourover: 'Pour over', drip: 'Drip coffee',
+          coldbrew: 'Cold brew', icedcoffee: 'Iced coffee', icedlatte: 'Iced latte',
+          caramelmac: 'Caramel macchiato', mocha: 'Mocha', matcha: 'Matcha', tea: 'Tea', other: 'Cafe drink'
+        };
+        const humanShopKindLabel = function (rawK) {
+          const k = String(rawK || '').toLowerCase().trim();
+          if (!k) return 'Cafe Drink';
+          if (SHOP_KIND_HUMAN_MAP[k]) return SHOP_KIND_HUMAN_MAP[k];
+          if (typeof window !== 'undefined' && Array.isArray(window.SHOP_KINDS)) {
+            const found = window.SHOP_KINDS.find(function (sk) {
+              return String(sk.k || sk.key || '').toLowerCase() === k;
+            });
+            if (found && (found.label || found.name)) return found.label || found.name;
+          }
+          return k.charAt(0).toUpperCase() + k.slice(1);
+        };
+        const ratedDrinks = drinks.map(function (d) {
+          return parseFloat((d && (d.beans != null && d.beans !== '' ? d.beans : (d.stars || d.rating))) || NaN);
+        }).filter(function (v) { return Number.isFinite(v) && v > 0; });
+        const shopMean = ratedDrinks.length
+          ? (ratedDrinks.reduce(function (s, v) { return s + v; }, 0) / ratedDrinks.length).toFixed(2)
           : '--';
         boardHost.appendChild(domH('div', { class: 'bt-lab-metric-strip' },
           domH('div', { class: 'bt-lab-kpi' },
@@ -3216,27 +3314,28 @@
           ),
           domH('div', { class: 'bt-lab-kpi' },
             domH('span', { text: 'Coffee Street Visits' }),
-            domH('strong', { class: 'num-tab', text: drinks.length + ' cafes · ' + shopMean + '/5.0' })
+            domH('strong', { class: 'num-tab', text: drinks.length + ' cafes · ' + (shopMean === '--' ? '--' : (shopMean + '/5.0')) })
           )
         ));
         if (drinks.length > 0) {
           boardHost.appendChild(domH('div', { class: 'bt-drill-cup-list', style: 'margin-top:8px' },
-            drinks.slice(0, 6).map(function (dr) {
-              const stVal = parseFloat(dr.stars || dr.rating) || 0;
+            drinks.slice(0, 8).map(function (dr) {
+              const stVal = parseFloat((dr && (dr.beans != null && dr.beans !== '' ? dr.beans : (dr.stars || dr.rating))) || NaN);
+              const menuTitle = String(dr.name || dr.menuName || dr.menu || dr.drinkLabel || '').trim() || humanShopKindLabel(dr.kind);
               return domH('article', { class: 'bt-drill-cup-card' },
                 domH('div', { class: 'bt-drill-cup-head' },
                   domH('div', { style: 'min-width:0;flex:1' },
                     domH('div', { class: 'bt-drill-cup-sub', text: [dr.shopName || dr.shop || 'Coffee Shop', dr.date || ''].filter(Boolean).join(' \u00B7 ') }),
-                    domH('strong', { class: 'bt-drill-cup-title', text: dr.drinkLabel || dr.kind || 'Cafe Drink' })
+                    domH('strong', { class: 'bt-drill-cup-title', text: menuTitle })
                   ),
-                  stVal > 0 ? domH('span', { class: 'bt-tc-badge is-good num-tab', text: stVal.toFixed(1) + '/5' }) : null
+                  Number.isFinite(stVal) && stVal > 0 ? domH('span', { class: 'bt-tc-badge is-good num-tab', text: stVal.toFixed(1) + '/5' }) : null
                 ),
                 dr.notes ? domH('div', { class: 'bt-drill-cup-sub', text: dr.notes }) : null
               );
             })
           ));
         } else {
-          boardHost.appendChild(domH('p', { class: 'bt-lab-hint', style: 'margin-top:8px', text: 'Log cafe drinks in Cellar \u2192 Coffee Shop to compare your home brews side-by-side against local cafes!' }));
+          boardHost.appendChild(domH('p', { class: 'bt-lab-hint', style: 'margin-top:8px', text: 'Log cafe drinks in Tab 3 (Shop) to compare your home brews side-by-side against local cafes!' }));
         }
         return;
       }
@@ -3833,19 +3932,22 @@
     const guideCard = domH('section', { class: 'bt-studio-card' },
       domH('div', { class: 'bt-lab-card-head' },
         domH('div', { class: 'bt-lab-title-group' },
-          ic('fresh-bag', { size: 22 }),
+          ic('buying-guide', { size: 26 }),
           domH('div', null,
             domH('h3', { text: '"Will I Love This Bag?" — Smart Bag Buyer\'s Guide' }),
             domH('p', { class: 'bt-lab-sub', text: 'Tap Bullseye Bet, Bridge Pick, or Uncharted Horizon — or enter any shelf bag below (tap "Don\'t Know" for anything unlisted on the bag!)' })
           )
         ),
-        domH('button', {
-          type: 'button',
-          class: 'bt-lab-btn is-sm',
-          onclick: function () {
-            if (typeof sh().go === 'function') sh().go('bagcmp');
-          }
-        }, 'Compare 2 Bags \u2192')
+        domH('div', { class: 'bt-lab-btn-row' },
+          (sh().buildFieldHelpButton ? sh().buildFieldHelpButton('buy', { label: 'Help' }) : null),
+          domH('button', {
+            type: 'button',
+            class: 'bt-lab-btn is-sm',
+            onclick: function () {
+              if (typeof sh().go === 'function') sh().go('bagcmp');
+            }
+          }, 'Compare 2 Bags \u2192')
+        )
       ),
       domH('div', { class: 'bt-buyer-trio-grid' },
         buyerCards.map(function (bc) {
@@ -4161,8 +4263,10 @@
       ));
 
       /* Live Verdict Ring & Buy CTA */
+      const verdictIcoKey = matchOut.pct == null ? 'buying-guide' : (matchOut.pct >= 72 ? 'verdict-love' : (matchOut.pct >= 52 ? 'verdict-meh' : 'verdict-nope'));
       scannerBodyHost.appendChild(domH('div', { class: 'bt-scanner-verdict', id: 'bt-bag-match-verdict' },
         domH('div', { class: 'bt-scanner-score-ring num-tab' },
+          ic(verdictIcoKey, { size: 32 }),
           domH('strong', { text: matchOut.displayPct }),
           domH('span', { text: matchOut.tier })
         ),
@@ -4338,11 +4442,11 @@
    * ========================================================================== */
   const RING2_SHORT_LABELS = {
     'Tropical & Orchard': 'Tropical',
-    'Honey & Vanilla': 'Honey/Van',
+    'Honey & Vanilla': 'Honey',
     'Stone Fruit': 'Stone Frt',
     'Cereal & Malt': 'Cereal',
-    'Tropical Funk': 'Trop Funk',
-    'Warm Spice': 'Warm Spc',
+    'Tropical Funk': 'Funk',
+    'Warm Spice': 'Spice',
     'Deep Roast': 'Deep Rst',
     'Caramelized': 'Caramel',
     'Chocolate': 'Choc.',
@@ -4360,10 +4464,53 @@
     'Roasted & Grain': 'Roast'
   };
 
+  const RING1_FOCUSED_LINES = {
+    'Nutty & Cocoa': ['Nutty &', 'Cocoa'],
+    'Green & Earthy': ['Green &', 'Earthy'],
+    'Roasted & Grain': ['Roasted', '& Grain']
+  };
+
+  const RING3_SHORT_LABELS = {
+    'Pink Grapefruit': 'Grapefruit',
+    'Orange Blossom': 'Orng Blsm',
+    'Milk Chocolate': 'Milk Choc',
+    'Dark Chocolate': 'Dark Choc',
+    'Toasted Almond': 'Tst Almond',
+    'Graham Cracker': 'Graham',
+    'Toasted Bread': 'Toast',
+    'Roasted Coffee': 'Rst Coffee',
+    'Forest Floor': 'Forest',
+    'Pipe Tobacco': 'Tobacco',
+    'Passionfruit': 'Passionfrt',
+    'Butterscotch': 'Bttrscotch',
+    'Blackcurrant': 'Currant',
+    'Marshmallow': 'Mallow',
+    'White Peach': 'W. Peach',
+    'Maple Syrup': 'Maple',
+    'Brown Sugar': 'Brn Sugar',
+    'Cocoa Powder': 'Cocoa Pwd',
+    'Blood Orange': 'Bld Orange',
+    'Honeysuckle': 'Honeysckl',
+    'Black Pepper': 'Blk Pepper',
+    'Pink Pepper': 'Pnk Pepper',
+    'Green Tea': 'Grn Tea',
+    'Fresh Roast': 'Frsh Roast',
+    'Lemongrass': 'Lemongrs',
+    'Strawberry': 'Strawbry',
+    'Blackberry': 'Blackbry',
+    'Star Anise': 'Anise',
+    'Rum Raisin': 'Rum Raisn',
+    'Cacao Pulp': 'Cacao Plp'
+  };
+
   function abbreviateRing2Label(name) {
     const s = String(name || '').trim();
-    if (RING2_SHORT_LABELS[s]) return RING2_SHORT_LABELS[s];
-    return s.length > 9 ? (s.slice(0, 8).trim() + '.') : s;
+    return RING2_SHORT_LABELS[s] || s;
+  }
+
+  function abbreviateRing3Label(name) {
+    const s = String(name || '').trim();
+    return RING3_SHORT_LABELS[s] || s;
   }
 
   function computeSunburstGroupSpans(fam, famSpan) {
@@ -4458,24 +4605,51 @@
         fRef.pFam.setAttribute('fill-opacity', isFocused ? '0.96' : '0.78');
 
         const famMid = (a0 + a1) * 0.5;
-        const famXY = polarXY(67, famMid);
+        const famR = isFocused ? 71 : 71;
+        const famXY = polarXY(famR, famMid);
+        const famLines = (isFocused && span >= 65) ? RING1_FOCUSED_LINES[fam.name] : null;
         fRef.fTxt.setAttribute('x', famXY[0].toFixed(1));
         fRef.fTxt.setAttribute('y', famXY[1].toFixed(1));
-        fRef.fTxt.setAttribute('font-size', isFocused ? '11' : '8.2');
-        fRef.fTxt.textContent = isFocused ? fam.short : (RING1_COMPACT_LABELS[fam.name] || fam.short);
-        if (!isFocused && span < 42) {
-          let fRot = famMid - 90;
-          if (famMid > 180) fRot += 180;
-          fRef.fTxt.setAttribute('transform', 'rotate(' + fRot.toFixed(1) + ' ' + famXY[0].toFixed(1) + ' ' + famXY[1].toFixed(1) + ')');
+        fRef.fTxt.setAttribute('font-size', (isFocused && !famLines) ? '13' : '12');
+        if (famLines) {
+          fRef.fTxt.textContent = '';
+          const ts0 = CK.svgEl('tspan', { x: famXY[0].toFixed(1), dy: '-0.55em' });
+          ts0.textContent = famLines[0];
+          const ts1 = CK.svgEl('tspan', { x: famXY[0].toFixed(1), dy: '1.15em' });
+          ts1.textContent = famLines[1];
+          fRef.fTxt.appendChild(ts0);
+          fRef.fTxt.appendChild(ts1);
         } else {
-          fRef.fTxt.removeAttribute('transform');
+          fRef.fTxt.textContent = (isFocused && span >= 65) ? fam.name : (RING1_COMPACT_LABELS[fam.name] || fam.short);
+        }
+        if (!isFocused && span < 18) {
+          fRef.fTxt.style.display = 'none';
+        } else {
+          fRef.fTxt.style.display = '';
+          if (isFocused && span >= 65) {
+            const absSin = Math.abs(Math.sin((famMid * Math.PI) / 180));
+            if (absSin > 0.75) {
+              let tRot = famMid;
+              if (famMid > 90 && famMid < 270) tRot -= 180;
+              else if (famMid >= 270) tRot -= 360;
+              fRef.fTxt.setAttribute('transform', 'rotate(' + tRot.toFixed(1) + ' ' + famXY[0].toFixed(1) + ' ' + famXY[1].toFixed(1) + ')');
+            } else {
+              fRef.fTxt.removeAttribute('transform');
+            }
+          } else if (span < 48) {
+            let fRot = famMid - 90;
+            if (famMid > 180) fRot += 180;
+            fRef.fTxt.setAttribute('transform', 'rotate(' + fRot.toFixed(1) + ' ' + famXY[0].toFixed(1) + ' ' + famXY[1].toFixed(1) + ')');
+          } else {
+            fRef.fTxt.removeAttribute('transform');
+          }
         }
 
-        /* Weight group spans proportionally by word count so all 9 Tropical & Orchard petals stay labeled! */
+        /* Weight group spans proportionally by word count; hide dense outer SVG text unless zoomed so 12px+ stays readable */
         const gSpans = computeSunburstGroupSpans(fam, span);
-        const gMinSpan = isFocused ? 14 : 18;
-        const wMinSpan = isFocused ? 4.6 : 7.0;
-        const minSepDeg = isFocused ? 5.0 : 7.4;
+        const gMinSpan = isFocused ? 22 : 999;
+        const wMinSpan = isFocused ? 10.5 : 999;
+        const minSepDeg = isFocused ? 11.5 : 999;
         let bCursor = a0;
 
         for (let gi = 0; gi < fam.groups.length; gi++) {
@@ -4498,9 +4672,10 @@
             gRef.gTxt.setAttribute('x', gXY[0].toFixed(1));
             gRef.gTxt.setAttribute('y', gXY[1].toFixed(1));
             gRef.gTxt.setAttribute('transform', 'rotate(' + rot.toFixed(1) + ' ' + gXY[0].toFixed(1) + ' ' + gXY[1].toFixed(1) + ')');
-            gRef.gTxt.setAttribute('font-size', isFocused ? '9.2' : '8');
+            gRef.gTxt.setAttribute('font-size', '12');
           } else {
             gRef.gTxt.style.display = 'none';
+            gRef.gTxt.setAttribute('font-size', '12');
           }
 
           const wSpan = gSpans[gi].wordSpan;
@@ -4519,17 +4694,17 @@
             const wMid = (c0 + c1) * 0.5;
             const sepPrev = wMid - lastOuterLabelDeg;
             const sepWrap = firstOuterLabelDeg >= 0 ? (firstOuterLabelDeg + 360 - wMid) : 999;
+            wRef.wTxt.setAttribute('font-size', '12');
             if (wSpan >= wMinSpan && sepPrev >= minSepDeg && sepWrap >= minSepDeg) {
               lastOuterLabelDeg = wMid;
               if (firstOuterLabelDeg < 0) firstOuterLabelDeg = wMid;
-              const wXY = polarXY(isFocused ? 181 : 183, wMid);
+              const wXY = polarXY(isFocused ? 179 : 181, wMid);
               let wRot = wMid - 90;
               if (wMid > 180) wRot += 180;
               wRef.wTxt.style.display = '';
               wRef.wTxt.setAttribute('x', wXY[0].toFixed(1));
               wRef.wTxt.setAttribute('y', wXY[1].toFixed(1));
               wRef.wTxt.setAttribute('transform', 'rotate(' + wRot.toFixed(1) + ' ' + wXY[0].toFixed(1) + ' ' + wXY[1].toFixed(1) + ')');
-              wRef.wTxt.setAttribute('font-size', isFocused ? '8.8' : '7.2');
               wRef.wTxt.setAttribute('font-weight', onWord ? '700' : '600');
             } else {
               wRef.wTxt.style.display = 'none';
@@ -4567,6 +4742,7 @@
           'text-anchor': 'middle',
           'dominant-baseline': 'central',
           fill: '#FFFDF9',
+          'font-size': '12',
           'font-weight': '700'
         });
         fTxt.textContent = fam.short;
@@ -4593,6 +4769,7 @@
             'text-anchor': 'middle',
             'dominant-baseline': 'central',
             fill: '#FFFDF9',
+            'font-size': '12',
             'font-weight': '600'
           });
           gTxt.textContent = abbreviateRing2Label(gr.name);
@@ -4628,9 +4805,10 @@
               'text-anchor': 'middle',
               'dominant-baseline': 'central',
               fill: '#FFFDF9',
+              'font-size': '12',
               'font-weight': '600'
             });
-            wTxt.textContent = wStr.length > 11 ? wStr.slice(0, 10) + '.' : wStr;
+            wTxt.textContent = abbreviateRing3Label(wStr);
             textLayer.appendChild(wTxt);
             wordRefs.push({ pW: pW, wTxt: wTxt, wordName: wStr });
           }
@@ -4661,9 +4839,9 @@
       refs.hLbl = hLbl;
 
       svg.appendChild(wedgeLayer);
-      svg.appendChild(textLayer);
       svg.appendChild(hub);
       svg.appendChild(hLbl);
+      svg.appendChild(textLayer);
       sunburstRefs = refs;
       updateSunburstGeometry();
     }
@@ -4699,6 +4877,7 @@
     function setFocusFamily(idx) {
       ws.focusFam = idx;
       CK.haptic('tick');
+      if (typeof paintFamilyDirectory === 'function') paintFamilyDirectory();
       if (ws.mode === 'sunburst') springAnim.wake();
     }
 
@@ -4994,7 +5173,7 @@
             y: ly.toFixed(1),
             'text-anchor': 'middle',
             fill: '#F7F0E8',
-            'font-size': '10',
+            'font-size': '13',
             'font-weight': '600',
             style: 'pointer-events:none'
           });
@@ -5047,7 +5226,7 @@
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
-        ic('spark-star', { size: 22 }),
+        ic('flavor-wheel', { size: 24 }),
         domH('div', null,
           domH('h3', { text: '85-Descriptor Elastic Sunburst Flavor Wheel' }),
           domH('p', { class: 'bt-lab-sub', text: 'Tap any inner family to bloom a roomy 140\u00B0 arc — tap outer petals to tag your cup' })
@@ -5095,11 +5274,49 @@
       })
     );
 
+    const famDirBox = domH('div', { class: 'bt-lab-subcard bt-wheel-family-dir', style: 'margin-top:10px' });
+    function paintFamilyDirectory() {
+      famDirBox.textContent = '';
+      const fIdx = ws.focusFam >= 0 && wheelData.fams[ws.focusFam] ? ws.focusFam : -1;
+      if (fIdx < 0) {
+        famDirBox.appendChild(domH('p', {
+          class: 'bt-lab-hint',
+          style: 'margin:0',
+          text: 'Tap any family pill or wheel wedge above to zoom in and browse every full flavor word cleanly.'
+        }));
+        return;
+      }
+      const fam = wheelData.fams[fIdx];
+      famDirBox.appendChild(domH('strong', { style: 'display:block;margin-bottom:6px;font-size:0.95rem', text: fam.name + ' — Full Flavor Notes' }));
+      fam.groups.forEach(function (gr) {
+        famDirBox.appendChild(domH('div', { style: 'margin-bottom:6px' },
+          domH('span', { class: 'bt-flavor-label', style: 'display:block;font-size:0.82rem;font-weight:700;margin-bottom:4px', text: gr.name }),
+          domH('div', { class: 'bt-lab-chip-row' },
+            gr.words.map(function (wStr) {
+              const on = ws.selectedWord === wStr || !!ws.pickedWords[wStr];
+              return domH('button', {
+                type: 'button',
+                class: 'bt-lab-chip bt-flavor-label' + (on ? ' is-active' : ''),
+                onclick: function () {
+                  ws.selectedWord = wStr;
+                  palateState.wheelMatchScope = 'auto';
+                  paintGcoCard();
+                  paintFamilyDirectory();
+                }
+              }, wStr);
+            })
+          )
+        ));
+      });
+    }
+
     card.appendChild(searchIn);
     card.appendChild(searchResultsRow);
     card.appendChild(famQuickRow);
     card.appendChild(domH('div', { class: 'bt-chart-stage' }, svg));
+    card.appendChild(famDirBox);
     card.appendChild(gcoCard);
+    paintFamilyDirectory();
     wrap.appendChild(card);
 
     /* 2. 36-Vial Aroma Kit (KIT_NAMES) Olfactory Mastery Tracker (in-place updates without tearing down wheel!) */
@@ -5316,47 +5533,42 @@
       a.justSavedTasting = null;
     }
 
+    const shApi = sh();
+    const ovPal = (shApi && typeof shApi.buildScreenOverviewCard === 'function')
+      ? shApi.buildScreenOverviewCard('palate', { compact: true, inlineMascot: true })
+      : null;
+
+    const palateHelpBtn = (shApi && typeof shApi.buildFieldHelpButton === 'function')
+      ? shApi.buildFieldHelpButton('palate', { label: 'Help' })
+      : null;
+
     const palateHeadRow = domH('header', {
       class: 'bt-palate-top-head',
-      style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;min-width:0'
+      style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0'
     },
       domH('div', { style: 'flex:1 1 200px;min-width:0' },
         domH('span', {
-          style: 'display:block;font-size:0.74rem;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent)',
-          text: 'Tab 4 \u00B7 Preferences & Palate'
+          class: 'bt-hero-kicker',
+          text: 'Menu \u00B7 My Taste'
         }),
         domH('h1', {
-          style: 'margin:2px 0 0;font-family:var(--font-display);font-size:1.22rem;line-height:1.22;color:var(--ink)',
-          text: 'Your Taste DNA, Origins & Bag Guide'
+          class: 'bt-palate-hero-title',
+          style: 'margin:2px 0 0;font-family:var(--font-display);font-size:1.35rem;line-height:1.22;color:#FFF8EE',
+          text: 'What Coffee Do I Like?'
         })
       ),
-      domH('button', {
-        type: 'button',
-        id: 'bt-prefs-backup-saves-btn',
-        class: 'bt-lab-btn is-accent no-print',
-        style: 'min-height:44px;font-weight:700;flex-shrink:0',
-        onclick: function () {
-          if (CK && typeof CK.haptic === 'function') CK.haptic('snap');
-          const bc = (typeof window !== 'undefined' && window.BTBackupCenter)
-            || (typeof BTBackupCenter !== 'undefined' ? BTBackupCenter : null)
-            || sh().BTBackupCenter;
-          if (bc && typeof bc.open === 'function') {
-            bc.open({ source: 'palate' });
-          } else if (typeof sh().go === 'function') {
-            sh().go('vault');
-          } else if (typeof sh().switchTab === 'function') {
-            sh().switchTab('academy', { segment: 'vault' });
-          }
-        }
-      }, ic('vault-shield', { size: 16 }), domH('span', { text: 'Backup / Load Saves' }))
+      palateHelpBtn
     );
-    page.appendChild(palateHeadRow);
+    page.appendChild(domH('section', { class: 'bt-hero-stage bt-palate-hero' },
+      palateHeadRow,
+      ovPal
+    ));
 
-    const segNav = domH('nav', { class: 'bt-studio-pill-nav no-print', 'aria-label': 'Preferences & Palate Views' },
+    const segNav = domH('nav', { class: 'bt-studio-pill-nav no-print', 'aria-label': 'My Taste & Bag Guide Views' },
       [
-        { id: 'dna', lbl: 'Preferences & Palate DNA', icon: 'origin-globe' },
-        { id: 'matcher', lbl: 'Will I Love This Bag?', icon: 'fresh-bag' },
-        { id: 'wheel', lbl: '85-Note Wheel & 36 Vials', icon: 'spark-star' }
+        { id: 'dna', lbl: 'What Coffee Do I Like?', icon: 'palate-heart' },
+        { id: 'matcher', lbl: 'Will I Love This Bag?', icon: 'buying-guide' },
+        { id: 'wheel', lbl: '85-Note Wheel & 36 Vials', icon: 'flavor-wheel' }
       ].map(function (seg) {
         return domH('button', {
           type: 'button',
@@ -5377,7 +5589,7 @@
             CK.haptic('tick');
             rerenderPalateTab();
           }
-        }, ic(seg.icon, { size: 16 }), domH('span', { text: seg.lbl }));
+        }, ic(seg.icon, { size: 18 }), domH('span', { text: seg.lbl }));
       })
     );
     page.appendChild(segNav);
@@ -5386,9 +5598,13 @@
     else if (palateState.subSegment === 'wheel') page.appendChild(renderElasticSunburstSegment());
     else page.appendChild(renderPalateDnaSegment());
 
-    const bjGlobal = (typeof Beanjamin !== 'undefined' && Beanjamin) ? Beanjamin : window.Beanjamin;
-    if (bjGlobal && typeof bjGlobal.enforceSinglePerViewport === 'function') {
-      bjGlobal.enforceSinglePerViewport(page);
+    if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
+      window.BTBeanjaminAnim.enforceSinglePerViewport(page);
+    } else {
+      const bjGlobal = (typeof Beanjamin !== 'undefined' && Beanjamin) ? Beanjamin : window.Beanjamin;
+      if (bjGlobal && typeof bjGlobal.enforceSinglePerViewport === 'function') {
+        bjGlobal.enforceSinglePerViewport(page);
+      }
     }
 
     if (mountEl && mountEl.nodeType === 1) {

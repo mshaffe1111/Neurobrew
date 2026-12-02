@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en" data-science-lens="hybrid" data-lens="comfy">
+<html lang="en" data-theme="dark" data-science-lens="hybrid" data-lens="comfy" data-difficulty="moderate" data-mascot-motion="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
 <meta name="theme-color" id="metaThemeLight" content="#FAF6F0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" id="metaThemeDark" content="#13100E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="metaThemeDark" content="#140D09" media="(prefers-color-scheme: dark)">
+<meta name="bt-build" content="e6215fd210e5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="BeanTelligence">
 <meta name="application-name" content="BeanTelligence">
-<meta name="description" content="BeanTelligence v7.6 — Research-calibrated specialty coffee recipe physics, effortless 10-second tasting review, 2-coffee blend physics, guided audible kitchen timer, 15-family Web Bluetooth telemetry, and Empirical Bayes palate modeling.">
+<meta name="description" content="BeanTelligence v8.0 — Research-calibrated specialty coffee recipe physics, effortless tasting review, 2-3+ coffee blend physics, guided audible kitchen timer, 15-family Web Bluetooth telemetry, and Empirical Bayes palate modeling.">
 <meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BeanTelligence">
@@ -31,7 +32,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
 <link rel="icon" type="image/png" sizes="64x64" href="./icons/icon-64.png">
 <link rel="shortcut icon" href="./icons/icon-192.png">
-<title>BeanTelligence v7.6 — Specialty Coffee Science &amp; Sensory Studio</title>
+<link rel="preload" as="image" href="./icons/v8/icon-brew-mug.png">
+<link rel="preload" as="image" href="./icons/v8/icon-beans.png">
+<link rel="preload" as="image" href="./icons/v8/icon-shop.png">
+<link rel="preload" as="image" href="./icons/v8/icon-tools-scale.png">
+<link rel="preload" as="image" href="./icons/v8/icon-menu.png">
+<title>BeanTelligence v8.0 — Specialty Coffee Science &amp; Sensory Studio</title>
 <link rel="stylesheet" href="./styles.css">
 
 </head>
@@ -71,49 +77,33 @@
 </svg>
 
 <div id="app-shell">
+  <nav id="bottom-dock" aria-label="Primary Tabs"></nav>
+
   <aside id="side-nav" aria-label="Studio Navigation">
     <div class="bt-rail-top-group">
-      <button type="button" class="bt-rail-wordmark" id="rail-wordmark-btn" aria-label="BeanTelligence Home"></button>
-      <nav class="bt-rail-nav" id="rail-tabs" aria-label="Primary Studio Tabs"></nav>
-    </div>
-    <div class="bt-rail-bottom-group">
-      <div class="bt-rail-box" id="rail-lens-box" role="group" aria-label="Experience Lens"></div>
-      <div class="bt-rail-box" id="rail-footer"></div>
+      <div class="bt-rail-wordmark" id="rail-wordmark"></div>
+      <nav class="bt-rail-nav" id="rail-tabs" aria-label="Primary Tabs"></nav>
     </div>
   </aside>
 
   <div class="bt-center-stage" id="center-stage">
+    <div class="bt-workspace" id="workspace-grid">
+      <main id="mount" tabindex="-1"></main>
+    </div>
+
     <header id="top-chrome" role="banner">
       <div class="bt-top-left">
         <button type="button" class="bt-top-brand" id="top-brand-btn" aria-label="BeanTelligence Home"></button>
       </div>
       <div class="bt-top-right">
-        <div class="bt-lens-seg" id="top-lens-seg" role="group" aria-label="Experience Lens">
-          <button type="button" data-lens-mode="starter" aria-pressed="false" title="Just Starting — warm plain English">Start</button>
-          <button type="button" data-lens-mode="comfy" aria-pressed="true" title="Comfy Brewer — everyday specialty">Comfy</button>
-          <button type="button" data-lens-mode="scientist" aria-pressed="false" title="Bean Scientist — full %TDS, %EY and citations">Sci</button>
-        </div>
-        <button type="button" class="bt-chrome-pill bt-gear-btn" id="top-gear-pill" aria-label="My Gear and Brewers Setup"></button>
-        <button type="button" class="bt-chrome-pill bt-ble-dot-btn" id="top-ble-pill" aria-label="Bluetooth and Workflow Sensors">
-          <span class="bt-status-dot" id="top-ble-dot"></span>
-        </button>
-        <button type="button" class="bt-icon-btn" id="top-theme-btn" aria-label="Toggle Light or Dark theme"></button>
+        <button type="button" class="bt-diff-badge" id="top-diff-badge" aria-label="Experience Difficulty Level">Moderate</button>
+        <button type="button" class="bt-icon-btn bt-menu-quick-btn" id="top-menu-btn" aria-label="Open Menu"></button>
       </div>
     </header>
-
-    <div class="bt-workspace" id="workspace-grid">
-      <main id="mount" tabindex="-1"></main>
-      <div id="detail-pane" role="region" aria-label="Selected Detail Inspector"></div>
-    </div>
-
-    <div id="cta-shelf" class="bt-cta-shelf" hidden></div>
   </div>
-
-  <aside id="studio-aside" aria-label="Live Telemetry and Beanjamin Studio Coach"></aside>
-
-  <nav id="bottom-dock" aria-label="Primary Tabs"></nav>
 </div>
 
+<div id="keypad-host" hidden></div>
 <div id="sheet-backdrop" hidden aria-hidden="true"></div>
 <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1" data-detent="half" hidden>
   <div class="bt-sheet-grab-zone" id="sheet-grab-zone" aria-hidden="true">
@@ -126,7 +116,6 @@
   <div class="bt-sheet-body" id="sheet-body"></div>
 </section>
 
-<div id="keypad-host" hidden></div>
 <div id="xray-loupe" role="tooltip" hidden></div>
 <div id="toast-host" role="status" aria-live="polite" aria-atomic="true"></div>
 
