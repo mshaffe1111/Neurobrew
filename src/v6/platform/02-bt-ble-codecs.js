@@ -84,7 +84,13 @@
 
     /* Smart Brewer & Kettle */
     XBLOOM_SVC:           '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+    XBLOOM_SIG_E0FF_SVC:  '0000e0ff-0000-1000-8000-00805f9b34fb',
     XBLOOM_SHORT_SVC:     '0000ffe0-0000-1000-8000-00805f9b34fb',
+    XBLOOM_VENDOR_FFE0_SVC:'0000ffe0-3c17-d293-8e48-14fe2e4da212',
+    XBLOOM_SPLIT_FFE5_SVC:'0000ffe5-0000-1000-8000-00805f9b34fb',
+    XBLOOM_FF00_SVC:      '0000ff00-0000-1000-8000-00805f9b34fb',
+    XBLOOM_REV_E0FF_SVC:  '12a24d2e-fe14-488e-93d2-173ce0ff0000',
+    XBLOOM_OTA_SVC:       '12a24d2e-fe14-488e-93d2-173cffe00000',
     XBLOOM_WRITE:         '0000ffe1-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_NOTIFY:        '0000ffe2-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_AUX:           '0000ffe3-3c17-d293-8e48-14fe2e4da212',
@@ -101,6 +107,22 @@
     BATTERY_LEVEL:        '00002a19-0000-1000-8000-00805f9b34fb',
     DEVICE_INFO_SVC:      '0000180a-0000-1000-8000-00805f9b34fb'
   };
+
+  /* Focused xBloom Studio (J15) & Original (J20/TBDx) GATT Optional Services */
+  const XBLOOM_OPTIONAL_SERVICES = [
+    UUID.XBLOOM_SVC,
+    UUID.XBLOOM_SIG_E0FF_SVC,
+    UUID.XBLOOM_SHORT_SVC,
+    UUID.XBLOOM_VENDOR_FFE0_SVC,
+    UUID.XBLOOM_SPLIT_FFE5_SVC,
+    UUID.SHARED_FFF0_SVC,
+    UUID.XBLOOM_FF00_SVC,
+    UUID.XBLOOM_REV_E0FF_SVC,
+    UUID.XBLOOM_OTA_SVC,
+    UUID.NUS_SVC,
+    UUID.DEVICE_INFO_SVC,
+    UUID.BATTERY_SVC
+  ];
 
   /* Complete Superset of All Coffee GATT Services so Web Bluetooth Never Hides Secondary Services */
   const ALL_COFFEE_OPTIONAL_SERVICES = [
@@ -3119,28 +3141,8 @@
     }
 
     if (slot === 'machine' || slot === 'kettle'){
-      if (slot !== 'kettle' && (svcMap[UUID.XBLOOM_SVC] || (svcMap[UUID.XBLOOM_SHORT_SVC] && /xbloom|tbdx/i.test(name)))){
-        const xs = svcMap[UUID.XBLOOM_SVC] || svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw = findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) ||
-                   findChar(xs.uuid, UUID.XBLOOM_WRITE) ||
-                   xs.chars.find(function(c){ return canWrite(c) && /ffe1/.test(c.uuid); }) ||
-                   xs.chars.find(canWrite) ||
-                   xs.chars[0];
-        const xn = findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY) ||
-                   findChar(xs.uuid, UUID.XBLOOM_NOTIFY) ||
-                   xs.chars.find(function(c){ return canNotify(c) && /ffe2/.test(c.uuid); });
-        const xAuxShort = findChar(xs.uuid, UUID.XBLOOM_SHORT_AUX);
-        const xAuxLong = findChar(xs.uuid, UUID.XBLOOM_AUX);
-        const xExtra = [];
-        [xAuxShort, xAuxLong].forEach(function(xc){
-          if (xc && (!xn || xc.uuid !== xn.uuid) && canNotify(xc) && xExtra.indexOf(xc.uuid) < 0){
-            xExtra.push(xc.uuid);
-          }
-        });
-        const primaryNotify = xn ? xn.uuid : (xExtra.length ? xExtra.shift() : null);
-        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:primaryNotify, extraNotifyUuids:xExtra, writeUuid:xw.uuid };
-      }
-      if (svcMap[UUID.STAGG_EKG_SVC] && (/stagg|ekg|fellow/i.test(name) || slot === 'kettle')){
+      const isStaggKettle = slot === 'kettle' || (/stagg|ekg|fellow/i.test(name) && !/xbloom|tbdx/i.test(name));
+      if (isStaggKettle && svcMap[UUID.STAGG_EKG_SVC]){
         const pickedK = pickNotifyAndWrite(
           svcMap[UUID.STAGG_EKG_SVC],
           [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR],
@@ -3158,11 +3160,119 @@
           };
         }
       }
-      if (slot === 'machine' && svcMap[UUID.XBLOOM_SHORT_SVC]){
-        const xs2 = svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw2 = findChar(xs2.uuid, UUID.XBLOOM_SHORT_WRITE) || xs2.chars[0];
-        const xn2 = findChar(xs2.uuid, UUID.XBLOOM_SHORT_NOTIFY) || (xs2.chars.length > 1 ? xs2.chars[1] : null);
-        if (xw2) return { family:'xbloom', slot:'machine', serviceUuid:xs2.uuid, notifyUuid:xn2 ? xn2.uuid : null, writeUuid:xw2.uuid };
+      if (!isStaggKettle){
+        /* Prioritized non-OTA xBloom command services across Studio (J15), Original (J20/TBDx), and split FFE0/FFE5 firmwares */
+        const xbPrioritySvcs = [
+          UUID.XBLOOM_SVC,
+          UUID.XBLOOM_SIG_E0FF_SVC,
+          UUID.XBLOOM_VENDOR_FFE0_SVC,
+          UUID.XBLOOM_SHORT_SVC,
+          UUID.XBLOOM_SPLIT_FFE5_SVC,
+          UUID.XBLOOM_REV_E0FF_SVC,
+          UUID.XBLOOM_FF00_SVC,
+          UUID.SHARED_FFF0_SVC,
+          UUID.NUS_SVC
+        ];
+        const xbCandSvcs = [];
+        const pushXbSvc = function(sk){
+          if (!sk || sk === UUID.XBLOOM_OTA_SVC || /^0000180[01af]-/.test(sk)) return;
+          if (svcMap[sk] && xbCandSvcs.indexOf(svcMap[sk]) < 0){
+            xbCandSvcs.push(svcMap[sk]);
+          }
+        };
+        for (let xi = 0; xi < xbPrioritySvcs.length; xi++) pushXbSvc(xbPrioritySvcs[xi]);
+        if (slot === 'machine' || /xbloom|tbdx|j15|j20/i.test(name)){
+          Object.keys(svcMap).forEach(pushXbSvc);
+        }
+
+        if (xbCandSvcs.length){
+          let writeHit = null;
+          let notifyHit = null;
+          const extraNotifyTargets = [];
+          const extraNotifyUuids = [];
+
+          const findInXbSvcs = function(pred){
+            for (let si = 0; si < xbCandSvcs.length; si++){
+              const sv = xbCandSvcs[si];
+              for (let ci = 0; ci < sv.chars.length; ci++){
+                const ch = sv.chars[ci];
+                if (pred(ch, sv)) return { svc:sv, ch:ch };
+              }
+            }
+            return null;
+          };
+
+          /* 1. Resolve FFE1 / command write characteristic across all candidate services */
+          writeHit =
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_WRITE && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return /ffe1/.test(c.uuid) && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE || c.uuid === UUID.XBLOOM_WRITE || /ffe1/.test(c.uuid); }) ||
+            findInXbSvcs(function(c, sv){
+              return (sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC || sv.uuid === UUID.XBLOOM_VENDOR_FFE0_SVC || sv.uuid === UUID.XBLOOM_SHORT_SVC || sv.uuid === UUID.XBLOOM_SPLIT_FFE5_SVC || /xbloom|tbdx|j15|j20/i.test(name)) && canWrite(c);
+            }) ||
+            ((xbCandSvcs[0] && (xbCandSvcs[0].uuid === UUID.XBLOOM_SVC || xbCandSvcs[0].uuid === UUID.XBLOOM_SIG_E0FF_SVC || /xbloom|tbdx/i.test(name)) && xbCandSvcs[0].chars[0])
+              ? { svc: xbCandSvcs[0], ch: xbCandSvcs[0].chars[0] }
+              : null);
+
+          /* 2. Resolve FFE2 primary status/echo notification characteristic (even if hosted on a sibling service) */
+          notifyHit =
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_NOTIFY && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_NOTIFY && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return /ffe2/.test(c.uuid) && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_NOTIFY || c.uuid === UUID.XBLOOM_NOTIFY || /ffe2/.test(c.uuid); }) ||
+            findInXbSvcs(function(c){ return /ffe3/.test(c.uuid) && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return canNotify(c) && (!writeHit || c.uuid !== writeHit.ch.uuid); }) ||
+            findInXbSvcs(function(c){ return canNotify(c); });
+
+          /* 3. Collect auxiliary notify characteristics (e.g. FFE3) */
+          for (let si = 0; si < xbCandSvcs.length; si++){
+            const sv = xbCandSvcs[si];
+            for (let ci = 0; ci < sv.chars.length; ci++){
+              const ch = sv.chars[ci];
+              if (!canNotify(ch)) continue;
+              if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
+              if (/ffe2|ffe3|fff1|6e400003/.test(ch.uuid) || sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC){
+                extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
+                if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
+                  extraNotifyUuids.push(ch.uuid);
+                }
+              }
+            }
+          }
+
+          if (writeHit){
+            return {
+              family: 'xbloom',
+              slot: 'machine',
+              serviceUuid: writeHit.svc.uuid,
+              writeServiceUuid: writeHit.svc.uuid,
+              writeUuid: writeHit.ch.uuid,
+              notifyServiceUuid: notifyHit ? notifyHit.svc.uuid : writeHit.svc.uuid,
+              notifyUuid: notifyHit ? notifyHit.ch.uuid : null,
+              extraNotifyUuids: extraNotifyUuids,
+              extraNotifyTargets: extraNotifyTargets
+            };
+          }
+        }
+      }
+      if (!isStaggKettle && svcMap[UUID.STAGG_EKG_SVC] && /stagg|ekg|fellow/i.test(name)){
+        const pickedK2 = pickNotifyAndWrite(
+          svcMap[UUID.STAGG_EKG_SVC],
+          [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR],
+          [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR]
+        );
+        if (pickedK2.notify){
+          return {
+            family: 'stagg_ekg_plus',
+            slot: 'machine',
+            serviceUuid: UUID.STAGG_EKG_SVC,
+            notifyUuid: pickedK2.notify.uuid,
+            extraNotifyUuids: pickedK2.extraNotifyUuids,
+            writeUuid: pickedK2.write ? pickedK2.write.uuid : pickedK2.notify.uuid,
+            altWriteUuid: pickedK2.altWrite ? pickedK2.altWrite.uuid : null
+          };
+        }
       }
     }
 
@@ -3681,6 +3791,7 @@
 
   global.BTBleCodecs = {
     UUID: UUID,
+    XBLOOM_OPTIONAL_SERVICES: XBLOOM_OPTIONAL_SERVICES,
     ALL_COFFEE_OPTIONAL_SERVICES: ALL_COFFEE_OPTIONAL_SERVICES,
     normUuid: normUuid,
     toU8: toU8,

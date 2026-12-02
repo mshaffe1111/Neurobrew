@@ -1209,7 +1209,13 @@
 
     /* Smart Brewer & Kettle */
     XBLOOM_SVC:           '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+    XBLOOM_SIG_E0FF_SVC:  '0000e0ff-0000-1000-8000-00805f9b34fb',
     XBLOOM_SHORT_SVC:     '0000ffe0-0000-1000-8000-00805f9b34fb',
+    XBLOOM_VENDOR_FFE0_SVC:'0000ffe0-3c17-d293-8e48-14fe2e4da212',
+    XBLOOM_SPLIT_FFE5_SVC:'0000ffe5-0000-1000-8000-00805f9b34fb',
+    XBLOOM_FF00_SVC:      '0000ff00-0000-1000-8000-00805f9b34fb',
+    XBLOOM_REV_E0FF_SVC:  '12a24d2e-fe14-488e-93d2-173ce0ff0000',
+    XBLOOM_OTA_SVC:       '12a24d2e-fe14-488e-93d2-173cffe00000',
     XBLOOM_WRITE:         '0000ffe1-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_NOTIFY:        '0000ffe2-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_AUX:           '0000ffe3-3c17-d293-8e48-14fe2e4da212',
@@ -1226,6 +1232,22 @@
     BATTERY_LEVEL:        '00002a19-0000-1000-8000-00805f9b34fb',
     DEVICE_INFO_SVC:      '0000180a-0000-1000-8000-00805f9b34fb'
   };
+
+  /* Focused xBloom Studio (J15) & Original (J20/TBDx) GATT Optional Services */
+  const XBLOOM_OPTIONAL_SERVICES = [
+    UUID.XBLOOM_SVC,
+    UUID.XBLOOM_SIG_E0FF_SVC,
+    UUID.XBLOOM_SHORT_SVC,
+    UUID.XBLOOM_VENDOR_FFE0_SVC,
+    UUID.XBLOOM_SPLIT_FFE5_SVC,
+    UUID.SHARED_FFF0_SVC,
+    UUID.XBLOOM_FF00_SVC,
+    UUID.XBLOOM_REV_E0FF_SVC,
+    UUID.XBLOOM_OTA_SVC,
+    UUID.NUS_SVC,
+    UUID.DEVICE_INFO_SVC,
+    UUID.BATTERY_SVC
+  ];
 
   /* Complete Superset of All Coffee GATT Services so Web Bluetooth Never Hides Secondary Services */
   const ALL_COFFEE_OPTIONAL_SERVICES = [
@@ -4244,28 +4266,8 @@
     }
 
     if (slot === 'machine' || slot === 'kettle'){
-      if (slot !== 'kettle' && (svcMap[UUID.XBLOOM_SVC] || (svcMap[UUID.XBLOOM_SHORT_SVC] && /xbloom|tbdx/i.test(name)))){
-        const xs = svcMap[UUID.XBLOOM_SVC] || svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw = findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) ||
-                   findChar(xs.uuid, UUID.XBLOOM_WRITE) ||
-                   xs.chars.find(function(c){ return canWrite(c) && /ffe1/.test(c.uuid); }) ||
-                   xs.chars.find(canWrite) ||
-                   xs.chars[0];
-        const xn = findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY) ||
-                   findChar(xs.uuid, UUID.XBLOOM_NOTIFY) ||
-                   xs.chars.find(function(c){ return canNotify(c) && /ffe2/.test(c.uuid); });
-        const xAuxShort = findChar(xs.uuid, UUID.XBLOOM_SHORT_AUX);
-        const xAuxLong = findChar(xs.uuid, UUID.XBLOOM_AUX);
-        const xExtra = [];
-        [xAuxShort, xAuxLong].forEach(function(xc){
-          if (xc && (!xn || xc.uuid !== xn.uuid) && canNotify(xc) && xExtra.indexOf(xc.uuid) < 0){
-            xExtra.push(xc.uuid);
-          }
-        });
-        const primaryNotify = xn ? xn.uuid : (xExtra.length ? xExtra.shift() : null);
-        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:primaryNotify, extraNotifyUuids:xExtra, writeUuid:xw.uuid };
-      }
-      if (svcMap[UUID.STAGG_EKG_SVC] && (/stagg|ekg|fellow/i.test(name) || slot === 'kettle')){
+      const isStaggKettle = slot === 'kettle' || (/stagg|ekg|fellow/i.test(name) && !/xbloom|tbdx/i.test(name));
+      if (isStaggKettle && svcMap[UUID.STAGG_EKG_SVC]){
         const pickedK = pickNotifyAndWrite(
           svcMap[UUID.STAGG_EKG_SVC],
           [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR],
@@ -4283,11 +4285,119 @@
           };
         }
       }
-      if (slot === 'machine' && svcMap[UUID.XBLOOM_SHORT_SVC]){
-        const xs2 = svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw2 = findChar(xs2.uuid, UUID.XBLOOM_SHORT_WRITE) || xs2.chars[0];
-        const xn2 = findChar(xs2.uuid, UUID.XBLOOM_SHORT_NOTIFY) || (xs2.chars.length > 1 ? xs2.chars[1] : null);
-        if (xw2) return { family:'xbloom', slot:'machine', serviceUuid:xs2.uuid, notifyUuid:xn2 ? xn2.uuid : null, writeUuid:xw2.uuid };
+      if (!isStaggKettle){
+        /* Prioritized non-OTA xBloom command services across Studio (J15), Original (J20/TBDx), and split FFE0/FFE5 firmwares */
+        const xbPrioritySvcs = [
+          UUID.XBLOOM_SVC,
+          UUID.XBLOOM_SIG_E0FF_SVC,
+          UUID.XBLOOM_VENDOR_FFE0_SVC,
+          UUID.XBLOOM_SHORT_SVC,
+          UUID.XBLOOM_SPLIT_FFE5_SVC,
+          UUID.XBLOOM_REV_E0FF_SVC,
+          UUID.XBLOOM_FF00_SVC,
+          UUID.SHARED_FFF0_SVC,
+          UUID.NUS_SVC
+        ];
+        const xbCandSvcs = [];
+        const pushXbSvc = function(sk){
+          if (!sk || sk === UUID.XBLOOM_OTA_SVC || /^0000180[01af]-/.test(sk)) return;
+          if (svcMap[sk] && xbCandSvcs.indexOf(svcMap[sk]) < 0){
+            xbCandSvcs.push(svcMap[sk]);
+          }
+        };
+        for (let xi = 0; xi < xbPrioritySvcs.length; xi++) pushXbSvc(xbPrioritySvcs[xi]);
+        if (slot === 'machine' || /xbloom|tbdx|j15|j20/i.test(name)){
+          Object.keys(svcMap).forEach(pushXbSvc);
+        }
+
+        if (xbCandSvcs.length){
+          let writeHit = null;
+          let notifyHit = null;
+          const extraNotifyTargets = [];
+          const extraNotifyUuids = [];
+
+          const findInXbSvcs = function(pred){
+            for (let si = 0; si < xbCandSvcs.length; si++){
+              const sv = xbCandSvcs[si];
+              for (let ci = 0; ci < sv.chars.length; ci++){
+                const ch = sv.chars[ci];
+                if (pred(ch, sv)) return { svc:sv, ch:ch };
+              }
+            }
+            return null;
+          };
+
+          /* 1. Resolve FFE1 / command write characteristic across all candidate services */
+          writeHit =
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_WRITE && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return /ffe1/.test(c.uuid) && canWrite(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE || c.uuid === UUID.XBLOOM_WRITE || /ffe1/.test(c.uuid); }) ||
+            findInXbSvcs(function(c, sv){
+              return (sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC || sv.uuid === UUID.XBLOOM_VENDOR_FFE0_SVC || sv.uuid === UUID.XBLOOM_SHORT_SVC || sv.uuid === UUID.XBLOOM_SPLIT_FFE5_SVC || /xbloom|tbdx|j15|j20/i.test(name)) && canWrite(c);
+            }) ||
+            ((xbCandSvcs[0] && (xbCandSvcs[0].uuid === UUID.XBLOOM_SVC || xbCandSvcs[0].uuid === UUID.XBLOOM_SIG_E0FF_SVC || /xbloom|tbdx/i.test(name)) && xbCandSvcs[0].chars[0])
+              ? { svc: xbCandSvcs[0], ch: xbCandSvcs[0].chars[0] }
+              : null);
+
+          /* 2. Resolve FFE2 primary status/echo notification characteristic (even if hosted on a sibling service) */
+          notifyHit =
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_NOTIFY && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_NOTIFY && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return /ffe2/.test(c.uuid) && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_NOTIFY || c.uuid === UUID.XBLOOM_NOTIFY || /ffe2/.test(c.uuid); }) ||
+            findInXbSvcs(function(c){ return /ffe3/.test(c.uuid) && canNotify(c); }) ||
+            findInXbSvcs(function(c){ return canNotify(c) && (!writeHit || c.uuid !== writeHit.ch.uuid); }) ||
+            findInXbSvcs(function(c){ return canNotify(c); });
+
+          /* 3. Collect auxiliary notify characteristics (e.g. FFE3) */
+          for (let si = 0; si < xbCandSvcs.length; si++){
+            const sv = xbCandSvcs[si];
+            for (let ci = 0; ci < sv.chars.length; ci++){
+              const ch = sv.chars[ci];
+              if (!canNotify(ch)) continue;
+              if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
+              if (/ffe2|ffe3|fff1|6e400003/.test(ch.uuid) || sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC){
+                extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
+                if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
+                  extraNotifyUuids.push(ch.uuid);
+                }
+              }
+            }
+          }
+
+          if (writeHit){
+            return {
+              family: 'xbloom',
+              slot: 'machine',
+              serviceUuid: writeHit.svc.uuid,
+              writeServiceUuid: writeHit.svc.uuid,
+              writeUuid: writeHit.ch.uuid,
+              notifyServiceUuid: notifyHit ? notifyHit.svc.uuid : writeHit.svc.uuid,
+              notifyUuid: notifyHit ? notifyHit.ch.uuid : null,
+              extraNotifyUuids: extraNotifyUuids,
+              extraNotifyTargets: extraNotifyTargets
+            };
+          }
+        }
+      }
+      if (!isStaggKettle && svcMap[UUID.STAGG_EKG_SVC] && /stagg|ekg|fellow/i.test(name)){
+        const pickedK2 = pickNotifyAndWrite(
+          svcMap[UUID.STAGG_EKG_SVC],
+          [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR],
+          [UUID.STAGG_EKG_ALT_CHAR, UUID.STAGG_EKG_CHAR]
+        );
+        if (pickedK2.notify){
+          return {
+            family: 'stagg_ekg_plus',
+            slot: 'machine',
+            serviceUuid: UUID.STAGG_EKG_SVC,
+            notifyUuid: pickedK2.notify.uuid,
+            extraNotifyUuids: pickedK2.extraNotifyUuids,
+            writeUuid: pickedK2.write ? pickedK2.write.uuid : pickedK2.notify.uuid,
+            altWriteUuid: pickedK2.altWrite ? pickedK2.altWrite.uuid : null
+          };
+        }
       }
     }
 
@@ -4806,6 +4916,7 @@
 
   global.BTBleCodecs = {
     UUID: UUID,
+    XBLOOM_OPTIONAL_SERVICES: XBLOOM_OPTIONAL_SERVICES,
     ALL_COFFEE_OPTIONAL_SERVICES: ALL_COFFEE_OPTIONAL_SERVICES,
     normUuid: normUuid,
     toU8: toU8,
@@ -4849,6 +4960,30 @@
         UUID.PRESSENSOR_SVC, UUID.XBLOOM_SVC, UUID.NUS_SVC,
         UUID.BATTERY_SVC, UUID.DEVICE_INFO_SVC
       ].filter(Boolean);
+
+  const XBLOOM_OPTIONAL_SERVICES = (Array.isArray(Codecs.XBLOOM_OPTIONAL_SERVICES) && Codecs.XBLOOM_OPTIONAL_SERVICES.length)
+    ? Codecs.XBLOOM_OPTIONAL_SERVICES.slice()
+    : [
+        UUID.XBLOOM_SVC, UUID.XBLOOM_SIG_E0FF_SVC, UUID.XBLOOM_SHORT_SVC,
+        UUID.XBLOOM_VENDOR_FFE0_SVC, UUID.XBLOOM_SPLIT_FFE5_SVC,
+        UUID.SHARED_FFF0_SVC, UUID.XBLOOM_FF00_SVC, UUID.XBLOOM_REV_E0FF_SVC,
+        UUID.XBLOOM_OTA_SVC, UUID.NUS_SVC, UUID.DEVICE_INFO_SVC, UUID.BATTERY_SVC
+      ].filter(Boolean);
+
+  function normalizeServiceList(arr){
+    const out = [];
+    const seen = Object.create(null);
+    if (!Array.isArray(arr)) return out;
+    for (let i = 0; i < arr.length; i++){
+      if (!arr[i]) continue;
+      const u = normUuid(arr[i]);
+      if (u && !seen[u]){
+        seen[u] = true;
+        out.push(u);
+      }
+    }
+    return out;
+  }
 
   function mergeOptionalServices(extra){
     const out = [];
@@ -5081,14 +5216,20 @@
       m[UUID.ESS_SVC] = [UUID.PRESSENSOR_SIG_CHAR, UUID.ESS_TEMP_CHAR];
       m[UUID.PRESSENSOR_SIG_SVC] = [UUID.PRESSENSOR_SIG_CHAR, UUID.ESS_TEMP_CHAR];
       m[UUID.PRESSENSOR_SVC] = [UUID.PRESSENSOR_NOTIFY, UUID.PRESSENSOR_WRITE];
-      m[UUID.SHARED_FFF0_SVC] = [UUID.DECENT_NOTIFY, UUID.DECENT_WRITE, UUID.FFF1_NOTIFY, UUID.FFF2_WRITE];
+      m[UUID.SHARED_FFF0_SVC] = [UUID.DECENT_NOTIFY, UUID.DECENT_WRITE, UUID.FFF1_NOTIFY, UUID.FFF2_WRITE, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY].filter(Boolean);
       m[UUID.FELICITA_SVC] = [UUID.FELICITA_CHAR, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX].filter(Boolean);
       m[UUID.SKALE_SVC] = [UUID.SKALE_NOTIFY, UUID.SKALE_WRITE, UUID.SKALE_BTN_NOTIFY];
       m[UUID.EUREKA_ALT_SVC] = [UUID.EUREKA_ALT_CHAR];
       m[UUID.HIROIA_SVC] = [UUID.HIROIA_NOTIFY, UUID.HIROIA_WRITE];
       m[UUID.WEIGHT_SIG_SVC] = [UUID.WEIGHT_SIG_NOTIFY, UUID.TIMEMORE_SIG_WRITE, UUID.WEIGHT_SIG_CTRL];
       m[UUID.TIMEMORE_CUSTOM_SVC] = [UUID.TIMEMORE_CUSTOM_WRITE];
-      m[UUID.XBLOOM_SVC] = [UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX, UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX].filter(Boolean);
+      const xbFallbackChars = [UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX, UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX].filter(Boolean);
+      m[UUID.XBLOOM_SVC] = xbFallbackChars;
+      if (UUID.XBLOOM_SIG_E0FF_SVC) m[UUID.XBLOOM_SIG_E0FF_SVC] = xbFallbackChars;
+      if (UUID.XBLOOM_VENDOR_FFE0_SVC) m[UUID.XBLOOM_VENDOR_FFE0_SVC] = xbFallbackChars;
+      if (UUID.XBLOOM_SPLIT_FFE5_SVC) m[UUID.XBLOOM_SPLIT_FFE5_SVC] = xbFallbackChars;
+      if (UUID.XBLOOM_FF00_SVC) m[UUID.XBLOOM_FF00_SVC] = xbFallbackChars;
+      if (UUID.XBLOOM_REV_E0FF_SVC) m[UUID.XBLOOM_REV_E0FF_SVC] = xbFallbackChars;
       m[UUID.NUS_SVC] = [UUID.NUS_NOTIFY, UUID.NUS_WRITE];
       m[UUID.BATTERY_SVC] = [UUID.BATTERY_LEVEL];
       return m;
@@ -5106,7 +5247,9 @@
       } else {
         opts.acceptAllDevices = true;
       }
-      opts.optionalServices = mergeOptionalServices(q.optionalServices);
+      opts.optionalServices = (q.strictOptionalServices && Array.isArray(q.optionalServices) && q.optionalServices.length)
+        ? normalizeServiceList(q.optionalServices)
+        : mergeOptionalServices(q.optionalServices);
 
       let rawDev = null;
       try {
@@ -5248,28 +5391,34 @@
       }
 
       let server = null;
-      try {
-        server = await withTimeout(raw.gatt.connect(), 6000, 'GATT connect');
-      } catch(connErr){
+      let lastConnErr = null;
+      const connectBackoffs = [0, 260, 650];
+      for (let ci = 0; ci < connectBackoffs.length; ci++){
+        if (connectBackoffs[ci] > 0) await waitMs(connectBackoffs[ci]);
         try {
-          await waitMs(180);
-          server = await withTimeout(raw.gatt.connect(), 6000, 'GATT connect retry');
-        } catch(retryErr){
-          if (listenerAttached && typeof raw.removeEventListener === 'function'){
-            try { raw.removeEventListener('gattserverdisconnected', discListener); } catch(e){}
-          }
-          throw retryErr;
+          server = await withTimeout(raw.gatt.connect(), 7500, ci === 0 ? 'GATT connect' : ('GATT connect retry ' + ci));
+          lastConnErr = null;
+          break;
+        } catch(cErr){
+          lastConnErr = cErr;
         }
+      }
+      if (!server && lastConnErr){
+        if (listenerAttached && typeof raw.removeEventListener === 'function'){
+          try { raw.removeEventListener('gattserverdisconnected', discListener); } catch(e){}
+        }
+        throw lastConnErr;
       }
 
       async function ensureConnected(){
         if (raw.gatt && raw.gatt.connected === false){
-          server = await withTimeout(raw.gatt.connect(), 6000, 'GATT reconnect');
+          server = await withTimeout(raw.gatt.connect(), 7500, 'GATT reconnect');
         }
         return server;
       }
 
-      async function listServicesCompat(candidateUuids){
+      async function listServicesCompat(candidateUuids, discOpts){
+        const dOpts = discOpts || {};
         await ensureConnected();
         const svcs = [];
         const seenSvcs = Object.create(null);
@@ -5284,17 +5433,27 @@
 
         if (typeof server.getPrimaryServices === 'function'){
           try {
-            const all = await withTimeout(server.getPrimaryServices(), 4500, 'getPrimaryServices');
+            const all = await withTimeout(server.getPrimaryServices(), 8500, 'getPrimaryServices');
             if (Array.isArray(all)){
               for (let ai = 0; ai < all.length; ai++) addSvc(all[ai]);
             }
-          } catch(e){}
+          } catch(primaryErr){
+            const pMsg = (primaryErr && primaryErr.message) ? String(primaryErr.message) : '';
+            if (/timed out/i.test(pMsg)){
+              await waitMs(380);
+            }
+            if (raw.gatt && raw.gatt.connected === false){
+              try { await waitMs(220); await ensureConnected(); } catch(_){}
+            }
+          }
         }
 
-        const mergedCandidates = mergeOptionalServices(candidateUuids);
+        const mergedCandidates = (dOpts.strictCandidates && Array.isArray(candidateUuids) && candidateUuids.length)
+          ? normalizeServiceList(candidateUuids)
+          : mergeOptionalServices(candidateUuids);
         const hasCoffeeSvc = svcs.some(function(s){
           const su = normUuid(s.uuid);
-          return !/^0000180[01af]-/.test(su);
+          return !/^0000180[01af]-/.test(su) && su !== UUID.XBLOOM_OTA_SVC;
         });
 
         /* Probe candidate coffee UUIDs individually if getPrimaryServices() threw OR returned incomplete results (e.g. only 0x1800/0x180F on Bluefy) */
@@ -5302,10 +5461,22 @@
           for (let i = 0; i < mergedCandidates.length; i++){
             const cu = mergedCandidates[i];
             if (seenSvcs[cu] || /^0000180[01]-/.test(cu)) continue;
+            if (raw.gatt && raw.gatt.connected === false){
+              try { await waitMs(200); await ensureConnected(); } catch(_){ break; }
+            }
             try {
-              const s = await withTimeout(server.getPrimaryService(cu), 4500, 'getPrimaryService(' + cu + ')');
+              const s = await withTimeout(server.getPrimaryService(cu), 3500, 'getPrimaryService(' + cu + ')');
               if (s) addSvc(s);
-            } catch(e){}
+            } catch(svcErr){
+              const sMsg = (svcErr && svcErr.message) ? String(svcErr.message) : '';
+              if (/in progress/i.test(sMsg)){
+                await waitMs(300);
+                try {
+                  const sRetry = await withTimeout(server.getPrimaryService(cu), 3500, 'getPrimaryService retry(' + cu + ')');
+                  if (sRetry) addSvc(sRetry);
+                } catch(_){}
+              }
+            }
           }
         }
 
@@ -5382,11 +5553,15 @@
         isConnected: function(){
           return !!(raw && raw.gatt && raw.gatt.connected !== false);
         },
-        discoverServices: function(candidateUuids){
-          const candCount = mergeOptionalServices(candidateUuids).length;
+        discoverServices: function(candidateUuids, discOpts){
+          const dOpts = discOpts || {};
+          const candList = (dOpts.strictCandidates && Array.isArray(candidateUuids) && candidateUuids.length)
+            ? normalizeServiceList(candidateUuids)
+            : mergeOptionalServices(candidateUuids);
+          const candCount = candList.length;
           return writeQueue.enqueue(function(){
-            return listServicesCompat(candidateUuids || []);
-          }, Math.max(4500, candCount * 1000));
+            return listServicesCompat(candidateUuids || [], dOpts);
+          }, Math.max(12000, candCount * 1500));
         },
         startNotifications: function(serviceUuid, charUuid, onBytes){
           return writeQueue.enqueue(async function(){
@@ -6024,6 +6199,13 @@
 
       machineConnected: false,
       xbloomConnected: false,
+      xbloomConnecting: false,
+      xbloomConnectPhase: '',
+      xbloomLastError: '',
+      xbloomLastErrorCode: '',
+      xbloomActiveGattLabel: '',
+      xbloomDiagServices: [],
+      xbloomDiagLog: [],
       xbloomName: '',
       xbloomStage: 'idle',
       xbloomHandshakeOk: false,
@@ -6248,6 +6430,12 @@
       }, state.lastOmni || {});
       snap.machine = {
         connected: !!(state.machineConnected || state.simulatorActive),
+        connecting: !!state.xbloomConnecting,
+        connectPhase: state.xbloomConnectPhase || '',
+        lastError: state.xbloomLastError || '',
+        lastErrorCode: state.xbloomLastErrorCode || '',
+        diagServices: Array.isArray(state.xbloomDiagServices) ? state.xbloomDiagServices.slice() : [],
+        diagLog: Array.isArray(state.xbloomDiagLog) ? state.xbloomDiagLog.slice() : [],
         name: state.xbloomName || state.kettleName || (state.simulatorActive ? 'xBloom / Stagg Simulator' : ''),
         tempC: state.kettleTempC,
         targetTempC: state.kettleTargetTempC,
@@ -8078,6 +8266,71 @@
       }
     }
 
+    function shortBleUuid(u){
+      const s = String(u || '').toLowerCase();
+      const m16 = /^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/.exec(s);
+      if (m16) return '0x' + m16[1].toUpperCase();
+      const mVend = /^0000([0-9a-f]{4})-3c17-d293-8e48-14fe2e4da212$/.exec(s);
+      if (mVend) return 'xB:0x' + mVend[1].toUpperCase();
+      if (s === UUID.XBLOOM_OTA_SVC) return 'xB:OTA(ffe0-rev)';
+      return s.length > 18 ? (s.slice(0, 8) + '..' + s.slice(-4)) : s;
+    }
+
+    function pushXBloomDiag(line){
+      if (!Array.isArray(state.xbloomDiagLog)) state.xbloomDiagLog = [];
+      const stamp = new Date().toISOString().slice(11, 19);
+      state.xbloomDiagLog.push('[' + stamp + '] ' + String(line || ''));
+      if (state.xbloomDiagLog.length > 18){
+        state.xbloomDiagLog = state.xbloomDiagLog.slice(state.xbloomDiagLog.length - 18);
+      }
+    }
+
+    function classifyXBloomConnectError(err, devName, discoveredSvcs){
+      const rawMsg = (err && err.message) ? String(err.message) : String(err || 'Unknown Bluetooth error');
+      const low = rawMsg.toLowerCase();
+      const nm = devName ? ('"' + devName + '"') : 'xBloom';
+      const svcs = Array.isArray(discoveredSvcs) ? discoveredSvcs : [];
+      const hasOtaOnly = svcs.length > 0 && svcs.some(function(s){ return normUuid(s.uuid) === UUID.XBLOOM_OTA_SVC; });
+
+      if (/unavailable|does not expose navigator\.bluetooth|open in bluefy|https or localhost/i.test(rawMsg)){
+        return {
+          code: 'webble_unsupported',
+          message: rawMsg
+        };
+      }
+      if (/no bluetooth device selected|notfounderror|aborterror|user cancelled/i.test(low)){
+        return {
+          code: 'picker_cancelled',
+          message: 'No xBloom selected in picker. 1) Force-close the official xBloom app on your phone (or toggle phone Bluetooth OFF for 10s so it releases the single BLE slot). 2) Wake the machine (Studio: press front knob; Original: hold back button 3-4s until beep). 3) If it uses a custom name, tap "Scan All".'
+        };
+      }
+      if (hasOtaOnly){
+        return {
+          code: 'ota_only',
+          message: 'Connected to ' + nm + ', which exposed its OTA service but hid command service 0xE0FF. Unplug xBloom for 10s to clear BLE state, force-close the xBloom phone app, and remove XBLOOM from OS Bluetooth Settings if paired there.'
+        };
+      }
+      if (/gatt server is disconnected|networkerror|disconnected|timed out|connection_lost|in progress|auth|encryption/i.test(low)){
+        return {
+          code: 'gatt_dropped',
+          message: 'Selected ' + nm + ', but Bluetooth dropped during GATT setup (' + rawMsg + '). Fix: 1) Force-close the xBloom app on all phones/tablets (xBloom allows only 1 BLE connection). 2) Check Windows/Android/Mac OS Bluetooth Settings — if XBLOOM shows "Paired" there, click Remove/Forget Device, then pair ONLY via the Pair xBloom button here.'
+        };
+      }
+      if (/ffe1|write characteristic|service not found/i.test(low)){
+        const svcTxt = svcs.length
+          ? (' Services seen: ' + svcs.map(function(s){ return shortBleUuid(s.uuid); }).join(', ') + '.')
+          : ' Zero GATT services returned by OS.';
+        return {
+          code: 'ffe1_missing',
+          message: 'Connected to ' + nm + ', but command channel FFE1 was hidden.' + svcTxt + ' Remove XBLOOM from OS Bluetooth Settings if paired there, close the xBloom phone app, and tap Pair xBloom again.'
+        };
+      }
+      return {
+        code: 'unknown',
+        message: rawMsg
+      };
+    }
+
     async function disconnectMachineSlot(){
       clearXBloomSimTimers();
       if (sessions.machine){
@@ -8089,6 +8342,8 @@
       }
       state.machineConnected = false;
       state.xbloomConnected = false;
+      state.xbloomConnecting = false;
+      state.xbloomConnectPhase = '';
       state.xbloomName = '';
       state.xbloomStage = 'idle';
       state.xbloomHandshakeOk = false;
@@ -8110,11 +8365,27 @@
     }
 
     async function writeXBloomRawChunked(sess, frameBytes){
-      const chunkMax = 180;
-      for (let off = 0; off < frameBytes.length; off += chunkMax){
-        const chunk = frameBytes.subarray(off, Math.min(frameBytes.length, off + chunkMax));
-        const chunkOk = await sess.gatt.write(sess.profile.serviceUuid, sess.profile.writeUuid, chunk, { withoutResponse:true });
+      const writeSvc = (sess && sess.profile && (sess.profile.writeServiceUuid || sess.profile.serviceUuid)) || UUID.XBLOOM_SVC;
+      const writeChr = sess && sess.profile && sess.profile.writeUuid;
+      if (!writeChr) return false;
+
+      /* Attempt full-frame write first when <= 180B (matches official Android app & xbloom-py when ATT MTU >= 64) */
+      if (frameBytes.length <= 180){
+        try {
+          const singleOk = await sess.gatt.write(writeSvc, writeChr, frameBytes, { withoutResponse:true });
+          if (singleOk) return true;
+        } catch(singleErr){
+          /* Fall back to 20-byte ATT MTU chunks below if adapter did not negotiate >23B MTU */
+          if (frameBytes.length <= 20) throw singleErr;
+        }
+      }
+
+      const mtuChunk = 20;
+      for (let off = 0; off < frameBytes.length; off += mtuChunk){
+        const chunk = frameBytes.subarray(off, Math.min(frameBytes.length, off + mtuChunk));
+        const chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, { withoutResponse:true });
         if (!chunkOk) return false;
+        if (off + mtuChunk < frameBytes.length) await waitMs(22);
       }
       return true;
     }
@@ -8194,31 +8465,109 @@
     }
 
     async function establishXBloomSession(transportDev){
-      const optionalServices = mergeOptionalServices([UUID.XBLOOM_SVC, UUID.XBLOOM_SHORT_SVC, UUID.BATTERY_SVC]);
+      const xbServices = XBLOOM_OPTIONAL_SERVICES.slice();
+      const devLabel = String((transportDev && transportDev.name) || (transportDev && transportDev.deviceId) || 'xBloom');
+      state.xbloomConnecting = true;
+      state.xbloomLastError = '';
+      state.xbloomLastErrorCode = '';
+      state.xbloomDiagServices = [];
+      pushXBloomDiag('1/4 Picker authorized "' + devLabel + '"');
+
+      const maxSetupAttempts = 3;
+      const attemptSettleMs = [0, 550, 1100];
+      let gatt = null;
+      let services = [];
+      let profile = null;
       let intentional = false;
-      const gatt = await getTransport().connectGatt(transportDev, function(){
-        if (intentional) return;
-        state.machineConnected = false;
-        state.xbloomConnected = false;
-        state.xbloomHandshakeOk = false;
-        state.xbloomRecipeArmed = false;
-        state.slots.machine.connected = false;
-        state.lastStatusText = 'xBloom disconnected.';
-        emit();
-      });
-      let services, profile;
-      try {
-        services = await gatt.discoverServices(optionalServices);
-        profile = Codecs.detectGattProfile(services, gatt.name || transportDev.name || 'xBloom', 'machine');
-        if (!profile || !profile.writeUuid){
-          throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom phone app first.');
+      let setupReady = false;
+      let lastSetupErr = null;
+
+      for (let attempt = 1; attempt <= maxSetupAttempts; attempt++){
+        if (attemptSettleMs[attempt - 1] > 0){
+          state.xbloomConnectPhase = 'Step 2/4: Retrying GATT link (' + attempt + '/' + maxSetupAttempts + ')...';
+          emit();
+          await waitMs(attemptSettleMs[attempt - 1]);
+        } else {
+          state.xbloomConnectPhase = 'Step 2/4: Opening GATT link to ' + devLabel + '...';
+          emit();
         }
-      } catch(setupErr){
-        intentional = true;
-        try { await gatt.disconnect(); } catch(e){}
-        throw setupErr;
+
+        intentional = false;
+        setupReady = false;
+        try {
+          gatt = await getTransport().connectGatt(transportDev, function(){
+            if (intentional || !setupReady) return;
+            state.machineConnected = false;
+            state.xbloomConnected = false;
+            state.xbloomConnecting = false;
+            state.xbloomConnectPhase = '';
+            state.xbloomHandshakeOk = false;
+            state.xbloomRecipeArmed = false;
+            state.slots.machine.connected = false;
+            state.lastStatusText = 'xBloom disconnected.';
+            pushXBloomDiag('GATT link disconnected by remote peripheral.');
+            emit();
+          });
+
+          state.xbloomConnectPhase = 'Step 3/4: Discovering xBloom GATT services (' + attempt + '/' + maxSetupAttempts + ')...';
+          pushXBloomDiag('2/4 GATT connected (attempt ' + attempt + '/' + maxSetupAttempts + ')');
+          emit();
+
+          services = await gatt.discoverServices(xbServices, { strictCandidates: true });
+          const diagSummary = (services || []).map(function(s){
+            const chs = Array.isArray(s.characteristics)
+              ? s.characteristics.map(function(c){ return shortBleUuid(c.uuid); }).join(',')
+              : '';
+            return shortBleUuid(s.uuid) + (chs ? ('[' + chs + ']') : '');
+          });
+          state.xbloomDiagServices = diagSummary;
+          pushXBloomDiag('3/4 Services: ' + (diagSummary.length ? diagSummary.join(' ; ') : 'none'));
+
+          profile = Codecs.detectGattProfile(services, gatt.name || transportDev.name || 'xBloom', 'machine');
+          if (!profile || !profile.writeUuid){
+            /* Broaden once to full coffee optional list in case custom bridge/proxy wrapped FFE1 */
+            const broadSvcs = await gatt.discoverServices(xbServices, { strictCandidates: false });
+            if (Array.isArray(broadSvcs) && broadSvcs.length > services.length){
+              services = broadSvcs;
+              profile = Codecs.detectGattProfile(services, gatt.name || transportDev.name || 'xBloom', 'machine');
+            }
+          }
+          if (!profile || !profile.writeUuid){
+            throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom phone app first.');
+          }
+
+          lastSetupErr = null;
+          break;
+        } catch(setupErr){
+          lastSetupErr = setupErr;
+          const errStr = (setupErr && setupErr.message) ? String(setupErr.message) : String(setupErr || '');
+          pushXBloomDiag('Attempt ' + attempt + ' failed: ' + errStr);
+          intentional = true;
+          if (gatt){
+            try { await gatt.disconnect(); } catch(e){}
+            gatt = null;
+          }
+          const isTransientDrop = /disconnected|networkerror|timed out|abort|busy|in progress|gatt/i.test(errStr) ||
+            (Array.isArray(services) && services.length === 0);
+          if (attempt >= maxSetupAttempts || !isTransientDrop){
+            break;
+          }
+        }
       }
 
+      if (!gatt || !profile || !profile.writeUuid){
+        state.xbloomConnecting = false;
+        state.xbloomConnectPhase = '';
+        const classified = classifyXBloomConnectError(lastSetupErr, devLabel, services);
+        state.xbloomLastErrorCode = classified.code;
+        state.xbloomLastError = classified.message;
+        state.lastStatusText = classified.message;
+        emit();
+        throw new Error(classified.message);
+      }
+
+      setupReady = true;
+      intentional = false;
       const echoWaiters = Object.create(null);
       const sessObj = {
         kind: 'xbloom',
@@ -8233,7 +8582,7 @@
       };
 
       const handleXBloomRx = function(u8, chrUuid, streamObj){
-        recordRxTelemetry(u8, profile.serviceUuid, chrUuid);
+        recordRxTelemetry(u8, profile.notifyServiceUuid || profile.serviceUuid, chrUuid);
         state.xbloomRxCount = (state.xbloomRxCount || 0) + 1;
         state.xbloomHandshakeOk = true;
         state.xbloomLastAckAt = Date.now();
@@ -8268,41 +8617,57 @@
         dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
       };
 
+      state.xbloomConnectPhase = 'Step 4/4: Enabling FFE2 notifications & 8100 handshake...';
+      emit();
+
+      const primaryNotifySvc = profile.notifyServiceUuid || profile.serviceUuid;
       if (profile.notifyUuid){
         const xbPrimaryStream = Codecs.streams.createCharacteristicStream('xbloom', {
           slot: 'machine',
           deviceName: gatt.name || transportDev.name,
-          serviceUuid: profile.serviceUuid,
+          serviceUuid: primaryNotifySvc,
           charUuid: profile.notifyUuid
         });
         try {
-          await gatt.startNotifications(profile.serviceUuid, profile.notifyUuid, function(u8){
+          await gatt.startNotifications(primaryNotifySvc, profile.notifyUuid, function(u8){
             handleXBloomRx(u8, profile.notifyUuid, xbPrimaryStream);
           });
           sessObj.notifyActive = true;
-        } catch(e){}
-      }
-      if (Array.isArray(profile.extraNotifyUuids)){
-        for (let xi = 0; xi < profile.extraNotifyUuids.length; xi++){
-          const xExtra = profile.extraNotifyUuids[xi];
-          const xbExtraStream = Codecs.streams.createCharacteristicStream('xbloom', {
-            slot: 'machine',
-            deviceName: gatt.name || transportDev.name,
-            serviceUuid: profile.serviceUuid,
-            charUuid: xExtra
-          });
-          try {
-            await gatt.startNotifications(profile.serviceUuid, xExtra, function(u8){
-              handleXBloomRx(u8, xExtra, xbExtraStream);
-            });
-            sessObj.notifyActive = true;
-          } catch(e){}
+        } catch(nErr){
+          pushXBloomDiag('Primary notify (' + shortBleUuid(profile.notifyUuid) + ') warn: ' + ((nErr && nErr.message) || nErr));
         }
+      }
+      const extraTargets = Array.isArray(profile.extraNotifyTargets) && profile.extraNotifyTargets.length
+        ? profile.extraNotifyTargets
+        : (Array.isArray(profile.extraNotifyUuids)
+          ? profile.extraNotifyUuids.map(function(cu){ return { serviceUuid: profile.serviceUuid, charUuid: cu }; })
+          : []);
+      for (let xi = 0; xi < extraTargets.length; xi++){
+        const xt = extraTargets[xi];
+        if (!xt || !xt.charUuid) continue;
+        if (xt.serviceUuid === primaryNotifySvc && xt.charUuid === profile.notifyUuid) continue;
+        const xbExtraStream = Codecs.streams.createCharacteristicStream('xbloom', {
+          slot: 'machine',
+          deviceName: gatt.name || transportDev.name,
+          serviceUuid: xt.serviceUuid || profile.serviceUuid,
+          charUuid: xt.charUuid
+        });
+        try {
+          await gatt.startNotifications(xt.serviceUuid || profile.serviceUuid, xt.charUuid, function(u8){
+            handleXBloomRx(u8, xt.charUuid, xbExtraStream);
+          });
+          sessObj.notifyActive = true;
+        } catch(e){}
       }
 
       sessions.machine = sessObj;
       state.machineConnected = true;
       state.xbloomConnected = true;
+      state.xbloomConnecting = false;
+      state.xbloomConnectPhase = '';
+      state.xbloomLastError = '';
+      state.xbloomLastErrorCode = '';
+      state.xbloomActiveGattLabel = shortBleUuid(profile.writeServiceUuid || profile.serviceUuid) + '/' + shortBleUuid(profile.writeUuid);
       state.kettleConnected = false;
       state.xbloomStage = 'idle';
       state.xbloomErrorText = '';
@@ -8315,12 +8680,15 @@
         try {
           await waitMs(280);
           const hsRes = await writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
-            timeoutMs: 1800,
+            timeoutMs: 2200,
             maxAttempts: 2,
             allowSilentAccept: true
           });
           if (hsRes && hsRes.echoed) state.xbloomHandshakeOk = true;
-        } catch(e){}
+          pushXBloomDiag('4/4 Ready: write=' + shortBleUuid(profile.writeUuid) + ', notify=' + (sessObj.notifyActive ? shortBleUuid(profile.notifyUuid) : 'off') + ', 8100=' + (state.xbloomHandshakeOk ? 'echoed' : 'sent'));
+        } catch(hsErr){
+          pushXBloomDiag('4/4 Handshake warn: ' + ((hsErr && hsErr.message) || hsErr));
+        }
       }
 
       state.lastStatusText = 'Connected to ' + state.xbloomName +
@@ -8333,22 +8701,83 @@
       const o = opts || {};
       const acceptAll = !!(o.acceptAll || o.acceptAllDevices || opts === 'any');
       if (sessions.machine) await disconnectMachineSlot();
-      const dev = await getTransport().requestDevice({
-        slot: 'machine',
-        acceptAll: acceptAll,
-        filters: acceptAll ? [] : dedupeDeviceFilters([
-          { services:[UUID.XBLOOM_SVC] },
-          { services:[UUID.XBLOOM_SHORT_SVC] },
-          { namePrefix:'XBLOOM' },
-          { namePrefix:'xBloom' },
-          { namePrefix:'XBloom' },
-          { namePrefix:'xbloom' },
-          { namePrefix:'TBDx' },
-          { namePrefix:'tbdx' }
-        ]),
-        optionalServices: mergeOptionalServices([UUID.XBLOOM_SVC, UUID.XBLOOM_SHORT_SVC, UUID.BATTERY_SVC])
-      });
+      state.xbloomConnecting = true;
+      state.xbloomConnectPhase = acceptAll
+        ? 'Step 1/4: Scanning all nearby Bluetooth devices...'
+        : 'Step 1/4: Opening Bluetooth chooser for xBloom...';
+      state.xbloomLastError = '';
+      state.xbloomLastErrorCode = '';
+      state.xbloomDiagLog = [];
+      pushXBloomDiag(acceptAll ? 'Opening unfiltered BLE chooser (Scan All)' : 'Opening xBloom BLE chooser');
+      emit();
+
+      let dev = null;
+      try {
+        dev = await getTransport().requestDevice({
+          slot: 'machine',
+          acceptAll: acceptAll,
+          strictOptionalServices: true,
+          filters: acceptAll ? [] : dedupeDeviceFilters([
+            { services:[UUID.XBLOOM_SVC] },
+            { services:[UUID.XBLOOM_SIG_E0FF_SVC] },
+            { services:[UUID.XBLOOM_SHORT_SVC] },
+            { services:[UUID.XBLOOM_OTA_SVC] },
+            { namePrefix:'XBLOOM' },
+            { namePrefix:'xBloom' },
+            { namePrefix:'XBloom' },
+            { namePrefix:'xbloom' },
+            { namePrefix:'TBDx' },
+            { namePrefix:'tbdx' },
+            { namePrefix:'J15' },
+            { namePrefix:'J20' }
+          ]),
+          optionalServices: XBLOOM_OPTIONAL_SERVICES
+        });
+      } catch(reqErr){
+        state.xbloomConnecting = false;
+        state.xbloomConnectPhase = '';
+        const classified = classifyXBloomConnectError(reqErr, '', []);
+        state.xbloomLastErrorCode = classified.code;
+        state.xbloomLastError = classified.message;
+        state.lastStatusText = classified.message;
+        pushXBloomDiag('Picker stopped: ' + ((reqErr && reqErr.message) || reqErr));
+        emit();
+        throw new Error(classified.message);
+      }
       return establishXBloomSession(dev);
+    }
+
+    async function reconnectXBloom(){
+      if (state.xbloomConnected && sessions.machine && sessions.machine.kind === 'xbloom'){
+        return snapshotState();
+      }
+      const transport = getTransport();
+      const savedXb = getRememberedDevices().filter(function(d){
+        return d && (d.brand === 'xbloom' || (d.slot === 'machine' && !/stagg|ekg|fellow/i.test(d.name || '')));
+      });
+      for (let i = 0; i < savedXb.length; i++){
+        if (typeof transport.reconnectKnownDevice === 'function'){
+          const dev = await transport.reconnectKnownDevice(savedXb[i]);
+          if (dev){
+            try { return await establishXBloomSession(dev); } catch(_){}
+          }
+        }
+      }
+      if (typeof transport.getKnownDevices === 'function'){
+        try {
+          const rawKnown = await transport.getKnownDevices();
+          for (let ki = 0; ki < rawKnown.length; ki++){
+            const kd = rawKnown[ki];
+            if (kd && /xbloom|tbdx|j15|j20/i.test(kd.name || '') && typeof transport.reconnectKnownDevice === 'function'){
+              const wrapped = await transport.reconnectKnownDevice({ deviceId: kd.id, name: kd.name || '' });
+              if (wrapped){
+                try { return await establishXBloomSession(wrapped); } catch(_){}
+              }
+            }
+          }
+        } catch(_){}
+      }
+      return connectXBloom();
     }
 
     async function disconnectXBloom(){
@@ -8860,7 +9289,7 @@
         const gatt = sess.gatt;
         let alive = typeof gatt.isConnected === 'function' ? !!gatt.isConnected() : true;
         let bat = slState.batteryPct != null ? slState.batteryPct : null;
-        if (alive && o.readBattery !== false && typeof gatt.read === 'function'){
+        if (alive && o.readBattery !== false && sess.kind !== 'xbloom' && typeof gatt.read === 'function'){
           try {
             const bVal = await gatt.read(UUID.BATTERY_SVC, UUID.BATTERY_LEVEL);
             if (bVal && bVal.length >= 1 && bVal[0] <= 100){
@@ -9557,6 +9986,7 @@
       simulateOmniRead: simulateOmniRead,
 
       connectXBloom: connectXBloom,
+      reconnectXBloom: reconnectXBloom,
       connectMachine: connectXBloom,
       disconnectXBloom: disconnectXBloom,
       disconnectMachine: disconnectMachineSlot,

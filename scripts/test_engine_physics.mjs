@@ -1551,6 +1551,51 @@ await checkAsync('Suite 8: Centralized R2 telemetry, non-reversal guards, CSV ro
   assert.equal(coalRes.frames.length, 2, 'Coalesced FFE2 notification splits into 2 decoded frames');
   assert.equal(coalRes.frames[1].cmd, 8001, 'Second coalesced frame is 8001 recipe ACK');
   assert.equal(coalRes.frames[1].stage, 'armed', '8001 recipe ACK transitions stage to armed');
+
+  /* Multi-Service GATT Profile Resolution & OTA Safety Gate */
+  const profCoexist = bCodecs.detectGattProfile([
+    {
+      uuid: bCodecs.UUID.XBLOOM_OTA_SVC,
+      characteristics: [
+        { uuid: '12a24d2e-fe14-488e-93d2-173cffe10000', properties: { writeWithoutResponse: true } },
+        { uuid: '12a24d2e-fe14-488e-93d2-173cffe20000', properties: { notify: true } }
+      ]
+    },
+    {
+      uuid: bCodecs.UUID.XBLOOM_SIG_E0FF_SVC,
+      characteristics: [
+        { uuid: bCodecs.UUID.XBLOOM_SHORT_WRITE, properties: { writeWithoutResponse: true } },
+        { uuid: bCodecs.UUID.XBLOOM_SHORT_NOTIFY, properties: { notify: true } }
+      ]
+    }
+  ], 'XBLOOM J20', 'machine');
+  assert.equal(profCoexist.family, 'xbloom', 'detectGattProfile resolves 16-bit 0xE0FF xBloom service');
+  assert.equal(profCoexist.writeServiceUuid, bCodecs.UUID.XBLOOM_SIG_E0FF_SVC, 'Never binds OTA service when 0xE0FF is present');
+
+  const profSplit = bCodecs.detectGattProfile([
+    {
+      uuid: bCodecs.UUID.XBLOOM_SPLIT_FFE5_SVC,
+      characteristics: [{ uuid: bCodecs.UUID.XBLOOM_SHORT_WRITE, properties: { writeWithoutResponse: true } }]
+    },
+    {
+      uuid: bCodecs.UUID.XBLOOM_SHORT_SVC,
+      characteristics: [{ uuid: bCodecs.UUID.XBLOOM_SHORT_NOTIFY, properties: { notify: true } }]
+    }
+  ], 'TBDx Original', 'machine');
+  assert.equal(profSplit.family, 'xbloom', 'detectGattProfile resolves split FFE5+FFE0 xBloom service');
+  assert.equal(profSplit.writeServiceUuid, bCodecs.UUID.XBLOOM_SPLIT_FFE5_SVC, 'Split writeServiceUuid === 0xFFE5');
+  assert.equal(profSplit.notifyServiceUuid, bCodecs.UUID.XBLOOM_SHORT_SVC, 'Split notifyServiceUuid === 0xFFE0');
+
+  const profOtaOnly = bCodecs.detectGattProfile([
+    {
+      uuid: bCodecs.UUID.XBLOOM_OTA_SVC,
+      characteristics: [
+        { uuid: '12a24d2e-fe14-488e-93d2-173cffe10000', properties: { writeWithoutResponse: true } },
+        { uuid: '12a24d2e-fe14-488e-93d2-173cffe20000', properties: { notify: true } }
+      ]
+    }
+  ], 'XBLOOM 889900', 'machine');
+  assert.equal(profOtaOnly, null, 'Safety gate: detectGattProfile never binds OTA service as command channel');
 });
 
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);

@@ -3870,7 +3870,11 @@
         xbloomStatusLine,
         xbOn
           ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap + (xbExtra.length ? (' \u00B7 ' + xbExtra.join(' \u00B7 ')) : ''))
-          : 'xBloom Studio / Original: Not Connected \u00B7 Close official xBloom app to pair'
+          : (cur.xbloomConnecting
+              ? ('xBloom Connecting: ' + (cur.xbloomConnectPhase || 'Opening Bluetooth chooser...'))
+              : (cur.xbloomLastError
+                  ? ('xBloom BLE Diagnostic: ' + cur.xbloomLastError)
+                  : 'xBloom Studio / Original: Not Connected \u00B7 Force-close xBloom phone app & do NOT pair in OS Settings'))
       );
       setClassIfChanged(xbloomSafetyChip, 'bt-lab-chip' + (labState.bleBench.xbloomPreGround ? ' is-active' : ''));
       xbloomSafetyChip.setAttribute('aria-pressed', String(!!labState.bleBench.xbloomPreGround));

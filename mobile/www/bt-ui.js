@@ -8005,7 +8005,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = '490291064701';
+    const stamped = 'c60500732104';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -32528,8 +32528,52 @@ if (typeof window !== 'undefined') {
     var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge' });
     var connDotEl = dom('span', { style: 'width:9px;height:9px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
     var connHeadlineEl = dom('strong', { style: 'font-size:0.84rem;color:#FFF6EC;white-space:normal;overflow-wrap:anywhere', text: 'xBloom Bluetooth: Not Connected' });
-    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.38;white-space:normal;overflow-wrap:anywhere', text: 'Close the official xBloom phone app first, then tap Pair xBloom.' });
+    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.42;white-space:normal;overflow-wrap:anywhere', text: 'Close the official xBloom phone app first, then tap Pair xBloom.' });
+    var connDiagBoxEl = dom('div', {
+      id: 'bt-xbloom-diag-box',
+      style: 'display:none;flex-direction:column;gap:5px;width:100%;max-width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;background:rgba(232,121,49,0.14);border:1px solid rgba(232,121,49,0.42);white-space:normal;overflow-wrap:anywhere'
+    });
+    var connDiagMsgEl = dom('span', {
+      id: 'bt-xbloom-diag-msg',
+      class: 'bt-num',
+      style: 'font-size:0.75rem;color:#FFEAD5;line-height:1.42;font-weight:700;white-space:normal;overflow-wrap:anywhere'
+    });
+    var connDiagTraceEl = dom('span', {
+      id: 'bt-xbloom-diag-trace',
+      class: 'bt-num',
+      style: 'display:none;font-size:0.72rem;color:#D8BEA6;line-height:1.36;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;overflow-wrap:anywhere'
+    });
+    var copyDiagBtnEl = dom('button', {
+      type: 'button',
+      id: 'bt-xbloom-copy-diag-btn',
+      class: 'bt-chip-v6 bt-chip-soft',
+      style: 'align-self:flex-start;min-height:34px;padding:0 10px;font-size:0.74rem',
+      onclick: function () {
+        var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+        var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
+        var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
+        var logTxt = [
+          'BeanTelligence xBloom BLE Diagnostics',
+          'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
+          'connected=' + !!stC.xbloomConnected + ' handshake=' + !!stC.xbloomHandshakeOk,
+          'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
+          'lastError=' + (stC.xbloomLastError || 'none'),
+          'services=' + ((stC.xbloomDiagServices && stC.xbloomDiagServices.length) ? stC.xbloomDiagServices.join(' | ') : 'none'),
+          'trace=' + ((stC.xbloomDiagLog && stC.xbloomDiagLog.length) ? stC.xbloomDiagLog.join(' -> ') : 'none')
+        ].join('\n');
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(logTxt).catch(function () {});
+        }
+        haptic('tick');
+        showToast('Copied xBloom BLE diagnostic log to clipboard.');
+      }
+    }, dom('span', { text: 'Copy BLE Log' }));
+    connDiagBoxEl.appendChild(connDiagMsgEl);
+    connDiagBoxEl.appendChild(connDiagTraceEl);
+    connDiagBoxEl.appendChild(copyDiagBtnEl);
+
     var pairBtnWrapEl = dom('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%' });
+    var knownXbName = '';
     var topSendBtnTxtEl = dom('span', { text: 'Push Recipe' });
     var topStartBtnTxtEl = dom('span', { text: 'Start Brew' });
     var sendBtnTxtEl = dom('span', { text: 'Push Recipe to xBloom' });
@@ -32551,8 +32595,14 @@ if (typeof window !== 'undefined') {
     function syncXBloomLiveStatus(stObj) {
       var bleRef = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
       var st = stObj || ((bleRef && typeof bleRef.getState === 'function') ? (bleRef.getState() || {}) : {});
+      var cap = (bleRef && typeof bleRef.capabilities === 'function') ? (bleRef.capabilities() || {}) : { supported: true };
       var hwConn = !!st.xbloomConnected;
       var conn = !!(hwConn || st.simulatorActive);
+      var connecting = !conn && !!(st.xbloomConnecting || (st.machine && st.machine.connecting));
+      var connectPhase = st.xbloomConnectPhase || (st.machine && st.machine.connectPhase) || '';
+      var lastErr = st.xbloomLastError || (st.machine && st.machine.lastError) || '';
+      var diagLog = Array.isArray(st.xbloomDiagLog) ? st.xbloomDiagLog : ((st.machine && Array.isArray(st.machine.diagLog)) ? st.machine.diagLog : []);
+      var diagSvcs = Array.isArray(st.xbloomDiagServices) ? st.xbloomDiagServices : ((st.machine && Array.isArray(st.machine.diagServices)) ? st.machine.diagServices : []);
       var stageRaw = String(st.xbloomStage || (st.machine && st.machine.stage) || 'idle').toLowerCase();
       var armed = !!(st.xbloomRecipeArmed || (st.machine && st.machine.recipeArmed) || stageRaw === 'armed');
       var hsOk = !!(st.xbloomHandshakeOk || (st.machine && st.machine.handshakeOk) || st.simulatorActive);
@@ -32580,18 +32630,52 @@ if (typeof window !== 'undefined') {
         if (st.xbloomWeightG != null && isFinite(+st.xbloomWeightG)) {
           metaBits.push('Scale ' + (+st.xbloomWeightG).toFixed(1) + ' g');
         }
+        if (st.xbloomActiveGattLabel) metaBits.push('GATT ' + st.xbloomActiveGattLabel);
+        else if (diagSvcs.length) metaBits.push(diagSvcs[0]);
         if (st.xbloomErrorText) metaBits.push(st.xbloomErrorText);
         connSubEl.textContent = metaBits.join(' \u00B7 ');
+        connDiagBoxEl.style.display = 'none';
+      } else if (connecting) {
+        liveBadgeEl.textContent = 'Connecting...';
+        liveBadgeEl.className = 'bt-badge-v62 is-warn';
+        liveBadgeEl.hidden = false;
+        liveBadgeEl.style.display = 'inline-flex';
+
+        connDotEl.style.background = '#3BC7F3';
+        connDotEl.style.boxShadow = '0 0 8px rgba(59,199,243,0.85)';
+        connHeadlineEl.textContent = 'Connecting to xBloom...';
+        connSubEl.textContent = connectPhase || 'Step 1/4: Select XBLOOM in your browser Bluetooth popup and click Pair.';
+        connDiagBoxEl.style.display = 'none';
       } else {
         liveBadgeEl.textContent = 'Not Paired';
         liveBadgeEl.className = 'bt-badge-v62';
         liveBadgeEl.hidden = false;
         liveBadgeEl.style.display = 'inline-flex';
 
-        connDotEl.style.background = '#D48A3B';
+        connDotEl.style.background = lastErr ? '#E14B7B' : '#D48A3B';
         connDotEl.style.boxShadow = 'none';
-        connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
-        connSubEl.textContent = 'Close the official xBloom phone app first so it releases Bluetooth, then tap Pair xBloom.';
+        if (cap && cap.isIOS && !cap.isBluefy) {
+          connHeadlineEl.textContent = 'xBloom Bluetooth: Open in Bluefy Required on iPhone/iPad';
+          connSubEl.textContent = 'Apple Safari hides Web Bluetooth on iOS. Tap "Open in Bluefy" below (free iOS BLE browser) or connect from Chrome/Edge on Windows, Mac, or Android.';
+        } else if (cap && cap.supported === false) {
+          connHeadlineEl.textContent = 'xBloom Bluetooth: WebBLE Unavailable in This Browser';
+          connSubEl.textContent = 'Open this page in Chrome, Edge, Brave, or Android Chrome over HTTPS (or Bluefy on iOS) for direct Bluetooth control.';
+        } else {
+          connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
+          connSubEl.textContent = '1) Force-close xBloom phone app (or toggle phone BT off 10s \u2014 xBloom allows 1 connection). 2) Do NOT pair in Windows/Android OS Settings (Remove/Forget XBLOOM there first) \u2014 pair ONLY via Pair xBloom below. 3) Wake machine (Studio: press knob; Original: hold back button 3s).';
+        }
+        if (lastErr) {
+          connDiagMsgEl.textContent = 'Last BLE Attempt: ' + lastErr;
+          if (diagLog.length) {
+            connDiagTraceEl.textContent = diagLog.slice(-4).join(' \u2192 ');
+            connDiagTraceEl.style.display = 'block';
+          } else {
+            connDiagTraceEl.style.display = 'none';
+          }
+          connDiagBoxEl.style.display = 'flex';
+        } else {
+          connDiagBoxEl.style.display = 'none';
+        }
       }
 
       topSendBtnTxtEl.textContent = armed ? 'Update Recipe' : 'Push Recipe';
@@ -32607,7 +32691,7 @@ if (typeof window !== 'undefined') {
       inFlightRowEl.style.display = isBusyOrArmed ? 'flex' : 'none';
       pauseResumeTxtEl.textContent = stageRaw === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
 
-      if (pairBtnWrapEl._syncConnButtons) pairBtnWrapEl._syncConnButtons(conn, hwConn);
+      if (pairBtnWrapEl._syncConnButtons) pairBtnWrapEl._syncConnButtons(conn, hwConn, cap, connecting);
     }
 
     function repaint() {
@@ -32765,7 +32849,11 @@ if (typeof window !== 'undefined') {
             var nm = (stAfter && stAfter.xbloomName) || 'xBloom';
             showToast('Connected to ' + nm + ' \u2014 ready to Push Recipe or Start Brew!');
           }).catch(function (err) {
-            showToast((err && err.message) ? err.message : 'Could not pair xBloom \u2014 close official xBloom app first.');
+            syncXBloomLiveStatus();
+            var shortErr = (err && err.message && err.message.length > 95)
+              ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
+              : ((err && err.message) ? err.message : 'Could not pair xBloom \u2014 close official xBloom app first.');
+            showToast(shortErr);
           });
         }
       }, ico('ble-wave', 14), dom('span', { text: 'Pair xBloom' }));
@@ -32783,7 +32871,11 @@ if (typeof window !== 'undefined') {
             syncXBloomLiveStatus(stAfter);
             showToast('Connected to ' + ((stAfter && stAfter.xbloomName) || 'xBloom') + '!');
           }).catch(function (err) {
-            if (err && err.message) showToast(err.message);
+            syncXBloomLiveStatus();
+            var shortScanErr = (err && err.message && err.message.length > 95)
+              ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
+              : ((err && err.message) ? err.message : 'Scan cancelled.');
+            showToast(shortScanErr);
           });
         }
       }, dom('span', { text: 'Scan All' }));
@@ -32846,18 +32938,80 @@ if (typeof window !== 'undefined') {
         }
       }, ico('play', 13), topStartBtnTxtEl);
 
+      var bluefyXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-bluefy-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        style: 'display:none',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.openInBluefy === 'function') {
+            ble.openInBluefy();
+          } else if (typeof window !== 'undefined' && window.location) {
+            window.location.href = 'bluefy://open?url=' + encodeURIComponent(window.location.href);
+          }
+        }
+      }, ico('ble-wave', 14), dom('span', { text: 'Open in Bluefy (iOS BLE)' }));
+
+      var reconnectXbTxtEl = dom('span', { text: 'Reconnect xBloom' });
+      var reconnectXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-reconnect-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'display:none',
+        title: 'Reconnect using your browser remembered Bluetooth permission without searching',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var fn = typeof ble.reconnectXBloom === 'function' ? ble.reconnectXBloom : ble.connectXBloom;
+          if (typeof fn !== 'function') return;
+          Promise.resolve(fn.call(ble)).then(function (stAfter) {
+            haptic('snap');
+            syncXBloomLiveStatus(stAfter);
+            showToast('Connected to ' + ((stAfter && stAfter.xbloomName) || 'xBloom') + '!');
+          }).catch(function (err) {
+            syncXBloomLiveStatus();
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, reconnectXbTxtEl);
+
+      pairBtnWrapEl.appendChild(bluefyXbBtn);
       pairBtnWrapEl.appendChild(pairXbBtn);
+      pairBtnWrapEl.appendChild(reconnectXbBtn);
       pairBtnWrapEl.appendChild(scanAllXbBtn);
       pairBtnWrapEl.appendChild(topPushXbBtn);
       pairBtnWrapEl.appendChild(topStartXbBtn);
       pairBtnWrapEl.appendChild(tareXbBtn);
       pairBtnWrapEl.appendChild(discXbBtn);
-      pairBtnWrapEl._syncConnButtons = function (isConn) {
+      pairBtnWrapEl._syncConnButtons = function (isConn, _hwConn, capObj, isConnecting) {
+        var iosNeedsBluefy = !!(capObj && capObj.isIOS && !capObj.isBluefy);
+        bluefyXbBtn.style.display = (!isConn && iosNeedsBluefy) ? 'inline-flex' : 'none';
         pairXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        pairXbBtn.disabled = !!isConnecting;
+        reconnectXbBtn.style.display = (!isConn && !!knownXbName) ? 'inline-flex' : 'none';
+        reconnectXbBtn.disabled = !!isConnecting;
+        if (knownXbName) reconnectXbTxtEl.textContent = 'Reconnect ' + knownXbName;
         scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        scanAllXbBtn.disabled = !!isConnecting;
         tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
         discXbBtn.style.display = isConn ? 'inline-flex' : 'none';
       };
+
+      var bleKnownProbe = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+      if (bleKnownProbe && typeof bleKnownProbe.getKnownDevices === 'function' && !knownXbName) {
+        Promise.resolve(bleKnownProbe.getKnownDevices()).then(function (kList) {
+          if (!Array.isArray(kList)) return;
+          for (var ki = 0; ki < kList.length; ki++) {
+            var kd = kList[ki];
+            if (kd && /xbloom|tbdx|j15|j20/i.test(kd.name || '')) {
+              knownXbName = kd.name;
+              syncXBloomLiveStatus();
+              break;
+            }
+          }
+        }).catch(function () {});
+      }
 
       card.appendChild(dom('div', {
         id: 'bt-xbloom-conn-bar',
@@ -32867,6 +33021,7 @@ if (typeof window !== 'undefined') {
           dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0;white-space:normal' }, connDotEl, connHeadlineEl),
           connSubEl
         ),
+        connDiagBoxEl,
         pairBtnWrapEl
       ));
       syncXBloomLiveStatus();
@@ -35721,7 +35876,11 @@ if (typeof window !== 'undefined') {
             syncStep4XbBar(stA);
             showToast('Connected to ' + ((stA && stA.xbloomName) || 'xBloom') + '!');
           }).catch(function (err) {
-            if (err && err.message) showToast(err.message);
+            syncXBloomLiveStatus();
+            var shortScanErr = (err && err.message && err.message.length > 95)
+              ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
+              : ((err && err.message) ? err.message : 'Scan cancelled.');
+            showToast(shortScanErr);
           });
         }
       }, ico('ble-wave', 13), dom('span', { text: 'Pair xBloom' }));
@@ -35780,7 +35939,11 @@ if (typeof window !== 'undefined') {
             }
             showToast('xBloom machine + brew timer started!');
           }).catch(function (err) {
-            if (err && err.message) showToast(err.message);
+            syncXBloomLiveStatus();
+            var shortScanErr = (err && err.message && err.message.length > 95)
+              ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
+              : ((err && err.message) ? err.message : 'Scan cancelled.');
+            showToast(shortScanErr);
           });
         }
       }, ico('play', 13), s4StartTxt);
@@ -35856,10 +36019,20 @@ if (typeof window !== 'undefined') {
           s4PauseTxt.textContent = stg === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
           s4PushTxt.textContent = armed ? 'Re-Push Recipe' : 'Push Recipe';
           s4StartTxt.textContent = (stg === 'grinding' || stg === 'pouring') ? 'Brewing...' : 'Start xBloom + Timer';
+        } else if (st.xbloomConnecting) {
+          s4ConnDot.style.background = '#3BC7F3';
+          s4ConnTxt.textContent = 'Connecting to xBloom...';
+          s4TelemTxt.textContent = st.xbloomConnectPhase || 'Select XBLOOM in browser Bluetooth popup...';
+          s4TelemTxt.style.display = 'block';
+          s4PairBtn.style.display = 'inline-flex';
+          s4PauseBtn.style.display = 'none';
+          s4StopBtn.style.display = 'none';
         } else {
-          s4ConnDot.style.background = '#D48A3B';
+          s4ConnDot.style.background = st.xbloomLastError ? '#E14B7B' : '#D48A3B';
           s4ConnTxt.textContent = 'xBloom Live Sync (' + modelLbl + rpmLbl + ') \u00B7 Not Connected';
-          s4TelemTxt.textContent = 'Close official xBloom phone app, then Pair or tap Start xBloom + Timer.';
+          s4TelemTxt.textContent = st.xbloomLastError
+            ? ('BLE: ' + st.xbloomLastError)
+            : 'Close xBloom phone app & remove XBLOOM from OS BT Settings if paired there, then Pair or tap Start xBloom + Timer.';
           s4TelemTxt.style.display = 'block';
           s4PairBtn.style.display = 'inline-flex';
           s4PauseBtn.style.display = 'none';
@@ -56463,7 +56636,11 @@ if (typeof window !== 'undefined') {
         xbloomStatusLine,
         xbOn
           ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap + (xbExtra.length ? (' \u00B7 ' + xbExtra.join(' \u00B7 ')) : ''))
-          : 'xBloom Studio / Original: Not Connected \u00B7 Close official xBloom app to pair'
+          : (cur.xbloomConnecting
+              ? ('xBloom Connecting: ' + (cur.xbloomConnectPhase || 'Opening Bluetooth chooser...'))
+              : (cur.xbloomLastError
+                  ? ('xBloom BLE Diagnostic: ' + cur.xbloomLastError)
+                  : 'xBloom Studio / Original: Not Connected \u00B7 Force-close xBloom phone app & do NOT pair in OS Settings'))
       );
       setClassIfChanged(xbloomSafetyChip, 'bt-lab-chip' + (labState.bleBench.xbloomPreGround ? ' is-active' : ''));
       xbloomSafetyChip.setAttribute('aria-pressed', String(!!labState.bleBench.xbloomPreGround));

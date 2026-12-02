@@ -365,10 +365,14 @@ export function getTier5Tests(ctx) {
         await selectStep2Gear(page, { brewer: /xBloom/i, grinder: 'xBloom Studio' });
         await advanceBrewStep(page, 3);
 
-        // Install hardware-accurate WebBluetooth xBloom Studio mock (FFE1 writeWithoutResponse ONLY + FFE2 fragmented notifications)
+        // Install hardware-accurate WebBluetooth xBloom Studio mock:
+        // - Phase A: force 3 GATT drops to verify persistent inline #bt-xbloom-diag-box
+        // - Phase B: drop Attempt 1 transiently, succeed on Attempt 2 with coexisting OTA + 0xE0FF services AND 20-byte ATT MTU limit!
         await evalFn(page, () => {
           window.__xbMockTxCmds = [];
           window.__xbMockCrcBad = 0;
+          window.__xbForceDropAll = true;
+          window.__xbGattConnectCalls = 0;
           const Codecs = window.BTBleCodecs;
           const makeNotify = (cmd, payload) => {
             const total = 12 + payload.length;
@@ -391,12 +395,26 @@ export function getTier5Tests(ctx) {
             const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
             notifyListeners.forEach((fn) => fn({ target: { value: dv } }));
           };
+          let rxReassembly = new Uint8Array(0);
           const ffe1Char = {
             uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
             properties: { read: false, write: true, writeWithoutResponse: false, notify: false, indicate: false },
             writeValueWithResponse: async () => { throw new Error('FFE1 rejects Write Request (must use writeValueWithoutResponse)'); },
             writeValueWithoutResponse: async (buf) => {
-              const u8 = Codecs.toU8(buf);
+              const part = Codecs.toU8(buf);
+              if (part.length > 20) {
+                throw new Error('InvalidModificationError: GATT Error: invalid attribute length (>20B ATT MTU)');
+              }
+              const merged = new Uint8Array(rxReassembly.length + part.length);
+              merged.set(rxReassembly, 0);
+              merged.set(part, rxReassembly.length);
+              rxReassembly = merged;
+              if (rxReassembly.length < 9) return;
+              const declaredLen = new DataView(rxReassembly.buffer, rxReassembly.byteOffset, rxReassembly.byteLength).getUint32(5, true);
+              if (rxReassembly.length < declaredLen) return;
+              const u8 = rxReassembly.slice(0, declaredLen);
+              rxReassembly = rxReassembly.slice(declaredLen);
+
               const crc = Codecs.checksums.crc16Kermit(u8.subarray(0, u8.length - 2));
               if (u8[u8.length - 2] !== crc[0] || u8[u8.length - 1] !== crc[1]) {
                 window.__xbMockCrcBad++;
@@ -431,8 +449,17 @@ export function getTier5Tests(ctx) {
             startNotifications: async () => ffe2Char,
             stopNotifications: async () => {}
           };
-          const svc = {
-            uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+          const otaTrapChar = {
+            uuid: '12a24d2e-fe14-488e-93d2-173cffe10000',
+            properties: { writeWithoutResponse: true },
+            writeValueWithoutResponse: async () => { throw new Error('FATAL: wrote brew command to OTA flasher characteristic!'); }
+          };
+          const otaSvc = {
+            uuid: '12a24d2e-fe14-488e-93d2-173cffe00000',
+            getCharacteristics: async () => [otaTrapChar]
+          };
+          const cmdSvc = {
+            uuid: '0000e0ff-0000-1000-8000-00805f9b34fb',
             getCharacteristics: async () => [ffe2Char, ffe1Char],
             getCharacteristic: async (cu) => String(cu).includes('ffe1') ? ffe1Char : ffe2Char
           };
@@ -443,11 +470,25 @@ export function getTier5Tests(ctx) {
             removeEventListener: () => {},
             gatt: {
               connected: true,
-              connect: async () => ({
-                connected: true,
-                getPrimaryServices: async () => [svc],
-                getPrimaryService: async () => svc
-              }),
+              connect: async () => {
+                window.__xbGattConnectCalls++;
+                return {
+                  connected: true,
+                  getPrimaryServices: async () => {
+                    if (window.__xbForceDropAll || window.__xbGattConnectCalls === 1) {
+                      throw new Error('NetworkError: GATT Server is disconnected.');
+                    }
+                    return [otaSvc, cmdSvc];
+                  },
+                  getPrimaryService: async (u) => {
+                    if (window.__xbForceDropAll || window.__xbGattConnectCalls === 1) {
+                      throw new Error('NetworkError: GATT Server is disconnected.');
+                    }
+                    if (String(u).includes('e0ff')) return cmdSvc;
+                    throw new Error('NotFoundError');
+                  }
+                };
+              },
               disconnect: () => {}
             }
           };
@@ -470,21 +511,39 @@ export function getTier5Tests(ctx) {
         await evalFn(page, () => document.getElementById('bt-xbloom-console')?.scrollIntoView({ block: 'start' }));
         await sleep(120);
         await assertZeroOverflow(page, 'T5-07-Step3-Unpaired');
-        await snapXb('xbloom_v801_step3_unpaired');
 
-        // 1. Pair xBloom -> verify handshake (8100) + fragmented RD_MachineInfo (FW V12.0D.500 + Tank OK)
+        // 0. Verify persistent inline diagnostic box when OS/phone drops all 3 GATT attempts
         await clickSelector(page, '#bt-xbloom-pair-ble-btn');
-        await sleep(550);
+        await sleep(2300);
+        const diagState = await evalFn(page, () => {
+          const box = document.getElementById('bt-xbloom-diag-box');
+          return {
+            visible: !!(box && getComputedStyle(box).display !== 'none'),
+            text: (box?.innerText || '').replace(/\s+/g, ' ').trim()
+          };
+        });
+        assert.equal(diagState.visible, true, `Expected #bt-xbloom-diag-box visible after GATT drop, got: ${JSON.stringify(diagState)}`);
+        assert.match(diagState.text, /OS Bluetooth Settings|Remove\/Forget|Copy BLE Log/i, `Expected actionable OS pairing fix in diag box: ${diagState.text}`);
+        await assertZeroOverflow(page, 'T5-07-Step3-DiagError');
+        await snapXb('xbloom_v802_diag_error_390');
+
+        // 1. Switch to realistic hardware mode (Attempt 1 drops transiently, Attempt 2 recovers automatically!)
+        await evalFn(page, () => {
+          window.__xbForceDropAll = false;
+          window.__xbGattConnectCalls = 0;
+        });
+        await clickSelector(page, '#bt-xbloom-pair-ble-btn');
+        await sleep(1400);
         const connTxt = await evalFn(page, () => document.getElementById('bt-xbloom-conn-bar')?.innerText || '');
-        assert.match(connTxt, /Connected:\s*XBLOOM 889900/i, `Expected Connected XBLOOM 889900, got: ${connTxt}`);
+        assert.match(connTxt, /Connected:\s*XBLOOM 889900/i, `Expected Connected XBLOOM 889900 after Attempt-2 recovery, got: ${connTxt}`);
         assert.match(connTxt, /Two-Way BLE Verified/i, `Expected Two-Way BLE Verified, got: ${connTxt}`);
         assert.match(connTxt, /V12\.0D\.500/i, `Expected fragmented FW V12.0D.500 decode, got: ${connTxt}`);
         assert.match(connTxt, /Tank OK/i, `Expected Tank OK, got: ${connTxt}`);
 
-        // 2. Push Recipe -> verify 4 load frames [8100, 8102, 8104, 8001] & Recipe Armed (never 8002)
+        // 2. Push Recipe -> verify 4 load frames [8100, 8102, 8104, 8001] (including 20B ATT MTU chunking!) & Recipe Armed (never 8002)
         await evalFn(page, () => { window.__xbMockTxCmds.length = 0; });
         await clickSelector(page, '#bt-xbloom-send-ble-btn');
-        await sleep(500);
+        await sleep(850);
         const pushCheck = await evalFn(page, () => ({
           tx: window.__xbMockTxCmds.slice(),
           crcBad: window.__xbMockCrcBad,
@@ -496,10 +555,7 @@ export function getTier5Tests(ctx) {
         await evalFn(page, () => document.getElementById('bt-xbloom-console')?.scrollIntoView({ block: 'start' }));
         await sleep(120);
         await assertZeroOverflow(page, 'T5-07-Step3-ArmedTop');
-        await snapXb('xbloom_v801_step3_armed_top');
-        await evalFn(page, () => document.getElementById('bt-xbloom-send-ble-btn')?.scrollIntoView({ block: 'center' }));
-        await sleep(120);
-        await snapXb('xbloom_v801_step3_armed_buttons');
+        await snapXb('xbloom_v802_connected_390');
 
         // 3. Start Brew -> sends 8002 EXECUTE directly (already armed!), transitions to Step 4 Live Timer
         await evalFn(page, () => { window.__xbMockTxCmds.length = 0; });
