@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
 <meta name="theme-color" id="metaThemeLight" content="#FAF6F0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" id="metaThemeDark" content="#140D09" media="(prefers-color-scheme: dark)">
-<meta name="bt-build" content="c60500732104">
+<meta name="bt-build" content="8321650a987d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -52998,17 +52998,21 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
             findInXbSvcs(function(c){ return canNotify(c) && (!writeHit || c.uuid !== writeHit.ch.uuid); }) ||
             findInXbSvcs(function(c){ return canNotify(c); });
 
-          /* 3. Collect auxiliary notify characteristics (e.g. FFE3) */
-          for (let si = 0; si < xbCandSvcs.length; si++){
-            const sv = xbCandSvcs[si];
-            for (let ci = 0; ci < sv.chars.length; ci++){
-              const ch = sv.chars[ci];
-              if (!canNotify(ch)) continue;
-              if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
-              if (/ffe2|ffe3|fff1|6e400003/.test(ch.uuid) || sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC){
-                extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
-                if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
-                  extraNotifyUuids.push(ch.uuid);
+          /* 3. Only collect fallback notify characteristics when FFE2 was not already matched
+           *    (real xBloom Studio exposes FFE3 alongside FFE2, and FFE3 hangs WebBLE startNotifications!) */
+          const hasFfe2Primary = !!(notifyHit && /ffe2/.test(notifyHit.ch.uuid));
+          if (!hasFfe2Primary){
+            for (let si = 0; si < xbCandSvcs.length; si++){
+              const sv = xbCandSvcs[si];
+              for (let ci = 0; ci < sv.chars.length; ci++){
+                const ch = sv.chars[ci];
+                if (!canNotify(ch) || /ffe3/.test(ch.uuid)) continue;
+                if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
+                if (/ffe2|fff1|6e400003/.test(ch.uuid)){
+                  extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
+                  if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
+                    extraNotifyUuids.push(ch.uuid);
+                  }
                 }
               }
             }
@@ -53763,9 +53767,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         } catch(err){
           if (timerId) clearTimeout(timerId);
           item.reject(err);
-          /* Never overlap a second GATT operation while a timed-out op is still pending in Chromium BLE */
+          /* Brief capped settle after a timed-out op — NEVER await unbounded or a hung WebBLE CCCD/Write Request wedges the queue forever */
           if (timedOut){
-            try { await opPromise; } catch(_){}
+            try { await Promise.race([opPromise.catch(function(){}), waitMs(220)]); } catch(_){}
           }
           inFlight--;
           lastCompletedAt = perfNow();
@@ -54229,7 +54233,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
             }
             if (typeof ch.startNotifications === 'function'){
               try {
-                await ch.startNotifications();
+                await withTimeout(ch.startNotifications(), 3200, 'startNotifications(' + normUuid(charUuid) + ')');
               } catch(startErr){
                 if (typeof ch.removeEventListener === 'function'){
                   try { ch.removeEventListener('characteristicvaluechanged', handler); } catch(_){}
@@ -54237,17 +54241,17 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
                 throw startErr;
               }
             } else if (props.indicate && typeof ch.startIndications === 'function'){
-              await ch.startIndications();
+              await withTimeout(ch.startIndications(), 3200, 'startIndications(' + normUuid(charUuid) + ')');
             }
             const stopFn = async function(stopRemote){
               try {
                 if (typeof ch.removeEventListener === 'function') ch.removeEventListener('characteristicvaluechanged', handler);
-                if (stopRemote !== false && typeof ch.stopNotifications === 'function') await ch.stopNotifications();
+                if (stopRemote !== false && typeof ch.stopNotifications === 'function') await withTimeout(ch.stopNotifications(), 1200, 'stopNotifications');
               } catch(e){}
             };
             activeNotifyCleanups.push(stopFn);
             return stopFn;
-          });
+          }, 3800);
         },
         read: function(serviceUuid, charUuid){
           return writeQueue.enqueue(async function(){
@@ -54260,6 +54264,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         write: function(serviceUuid, charUuid, bytes, opts){
           const u8 = toU8(bytes);
           const preferNoResp = !!(opts && opts.withoutResponse);
+          const onlyNoResp = !!(opts && opts.onlyWithoutResponse);
           return writeQueue.enqueue(async function(){
             const ch = await resolveChar(serviceUuid, charUuid);
             if (!ch) return false;
@@ -54268,7 +54273,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
             const hasWrite = !!props.write;
             const hasNoResp = !!props.writeWithoutResponse;
             let methodOrder;
-            if (hasExplicit){
+            if (onlyNoResp && typeof ch.writeValueWithoutResponse === 'function'){
+              methodOrder = ['writeValueWithoutResponse'];
+            } else if (hasExplicit){
               if (preferNoResp && hasNoResp){
                 methodOrder = hasWrite
                   ? ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue']
@@ -54296,7 +54303,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
               if (typeof ch[mName] === 'function'){
                 attempted++;
                 try {
-                  await ch[mName](u8);
+                  await withTimeout(ch[mName](u8), 2800, mName + '(' + normUuid(charUuid) + ')');
                   return true;
                 } catch(err){
                   lastErr = err;
@@ -54305,7 +54312,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
             }
             if (lastErr) throw lastErr;
             return attempted > 0;
-          });
+          }, 3600);
         },
         disconnect: async function(){
           writeQueue.clear();
@@ -57017,21 +57024,28 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       const writeChr = sess && sess.profile && sess.profile.writeUuid;
       if (!writeChr) return false;
 
-      /* Attempt full-frame write first when <= 180B (matches official Android app & xbloom-py when ATT MTU >= 64) */
+      /* xBloom FFE1 uses ATT 0x52 Write Command (writeValueWithoutResponse) ONLY — never fall through to ATT 0x12 Write Request on >20B MTU errors! */
       if (frameBytes.length <= 180){
         try {
-          const singleOk = await sess.gatt.write(writeSvc, writeChr, frameBytes, { withoutResponse:true });
+          const singleOk = await sess.gatt.write(writeSvc, writeChr, frameBytes, { withoutResponse:true, onlyWithoutResponse:true });
           if (singleOk) return true;
         } catch(singleErr){
-          /* Fall back to 20-byte ATT MTU chunks below if adapter did not negotiate >23B MTU */
-          if (frameBytes.length <= 20) throw singleErr;
+          if (frameBytes.length <= 20){
+            /* Adapter might only expose legacy writeValue() — try once with 2.8s cap */
+            return await sess.gatt.write(writeSvc, writeChr, frameBytes, { withoutResponse:true });
+          }
         }
       }
 
       const mtuChunk = 20;
       for (let off = 0; off < frameBytes.length; off += mtuChunk){
         const chunk = frameBytes.subarray(off, Math.min(frameBytes.length, off + mtuChunk));
-        const chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, { withoutResponse:true });
+        let chunkOk = false;
+        try {
+          chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, { withoutResponse:true, onlyWithoutResponse:true });
+        } catch(_){
+          chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, { withoutResponse:true });
+        }
         if (!chunkOk) return false;
         if (off + mtuChunk < frameBytes.length) await waitMs(22);
       }
@@ -57265,11 +57279,12 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
       };
 
-      state.xbloomConnectPhase = 'Step 4/4: Enabling FFE2 notifications & 8100 handshake...';
+      state.xbloomConnectPhase = 'Step 4/4: Subscribing FFE2 status notifications...';
+      pushXBloomDiag('4a/4 Subscribing FFE2 (' + shortBleUuid(profile.notifyUuid) + ')');
       emit();
 
       const primaryNotifySvc = profile.notifyServiceUuid || profile.serviceUuid;
-      if (profile.notifyUuid){
+      if (profile.notifyUuid && !/ffe3/.test(profile.notifyUuid)){
         const xbPrimaryStream = Codecs.streams.createCharacteristicStream('xbloom', {
           slot: 'machine',
           deviceName: gatt.name || transportDev.name,
@@ -57277,37 +57292,21 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
           charUuid: profile.notifyUuid
         });
         try {
-          await gatt.startNotifications(primaryNotifySvc, profile.notifyUuid, function(u8){
-            handleXBloomRx(u8, profile.notifyUuid, xbPrimaryStream);
-          });
+          await withTimeout(
+            gatt.startNotifications(primaryNotifySvc, profile.notifyUuid, function(u8){
+              handleXBloomRx(u8, profile.notifyUuid, xbPrimaryStream);
+            }),
+            3600,
+            'FFE2 startNotifications'
+          );
           sessObj.notifyActive = true;
+          pushXBloomDiag('4a/4 FFE2 notify active');
         } catch(nErr){
-          pushXBloomDiag('Primary notify (' + shortBleUuid(profile.notifyUuid) + ') warn: ' + ((nErr && nErr.message) || nErr));
+          pushXBloomDiag('4a/4 FFE2 notify skipped (' + ((nErr && nErr.message) || nErr) + ') — using paced writes');
         }
       }
-      const extraTargets = Array.isArray(profile.extraNotifyTargets) && profile.extraNotifyTargets.length
-        ? profile.extraNotifyTargets
-        : (Array.isArray(profile.extraNotifyUuids)
-          ? profile.extraNotifyUuids.map(function(cu){ return { serviceUuid: profile.serviceUuid, charUuid: cu }; })
-          : []);
-      for (let xi = 0; xi < extraTargets.length; xi++){
-        const xt = extraTargets[xi];
-        if (!xt || !xt.charUuid) continue;
-        if (xt.serviceUuid === primaryNotifySvc && xt.charUuid === profile.notifyUuid) continue;
-        const xbExtraStream = Codecs.streams.createCharacteristicStream('xbloom', {
-          slot: 'machine',
-          deviceName: gatt.name || transportDev.name,
-          serviceUuid: xt.serviceUuid || profile.serviceUuid,
-          charUuid: xt.charUuid
-        });
-        try {
-          await gatt.startNotifications(xt.serviceUuid || profile.serviceUuid, xt.charUuid, function(u8){
-            handleXBloomRx(u8, xt.charUuid, xbExtraStream);
-          });
-          sessObj.notifyActive = true;
-        } catch(e){}
-      }
 
+      /* Mark session CONNECTED & emit IMMEDIATELY before 8100 handshake so UI never freezes in Connecting... */
       sessions.machine = sessObj;
       state.machineConnected = true;
       state.xbloomConnected = true;
@@ -57321,21 +57320,28 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       state.xbloomErrorText = '';
       state.xbloomName = gatt.name || transportDev.name || 'xBloom Studio';
       state.slots.machine = { connected:true, deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName, batteryPct:null };
+      state.lastStatusText = 'Connected to ' + state.xbloomName + ' (sending 8100 handshake...)';
       rememberDevice({ slot:'machine', deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName });
+      emit();
 
-      /* Kickstart real app session (`8100 / 0x1FA4` handshake) so xBloom lights Connected & emits RD_MachineInfo (40521) */
+      /* Kickstart real app session (`8100 / 0x1FA4` handshake) with hard 4.2s cap so xBloom lights Connected & emits RD_MachineInfo (40521) */
       if (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
         try {
-          await waitMs(280);
-          const hsRes = await writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
-            timeoutMs: 2200,
-            maxAttempts: 2,
-            allowSilentAccept: true
-          });
+          await waitMs(220);
+          const hsRes = await withTimeout(
+            writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
+              timeoutMs: 1600,
+              maxAttempts: 2,
+              fallbackDelayMs: 320,
+              allowSilentAccept: true
+            }),
+            4200,
+            'xBloom 8100 handshake'
+          );
           if (hsRes && hsRes.echoed) state.xbloomHandshakeOk = true;
-          pushXBloomDiag('4/4 Ready: write=' + shortBleUuid(profile.writeUuid) + ', notify=' + (sessObj.notifyActive ? shortBleUuid(profile.notifyUuid) : 'off') + ', 8100=' + (state.xbloomHandshakeOk ? 'echoed' : 'sent'));
+          pushXBloomDiag('4b/4 Ready: write=' + shortBleUuid(profile.writeUuid) + ', notify=' + (sessObj.notifyActive ? shortBleUuid(profile.notifyUuid) : 'paced') + ', 8100=' + (state.xbloomHandshakeOk ? 'echoed' : 'sent'));
         } catch(hsErr){
-          pushXBloomDiag('4/4 Handshake warn: ' + ((hsErr && hsErr.message) || hsErr));
+          pushXBloomDiag('4b/4 Handshake warn: ' + ((hsErr && hsErr.message) || hsErr));
         }
       }
 
@@ -67359,7 +67365,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'c60500732104';
+    const stamped = '8321650a987d';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -91897,30 +91903,48 @@ if (typeof window !== 'undefined') {
       class: 'bt-num',
       style: 'display:none;font-size:0.72rem;color:#D8BEA6;line-height:1.36;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;overflow-wrap:anywhere'
     });
+    function copyXBloomDiagSnapshot() {
+      var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+      var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
+      var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
+      var logTxt = [
+        'BeanTelligence v8.0.3 xBloom BLE Diagnostics',
+        'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
+        'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
+        'handshake=' + !!stC.xbloomHandshakeOk + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none'),
+        'rxCount=' + (stC.xbloomRxCount || 0) + ' lastHex=' + (stC.lastRawHex || 'none'),
+        'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
+        'lastError=' + (stC.xbloomLastError || 'none'),
+        'services=' + ((stC.xbloomDiagServices && stC.xbloomDiagServices.length) ? stC.xbloomDiagServices.join(' | ') : 'none'),
+        'trace=' + ((stC.xbloomDiagLog && stC.xbloomDiagLog.length) ? stC.xbloomDiagLog.join(' -> ') : 'none')
+      ].join('\n');
+      var copiedOk = false;
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(logTxt).catch(function () {});
+        copiedOk = true;
+      }
+      if (!copiedOk && typeof document !== 'undefined') {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = logTxt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      haptic('tick');
+      showToast('Copied xBloom BLE log to clipboard.');
+    }
+
     var copyDiagBtnEl = dom('button', {
       type: 'button',
       id: 'bt-xbloom-copy-diag-btn',
       class: 'bt-chip-v6 bt-chip-soft',
       style: 'align-self:flex-start;min-height:34px;padding:0 10px;font-size:0.74rem',
-      onclick: function () {
-        var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-        var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
-        var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
-        var logTxt = [
-          'BeanTelligence xBloom BLE Diagnostics',
-          'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
-          'connected=' + !!stC.xbloomConnected + ' handshake=' + !!stC.xbloomHandshakeOk,
-          'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
-          'lastError=' + (stC.xbloomLastError || 'none'),
-          'services=' + ((stC.xbloomDiagServices && stC.xbloomDiagServices.length) ? stC.xbloomDiagServices.join(' | ') : 'none'),
-          'trace=' + ((stC.xbloomDiagLog && stC.xbloomDiagLog.length) ? stC.xbloomDiagLog.join(' -> ') : 'none')
-        ].join('\n');
-        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(logTxt).catch(function () {});
-        }
-        haptic('tick');
-        showToast('Copied xBloom BLE diagnostic log to clipboard.');
-      }
+      onclick: copyXBloomDiagSnapshot
     }, dom('span', { text: 'Copy BLE Log' }));
     connDiagBoxEl.appendChild(connDiagMsgEl);
     connDiagBoxEl.appendChild(connDiagTraceEl);
@@ -91999,7 +92023,14 @@ if (typeof window !== 'undefined') {
         connDotEl.style.boxShadow = '0 0 8px rgba(59,199,243,0.85)';
         connHeadlineEl.textContent = 'Connecting to xBloom...';
         connSubEl.textContent = connectPhase || 'Step 1/4: Select XBLOOM in your browser Bluetooth popup and click Pair.';
-        connDiagBoxEl.style.display = 'none';
+        if (diagLog.length) {
+          connDiagMsgEl.textContent = 'Live BLE Setup Trace:';
+          connDiagTraceEl.textContent = diagLog.slice(-5).join(' \u2192 ');
+          connDiagTraceEl.style.display = 'block';
+          connDiagBoxEl.style.display = 'flex';
+        } else {
+          connDiagBoxEl.style.display = 'none';
+        }
       } else {
         liveBadgeEl.textContent = 'Not Paired';
         liveBadgeEl.className = 'bt-badge-v62';
@@ -92252,6 +92283,7 @@ if (typeof window !== 'undefined') {
         }
       }, dom('span', { text: 'Tare Scale' }));
 
+      var discXbTxtEl = dom('span', { text: 'Disconnect' });
       var discXbBtn = dom('button', {
         type: 'button',
         id: 'bt-xbloom-disc-ble-btn',
@@ -92260,16 +92292,17 @@ if (typeof window !== 'undefined') {
           var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
           if (!ble) return;
           var curS = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-          var p = curS.xbloomConnected && typeof ble.disconnectXBloom === 'function'
+          var wasConnecting = !!curS.xbloomConnecting && !curS.xbloomConnected;
+          var p = (curS.xbloomConnected || curS.xbloomConnecting) && typeof ble.disconnectXBloom === 'function'
             ? ble.disconnectXBloom()
             : (curS.simulatorActive && typeof ble.stopSimulator === 'function' ? ble.stopSimulator() : Promise.resolve());
           Promise.resolve(p).then(function () {
             haptic('tick');
             syncXBloomLiveStatus();
-            showToast('Disconnected from xBloom.');
+            showToast(wasConnecting ? 'Cancelled xBloom BLE attempt.' : 'Disconnected from xBloom.');
           });
         }
-      }, dom('span', { text: 'Disconnect' }));
+      }, discXbTxtEl);
 
       var topPushXbBtn = dom('button', {
         type: 'button',
@@ -92330,6 +92363,15 @@ if (typeof window !== 'undefined') {
         }
       }, reconnectXbTxtEl);
 
+      var alwaysCopyLogBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-always-copy-log-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'display:none',
+        title: 'Copy live xBloom Bluetooth step & GATT UUID log to clipboard',
+        onclick: copyXBloomDiagSnapshot
+      }, dom('span', { text: 'Copy BLE Log' }));
+
       pairBtnWrapEl.appendChild(bluefyXbBtn);
       pairBtnWrapEl.appendChild(pairXbBtn);
       pairBtnWrapEl.appendChild(reconnectXbBtn);
@@ -92338,8 +92380,13 @@ if (typeof window !== 'undefined') {
       pairBtnWrapEl.appendChild(topStartXbBtn);
       pairBtnWrapEl.appendChild(tareXbBtn);
       pairBtnWrapEl.appendChild(discXbBtn);
+      pairBtnWrapEl.appendChild(alwaysCopyLogBtn);
       pairBtnWrapEl._syncConnButtons = function (isConn, _hwConn, capObj, isConnecting) {
         var iosNeedsBluefy = !!(capObj && capObj.isIOS && !capObj.isBluefy);
+        var bleS = (typeof window !== 'undefined' && window.BTBle && typeof window.BTBle.getState === 'function')
+          ? (window.BTBle.getState() || {})
+          : {};
+        var hasLog = Array.isArray(bleS.xbloomDiagLog) && bleS.xbloomDiagLog.length > 0;
         bluefyXbBtn.style.display = (!isConn && iosNeedsBluefy) ? 'inline-flex' : 'none';
         pairXbBtn.style.display = isConn ? 'none' : 'inline-flex';
         pairXbBtn.disabled = !!isConnecting;
@@ -92349,7 +92396,9 @@ if (typeof window !== 'undefined') {
         scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
         scanAllXbBtn.disabled = !!isConnecting;
         tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
-        discXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+        discXbBtn.style.display = (isConn || isConnecting) ? 'inline-flex' : 'none';
+        discXbTxtEl.textContent = isConnecting ? 'Cancel' : 'Disconnect';
+        alwaysCopyLogBtn.style.display = (isConn && hasLog) ? 'inline-flex' : 'none';
       };
 
       var bleKnownProbe = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;

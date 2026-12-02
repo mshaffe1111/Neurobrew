@@ -3225,17 +3225,21 @@
             findInXbSvcs(function(c){ return canNotify(c) && (!writeHit || c.uuid !== writeHit.ch.uuid); }) ||
             findInXbSvcs(function(c){ return canNotify(c); });
 
-          /* 3. Collect auxiliary notify characteristics (e.g. FFE3) */
-          for (let si = 0; si < xbCandSvcs.length; si++){
-            const sv = xbCandSvcs[si];
-            for (let ci = 0; ci < sv.chars.length; ci++){
-              const ch = sv.chars[ci];
-              if (!canNotify(ch)) continue;
-              if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
-              if (/ffe2|ffe3|fff1|6e400003/.test(ch.uuid) || sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC){
-                extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
-                if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
-                  extraNotifyUuids.push(ch.uuid);
+          /* 3. Only collect fallback notify characteristics when FFE2 was not already matched
+           *    (real xBloom Studio exposes FFE3 alongside FFE2, and FFE3 hangs WebBLE startNotifications!) */
+          const hasFfe2Primary = !!(notifyHit && /ffe2/.test(notifyHit.ch.uuid));
+          if (!hasFfe2Primary){
+            for (let si = 0; si < xbCandSvcs.length; si++){
+              const sv = xbCandSvcs[si];
+              for (let ci = 0; ci < sv.chars.length; ci++){
+                const ch = sv.chars[ci];
+                if (!canNotify(ch) || /ffe3/.test(ch.uuid)) continue;
+                if (notifyHit && sv.uuid === notifyHit.svc.uuid && ch.uuid === notifyHit.ch.uuid) continue;
+                if (/ffe2|fff1|6e400003/.test(ch.uuid)){
+                  extraNotifyTargets.push({ serviceUuid: sv.uuid, charUuid: ch.uuid });
+                  if (writeHit && sv.uuid === writeHit.svc.uuid && extraNotifyUuids.indexOf(ch.uuid) < 0){
+                    extraNotifyUuids.push(ch.uuid);
+                  }
                 }
               }
             }

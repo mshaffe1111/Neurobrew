@@ -4952,30 +4952,48 @@
       class: 'bt-num',
       style: 'display:none;font-size:0.72rem;color:#D8BEA6;line-height:1.36;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:normal;overflow-wrap:anywhere'
     });
+    function copyXBloomDiagSnapshot() {
+      var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+      var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
+      var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
+      var logTxt = [
+        'BeanTelligence v8.0.3 xBloom BLE Diagnostics',
+        'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
+        'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
+        'handshake=' + !!stC.xbloomHandshakeOk + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none'),
+        'rxCount=' + (stC.xbloomRxCount || 0) + ' lastHex=' + (stC.lastRawHex || 'none'),
+        'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
+        'lastError=' + (stC.xbloomLastError || 'none'),
+        'services=' + ((stC.xbloomDiagServices && stC.xbloomDiagServices.length) ? stC.xbloomDiagServices.join(' | ') : 'none'),
+        'trace=' + ((stC.xbloomDiagLog && stC.xbloomDiagLog.length) ? stC.xbloomDiagLog.join(' -> ') : 'none')
+      ].join('\n');
+      var copiedOk = false;
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(logTxt).catch(function () {});
+        copiedOk = true;
+      }
+      if (!copiedOk && typeof document !== 'undefined') {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = logTxt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      haptic('tick');
+      showToast('Copied xBloom BLE log to clipboard.');
+    }
+
     var copyDiagBtnEl = dom('button', {
       type: 'button',
       id: 'bt-xbloom-copy-diag-btn',
       class: 'bt-chip-v6 bt-chip-soft',
       style: 'align-self:flex-start;min-height:34px;padding:0 10px;font-size:0.74rem',
-      onclick: function () {
-        var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-        var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
-        var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
-        var logTxt = [
-          'BeanTelligence xBloom BLE Diagnostics',
-          'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
-          'connected=' + !!stC.xbloomConnected + ' handshake=' + !!stC.xbloomHandshakeOk,
-          'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
-          'lastError=' + (stC.xbloomLastError || 'none'),
-          'services=' + ((stC.xbloomDiagServices && stC.xbloomDiagServices.length) ? stC.xbloomDiagServices.join(' | ') : 'none'),
-          'trace=' + ((stC.xbloomDiagLog && stC.xbloomDiagLog.length) ? stC.xbloomDiagLog.join(' -> ') : 'none')
-        ].join('\n');
-        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(logTxt).catch(function () {});
-        }
-        haptic('tick');
-        showToast('Copied xBloom BLE diagnostic log to clipboard.');
-      }
+      onclick: copyXBloomDiagSnapshot
     }, dom('span', { text: 'Copy BLE Log' }));
     connDiagBoxEl.appendChild(connDiagMsgEl);
     connDiagBoxEl.appendChild(connDiagTraceEl);
@@ -5054,7 +5072,14 @@
         connDotEl.style.boxShadow = '0 0 8px rgba(59,199,243,0.85)';
         connHeadlineEl.textContent = 'Connecting to xBloom...';
         connSubEl.textContent = connectPhase || 'Step 1/4: Select XBLOOM in your browser Bluetooth popup and click Pair.';
-        connDiagBoxEl.style.display = 'none';
+        if (diagLog.length) {
+          connDiagMsgEl.textContent = 'Live BLE Setup Trace:';
+          connDiagTraceEl.textContent = diagLog.slice(-5).join(' \u2192 ');
+          connDiagTraceEl.style.display = 'block';
+          connDiagBoxEl.style.display = 'flex';
+        } else {
+          connDiagBoxEl.style.display = 'none';
+        }
       } else {
         liveBadgeEl.textContent = 'Not Paired';
         liveBadgeEl.className = 'bt-badge-v62';
@@ -5307,6 +5332,7 @@
         }
       }, dom('span', { text: 'Tare Scale' }));
 
+      var discXbTxtEl = dom('span', { text: 'Disconnect' });
       var discXbBtn = dom('button', {
         type: 'button',
         id: 'bt-xbloom-disc-ble-btn',
@@ -5315,16 +5341,17 @@
           var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
           if (!ble) return;
           var curS = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-          var p = curS.xbloomConnected && typeof ble.disconnectXBloom === 'function'
+          var wasConnecting = !!curS.xbloomConnecting && !curS.xbloomConnected;
+          var p = (curS.xbloomConnected || curS.xbloomConnecting) && typeof ble.disconnectXBloom === 'function'
             ? ble.disconnectXBloom()
             : (curS.simulatorActive && typeof ble.stopSimulator === 'function' ? ble.stopSimulator() : Promise.resolve());
           Promise.resolve(p).then(function () {
             haptic('tick');
             syncXBloomLiveStatus();
-            showToast('Disconnected from xBloom.');
+            showToast(wasConnecting ? 'Cancelled xBloom BLE attempt.' : 'Disconnected from xBloom.');
           });
         }
-      }, dom('span', { text: 'Disconnect' }));
+      }, discXbTxtEl);
 
       var topPushXbBtn = dom('button', {
         type: 'button',
@@ -5385,6 +5412,15 @@
         }
       }, reconnectXbTxtEl);
 
+      var alwaysCopyLogBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-always-copy-log-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'display:none',
+        title: 'Copy live xBloom Bluetooth step & GATT UUID log to clipboard',
+        onclick: copyXBloomDiagSnapshot
+      }, dom('span', { text: 'Copy BLE Log' }));
+
       pairBtnWrapEl.appendChild(bluefyXbBtn);
       pairBtnWrapEl.appendChild(pairXbBtn);
       pairBtnWrapEl.appendChild(reconnectXbBtn);
@@ -5393,8 +5429,13 @@
       pairBtnWrapEl.appendChild(topStartXbBtn);
       pairBtnWrapEl.appendChild(tareXbBtn);
       pairBtnWrapEl.appendChild(discXbBtn);
+      pairBtnWrapEl.appendChild(alwaysCopyLogBtn);
       pairBtnWrapEl._syncConnButtons = function (isConn, _hwConn, capObj, isConnecting) {
         var iosNeedsBluefy = !!(capObj && capObj.isIOS && !capObj.isBluefy);
+        var bleS = (typeof window !== 'undefined' && window.BTBle && typeof window.BTBle.getState === 'function')
+          ? (window.BTBle.getState() || {})
+          : {};
+        var hasLog = Array.isArray(bleS.xbloomDiagLog) && bleS.xbloomDiagLog.length > 0;
         bluefyXbBtn.style.display = (!isConn && iosNeedsBluefy) ? 'inline-flex' : 'none';
         pairXbBtn.style.display = isConn ? 'none' : 'inline-flex';
         pairXbBtn.disabled = !!isConnecting;
@@ -5404,7 +5445,9 @@
         scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
         scanAllXbBtn.disabled = !!isConnecting;
         tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
-        discXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+        discXbBtn.style.display = (isConn || isConnecting) ? 'inline-flex' : 'none';
+        discXbTxtEl.textContent = isConnecting ? 'Cancel' : 'Disconnect';
+        alwaysCopyLogBtn.style.display = (isConn && hasLog) ? 'inline-flex' : 'none';
       };
 
       var bleKnownProbe = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;

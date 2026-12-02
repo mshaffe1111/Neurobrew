@@ -449,6 +449,14 @@ export function getTier5Tests(ctx) {
             startNotifications: async () => ffe2Char,
             stopNotifications: async () => {}
           };
+          // Real xBloom Studio exposes auxiliary FFE3 whose CCCD hangs forever in Chromium WebBLE if subscribed!
+          const ffe3HungChar = {
+            uuid: '0000ffe3-0000-1000-8000-00805f9b34fb',
+            properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            startNotifications: () => new Promise(() => {})
+          };
           const otaTrapChar = {
             uuid: '12a24d2e-fe14-488e-93d2-173cffe10000',
             properties: { writeWithoutResponse: true },
@@ -460,8 +468,8 @@ export function getTier5Tests(ctx) {
           };
           const cmdSvc = {
             uuid: '0000e0ff-0000-1000-8000-00805f9b34fb',
-            getCharacteristics: async () => [ffe2Char, ffe1Char],
-            getCharacteristic: async (cu) => String(cu).includes('ffe1') ? ffe1Char : ffe2Char
+            getCharacteristics: async () => [ffe2Char, ffe1Char, ffe3HungChar],
+            getCharacteristic: async (cu) => String(cu).includes('ffe1') ? ffe1Char : (String(cu).includes('ffe3') ? ffe3HungChar : ffe2Char)
           };
           const mockDev = {
             id: 'xbloom-mock-hw-1',
