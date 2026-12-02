@@ -3314,14 +3314,64 @@
             Promise.resolve(b.sendXBloomRecipe(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
               if (res && res.ok) {
                 CK.haptic('celebrate');
-                notify('Sent recipe to xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+                notify('Pushed & armed recipe on xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+              } else {
+                notify((b.getState && b.getState().lastStatusText) || 'xBloom did not acknowledge recipe — check Standby screen.');
               }
             }).catch(function (err) {
               if (err && err.message) notify('xBloom send: ' + err.message);
             });
           }
         }
-      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Send Recipe to xBloom' })),
+      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Push Recipe' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-start-btn',
+        'data-ble-action': 'xbloom-start-brew',
+        class: 'bt-lab-btn is-sm is-primary',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          const isPg = !!labState.bleBench.xbloomPreGround;
+          const prof = buildActiveXBloomProfileFromApp(isPg);
+          const sendPg = !!(isPg || (prof && prof.preGround));
+          if (typeof b.startXBloomBrew === 'function') {
+            Promise.resolve(b.startXBloomBrew(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
+              if (res && res.ok) {
+                CK.haptic('celebrate');
+                notify('Started xBloom brew!');
+              } else {
+                notify((res && res.reason) || (b.getState && b.getState().lastStatusText) || 'xBloom could not start — check water & Standby screen.');
+              }
+            }).catch(function (err) {
+              if (err && err.message) notify('xBloom start: ' + err.message);
+            });
+          }
+        }
+      }, domH('span', { text: 'Start Brew' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-stop-btn',
+        'data-ble-action': 'xbloom-stop-brew',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.stopXBloomBrew === 'function') {
+            runBleAsync(b.stopXBloomBrew(), 'Stop xBloom');
+          }
+        }
+      }, 'Stop'),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-tare-btn',
+        'data-ble-action': 'xbloom-tare',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.tareXBloomScale === 'function') {
+            runBleAsync(b.tareXBloomScale(), 'Tare xBloom');
+          }
+        }
+      }, 'Tare'),
       domH('button', {
         type: 'button',
         id: idPfx + 'xbloom-disconnect-btn',
@@ -3337,7 +3387,7 @@
           }
           CK.haptic('tick');
         }
-      }, 'Disconnect xBloom')
+      }, 'Disconnect')
     );
 
     const machineCard = domH('div', {
@@ -3808,11 +3858,19 @@
 
       const rawStage = String(cur.xbloomStage || (cur.machine && cur.machine.stage) || 'idle');
       const stageCap = rawStage.charAt(0).toUpperCase() + rawStage.slice(1);
+      const xbExtra = [];
+      if (cur.xbloomHandshakeOk || cur.simulatorActive) xbExtra.push('BLE Verified');
+      if (cur.xbloomRecipeArmed) xbExtra.push('Recipe Armed');
+      if (cur.xbloomFwVersion) xbExtra.push('FW ' + cur.xbloomFwVersion);
+      if (cur.xbloomWaterOk === true) xbExtra.push('Tank OK');
+      else if (cur.xbloomWaterOk === false) xbExtra.push('Tank Low');
+      if (cur.xbloomWaterMl != null && Number.isFinite(+cur.xbloomWaterMl) && +cur.xbloomWaterMl > 0) xbExtra.push(Math.round(+cur.xbloomWaterMl) + ' mL');
+      if (cur.xbloomWeightG != null && Number.isFinite(+cur.xbloomWeightG)) xbExtra.push((+cur.xbloomWeightG).toFixed(1) + ' g');
       setTextIfChanged(
         xbloomStatusLine,
         xbOn
-          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap)
-          : 'xBloom Studio / Original: Standby \u00B7 Safety Gate Armed'
+          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap + (xbExtra.length ? (' \u00B7 ' + xbExtra.join(' \u00B7 ')) : ''))
+          : 'xBloom Studio / Original: Not Connected \u00B7 Close official xBloom app to pair'
       );
       setClassIfChanged(xbloomSafetyChip, 'bt-lab-chip' + (labState.bleBench.xbloomPreGround ? ' is-active' : ''));
       xbloomSafetyChip.setAttribute('aria-pressed', String(!!labState.bleBench.xbloomPreGround));

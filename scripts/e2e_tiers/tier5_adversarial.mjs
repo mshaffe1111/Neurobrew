@@ -354,6 +354,179 @@ export function getTier5Tests(ctx) {
         assert.match(step4SyncAfter.bodyTxt, expRegex, `Step 4 body did not match Step 3 Pour 1 temp (${expectedF}°F/${expectedC}°C)`);
         assertNoRuntimeErrors(page, 'T5-06');
       })
+    ),
+
+    makeCase('T5-07', 'F06,F16,F17,F23', 'Real-GATT xBloom FFE1/FFE2 Pair -> Handshake -> Push Recipe -> Start Brew -> Step 4 Live Timer', async (runner) =>
+      runner.withIsolatedPage(async (page) => {
+        await bootV8(page, mobileVp);
+        await openBrewFlow(page);
+        await fillStep1Beans(page, { name: 'xBloom Live GATT', roast: 'Light', process: 'Washed' });
+        await advanceBrewStep(page, 2);
+        await selectStep2Gear(page, { brewer: /xBloom/i, grinder: 'xBloom Studio' });
+        await advanceBrewStep(page, 3);
+
+        // Install hardware-accurate WebBluetooth xBloom Studio mock (FFE1 writeWithoutResponse ONLY + FFE2 fragmented notifications)
+        await evalFn(page, () => {
+          window.__xbMockTxCmds = [];
+          window.__xbMockCrcBad = 0;
+          const Codecs = window.BTBleCodecs;
+          const makeNotify = (cmd, payload) => {
+            const total = 12 + payload.length;
+            const head = new Uint8Array(10 + payload.length);
+            const dv = new DataView(head.buffer);
+            head[0] = 0x58; head[1] = 0x02; head[2] = 0x07;
+            dv.setUint16(3, cmd, true);
+            dv.setUint32(5, total, true);
+            head[9] = 0xC1;
+            head.set(payload, 10);
+            const crc = Codecs.checksums.crc16Kermit(head);
+            const out = new Uint8Array(total);
+            out.set(head, 0);
+            out[total - 2] = crc[0];
+            out[total - 1] = crc[1];
+            return out;
+          };
+          const notifyListeners = [];
+          const emitNotify = (u8) => {
+            const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+            notifyListeners.forEach((fn) => fn({ target: { value: dv } }));
+          };
+          const ffe1Char = {
+            uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+            properties: { read: false, write: true, writeWithoutResponse: false, notify: false, indicate: false },
+            writeValueWithResponse: async () => { throw new Error('FFE1 rejects Write Request (must use writeValueWithoutResponse)'); },
+            writeValueWithoutResponse: async (buf) => {
+              const u8 = Codecs.toU8(buf);
+              const crc = Codecs.checksums.crc16Kermit(u8.subarray(0, u8.length - 2));
+              if (u8[u8.length - 2] !== crc[0] || u8[u8.length - 1] !== crc[1]) {
+                window.__xbMockCrcBad++;
+                return;
+              }
+              const cmd = u8[3] | (u8[4] << 8);
+              window.__xbMockTxCmds.push(cmd);
+              setTimeout(() => {
+                emitNotify(makeNotify(cmd, new Uint8Array(16)));
+                if (cmd === 8100) {
+                  // Emit fragmented 4-chunk 75-byte RD_MachineInfo (40521)
+                  const infoPl = new Uint8Array(63);
+                  const enc = new TextEncoder();
+                  infoPl.set(enc.encode('XB889900'), 0);
+                  infoPl.set(enc.encode('Studio'), 13);
+                  infoPl.set(enc.encode('V12.0D.500'), 19);
+                  infoPl[33] = 1; // waterEnough = OK
+                  infoPl[37] = 72; // grindSizeCurrent = 42
+                  const infoFrame = makeNotify(40521, infoPl);
+                  for (let off = 0; off < infoFrame.length; off += 20) {
+                    emitNotify(infoFrame.subarray(off, Math.min(infoFrame.length, off + 20)));
+                  }
+                }
+              }, 20);
+            }
+          };
+          const ffe2Char = {
+            uuid: '0000ffe2-0000-1000-8000-00805f9b34fb',
+            properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+            addEventListener: (ev, fn) => { if (ev === 'characteristicvaluechanged') notifyListeners.push(fn); },
+            removeEventListener: () => {},
+            startNotifications: async () => ffe2Char,
+            stopNotifications: async () => {}
+          };
+          const svc = {
+            uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+            getCharacteristics: async () => [ffe2Char, ffe1Char],
+            getCharacteristic: async (cu) => String(cu).includes('ffe1') ? ffe1Char : ffe2Char
+          };
+          const mockDev = {
+            id: 'xbloom-mock-hw-1',
+            name: 'XBLOOM 889900',
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            gatt: {
+              connected: true,
+              connect: async () => ({
+                connected: true,
+                getPrimaryServices: async () => [svc],
+                getPrimaryService: async () => svc
+              }),
+              disconnect: () => {}
+            }
+          };
+          Object.defineProperty(navigator, 'bluetooth', {
+            configurable: true,
+            value: {
+              requestDevice: async () => mockDev,
+              getDevices: async () => [mockDev]
+            }
+          });
+        });
+
+        const snapXb = async (name) => {
+          if (!runner.opts?.screenshotsDir || runner.opts?.noScreenshots) return;
+          fs.mkdirSync(runner.opts.screenshotsDir, { recursive: true });
+          const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
+          fs.writeFileSync(path.join(runner.opts.screenshotsDir, `${name}.png`), Buffer.from(data, 'base64'));
+        };
+
+        await evalFn(page, () => document.getElementById('bt-xbloom-console')?.scrollIntoView({ block: 'start' }));
+        await sleep(120);
+        await assertZeroOverflow(page, 'T5-07-Step3-Unpaired');
+        await snapXb('xbloom_v801_step3_unpaired');
+
+        // 1. Pair xBloom -> verify handshake (8100) + fragmented RD_MachineInfo (FW V12.0D.500 + Tank OK)
+        await clickSelector(page, '#bt-xbloom-pair-ble-btn');
+        await sleep(550);
+        const connTxt = await evalFn(page, () => document.getElementById('bt-xbloom-conn-bar')?.innerText || '');
+        assert.match(connTxt, /Connected:\s*XBLOOM 889900/i, `Expected Connected XBLOOM 889900, got: ${connTxt}`);
+        assert.match(connTxt, /Two-Way BLE Verified/i, `Expected Two-Way BLE Verified, got: ${connTxt}`);
+        assert.match(connTxt, /V12\.0D\.500/i, `Expected fragmented FW V12.0D.500 decode, got: ${connTxt}`);
+        assert.match(connTxt, /Tank OK/i, `Expected Tank OK, got: ${connTxt}`);
+
+        // 2. Push Recipe -> verify 4 load frames [8100, 8102, 8104, 8001] & Recipe Armed (never 8002)
+        await evalFn(page, () => { window.__xbMockTxCmds.length = 0; });
+        await clickSelector(page, '#bt-xbloom-send-ble-btn');
+        await sleep(500);
+        const pushCheck = await evalFn(page, () => ({
+          tx: window.__xbMockTxCmds.slice(),
+          crcBad: window.__xbMockCrcBad,
+          barTxt: document.getElementById('bt-xbloom-conn-bar')?.innerText || ''
+        }));
+        assert.equal(pushCheck.crcBad, 0, 'Invalid CRC16-Kermit sent to FFE1');
+        assert.deepEqual(pushCheck.tx, [8100, 8102, 8104, 8001], `Expected [8100,8102,8104,8001] load sequence, got ${JSON.stringify(pushCheck.tx)}`);
+        assert.match(pushCheck.barTxt, /Recipe Armed/i, `Expected Recipe Armed status after push, got: ${pushCheck.barTxt}`);
+        await evalFn(page, () => document.getElementById('bt-xbloom-console')?.scrollIntoView({ block: 'start' }));
+        await sleep(120);
+        await assertZeroOverflow(page, 'T5-07-Step3-ArmedTop');
+        await snapXb('xbloom_v801_step3_armed_top');
+        await evalFn(page, () => document.getElementById('bt-xbloom-send-ble-btn')?.scrollIntoView({ block: 'center' }));
+        await sleep(120);
+        await snapXb('xbloom_v801_step3_armed_buttons');
+
+        // 3. Start Brew -> sends 8002 EXECUTE directly (already armed!), transitions to Step 4 Live Timer
+        await evalFn(page, () => { window.__xbMockTxCmds.length = 0; });
+        await clickSelector(page, '#bt-xbloom-start-ble-btn');
+        await sleep(1700);
+        await assertBrewStep(page, 4);
+        const startCheck = await evalFn(page, () => ({
+          tx: window.__xbMockTxCmds.slice(),
+          s4Txt: document.getElementById('bt-timer-xbloom-sync')?.innerText || ''
+        }));
+        assert.ok(startCheck.tx.includes(8002), `Expected 8002 EXECUTE command on Start, got ${JSON.stringify(startCheck.tx)}`);
+        assert.match(startCheck.s4Txt, /Connected:\s*XBLOOM 889900/i, `Step 4 missing Connected XBLOOM status: ${startCheck.s4Txt}`);
+        assert.match(startCheck.s4Txt, /Grinding|Pouring/i, `Step 4 missing Grinding/Pouring stage: ${startCheck.s4Txt}`);
+        await evalFn(page, () => document.getElementById('bt-timer-xbloom-sync')?.scrollIntoView({ block: 'center' }));
+        await sleep(120);
+        await snapXb('xbloom_v801_step4_brewing');
+
+        // 4. Pause & Stop on Step 4 -> sends 40518 (pause) & 40519 (stop)
+        await clickSelector(page, '#bt-timer-xbloom-pause-btn');
+        await sleep(250);
+        await clickSelector(page, '#bt-timer-xbloom-stop-btn');
+        await sleep(250);
+        const finalTx = await evalFn(page, () => window.__xbMockTxCmds.slice());
+        assert.ok(finalTx.includes(40518), `Expected 40518 PAUSE command, got ${JSON.stringify(finalTx)}`);
+        assert.ok(finalTx.includes(40519), `Expected 40519 STOP command, got ${JSON.stringify(finalTx)}`);
+        assertNoRuntimeErrors(page, 'T5-07');
+      })
     )
   ];
 }

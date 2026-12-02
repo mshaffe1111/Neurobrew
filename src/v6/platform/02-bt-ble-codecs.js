@@ -90,6 +90,7 @@
     XBLOOM_AUX:           '0000ffe3-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_SHORT_WRITE:   '0000ffe1-0000-1000-8000-00805f9b34fb',
     XBLOOM_SHORT_NOTIFY:  '0000ffe2-0000-1000-8000-00805f9b34fb',
+    XBLOOM_SHORT_AUX:     '0000ffe3-0000-1000-8000-00805f9b34fb',
 
     STAGG_EKG_SVC:        '00001820-0000-1000-8000-00805f9b34fb',
     STAGG_EKG_CHAR:       '00002a80-0000-1000-8000-00805f9b34fb',
@@ -375,6 +376,248 @@
     return out;
   }
 
+  /* ---------- Hardware-Verified xBloom Studio & Original Wire Protocol (FFE1 / FFE2) ----------
+   * Frame layout written to 0000ffe1-0000-1000-8000-00805f9b34fb (writeWithoutResponse):
+   *   58 | devId(0x01) | frameType(0x01|0x02) | cmd(u16le) | totalLen(u32le) | 0x01 | payload | crc16Kermit(u16le)
+   * Verified against live HCI captures & firmware V12.0D.500 (8100->8102->8104->8001/8004->8002).
+   * ------------------------------------------------------------------------------------------- */
+  const XBLOOM_CMD = {
+    HANDSHAKE:        8100,  /* 0x1FA4 — session wake / MTU ([185, 1]) */
+    BYPASS_DOSE:      8102,  /* 0x1FA6 — [0, 0, doseG] */
+    SET_CUP:          8104,  /* 0x1FA8 — [floatBits(cupMax), floatBits(cupMin)] */
+    RECIPE_GRIND:     8001,  /* 0x1F41 — recipe blob WITH grinder ON */
+    RECIPE_NO_GRIND:  8004,  /* 0x1F44 — recipe blob WITH grinder OFF (pre-ground / external) */
+    EXECUTE:          8002,  /* 0x1F42 — start armed recipe brew */
+    QUIT_GRINDER:     8012,  /* 0x1F4C — exit grinder screen -> home */
+    QUIT_BREWER:      8013,  /* 0x1F4D — exit brewer screen -> home */
+    QUIT_SCALE:       8014,  /* 0x1F4E — exit scale screen -> home */
+    QUIT_RECIPE:      8017,  /* 0x1F51 — exit armed recipe prompt -> home */
+    BACK_TO_HOME:     8022,  /* 0x1F56 — status query / standby home */
+    TARE:             8500,  /* 0x2134 — zero integrated scale */
+    BREW_PAUSE:       40518, /* 0x9E46 — pause full-process brew (or confirm awaiting_confirm 0x1E) */
+    BREW_STOP:        40519, /* 0x9E47 — stop / cancel full-process brew */
+    BREW_RESUME:      40524, /* 0x9E4C — resume paused full-process brew */
+    MODE_TYPE:        11511, /* 0x2CF7 — Type-2 mode switch (auto/pro) */
+    SLOT_RECIPE_SEND: 11510  /* 0x2CF6 — Type-2 EasyMode A/B/C slot write */
+  };
+
+  function f32Round(v){
+    const u8 = new Uint8Array(4);
+    const dv = new DataView(u8.buffer, u8.byteOffset, 4);
+    dv.setFloat32(0, +v || 0, true);
+    return dv.getFloat32(0, true);
+  }
+
+  function floatToUint32BitsLE(v){
+    const u8 = new Uint8Array(4);
+    const dv = new DataView(u8.buffer, u8.byteOffset, 4);
+    dv.setFloat32(0, +v || 0, true);
+    return dv.getUint32(0, true);
+  }
+
+  function encodeXBloomWireFrame(cmdCode, dataOrBytes, opts){
+    const o = opts || {};
+    const frameType = (o.frameType != null ? +o.frameType : 1) & 0xFF;
+    const deviceId = (o.deviceId != null ? +o.deviceId : 1) & 0xFF;
+    let dataBody;
+    if (dataOrBytes instanceof Uint8Array){
+      dataBody = dataOrBytes;
+    } else if (Array.isArray(dataOrBytes) && dataOrBytes.length > 0){
+      dataBody = new Uint8Array(dataOrBytes.length * 4);
+      const dv = new DataView(dataBody.buffer, dataBody.byteOffset, dataBody.byteLength);
+      for (let i = 0; i < dataOrBytes.length; i++){
+        dv.setUint32(i * 4, (dataOrBytes[i] >>> 0), true);
+      }
+    } else {
+      dataBody = new Uint8Array(0);
+    }
+    const totalLen = (12 + dataBody.length) >>> 0;
+    const body = new Uint8Array(10 + dataBody.length);
+    const hdv = new DataView(body.buffer, body.byteOffset, 10);
+    body[0] = 0x58;
+    body[1] = deviceId;
+    body[2] = frameType;
+    hdv.setUint16(3, cmdCode & 0xFFFF, true);
+    hdv.setUint32(5, totalLen, true);
+    body[9] = 0x01;
+    if (dataBody.length) body.set(dataBody, 10);
+    const crc = crc16Kermit(body);
+    const out = new Uint8Array(body.length + 2);
+    out.set(body, 0);
+    out[body.length] = crc[0];
+    out[body.length + 1] = crc[1];
+    return out;
+  }
+
+  function gateConsistentXBloomVolumes(srcVols, doseI){
+    let totalWater = 0;
+    for (let i = 0; i < srcVols.length; i++) totalWater += Math.max(0, +srcVols[i] || 0);
+    if (doseI <= 0 || totalWater <= 0 || !srcVols.length){
+      return { intVols: srcVols.map(function(v){ return Math.max(1, Math.round(+v || 0)); }), ratioX10: 160 };
+    }
+    const r0 = Math.round((totalWater / doseI) * 10);
+    const candidates = [r0, r0 + 1, r0 - 1, r0 + 2, r0 - 2];
+    let chosenR = null;
+    let targetTotal = null;
+    for (let ci = 0; ci < candidates.length; ci++){
+      const r = candidates[ci];
+      if (r <= 0 || r > 0xFF) continue;
+      const prod = f32Round(f32Round(f32Round(r) / f32Round(10.0)) * f32Round(doseI));
+      if (Math.trunc(prod) === Math.trunc(prod + 0.5)){
+        chosenR = r;
+        targetTotal = Math.trunc(prod);
+        break;
+      }
+    }
+    if (targetTotal === null){
+      chosenR = Math.max(1, Math.min(0xFF, r0));
+      targetTotal = Math.trunc(f32Round(f32Round(f32Round(chosenR) / f32Round(10.0)) * f32Round(doseI)));
+    }
+    const ideal = srcVols.map(function(v){ return (Math.max(0, +v || 0) * targetTotal) / totalWater; });
+    const intVols = ideal.map(function(x){ return Math.floor(x); });
+    let sumInt = 0;
+    for (let i = 0; i < intVols.length; i++) sumInt += intVols[i];
+    const deficit = targetTotal - sumInt;
+    if (deficit > 0){
+      const order = ideal.map(function(val, idx){ return { idx:idx, rem: val - intVols[idx] }; })
+        .sort(function(a, b){ return b.rem - a.rem; });
+      for (let di = 0; di < deficit && di < order.length; di++){
+        intVols[order[di].idx] += 1;
+      }
+    }
+    return { intVols: intVols, ratioX10: chosenR & 0xFF };
+  }
+
+  function encodeXBloomRecipeBlob(profile, opts){
+    const pr = profile || {};
+    const o = opts || {};
+    const preGround = !!(
+      o.preGround === true ||
+      pr.preGround === true ||
+      pr.grinderOn === false ||
+      pr.useExternalGrinder === true ||
+      pr.grindMode === 'preground' ||
+      pr.grindStep === 0 ||
+      pr.grindStep === 0xFE ||
+      (pr.grindStep == null && o.wholeBean !== true && pr.wholeBean !== true && pr.grinderOn !== true)
+    );
+    const isOriginal = pr.model === 'original' || pr.model === 'xbloom-original';
+    const maxGrindStep = isOriginal ? 30 : 80;
+    const vessel = String(pr.vessel || 'omni2').toLowerCase();
+    const rawDose = Math.round(+pr.doseG || +pr.dose || 15);
+    const doseI = vessel === 'xpod' ? 15 : Math.max(5, Math.min(25, rawDose));
+    const rawStep = pr.grindStep != null && pr.grindStep !== 0xFE ? +pr.grindStep : (isOriginal ? 18 : 45);
+    const grindWire = preGround ? 0xFE : (Math.max(1, Math.min(maxGrindStep, Math.round(rawStep))) & 0xFF);
+    const rawRpm = pr.grindRpm != null ? +pr.grindRpm : (pr.rpm != null ? +pr.rpm : 90);
+    const rpmWire = preGround
+      ? 0x00
+      : (isOriginal ? 90 : (Math.max(60, Math.min(120, Math.round((rawRpm || 80) / 10) * 10)) & 0xFF));
+    const shakeLocked = !!(pr.agitationLockedOff || vessel === 'third_party');
+
+    const fallbackTotalMl = Math.max(60, Math.round(doseI * (+pr.ratio || 16)));
+    const rawPours = (Array.isArray(pr.pours) && pr.pours.length >= 2)
+      ? pr.pours
+      : (Array.isArray(pr.pours) && pr.pours.length === 1)
+        ? [
+            { volumeMl: Math.max(15, Math.round((+pr.pours[0].volumeMl || fallbackTotalMl) * 0.25)), temp: pr.pours[0].temp != null ? pr.pours[0].temp : 93, pattern: 'spiral', agitation: !shakeLocked, pauseS: 30, flowRateMls: pr.pours[0].flowRateMls || 3.0 },
+            { volumeMl: Math.max(15, Math.round((+pr.pours[0].volumeMl || fallbackTotalMl) * 0.75)), temp: pr.pours[0].temp != null ? pr.pours[0].temp : 93, pattern: pr.pours[0].pattern || 'spiral', agitation: false, pauseS: +pr.pours[0].pauseS || 0, flowRateMls: pr.pours[0].flowRateMls || 3.0 }
+          ]
+        : [
+            { volumeMl: Math.round(fallbackTotalMl * 0.25), temp: 93, pattern: 'spiral', agitation: !shakeLocked, pauseS: 30, flowRateMls: 3.0 },
+            { volumeMl: fallbackTotalMl - Math.round(fallbackTotalMl * 0.25), temp: 93, pattern: 'spiral', agitation: false, pauseS: 0, flowRateMls: 3.0 }
+          ];
+
+    const srcVols = rawPours.map(function(p){ return Math.max(1, +p.volumeMl || +p.ml || +p.volume || 30); });
+    const gated = gateConsistentXBloomVolumes(srcVols, doseI);
+    const intVols = gated.intVols;
+    const ratioX10 = gated.ratioX10;
+
+    const parts = [];
+    let totalMl = 0;
+    for (let pi = 0; pi < rawPours.length; pi++){
+      const p = rawPours[pi] || {};
+      const vol = Math.max(1, intVols[pi] || 1);
+      totalMl += vol;
+      const tVal = p.temp != null ? p.temp : (p.temperature != null ? p.temperature : p.temp_c);
+      const tStr = String(tVal == null ? '' : tVal).trim().toUpperCase();
+      /* Wire temperature domain (spec.py): RT=20, BP=98, literal=40..95 */
+      const tWire = (tStr === 'RT' || tVal === 0 || tStr === '0' || (+tVal > 0 && +tVal <= 30))
+        ? 20
+        : (tStr === 'BP' || +tVal >= 95.5)
+          ? 98
+          : Math.max(40, Math.min(95, Math.round(+tVal || 93)));
+      /* Wire pattern domain (spec.py): 0=centered, 1=circular/ring, 2=spiral */
+      const patName = String(p.pattern != null ? p.pattern : 'spiral').toLowerCase();
+      const patWire = (patName === 'center' || patName === 'centered' || p.pattern === 0)
+        ? 0
+        : (patName === 'circular' || patName === 'ring' || patName === 'river' || p.pattern === 1)
+          ? 1
+          : 2;
+      /* Wire vibration flags: bit0=before, bit1=after (spiral+shake = 0x02) */
+      let vibWire = 0;
+      if (!shakeLocked){
+        if (p.agitation === 'before') vibWire = 1;
+        else if (p.agitation === 'both') vibWire = 3;
+        else if (p.agitation === true || p.agitation === 'after' || p.agitation === 2 || p.agitation === 1) vibWire = 2;
+      }
+      const pauseSec = Math.max(0, Math.min(59, Math.round(+(p.pauseS != null ? p.pauseS : p.pause) || 0)));
+      const negPause = (256 - pauseSec) & 0xFF;
+      const flowRaw = +(p.flowRateMls || p.flow_rate || p.flow || 3.0);
+      const flowWire = Math.max(30, Math.min(35, Math.round(flowRaw * 10))) & 0xFF;
+      const pourRpm = (pi === 0 && patWire !== 0) ? rpmWire : 0x00;
+
+      if (vol > 127){
+        const fullChunks = Math.floor(vol / 127);
+        const rem = vol % 127;
+        for (let ci = 0; ci < fullChunks; ci++){
+          parts.push(127, tWire, patWire, vibWire);
+        }
+        if (rem > 0){
+          parts.push(rem & 0xFF, tWire, patWire, vibWire);
+        }
+      } else {
+        parts.push(vol & 0xFF, tWire, patWire, vibWire);
+      }
+      parts.push(negPause, 0x00, pourRpm, flowWire);
+    }
+
+    const blob = new Uint8Array(1 + parts.length + 2);
+    blob[0] = parts.length & 0xFF;
+    for (let bi = 0; bi < parts.length; bi++) blob[1 + bi] = parts[bi] & 0xFF;
+    blob[1 + parts.length] = grindWire;
+    blob[2 + parts.length] = ratioX10;
+
+    return {
+      blob: blob,
+      doseG: doseI,
+      preGround: preGround,
+      grindByte: grindWire,
+      rpmByte: rpmWire,
+      ratioX10: ratioX10,
+      totalMl: totalMl,
+      vessel: vessel,
+      recipeCmd: preGround ? XBLOOM_CMD.RECIPE_NO_GRIND : XBLOOM_CMD.RECIPE_GRIND
+    };
+  }
+
+  function buildXBloomLoadFrames(profile, opts){
+    const meta = encodeXBloomRecipeBlob(profile, opts);
+    /* Cup weight range (spec.py CUP_WEIGHT_RANGE): Omni <=18g -> 110/90, xPod/Other/>18g -> 200/80 */
+    const useOmniCupRange = (meta.vessel === 'omni2' && meta.doseG <= 18);
+    const cupMax = useOmniCupRange ? 110.0 : 200.0;
+    const cupMin = useOmniCupRange ? 90.0 : 80.0;
+    const frames = [
+      { name: 'handshake',   code: XBLOOM_CMD.HANDSHAKE,   frame: encodeXBloomWireFrame(XBLOOM_CMD.HANDSHAKE, [185, 1]) },
+      { name: 'bypass_dose', code: XBLOOM_CMD.BYPASS_DOSE, frame: encodeXBloomWireFrame(XBLOOM_CMD.BYPASS_DOSE, [0, 0, meta.doseG]) },
+      { name: 'set_cup',     code: XBLOOM_CMD.SET_CUP,     frame: encodeXBloomWireFrame(XBLOOM_CMD.SET_CUP, [floatToUint32BitsLE(cupMax), floatToUint32BitsLE(cupMin)]) },
+      { name: 'recipe',      code: meta.recipeCmd,         frame: encodeXBloomWireFrame(meta.recipeCmd, meta.blob) }
+    ];
+    return {
+      frames: frames,
+      meta: meta
+    };
+  }
+
   const commands = {
     /* 1. Acaia */
     acaiaIdentify: function(){
@@ -595,8 +838,46 @@
       return pkt;
     },
 
-    /* 16. xBloom Original & Studio (with 0x41 vs 0x44/0xFE Hard Safety Gate) */
+    /* 16. xBloom Original & Studio (Legacy Summary + Hardware-Verified 58 01 01 FFE1 Wire Frames) */
+    XBLOOM_CMD: XBLOOM_CMD,
     encodeXBloomRecipePayload: encodeXBloomRecipePayload,
+    encodeXBloomWireFrame: encodeXBloomWireFrame,
+    encodeXBloomRecipeBlob: encodeXBloomRecipeBlob,
+    buildXBloomLoadFrames: buildXBloomLoadFrames,
+    xbloomHandshake: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.HANDSHAKE, [185, 1]);
+    },
+    xbloomStatusQuery: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BACK_TO_HOME);
+    },
+    xbloomExecute: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.EXECUTE);
+    },
+    xbloomStartConfirm: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_PAUSE);
+    },
+    xbloomPause: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_PAUSE);
+    },
+    xbloomResume: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_RESUME);
+    },
+    xbloomStop: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_STOP);
+    },
+    xbloomTare: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.TARE);
+    },
+    xbloomQuitRecipe: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_RECIPE);
+    },
+    xbloomQuitModule: function(modName){
+      const m = String(modName || '').toLowerCase();
+      if (m === 'grinder') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_GRINDER);
+      if (m === 'brewer') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_BREWER);
+      if (m === 'scale') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_SCALE);
+      return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_RECIPE);
+    },
 
     /* 17. Fellow Stagg EKG+ Kettle (Magic Init EF DD 0B ... 9A 6D + 8-Byte Seq Commands) */
     staggAuth: function(){
@@ -1752,6 +2033,37 @@
   }
 
   /* --- 16. xBloom Original (`0x58 0x42`) & Studio (`0x58 0x02 0x07` + CRC16-Kermit) Telemetry --- */
+  const XBLOOM_REFUSAL_BITS = [
+    [0x000040, 'no_water',           'Water tank is low — refill water tank first.'],
+    [0x000800, 'not_on_home_screen', 'Switch xBloom to its Home/Standby screen and retry.'],
+    [0x001000, 'not_on_home_screen', 'Switch xBloom to its Home/Standby screen and retry.'],
+    [0x100000, 'not_ready',          'xBloom is calibrating or waking up — return to Standby and retry.'],
+    [0x200000, 'restore_incomplete', 'xBloom is finishing startup — wait a moment and retry.'],
+    [0x400000, 'recipe_rejected',    'xBloom rejected recipe water/pour bounds — check dose & pours.'],
+    [0x800000, 'machine_busy',       'xBloom is busy with another action — wait or press Stop first.'],
+    [0x000100, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x000200, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x000400, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x004000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x010000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x020000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x040000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x080000, 'machine_busy',       'xBloom is busy — wait until current task finishes.']
+  ];
+
+  function decodeXBloomAsciiField(u8, start, end){
+    if (!u8 || u8.length < end) return null;
+    let out = '';
+    for (let i = start; i < end; i++){
+      const ch = u8[i];
+      if (ch === 0) break;
+      if (ch < 32 || ch >= 127) return null;
+      out += String.fromCharCode(ch);
+    }
+    const trimmed = out.trim();
+    return trimmed || null;
+  }
+
   function decodeXBloom(input){
     const b = toU8(input);
     if (b.length < 6 || b[0] !== 0x58) return null;
@@ -1783,8 +2095,9 @@
       };
     }
 
-    /* xBloom Studio real-hardware telemetry / ACK frame (`58 02 07 ...` / `58 01 ...` + CRC16-Kermit) */
+    /* xBloom Studio / Original real-hardware telemetry & echo frame (`58 02 07 ...` / `58 01 ...` + CRC16-Kermit) */
     if (b[1] === 0x02 || b[1] === 0x01){
+      if (b.length < 10) return null;
       const bodyEnd = b.length - 2;
       const kCrc = crc16Kermit(b.subarray(0, bodyEnd));
       const mCrc = crc16Modbus(b.subarray(0, bodyEnd));
@@ -1794,67 +2107,323 @@
                     (ck0 === mCrc[0] && ck1 === mCrc[1]);
       if (!crcOk) return null;
 
+      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const cmdCode = dv.getUint16(3, true);
+
       if (b[1] === 0x01){
         return {
           brand: 'xbloom',
           slot: 'machine',
           packetType: 'ack',
-          opcode: b[2],
+          cmd: cmdCode,
+          opcode: b[3],
           stage: 'active',
           checksumValid: true
         };
       }
 
-      const studioStageMap = {
-        0x00:'idle', 0x01:'idle', 0x1F:'armed', 0x23:'grinding',
-        0x33:'blooming', 0x3B:'pouring', 0x43:'pouring', 0x41:'done',
-        0x02:'grinding', 0x03:'pouring', 0x04:'draining', 0x05:'done'
-      };
-      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-      let c1Idx = -1;
-      for (let i = 3; i < bodyEnd; i++){
-        if (b[i] === 0xC1){ c1Idx = i; break; }
-      }
+      /* Standard 58 02 07 notification: header(9 B) + statusByte(index 9, usually 0xC1) + payload(10..bodyEnd-1) */
+      const hasStandardHeader = (b.length >= 12 && b[2] === 0x07);
+      const payload = hasStandardHeader ? b.subarray(10, bodyEnd) : new Uint8Array(0);
+      const payloadDv = payload.length ? new DataView(payload.buffer, payload.byteOffset, payload.byteLength) : null;
 
-      let stageCode = 0x01;
-      let tempC = null;
-      let weightG = null;
-      if (c1Idx >= 3){
-        stageCode = (c1Idx + 1 < bodyEnd) ? b[c1Idx + 1] : 0x01;
-        if (c1Idx + 6 <= bodyEnd){
-          const fExp = ((b[c1Idx + 5] & 0x7F) << 1) | (b[c1Idx + 4] >>> 7);
-          if (fExp >= 115 && fExp <= 142){
-            const fw = dv.getFloat32(c1Idx + 2, true);
-            if (Number.isFinite(fw) && Math.abs(fw) <= 5000) weightG = +(fw.toFixed(1));
+      /* Check 24-bit command refusal mask at payload[12..14] (big-endian, AppBleManager.processErrorMsg) */
+      let refusal = null;
+      let refusalCode = null;
+      let refusalMessage = null;
+      if (payload.length >= 16){
+        const rawErr = ((payload[12] << 16) | (payload[13] << 8) | payload[14]) >>> 0;
+        if (rawErr !== 0){
+          refusalCode = rawErr;
+          for (let ri = 0; ri < XBLOOM_REFUSAL_BITS.length; ri++){
+            if ((rawErr & XBLOOM_REFUSAL_BITS[ri][0]) !== 0){
+              refusal = XBLOOM_REFUSAL_BITS[ri][1];
+              refusalMessage = XBLOOM_REFUSAL_BITS[ri][2];
+              break;
+            }
+          }
+          if (!refusal){
+            refusal = 'machine_busy';
+            refusalMessage = 'xBloom is busy — wait until current task finishes.';
           }
         }
-        if (weightG === null && c1Idx + 4 <= bodyEnd){
-          const iw = dv.getInt16(c1Idx + 2, true);
-          if (Math.abs(iw) <= 30000) weightG = +(iw / 10).toFixed(1);
-        }
-      } else {
-        stageCode = bodyEnd > 4 ? b[4] : b[3];
-        if (bodyEnd > 5 && b[5] >= 20 && b[5] <= 105) tempC = b[5];
-        if (bodyEnd >= 8){
-          const iw2 = dv.getInt16(6, true);
-          if (Math.abs(iw2) <= 30000) weightG = +(iw2 / 10).toFixed(1);
-        }
       }
 
-      return {
+      const out = {
         brand: 'xbloom',
         slot: 'machine',
         variant: 'studio',
         packetType: 'telemetry',
-        opcode: b[2],
-        subType: b[3],
-        stage: studioStageMap[stageCode] || 'active',
-        tempC: tempC,
-        weightG: weightG !== null ? cleanZero(weightG) : null,
+        cmd: cmdCode,
+        opcode: b[3],
+        subType: b[4],
+        statusMarker: b[9],
+        stage: null,
+        tempC: null,
+        weightG: null,
+        waterMl: null,
+        pourIndex: null,
+        activity: null,
+        module: null,
+        waterEnough: null,
+        fwVersion: null,
+        serial: null,
+        hwModel: null,
+        grindSizeCurrent: null,
+        mode: null,
+        refusal: refusal,
+        refusalCode: refusalCode,
+        refusalMessage: refusalMessage,
+        takenOnResend: !!(refusalCode && ((refusalCode & 0x800000) !== 0 || (refusalCode & 0x200000) !== 0)),
         checksumValid: true
       };
+
+      /* Decode specific FFE2 command/notification codes (verified on firmware V12.0D.500) */
+      if ((cmdCode === 20501 || cmdCode === 10507) && payloadDv && payload.length >= 4){
+        const fw = payloadDv.getFloat32(0, true);
+        if (Number.isFinite(fw) && fw >= -50 && fw <= 2000){
+          out.weightG = cleanZero(+(Math.max(0, fw).toFixed(1)));
+        }
+        out.packetType = 'scale';
+        return out;
+      }
+      if (cmdCode === 40523 && payloadDv && payload.length >= 4){
+        const rawUl = payloadDv.getFloat32(0, true);
+        const ml = rawUl / 1000;
+        if (Number.isFinite(ml) && ml >= 0 && ml <= 2500){
+          out.waterMl = cleanZero(+(ml.toFixed(1)));
+        }
+        out.packetType = 'water';
+        return out;
+      }
+      if (cmdCode === 40510 && payloadDv && payload.length >= 4){
+        out.pourIndex = payloadDv.getUint32(0, true);
+        out.stage = 'pouring';
+        return out;
+      }
+      if (cmdCode === 8023 && payloadDv && payload.length >= 4){
+        const act = payloadDv.getUint32(0, true);
+        out.activity = act;
+        if (act === 1){ out.stage = 'idle'; out.module = 'home'; }
+        else if (act === 2){ out.module = 'grinder'; }
+        else if (act === 3){ out.module = 'brewer'; }
+        else if (act === 4 || act === 5){ out.module = 'scale'; }
+        else if (act === 65){ out.module = 'auto'; }
+        else if (act === 29){ out.stage = 'idle'; }
+        else if (act === 30 || act === 0x1F){ out.stage = 'armed'; }
+        else if (act === 31){ out.stage = 'paused'; }
+        else if (act === 34){ out.stage = 'grinding'; }
+        else if (act === 16 || act === 35){ out.stage = 'pouring'; }
+        else if (act === 36){ out.stage = 'done'; }
+        return out;
+      }
+      if (cmdCode === 40521 && payload.length >= 35){
+        out.packetType = 'machine_info';
+        out.serial = decodeXBloomAsciiField(payload, 0, 13);
+        out.hwModel = decodeXBloomAsciiField(payload, 13, 19);
+        const fwStr = decodeXBloomAsciiField(payload, 19, 29);
+        if (fwStr && /\d/.test(fwStr)) out.fwVersion = fwStr;
+        out.waterEnough = payload[33] !== 0;
+        if (payload.length >= 38 && payload[37] > 30) out.grindSizeCurrent = Math.max(1, payload[37] - 30);
+        if (payload.length >= 55){
+          const mHex = bytesToHex(payload.subarray(51, 55));
+          out.mode = (mHex === '91327856') ? 'auto' : 'pro';
+        }
+        return out;
+      }
+      if (cmdCode === 40522){
+        if (payload.length >= 1){
+          out.waterEnough = payload[0] !== 0;
+          if (!out.waterEnough){
+            out.stage = 'error';
+            out.refusal = 'no_water';
+            out.refusalMessage = 'xBloom water tank is low — refill water tank.';
+          }
+        } else {
+          out.waterEnough = false;
+          out.stage = 'error';
+          out.refusal = 'no_water';
+          out.refusalMessage = 'xBloom water tank is empty.';
+        }
+        return out;
+      }
+      if (cmdCode === 40517){
+        out.stage = 'error';
+        out.refusal = 'no_beans';
+        out.refusalMessage = 'xBloom hopper has no beans — add beans or choose Pre-Ground.';
+        return out;
+      }
+      if (cmdCode === 8204){
+        out.stage = 'error';
+        out.refusal = 'recipe_rejected';
+        out.refusalMessage = 'xBloom reported invalid dose/water ratio.';
+        return out;
+      }
+      if (cmdCode === 8009){ out.sleeping = true; out.stage = 'idle'; return out; }
+      if (cmdCode === 8011){ out.sleeping = false; return out; }
+      if (cmdCode === 9003 || cmdCode === 40506){ out.stage = 'grinding'; return out; }
+      if (cmdCode === 40507){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 9005 || cmdCode === 40511){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 40515 || cmdCode === 9009 || cmdCode === 9010){ out.stage = 'paused'; return out; }
+      if (cmdCode === 40516 || cmdCode === 9011){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 40512){ out.stage = 'done'; return out; }
+      if (cmdCode === 40513){ out.stage = 'idle'; return out; }
+      if (cmdCode === 9007){ out.tared = true; return out; }
+      if (cmdCode === 8001 || cmdCode === 8004){
+        out.packetType = 'ack';
+        if (!out.refusal) out.stage = 'armed';
+        return out;
+      }
+      if (cmdCode === 8002){
+        out.packetType = 'ack';
+        if (!out.refusal) out.stage = 'grinding';
+        return out;
+      }
+      if (cmdCode === 40519){
+        out.packetType = 'ack';
+        out.stage = 'idle';
+        return out;
+      }
+
+      /* Fallback compatibility for raw 0x57 status frames or custom test frames */
+      const studioStageMap = {
+        0x00:'idle', 0x01:'idle', 0x0C:'error', 0x0F:'error',
+        0x10:'pouring', 0x1D:'armed', 0x1E:'armed', 0x1F:'armed',
+        0x22:'grinding', 0x23:'grinding', 0x24:'done',
+        0x33:'blooming', 0x3B:'pouring', 0x43:'pouring', 0x41:'done',
+        0x02:'grinding', 0x03:'pouring', 0x04:'draining', 0x05:'done'
+      };
+      let c1Idx = -1;
+      for (let i = 3; i < bodyEnd; i++){
+        if (b[i] === 0xC1){ c1Idx = i; break; }
+      }
+      if (b[3] === 0x57 && c1Idx >= 3 && c1Idx + 1 < bodyEnd){
+        const stByte = b[c1Idx + 1];
+        out.stage = studioStageMap[stByte] || 'active';
+        if (stByte === 0x0C) out.refusalMessage = 'xBloom water tank is low.';
+        if (stByte === 0x0F) out.refusalMessage = 'xBloom is waiting for beans.';
+        return out;
+      }
+      if (!hasStandardHeader){
+        let stageCode = 0x01;
+        if (c1Idx >= 3){
+          stageCode = (c1Idx + 1 < bodyEnd) ? b[c1Idx + 1] : 0x01;
+          if (c1Idx + 6 <= bodyEnd){
+            const fExp = ((b[c1Idx + 5] & 0x7F) << 1) | (b[c1Idx + 4] >>> 7);
+            if (fExp >= 115 && fExp <= 142){
+              const fw = dv.getFloat32(c1Idx + 2, true);
+              if (Number.isFinite(fw) && Math.abs(fw) <= 5000) out.weightG = cleanZero(+(fw.toFixed(1)));
+            }
+          }
+          if (out.weightG === null && c1Idx + 4 <= bodyEnd){
+            const iw = dv.getInt16(c1Idx + 2, true);
+            if (Math.abs(iw) <= 30000) out.weightG = cleanZero(+(iw / 10).toFixed(1));
+          }
+        } else {
+          stageCode = bodyEnd > 4 ? b[4] : b[3];
+          if (bodyEnd > 5 && b[5] >= 20 && b[5] <= 105) out.tempC = b[5];
+          if (bodyEnd >= 8){
+            const iw2 = dv.getInt16(6, true);
+            if (Math.abs(iw2) <= 30000) out.weightG = cleanZero(+(iw2 / 10).toFixed(1));
+          }
+        }
+        out.opcode = b[2];
+        out.subType = b[3];
+        out.stage = studioStageMap[stageCode] || 'active';
+        return out;
+      }
+
+      out.packetType = 'ack';
+      return out;
     }
     return null;
+  }
+
+  /* MTU Multi-Frame Assembler for xBloom FFE2/FFE3 (`58 02 07` coalesced & split frames up to 1024 B) */
+  function createXBloomStreamParser(){
+    const ring = createMtuRingBuffer(1024);
+    function readDeclared5802Len(buf, off){
+      const rem = buf.length - off;
+      if (rem < 9) return -1;
+      if (buf[off] !== 0x58 || buf[off + 1] !== 0x02) return 0;
+      const dv = new DataView(buf.buffer, buf.byteOffset + off, rem);
+      const len = dv.getUint32(5, true);
+      if (len >= 12 && len <= 1024) return len;
+      return 0;
+    }
+    return {
+      reset: function(){ ring.clear(); },
+      length: function(){ return ring.length(); },
+      push: function(chunk){
+        const c = toU8(chunk);
+        if (!c.length) return [];
+        /* Fast path for legacy 0x58 0x42 or non-length-walkable standalone frames when ring is empty */
+        if (ring.length() === 0 && c[0] === 0x58 && c[1] === 0x42){
+          const direct = decodeXBloom(c);
+          return direct ? [direct] : [];
+        }
+        ring.append(c);
+        const results = [];
+        while (ring.length() > 0){
+          const cur = ring.peek();
+          let syncIdx = -1;
+          for (let i = 0; i < cur.length; i++){
+            if (cur[i] === 0x58){ syncIdx = i; break; }
+          }
+          if (syncIdx < 0){
+            ring.clear();
+            break;
+          }
+          if (syncIdx > 0){
+            ring.consume(syncIdx);
+            continue;
+          }
+          const head = ring.peek();
+          if (head.length < 2) break;
+          if (head[1] === 0x42){
+            if (head.length < 6) break;
+            const total42 = 4 + head[3] + 2;
+            if (head.length < total42) break;
+            const parsed42 = decodeXBloom(head.subarray(0, total42));
+            if (parsed42){
+              results.push(parsed42);
+              ring.consume(total42);
+            } else {
+              ring.consume(1);
+            }
+            continue;
+          }
+          if (head[1] === 0x02 || head[1] === 0x01){
+            if (head.length < 9) break;
+            const declDv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+            const declLen = declDv.getUint32(5, true);
+            if (declLen >= 12 && declLen <= 1024){
+              if (head.length < declLen) break;
+              const slice = head.subarray(0, declLen);
+              const parsed = decodeXBloom(slice);
+              if (parsed){
+                results.push(parsed);
+                ring.consume(declLen);
+              } else {
+                ring.consume(1);
+              }
+              continue;
+            }
+            /* Custom short test frame without u32 length header */
+            const fallbackParsed = decodeXBloom(head);
+            if (fallbackParsed){
+              results.push(fallbackParsed);
+              ring.clear();
+              break;
+            }
+            ring.consume(1);
+            continue;
+          }
+          ring.consume(1);
+        }
+        return results;
+      }
+    };
   }
 
   /* --- 17. Fellow Stagg EKG+ Kettle (`0x1820` / `0x2A80` / `2291c4b5-...` Live Temp, Target, Hold & Power) --- */
@@ -2552,11 +3121,24 @@
     if (slot === 'machine' || slot === 'kettle'){
       if (slot !== 'kettle' && (svcMap[UUID.XBLOOM_SVC] || (svcMap[UUID.XBLOOM_SHORT_SVC] && /xbloom|tbdx/i.test(name)))){
         const xs = svcMap[UUID.XBLOOM_SVC] || svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw = findChar(xs.uuid, UUID.XBLOOM_WRITE) || findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) || xs.chars[0];
-        const xn = findChar(xs.uuid, UUID.XBLOOM_NOTIFY) || findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY);
-        const xAux = findChar(xs.uuid, UUID.XBLOOM_AUX);
-        const xExtra = (xAux && (!xn || xAux.uuid !== xn.uuid) && canNotify(xAux)) ? [xAux.uuid] : [];
-        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:xn ? xn.uuid : (xAux ? xAux.uuid : null), extraNotifyUuids:xExtra, writeUuid:xw.uuid };
+        const xw = findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) ||
+                   findChar(xs.uuid, UUID.XBLOOM_WRITE) ||
+                   xs.chars.find(function(c){ return canWrite(c) && /ffe1/.test(c.uuid); }) ||
+                   xs.chars.find(canWrite) ||
+                   xs.chars[0];
+        const xn = findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY) ||
+                   findChar(xs.uuid, UUID.XBLOOM_NOTIFY) ||
+                   xs.chars.find(function(c){ return canNotify(c) && /ffe2/.test(c.uuid); });
+        const xAuxShort = findChar(xs.uuid, UUID.XBLOOM_SHORT_AUX);
+        const xAuxLong = findChar(xs.uuid, UUID.XBLOOM_AUX);
+        const xExtra = [];
+        [xAuxShort, xAuxLong].forEach(function(xc){
+          if (xc && (!xn || xc.uuid !== xn.uuid) && canNotify(xc) && xExtra.indexOf(xc.uuid) < 0){
+            xExtra.push(xc.uuid);
+          }
+        });
+        const primaryNotify = xn ? xn.uuid : (xExtra.length ? xExtra.shift() : null);
+        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:primaryNotify, extraNotifyUuids:xExtra, writeUuid:xw.uuid };
       }
       if (svcMap[UUID.STAGG_EKG_SVC] && (/stagg|ekg|fellow/i.test(name) || slot === 'kettle')){
         const pickedK = pickNotifyAndWrite(
@@ -2828,6 +3410,7 @@
     const timemoreOspStream = createTimemoreOspStreamParser();
     const variaStream = createVariaStreamParser();
     const bookooStream = createBookooStreamParser();
+    const xbloomStream = createXBloomStreamParser();
     const asciiStream = createAsciiStreamParser();
     let promoted = false;
 
@@ -2928,8 +3511,7 @@
         return bp ? [bp] : [];
       }
       if (fam === 'xbloom'){
-        const xb = decodeXBloom(u8);
-        return xb ? [xb] : [];
+        return xbloomStream.push(u8);
       }
       if (fam === 'stagg_ekg_plus'){
         const st = decodeStaggKettle(u8);
@@ -2952,6 +3534,7 @@
         timemoreOspStream.reset();
         variaStream.reset();
         bookooStream.reset();
+        xbloomStream.reset();
         asciiStream.reset();
       },
       push: function(chunk){
@@ -3015,7 +3598,7 @@
     { id:'bookoo_pressure', slot:'pressure',      name:'Bookoo Espresso Monitor (EM)',          tier:'verified_gatt', protocol:'0x0FFF / 0x0FFE bar + XOR' },
     { id:'difluid_r2',      slot:'refractometer', name:'DiFluid R2 Extract Refractometer',      tier:'verified_gatt', protocol:'0x00FF %TDS / nD20 / tempC' },
     { id:'difluid_omni',    slot:'omni',          name:'DiFluid Omni Roast & PSD Analyzer',     tier:'verified_gatt', protocol:'0x00FC Agtron + D10/50/90 + Bins' },
-    { id:'xbloom',          slot:'machine',       name:'xBloom Studio & Original',              tier:'experimental_ble', protocol:'0xFFE0 0x58 0x42 CRC16 (0x41/0x44 Gate)' },
+    { id:'xbloom',          slot:'machine',       name:'xBloom Studio & Original',              tier:'verified_gatt', protocol:'0xE0FF FFE1/FFE2 0x58 0x01 CRC16-Kermit (8100/8001/8004/8002)' },
     { id:'stagg_ekg_plus',  slot:'machine',       name:'Fellow Stagg EKG+ (Classic BLE)',       tier:'experimental_ble', protocol:'0x1820 Live Temp & Hold' }
   ];
 
@@ -3081,6 +3664,7 @@
     createTimemoreOspStreamParser: createTimemoreOspStreamParser,
     createVariaStreamParser: createVariaStreamParser,
     createBookooStreamParser: createBookooStreamParser,
+    createXBloomStreamParser: createXBloomStreamParser,
     createAsciiStreamParser: createAsciiStreamParser,
     createCharacteristicStream: createCharacteristicStream
   };

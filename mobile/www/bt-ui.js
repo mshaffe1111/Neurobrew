@@ -8005,7 +8005,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'e6215fd210e5';
+    const stamped = '490291064701';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -32525,28 +32525,89 @@ if (typeof window !== 'undefined') {
     var sh = (typeof getShell === 'function') ? getShell() : ((typeof window !== 'undefined' && window.BTShell) ? window.BTShell : null);
     var inn = (typeof window !== 'undefined' && window.BTInnovate) ? window.BTInnovate : null;
     var card = dom('section', { class: 'bt-card-v6 bt-espresso-plaque bt-xbloom-cockpit-card', id: 'bt-xbloom-console' });
-    var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge', hidden: true });
-    var sendBtnTxtEl = dom('span', { text: 'Beam to xBloom' });
+    var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge' });
+    var connDotEl = dom('span', { style: 'width:9px;height:9px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
+    var connHeadlineEl = dom('strong', { style: 'font-size:0.84rem;color:#FFF6EC;white-space:normal;overflow-wrap:anywhere', text: 'xBloom Bluetooth: Not Connected' });
+    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.38;white-space:normal;overflow-wrap:anywhere', text: 'Close the official xBloom phone app first, then tap Pair xBloom.' });
+    var pairBtnWrapEl = dom('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%' });
+    var topSendBtnTxtEl = dom('span', { text: 'Push Recipe' });
+    var topStartBtnTxtEl = dom('span', { text: 'Start Brew' });
+    var sendBtnTxtEl = dom('span', { text: 'Push Recipe to xBloom' });
+    var startBtnTxtEl = dom('span', { text: 'Start xBloom Brew' });
+    var inFlightRowEl = dom('div', { style: 'display:none;align-items:center;gap:8px;flex-wrap:wrap;width:100%;justify-content:flex-start;margin-top:4px;white-space:normal' });
+    var pauseResumeTxtEl = dom('span', { text: 'Pause xBloom' });
+
+    function formatXBloomStageLabel(rawStage, armed) {
+      var s = String(rawStage || 'idle').toLowerCase();
+      if (s === 'armed' || (armed && s === 'idle')) return 'Recipe Armed';
+      if (s === 'grinding') return 'Grinding';
+      if (s === 'pouring' || s === 'blooming') return 'Pouring';
+      if (s === 'paused') return 'Paused';
+      if (s === 'done') return 'Brew Ready';
+      if (s === 'error') return 'Check Machine';
+      return 'Idle / Ready';
+    }
 
     function syncXBloomLiveStatus(stObj) {
       var bleRef = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
       var st = stObj || ((bleRef && typeof bleRef.getState === 'function') ? (bleRef.getState() || {}) : {});
-      var conn = !!(st.xbloomConnected || st.simulatorActive);
+      var hwConn = !!st.xbloomConnected;
+      var conn = !!(hwConn || st.simulatorActive);
+      var stageRaw = String(st.xbloomStage || (st.machine && st.machine.stage) || 'idle').toLowerCase();
+      var armed = !!(st.xbloomRecipeArmed || (st.machine && st.machine.recipeArmed) || stageRaw === 'armed');
+      var hsOk = !!(st.xbloomHandshakeOk || (st.machine && st.machine.handshakeOk) || st.simulatorActive);
+      var stageNice = formatXBloomStageLabel(stageRaw, armed);
+
       if (conn) {
-        var stageStr = st.xbloomStage ? String(st.xbloomStage) : 'idle';
-        var parts = [st.xbloomConnected ? 'xBloom Live' : 'xBloom Sim'];
-        if (stageStr) parts.push(stageStr.charAt(0).toUpperCase() + stageStr.slice(1));
-        if (st.kettleTempC != null && isFinite(+st.kettleTempC) && +st.kettleTempC > 0) {
-          parts.push(Math.round(+st.kettleTempC) + '\u00B0C');
-        }
-        liveBadgeEl.textContent = parts.join(' \u00B7 ');
+        var devName = st.xbloomName || (st.machine && st.machine.name) || (hwConn ? 'xBloom Studio' : 'xBloom Simulator');
+        liveBadgeEl.textContent = (hwConn ? 'Connected' : 'Simulator') + ' \u00B7 ' + stageNice;
+        liveBadgeEl.className = 'bt-badge-v62 ' + (stageRaw === 'error' ? 'is-warn' : 'is-good');
         liveBadgeEl.hidden = false;
         liveBadgeEl.style.display = 'inline-flex';
+
+        connDotEl.style.background = stageRaw === 'error' ? '#E87931' : '#26B378';
+        connDotEl.style.boxShadow = stageRaw === 'error' ? '0 0 8px rgba(232,121,49,0.75)' : '0 0 8px rgba(38,179,120,0.8)';
+        connHeadlineEl.textContent = 'Connected: ' + devName + ' \u00B7 ' + stageNice;
+
+        var metaBits = [];
+        metaBits.push(hsOk ? 'Two-Way BLE Verified' : 'GATT Link Open');
+        if (st.xbloomFwVersion) metaBits.push('FW ' + st.xbloomFwVersion);
+        if (st.xbloomWaterOk === true) metaBits.push('Tank OK');
+        else if (st.xbloomWaterOk === false) metaBits.push('Tank Low');
+        if (st.xbloomWaterMl != null && isFinite(+st.xbloomWaterMl) && +st.xbloomWaterMl > 0) {
+          metaBits.push('Poured ' + Math.round(+st.xbloomWaterMl) + ' mL');
+        }
+        if (st.xbloomWeightG != null && isFinite(+st.xbloomWeightG)) {
+          metaBits.push('Scale ' + (+st.xbloomWeightG).toFixed(1) + ' g');
+        }
+        if (st.xbloomErrorText) metaBits.push(st.xbloomErrorText);
+        connSubEl.textContent = metaBits.join(' \u00B7 ');
       } else {
-        liveBadgeEl.hidden = true;
-        liveBadgeEl.style.display = 'none';
+        liveBadgeEl.textContent = 'Not Paired';
+        liveBadgeEl.className = 'bt-badge-v62';
+        liveBadgeEl.hidden = false;
+        liveBadgeEl.style.display = 'inline-flex';
+
+        connDotEl.style.background = '#D48A3B';
+        connDotEl.style.boxShadow = 'none';
+        connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
+        connSubEl.textContent = 'Close the official xBloom phone app first so it releases Bluetooth, then tap Pair xBloom.';
       }
-      sendBtnTxtEl.textContent = 'Beam to xBloom';
+
+      topSendBtnTxtEl.textContent = armed ? 'Update Recipe' : 'Push Recipe';
+      topStartBtnTxtEl.textContent = (stageRaw === 'grinding' || stageRaw === 'pouring')
+        ? 'Brewing...'
+        : (armed ? 'Start Brew \u2192' : 'Start xBloom \u2192');
+      sendBtnTxtEl.textContent = armed ? 'Push Updated Recipe' : 'Push Recipe to xBloom';
+      startBtnTxtEl.textContent = (stageRaw === 'grinding' || stageRaw === 'pouring')
+        ? 'Brewing on xBloom...'
+        : (armed ? 'Start Armed Brew \u2192' : 'Push & Start Brew \u2192');
+
+      var isBusyOrArmed = conn && (armed || stageRaw === 'grinding' || stageRaw === 'pouring' || stageRaw === 'blooming' || stageRaw === 'paused');
+      inFlightRowEl.style.display = isBusyOrArmed ? 'flex' : 'none';
+      pauseResumeTxtEl.textContent = stageRaw === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
+
+      if (pairBtnWrapEl._syncConnButtons) pairBtnWrapEl._syncConnButtons(conn, hwConn);
     }
 
     function repaint() {
@@ -32685,6 +32746,130 @@ if (typeof window !== 'undefined') {
           (sh && typeof sh.buildFieldHelpButton === 'function') ? sh.buildFieldHelpButton('xbloom_cockpit', { label: 'Cockpit?' }) : null
         )
       ));
+
+      /* 0. Always-Visible Live Bluetooth Connection & Handshake Status Bar */
+      pairBtnWrapEl.textContent = '';
+      var pairXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-pair-ble-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          Promise.resolve(ble.connectXBloom()).then(function (stAfter) {
+            haptic('snap');
+            syncXBloomLiveStatus(stAfter);
+            var nm = (stAfter && stAfter.xbloomName) || 'xBloom';
+            showToast('Connected to ' + nm + ' \u2014 ready to Push Recipe or Start Brew!');
+          }).catch(function (err) {
+            showToast((err && err.message) ? err.message : 'Could not pair xBloom \u2014 close official xBloom app first.');
+          });
+        }
+      }, ico('ble-wave', 14), dom('span', { text: 'Pair xBloom' }));
+
+      var scanAllXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-scanall-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        title: 'Show all nearby Bluetooth devices if your xBloom uses a custom name',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') return;
+          Promise.resolve(ble.connectXBloom({ acceptAll: true })).then(function (stAfter) {
+            haptic('snap');
+            syncXBloomLiveStatus(stAfter);
+            showToast('Connected to ' + ((stAfter && stAfter.xbloomName) || 'xBloom') + '!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, dom('span', { text: 'Scan All' }));
+
+      var tareXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-tare-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.tareXBloomScale === 'function') {
+            Promise.resolve(ble.tareXBloomScale()).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast('Tared xBloom scale (0.0 g).');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, dom('span', { text: 'Tare Scale' }));
+
+      var discXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-disc-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var curS = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var p = curS.xbloomConnected && typeof ble.disconnectXBloom === 'function'
+            ? ble.disconnectXBloom()
+            : (curS.simulatorActive && typeof ble.stopSimulator === 'function' ? ble.stopSimulator() : Promise.resolve());
+          Promise.resolve(p).then(function () {
+            haptic('tick');
+            syncXBloomLiveStatus();
+            showToast('Disconnected from xBloom.');
+          });
+        }
+      }, dom('span', { text: 'Disconnect' }));
+
+      var topPushXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-top-push-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var btmBtn = document.getElementById('bt-xbloom-send-ble-btn');
+          if (btmBtn) btmBtn.click();
+        }
+      }, ico('ble-wave', 13), topSendBtnTxtEl);
+
+      var topStartXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-top-start-btn',
+        class: 'bt-chip-v6 is-active',
+        style: 'background:linear-gradient(180deg,#2CC988,#1E9A65);color:#091A12;border-color:#44E2A0;font-weight:800',
+        onclick: function () {
+          var btmStart = document.getElementById('bt-xbloom-start-ble-btn');
+          if (btmStart) btmStart.click();
+        }
+      }, ico('play', 13), topStartBtnTxtEl);
+
+      pairBtnWrapEl.appendChild(pairXbBtn);
+      pairBtnWrapEl.appendChild(scanAllXbBtn);
+      pairBtnWrapEl.appendChild(topPushXbBtn);
+      pairBtnWrapEl.appendChild(topStartXbBtn);
+      pairBtnWrapEl.appendChild(tareXbBtn);
+      pairBtnWrapEl.appendChild(discXbBtn);
+      pairBtnWrapEl._syncConnButtons = function (isConn) {
+        pairXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+        discXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+      };
+
+      card.appendChild(dom('div', {
+        id: 'bt-xbloom-conn-bar',
+        style: 'display:flex;flex-direction:column;align-items:stretch;gap:8px;white-space:normal;width:100%;max-width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:rgba(16,9,6,0.55);border:1px solid rgba(232,121,49,0.28)'
+      },
+        dom('div', { style: 'display:flex;flex-direction:column;gap:3px;min-width:0;width:100%;white-space:normal' },
+          dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0;white-space:normal' }, connDotEl, connHeadlineEl),
+          connSubEl
+        ),
+        pairBtnWrapEl
+      ));
+      syncXBloomLiveStatus();
 
       /* 1. Model (Studio 1-80 | Original 1-30) + Grinder Mode (Built-In | External | Pre-Ground) */
       card.appendChild(dom('div', { class: 'bt-xb-control-grid' },
@@ -32977,54 +33162,144 @@ if (typeof window !== 'undefined') {
         )
       ));
 
-      /* 4. Direct Bluetooth Beam CTA */
-      card.appendChild(dom('div', { style: 'display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px' },
-        dom('button', {
-          type: 'button',
-          id: 'bt-xbloom-send-ble-btn',
-          class: 'bt-tactile-btn bt-tactile-btn--copper',
-          onclick: function () {
-            var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-            var xbPayload = {
-              model: xb.model || 'studio',
-              doseG: +a.brew.dose || 15,
-              ratio: +xb.ratio || +a.brew.ratio || 16,
-              preGround: !xb.grinderOn,
-              wholeBean: !!xb.grinderOn,
-              grinderOn: !!xb.grinderOn,
-              useExternalGrinder: !!xb.useExternalGrinder,
-              opcode: xb.grinderOn ? 0x41 : 0x44,
-              grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
-              grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-              rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-              agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
-              vessel: xb.vessel || 'omni2',
-              pours: xb.pours
-            };
-            if (ble && typeof ble.sendXBloomRecipe === 'function') {
+      /* 4. Direct Bluetooth Push (Arm) + Start Brew + Pause/Stop Controls */
+      var buildCurrentXBloomBlePayload = function () {
+        return {
+          model: xb.model || 'studio',
+          doseG: +a.brew.dose || 15,
+          ratio: +xb.ratio || +a.brew.ratio || 16,
+          preGround: !xb.grinderOn,
+          wholeBean: !!xb.grinderOn,
+          grinderOn: !!xb.grinderOn,
+          useExternalGrinder: !!xb.useExternalGrinder,
+          opcode: xb.grinderOn ? 0x41 : 0x44,
+          grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
+          grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
+          vessel: xb.vessel || 'omni2',
+          pours: xb.pours
+        };
+      };
+
+      inFlightRowEl.textContent = '';
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-pause-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var isPaused = String(st.xbloomStage || '').toLowerCase() === 'paused';
+          var fn = isPaused ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
+          if (typeof fn === 'function') {
+            Promise.resolve(fn.call(ble)).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('pause', 14), pauseResumeTxtEl));
+
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-stop-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.stopXBloomBrew === 'function') {
+            Promise.resolve(ble.stopXBloomBrew()).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast('Stopped xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('stop-square', 14), dom('span', { text: 'Stop / Cancel xBloom' })));
+
+      card.appendChild(dom('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:6px' },
+        dom('div', { style: 'display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap' },
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-send-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--copper',
+            onclick: function () {
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (ble && typeof ble.sendXBloomRecipe === 'function') {
+                var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
+                  ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
+                  : Promise.resolve(curSt);
+                Promise.resolve(ensureConn).then(function () {
+                  return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+                }).then(function (res) {
+                  syncXBloomLiveStatus();
+                  if (res && res.ok === false) {
+                    showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
+                  } else {
+                    haptic('snap');
+                    showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
+                  }
+                }).catch(function (err) {
+                  syncXBloomLiveStatus();
+                  showToast((err && err.message) ? err.message : ((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile ready (' + Math.round(curTotalMl) + ' mL).'));
+                });
+              } else {
+                showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile ready (' + Math.round(curTotalMl) + ' mL).');
+              }
+            }
+          }, ico('ble-wave', 16), sendBtnTxtEl),
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-start-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--emerald',
+            onclick: function () {
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (!ble || typeof ble.startXBloomBrew !== 'function') {
+                showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+                return;
+              }
               var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
-                ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
+              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive && typeof ble.connectXBloom === 'function')
+                ? ble.connectXBloom()
                 : Promise.resolve(curSt);
               Promise.resolve(ensureConn).then(function () {
-                return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+                return ble.startXBloomBrew(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
               }).then(function (res) {
                 syncXBloomLiveStatus();
-                if (res && res.ok === false) {
-                  showToast('xBloom BLE upload could not complete \u2014 close official phone app and retry.');
-                } else {
-                  haptic('snap');
-                  showToast('Beamed ' + xb.pours.length + '-pour recipe to ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + '!');
+                if (!res || res.ok === false) {
+                  showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom could not start \u2014 check water tank & Standby screen.');
+                  return;
                 }
-              }).catch(function () {
-                showToast((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile armed (' + Math.round(curTotalMl) + ' mL · ' + (isOrigXb ? 85 : xb.rpm) + ' RPM).');
+                haptic('snap');
+                showToast('xBloom brew started! Opening Live Timer...');
+                if (typeof goBrewStep === 'function') {
+                  _timerSession.stopped = false;
+                  _timerSession.actualStoppedS = null;
+                  _timerSession.elapsedS = 0;
+                  _timerSession.running = true;
+                  _timerSession.startedAtMs = Date.now();
+                  goBrewStep('timer');
+                }
+              }).catch(function (err) {
+                syncXBloomLiveStatus();
+                showToast((err && err.message) ? err.message : 'xBloom start cancelled or refused.');
               });
-            } else {
-              showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile armed (' + Math.round(curTotalMl) + ' mL).');
             }
-          }
-        }, ico('ble-wave', 16), sendBtnTxtEl)
+          }, ico('play', 16), startBtnTxtEl)
+        ),
+        inFlightRowEl
       ));
+      syncXBloomLiveStatus();
     }
 
     repaint();
@@ -35397,6 +35672,8 @@ if (typeof window !== 'undefined') {
     var xbStep4Bar = null;
     if (rec.method.key === 'xbloom' && a.brew && a.brew.xbloomProfile) {
       var xbS4 = a.brew.xbloomProfile;
+      var xbS4IsOrig = xbS4.model === 'original';
+      var xbS4GrindMap = mapGrinderClicks(a.brew.grindUm, xbS4IsOrig ? 'xbloom-original' : 'xbloom-studio', 'xbloom', a);
       var xbS4Pours = Array.isArray(xbS4.pours) ? xbS4.pours : [];
       var xbTempUnit = (a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
       var xbPoursLine = xbS4Pours.map(function (p, i) {
@@ -35405,25 +35682,217 @@ if (typeof window !== 'undefined') {
         if (p.temp === 'RT' || p.temp === 'rt') tStr += ' (RT)';
         return (i === 0 ? 'Bloom ' : ('P' + (i + 1) + ' ')) + Math.round(+p.volumeMl || 0) + ' mL @ ' + tStr;
       }).join(' \u00B7 ');
-      xbStep4Bar = dom('div', { class: 'bt-card-v6 bt-espresso-plaque', id: 'bt-timer-xbloom-sync', style: 'padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;white-space:normal' },
-        dom('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
-          dom('span', { class: 'bt-kicker', text: 'xBloom Live Sync · ' + (xbS4.model === 'original' ? 'Original' : 'Studio') + (xbS4.grinderOn ? (' · ' + (xbS4.rpm || 70) + ' RPM') : ' · Grinder OFF') }),
-          dom('button', {
-            type: 'button',
-            class: 'bt-chip-v6 bt-chip-accent is-active',
-            text: 'Beam to xBloom',
-            onclick: function () {
-              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-              if (ble && typeof ble.sendXBloomRecipe === 'function') {
-                Promise.resolve(ble.sendXBloomRecipe(xbS4)).then(function () { showToast('Beamed live recipe to xBloom!'); }).catch(function () {});
+
+      var buildStep4XBloomPayload = function () {
+        var gOn4 = xbS4.grinderOn !== false && !xbS4.preGround;
+        return {
+          model: xbS4.model || 'studio',
+          doseG: +a.brew.dose || 15,
+          ratio: +xbS4.ratio || +a.brew.ratio || 16,
+          preGround: !gOn4,
+          wholeBean: gOn4,
+          grinderOn: gOn4,
+          useExternalGrinder: !!xbS4.useExternalGrinder,
+          opcode: gOn4 ? 0x41 : 0x44,
+          grindStep: gOn4 ? xbS4GrindMap.clicks : 0xFE,
+          grindRpm: gOn4 ? (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) : 0,
+          rpm: gOn4 ? (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) : 0,
+          agitationLockedOff: !!(xbS4.agitationLockedOff || xbS4.vessel === 'third_party'),
+          vessel: xbS4.vessel || 'omni2',
+          pours: xbS4Pours
+        };
+      };
+
+      var s4ConnDot = dom('span', { style: 'width:8px;height:8px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
+      var s4ConnTxt = dom('span', { id: 'bt-timer-xbloom-status', class: 'bt-kicker', style: 'text-transform:none;letter-spacing:0.01em;font-size:0.8rem;color:#FFF6EC', text: 'xBloom Live Sync' });
+      var s4TelemTxt = dom('span', { class: 'bt-num', style: 'font-size:11.5px;color:#E6CCB5', text: '' });
+      var s4PairBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-pair-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          Promise.resolve(ble.connectXBloom()).then(function (stA) {
+            haptic('snap');
+            syncStep4XbBar(stA);
+            showToast('Connected to ' + ((stA && stA.xbloomName) || 'xBloom') + '!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, ico('ble-wave', 13), dom('span', { text: 'Pair xBloom' }));
+
+      var s4PushTxt = dom('span', { text: 'Push Recipe' });
+      var s4PushBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-push-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          var pl4 = buildStep4XBloomPayload();
+          if (ble && typeof ble.sendXBloomRecipe === 'function') {
+            Promise.resolve(ble.sendXBloomRecipe(pl4, { preGround: pl4.preGround, wholeBean: pl4.wholeBean })).then(function (res) {
+              syncStep4XbBar();
+              if (res && res.ok === false) {
+                showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom recipe push did not complete.');
               } else {
-                showToast('xBloom profile ready to beam.');
+                haptic('snap');
+                showToast('Recipe pushed & armed on xBloom!');
               }
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          } else {
+            showToast('xBloom profile ready to push.');
+          }
+        }
+      }, ico('ble-wave', 13), s4PushTxt);
+
+      var s4StartTxt = dom('span', { text: 'Start xBloom + Timer' });
+      var s4StartBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-start-btn',
+        class: 'bt-chip-v6 is-active',
+        style: 'background:linear-gradient(180deg,#2CC988,#1E9A65);color:#091A12;border-color:#44E2A0;font-weight:800',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          var pl4 = buildStep4XBloomPayload();
+          if (!ble || typeof ble.startXBloomBrew !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          AudioCoach.unlock();
+          Promise.resolve(ble.startXBloomBrew(pl4, { preGround: pl4.preGround, wholeBean: pl4.wholeBean })).then(function (res) {
+            syncStep4XbBar();
+            if (!res || res.ok === false) {
+              showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom did not start \u2014 check water & Standby screen.');
+              return;
             }
-          })
+            haptic('snap');
+            if (!_timerSession.running) {
+              _timerSession.stopped = false;
+              _timerSession.actualStoppedS = null;
+              toggleStartPause();
+            }
+            showToast('xBloom machine + brew timer started!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, ico('play', 13), s4StartTxt);
+
+      var s4PauseTxt = dom('span', { text: 'Pause xBloom' });
+      var s4PauseBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-pause-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var pausedNow = String(st.xbloomStage || '').toLowerCase() === 'paused';
+          var fn = pausedNow ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
+          if (typeof fn === 'function') {
+            Promise.resolve(fn.call(ble)).then(function () {
+              haptic('tick');
+              if (pausedNow && !_timerSession.running) toggleStartPause();
+              else if (!pausedNow && _timerSession.running) toggleStartPause();
+              syncStep4XbBar();
+              showToast(pausedNow ? 'Resumed xBloom + timer.' : 'Paused xBloom + timer.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, s4PauseTxt);
+
+      var s4StopBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-stop-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.stopXBloomBrew === 'function') {
+            Promise.resolve(ble.stopXBloomBrew()).then(function () {
+              haptic('tick');
+              syncStep4XbBar();
+              showToast('Stopped xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, dom('span', { text: 'Stop xBloom' }));
+
+      function syncStep4XbBar(stIn) {
+        var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+        var st = stIn || ((ble && typeof ble.getState === 'function') ? (ble.getState() || {}) : {});
+        var hwConn = !!st.xbloomConnected;
+        var conn = !!(hwConn || st.simulatorActive);
+        var stg = String(st.xbloomStage || (st.machine && st.machine.stage) || 'idle').toLowerCase();
+        var armed = !!(st.xbloomRecipeArmed || (st.machine && st.machine.recipeArmed) || stg === 'armed');
+        var modelLbl = xbS4IsOrig ? 'Original' : 'Studio';
+        var rpmLbl = (xbS4.grinderOn !== false && !xbS4.preGround) ? (' \u00B7 ' + (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) + ' RPM') : ' \u00B7 Grinder OFF';
+        if (conn) {
+          var nm = st.xbloomName || (hwConn ? ('xBloom ' + modelLbl) : 'xBloom Simulator');
+          var stgNice = stg === 'grinding' ? 'Grinding' : stg === 'pouring' ? 'Pouring' : stg === 'paused' ? 'Paused' : stg === 'done' ? 'Brew Complete!' : (armed ? 'Recipe Armed' : 'Idle / Ready');
+          s4ConnDot.style.background = stg === 'error' ? '#E87931' : '#26B378';
+          s4ConnTxt.textContent = 'Connected: ' + nm + ' \u00B7 ' + stgNice + rpmLbl;
+          var tBits = [];
+          if (st.xbloomWaterMl != null && isFinite(+st.xbloomWaterMl) && +st.xbloomWaterMl > 0) tBits.push('Water ' + Math.round(+st.xbloomWaterMl) + ' mL');
+          if (st.xbloomWeightG != null && isFinite(+st.xbloomWeightG)) tBits.push('Cup ' + (+st.xbloomWeightG).toFixed(1) + ' g');
+          if (st.xbloomWaterOk === false) tBits.push('Tank Low');
+          if (st.xbloomErrorText) tBits.push(st.xbloomErrorText);
+          s4TelemTxt.textContent = tBits.join(' \u00B7 ');
+          s4TelemTxt.style.display = tBits.length ? 'block' : 'none';
+          s4PairBtn.style.display = 'none';
+          s4PauseBtn.style.display = (stg === 'grinding' || stg === 'pouring' || stg === 'paused') ? 'inline-flex' : 'none';
+          s4StopBtn.style.display = (armed || stg === 'grinding' || stg === 'pouring' || stg === 'paused') ? 'inline-flex' : 'none';
+          s4PauseTxt.textContent = stg === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
+          s4PushTxt.textContent = armed ? 'Re-Push Recipe' : 'Push Recipe';
+          s4StartTxt.textContent = (stg === 'grinding' || stg === 'pouring') ? 'Brewing...' : 'Start xBloom + Timer';
+        } else {
+          s4ConnDot.style.background = '#D48A3B';
+          s4ConnTxt.textContent = 'xBloom Live Sync (' + modelLbl + rpmLbl + ') \u00B7 Not Connected';
+          s4TelemTxt.textContent = 'Close official xBloom phone app, then Pair or tap Start xBloom + Timer.';
+          s4TelemTxt.style.display = 'block';
+          s4PairBtn.style.display = 'inline-flex';
+          s4PauseBtn.style.display = 'none';
+          s4StopBtn.style.display = 'none';
+          s4PushTxt.textContent = 'Push Recipe';
+          s4StartTxt.textContent = 'Start xBloom + Timer';
+        }
+      }
+
+      xbStep4Bar = dom('div', { class: 'bt-card-v6 bt-espresso-plaque', id: 'bt-timer-xbloom-sync', style: 'padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:7px;white-space:normal' },
+        dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0' }, s4ConnDot, s4ConnTxt),
+        s4TelemTxt,
+        dom('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+          s4PairBtn,
+          s4PushBtn,
+          s4StartBtn,
+          s4PauseBtn,
+          s4StopBtn
         ),
         xbPoursLine ? dom('span', { class: 'bt-num', style: 'font-size:12px;color:#F8E9D6;line-height:1.35', text: xbPoursLine }) : null
       );
+      syncStep4XbBar();
+
+      var bleRefS4 = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+      if (bleRefS4 && typeof bleRefS4.subscribe === 'function') {
+        var unsubS4Xb = bleRefS4.subscribe(function (stLive4) {
+          if (!xbStep4Bar.isConnected) {
+            try { unsubS4Xb(); } catch (e) {}
+            return;
+          }
+          syncStep4XbBar(stLive4);
+        });
+      }
     }
 
     var timerOverviewCard = (shTimer && typeof shTimer.buildScreenOverviewCard === 'function')
@@ -35436,12 +35905,12 @@ if (typeof window !== 'undefined') {
       giantHeroEl,
       dom('div', { class: 'bt-timer-dial-rhs' },
         transportWrap,
+        xbStep4Bar,
         approxGramsHeroEl,
         phaseStripEl,
         audioBar,
         timerOverviewCard,
         lockedBannerEl,
-        xbStep4Bar,
         flowCoachEl,
         agitCueBannerEl,
         curveCardEl,
@@ -55438,14 +55907,64 @@ if (typeof window !== 'undefined') {
             Promise.resolve(b.sendXBloomRecipe(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
               if (res && res.ok) {
                 CK.haptic('celebrate');
-                notify('Sent recipe to xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+                notify('Pushed & armed recipe on xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+              } else {
+                notify((b.getState && b.getState().lastStatusText) || 'xBloom did not acknowledge recipe — check Standby screen.');
               }
             }).catch(function (err) {
               if (err && err.message) notify('xBloom send: ' + err.message);
             });
           }
         }
-      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Send Recipe to xBloom' })),
+      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Push Recipe' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-start-btn',
+        'data-ble-action': 'xbloom-start-brew',
+        class: 'bt-lab-btn is-sm is-primary',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          const isPg = !!labState.bleBench.xbloomPreGround;
+          const prof = buildActiveXBloomProfileFromApp(isPg);
+          const sendPg = !!(isPg || (prof && prof.preGround));
+          if (typeof b.startXBloomBrew === 'function') {
+            Promise.resolve(b.startXBloomBrew(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
+              if (res && res.ok) {
+                CK.haptic('celebrate');
+                notify('Started xBloom brew!');
+              } else {
+                notify((res && res.reason) || (b.getState && b.getState().lastStatusText) || 'xBloom could not start — check water & Standby screen.');
+              }
+            }).catch(function (err) {
+              if (err && err.message) notify('xBloom start: ' + err.message);
+            });
+          }
+        }
+      }, domH('span', { text: 'Start Brew' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-stop-btn',
+        'data-ble-action': 'xbloom-stop-brew',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.stopXBloomBrew === 'function') {
+            runBleAsync(b.stopXBloomBrew(), 'Stop xBloom');
+          }
+        }
+      }, 'Stop'),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-tare-btn',
+        'data-ble-action': 'xbloom-tare',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.tareXBloomScale === 'function') {
+            runBleAsync(b.tareXBloomScale(), 'Tare xBloom');
+          }
+        }
+      }, 'Tare'),
       domH('button', {
         type: 'button',
         id: idPfx + 'xbloom-disconnect-btn',
@@ -55461,7 +55980,7 @@ if (typeof window !== 'undefined') {
           }
           CK.haptic('tick');
         }
-      }, 'Disconnect xBloom')
+      }, 'Disconnect')
     );
 
     const machineCard = domH('div', {
@@ -55932,11 +56451,19 @@ if (typeof window !== 'undefined') {
 
       const rawStage = String(cur.xbloomStage || (cur.machine && cur.machine.stage) || 'idle');
       const stageCap = rawStage.charAt(0).toUpperCase() + rawStage.slice(1);
+      const xbExtra = [];
+      if (cur.xbloomHandshakeOk || cur.simulatorActive) xbExtra.push('BLE Verified');
+      if (cur.xbloomRecipeArmed) xbExtra.push('Recipe Armed');
+      if (cur.xbloomFwVersion) xbExtra.push('FW ' + cur.xbloomFwVersion);
+      if (cur.xbloomWaterOk === true) xbExtra.push('Tank OK');
+      else if (cur.xbloomWaterOk === false) xbExtra.push('Tank Low');
+      if (cur.xbloomWaterMl != null && Number.isFinite(+cur.xbloomWaterMl) && +cur.xbloomWaterMl > 0) xbExtra.push(Math.round(+cur.xbloomWaterMl) + ' mL');
+      if (cur.xbloomWeightG != null && Number.isFinite(+cur.xbloomWeightG)) xbExtra.push((+cur.xbloomWeightG).toFixed(1) + ' g');
       setTextIfChanged(
         xbloomStatusLine,
         xbOn
-          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap)
-          : 'xBloom Studio / Original: Standby \u00B7 Safety Gate Armed'
+          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap + (xbExtra.length ? (' \u00B7 ' + xbExtra.join(' \u00B7 ')) : ''))
+          : 'xBloom Studio / Original: Not Connected \u00B7 Close official xBloom app to pair'
       );
       setClassIfChanged(xbloomSafetyChip, 'bt-lab-chip' + (labState.bleBench.xbloomPreGround ? ' is-active' : ''));
       xbloomSafetyChip.setAttribute('aria-pressed', String(!!labState.bleBench.xbloomPreGround));

@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
 <meta name="theme-color" id="metaThemeLight" content="#FAF6F0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" id="metaThemeDark" content="#140D09" media="(prefers-color-scheme: dark)">
-<meta name="bt-build" content="e6215fd210e5">
+<meta name="bt-build" content="490291064701">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -49863,6 +49863,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     XBLOOM_AUX:           '0000ffe3-3c17-d293-8e48-14fe2e4da212',
     XBLOOM_SHORT_WRITE:   '0000ffe1-0000-1000-8000-00805f9b34fb',
     XBLOOM_SHORT_NOTIFY:  '0000ffe2-0000-1000-8000-00805f9b34fb',
+    XBLOOM_SHORT_AUX:     '0000ffe3-0000-1000-8000-00805f9b34fb',
 
     STAGG_EKG_SVC:        '00001820-0000-1000-8000-00805f9b34fb',
     STAGG_EKG_CHAR:       '00002a80-0000-1000-8000-00805f9b34fb',
@@ -50148,6 +50149,248 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     return out;
   }
 
+  /* ---------- Hardware-Verified xBloom Studio & Original Wire Protocol (FFE1 / FFE2) ----------
+   * Frame layout written to 0000ffe1-0000-1000-8000-00805f9b34fb (writeWithoutResponse):
+   *   58 | devId(0x01) | frameType(0x01|0x02) | cmd(u16le) | totalLen(u32le) | 0x01 | payload | crc16Kermit(u16le)
+   * Verified against live HCI captures & firmware V12.0D.500 (8100->8102->8104->8001/8004->8002).
+   * ------------------------------------------------------------------------------------------- */
+  const XBLOOM_CMD = {
+    HANDSHAKE:        8100,  /* 0x1FA4 — session wake / MTU ([185, 1]) */
+    BYPASS_DOSE:      8102,  /* 0x1FA6 — [0, 0, doseG] */
+    SET_CUP:          8104,  /* 0x1FA8 — [floatBits(cupMax), floatBits(cupMin)] */
+    RECIPE_GRIND:     8001,  /* 0x1F41 — recipe blob WITH grinder ON */
+    RECIPE_NO_GRIND:  8004,  /* 0x1F44 — recipe blob WITH grinder OFF (pre-ground / external) */
+    EXECUTE:          8002,  /* 0x1F42 — start armed recipe brew */
+    QUIT_GRINDER:     8012,  /* 0x1F4C — exit grinder screen -> home */
+    QUIT_BREWER:      8013,  /* 0x1F4D — exit brewer screen -> home */
+    QUIT_SCALE:       8014,  /* 0x1F4E — exit scale screen -> home */
+    QUIT_RECIPE:      8017,  /* 0x1F51 — exit armed recipe prompt -> home */
+    BACK_TO_HOME:     8022,  /* 0x1F56 — status query / standby home */
+    TARE:             8500,  /* 0x2134 — zero integrated scale */
+    BREW_PAUSE:       40518, /* 0x9E46 — pause full-process brew (or confirm awaiting_confirm 0x1E) */
+    BREW_STOP:        40519, /* 0x9E47 — stop / cancel full-process brew */
+    BREW_RESUME:      40524, /* 0x9E4C — resume paused full-process brew */
+    MODE_TYPE:        11511, /* 0x2CF7 — Type-2 mode switch (auto/pro) */
+    SLOT_RECIPE_SEND: 11510  /* 0x2CF6 — Type-2 EasyMode A/B/C slot write */
+  };
+
+  function f32Round(v){
+    const u8 = new Uint8Array(4);
+    const dv = new DataView(u8.buffer, u8.byteOffset, 4);
+    dv.setFloat32(0, +v || 0, true);
+    return dv.getFloat32(0, true);
+  }
+
+  function floatToUint32BitsLE(v){
+    const u8 = new Uint8Array(4);
+    const dv = new DataView(u8.buffer, u8.byteOffset, 4);
+    dv.setFloat32(0, +v || 0, true);
+    return dv.getUint32(0, true);
+  }
+
+  function encodeXBloomWireFrame(cmdCode, dataOrBytes, opts){
+    const o = opts || {};
+    const frameType = (o.frameType != null ? +o.frameType : 1) & 0xFF;
+    const deviceId = (o.deviceId != null ? +o.deviceId : 1) & 0xFF;
+    let dataBody;
+    if (dataOrBytes instanceof Uint8Array){
+      dataBody = dataOrBytes;
+    } else if (Array.isArray(dataOrBytes) && dataOrBytes.length > 0){
+      dataBody = new Uint8Array(dataOrBytes.length * 4);
+      const dv = new DataView(dataBody.buffer, dataBody.byteOffset, dataBody.byteLength);
+      for (let i = 0; i < dataOrBytes.length; i++){
+        dv.setUint32(i * 4, (dataOrBytes[i] >>> 0), true);
+      }
+    } else {
+      dataBody = new Uint8Array(0);
+    }
+    const totalLen = (12 + dataBody.length) >>> 0;
+    const body = new Uint8Array(10 + dataBody.length);
+    const hdv = new DataView(body.buffer, body.byteOffset, 10);
+    body[0] = 0x58;
+    body[1] = deviceId;
+    body[2] = frameType;
+    hdv.setUint16(3, cmdCode & 0xFFFF, true);
+    hdv.setUint32(5, totalLen, true);
+    body[9] = 0x01;
+    if (dataBody.length) body.set(dataBody, 10);
+    const crc = crc16Kermit(body);
+    const out = new Uint8Array(body.length + 2);
+    out.set(body, 0);
+    out[body.length] = crc[0];
+    out[body.length + 1] = crc[1];
+    return out;
+  }
+
+  function gateConsistentXBloomVolumes(srcVols, doseI){
+    let totalWater = 0;
+    for (let i = 0; i < srcVols.length; i++) totalWater += Math.max(0, +srcVols[i] || 0);
+    if (doseI <= 0 || totalWater <= 0 || !srcVols.length){
+      return { intVols: srcVols.map(function(v){ return Math.max(1, Math.round(+v || 0)); }), ratioX10: 160 };
+    }
+    const r0 = Math.round((totalWater / doseI) * 10);
+    const candidates = [r0, r0 + 1, r0 - 1, r0 + 2, r0 - 2];
+    let chosenR = null;
+    let targetTotal = null;
+    for (let ci = 0; ci < candidates.length; ci++){
+      const r = candidates[ci];
+      if (r <= 0 || r > 0xFF) continue;
+      const prod = f32Round(f32Round(f32Round(r) / f32Round(10.0)) * f32Round(doseI));
+      if (Math.trunc(prod) === Math.trunc(prod + 0.5)){
+        chosenR = r;
+        targetTotal = Math.trunc(prod);
+        break;
+      }
+    }
+    if (targetTotal === null){
+      chosenR = Math.max(1, Math.min(0xFF, r0));
+      targetTotal = Math.trunc(f32Round(f32Round(f32Round(chosenR) / f32Round(10.0)) * f32Round(doseI)));
+    }
+    const ideal = srcVols.map(function(v){ return (Math.max(0, +v || 0) * targetTotal) / totalWater; });
+    const intVols = ideal.map(function(x){ return Math.floor(x); });
+    let sumInt = 0;
+    for (let i = 0; i < intVols.length; i++) sumInt += intVols[i];
+    const deficit = targetTotal - sumInt;
+    if (deficit > 0){
+      const order = ideal.map(function(val, idx){ return { idx:idx, rem: val - intVols[idx] }; })
+        .sort(function(a, b){ return b.rem - a.rem; });
+      for (let di = 0; di < deficit && di < order.length; di++){
+        intVols[order[di].idx] += 1;
+      }
+    }
+    return { intVols: intVols, ratioX10: chosenR & 0xFF };
+  }
+
+  function encodeXBloomRecipeBlob(profile, opts){
+    const pr = profile || {};
+    const o = opts || {};
+    const preGround = !!(
+      o.preGround === true ||
+      pr.preGround === true ||
+      pr.grinderOn === false ||
+      pr.useExternalGrinder === true ||
+      pr.grindMode === 'preground' ||
+      pr.grindStep === 0 ||
+      pr.grindStep === 0xFE ||
+      (pr.grindStep == null && o.wholeBean !== true && pr.wholeBean !== true && pr.grinderOn !== true)
+    );
+    const isOriginal = pr.model === 'original' || pr.model === 'xbloom-original';
+    const maxGrindStep = isOriginal ? 30 : 80;
+    const vessel = String(pr.vessel || 'omni2').toLowerCase();
+    const rawDose = Math.round(+pr.doseG || +pr.dose || 15);
+    const doseI = vessel === 'xpod' ? 15 : Math.max(5, Math.min(25, rawDose));
+    const rawStep = pr.grindStep != null && pr.grindStep !== 0xFE ? +pr.grindStep : (isOriginal ? 18 : 45);
+    const grindWire = preGround ? 0xFE : (Math.max(1, Math.min(maxGrindStep, Math.round(rawStep))) & 0xFF);
+    const rawRpm = pr.grindRpm != null ? +pr.grindRpm : (pr.rpm != null ? +pr.rpm : 90);
+    const rpmWire = preGround
+      ? 0x00
+      : (isOriginal ? 90 : (Math.max(60, Math.min(120, Math.round((rawRpm || 80) / 10) * 10)) & 0xFF));
+    const shakeLocked = !!(pr.agitationLockedOff || vessel === 'third_party');
+
+    const fallbackTotalMl = Math.max(60, Math.round(doseI * (+pr.ratio || 16)));
+    const rawPours = (Array.isArray(pr.pours) && pr.pours.length >= 2)
+      ? pr.pours
+      : (Array.isArray(pr.pours) && pr.pours.length === 1)
+        ? [
+            { volumeMl: Math.max(15, Math.round((+pr.pours[0].volumeMl || fallbackTotalMl) * 0.25)), temp: pr.pours[0].temp != null ? pr.pours[0].temp : 93, pattern: 'spiral', agitation: !shakeLocked, pauseS: 30, flowRateMls: pr.pours[0].flowRateMls || 3.0 },
+            { volumeMl: Math.max(15, Math.round((+pr.pours[0].volumeMl || fallbackTotalMl) * 0.75)), temp: pr.pours[0].temp != null ? pr.pours[0].temp : 93, pattern: pr.pours[0].pattern || 'spiral', agitation: false, pauseS: +pr.pours[0].pauseS || 0, flowRateMls: pr.pours[0].flowRateMls || 3.0 }
+          ]
+        : [
+            { volumeMl: Math.round(fallbackTotalMl * 0.25), temp: 93, pattern: 'spiral', agitation: !shakeLocked, pauseS: 30, flowRateMls: 3.0 },
+            { volumeMl: fallbackTotalMl - Math.round(fallbackTotalMl * 0.25), temp: 93, pattern: 'spiral', agitation: false, pauseS: 0, flowRateMls: 3.0 }
+          ];
+
+    const srcVols = rawPours.map(function(p){ return Math.max(1, +p.volumeMl || +p.ml || +p.volume || 30); });
+    const gated = gateConsistentXBloomVolumes(srcVols, doseI);
+    const intVols = gated.intVols;
+    const ratioX10 = gated.ratioX10;
+
+    const parts = [];
+    let totalMl = 0;
+    for (let pi = 0; pi < rawPours.length; pi++){
+      const p = rawPours[pi] || {};
+      const vol = Math.max(1, intVols[pi] || 1);
+      totalMl += vol;
+      const tVal = p.temp != null ? p.temp : (p.temperature != null ? p.temperature : p.temp_c);
+      const tStr = String(tVal == null ? '' : tVal).trim().toUpperCase();
+      /* Wire temperature domain (spec.py): RT=20, BP=98, literal=40..95 */
+      const tWire = (tStr === 'RT' || tVal === 0 || tStr === '0' || (+tVal > 0 && +tVal <= 30))
+        ? 20
+        : (tStr === 'BP' || +tVal >= 95.5)
+          ? 98
+          : Math.max(40, Math.min(95, Math.round(+tVal || 93)));
+      /* Wire pattern domain (spec.py): 0=centered, 1=circular/ring, 2=spiral */
+      const patName = String(p.pattern != null ? p.pattern : 'spiral').toLowerCase();
+      const patWire = (patName === 'center' || patName === 'centered' || p.pattern === 0)
+        ? 0
+        : (patName === 'circular' || patName === 'ring' || patName === 'river' || p.pattern === 1)
+          ? 1
+          : 2;
+      /* Wire vibration flags: bit0=before, bit1=after (spiral+shake = 0x02) */
+      let vibWire = 0;
+      if (!shakeLocked){
+        if (p.agitation === 'before') vibWire = 1;
+        else if (p.agitation === 'both') vibWire = 3;
+        else if (p.agitation === true || p.agitation === 'after' || p.agitation === 2 || p.agitation === 1) vibWire = 2;
+      }
+      const pauseSec = Math.max(0, Math.min(59, Math.round(+(p.pauseS != null ? p.pauseS : p.pause) || 0)));
+      const negPause = (256 - pauseSec) & 0xFF;
+      const flowRaw = +(p.flowRateMls || p.flow_rate || p.flow || 3.0);
+      const flowWire = Math.max(30, Math.min(35, Math.round(flowRaw * 10))) & 0xFF;
+      const pourRpm = (pi === 0 && patWire !== 0) ? rpmWire : 0x00;
+
+      if (vol > 127){
+        const fullChunks = Math.floor(vol / 127);
+        const rem = vol % 127;
+        for (let ci = 0; ci < fullChunks; ci++){
+          parts.push(127, tWire, patWire, vibWire);
+        }
+        if (rem > 0){
+          parts.push(rem & 0xFF, tWire, patWire, vibWire);
+        }
+      } else {
+        parts.push(vol & 0xFF, tWire, patWire, vibWire);
+      }
+      parts.push(negPause, 0x00, pourRpm, flowWire);
+    }
+
+    const blob = new Uint8Array(1 + parts.length + 2);
+    blob[0] = parts.length & 0xFF;
+    for (let bi = 0; bi < parts.length; bi++) blob[1 + bi] = parts[bi] & 0xFF;
+    blob[1 + parts.length] = grindWire;
+    blob[2 + parts.length] = ratioX10;
+
+    return {
+      blob: blob,
+      doseG: doseI,
+      preGround: preGround,
+      grindByte: grindWire,
+      rpmByte: rpmWire,
+      ratioX10: ratioX10,
+      totalMl: totalMl,
+      vessel: vessel,
+      recipeCmd: preGround ? XBLOOM_CMD.RECIPE_NO_GRIND : XBLOOM_CMD.RECIPE_GRIND
+    };
+  }
+
+  function buildXBloomLoadFrames(profile, opts){
+    const meta = encodeXBloomRecipeBlob(profile, opts);
+    /* Cup weight range (spec.py CUP_WEIGHT_RANGE): Omni <=18g -> 110/90, xPod/Other/>18g -> 200/80 */
+    const useOmniCupRange = (meta.vessel === 'omni2' && meta.doseG <= 18);
+    const cupMax = useOmniCupRange ? 110.0 : 200.0;
+    const cupMin = useOmniCupRange ? 90.0 : 80.0;
+    const frames = [
+      { name: 'handshake',   code: XBLOOM_CMD.HANDSHAKE,   frame: encodeXBloomWireFrame(XBLOOM_CMD.HANDSHAKE, [185, 1]) },
+      { name: 'bypass_dose', code: XBLOOM_CMD.BYPASS_DOSE, frame: encodeXBloomWireFrame(XBLOOM_CMD.BYPASS_DOSE, [0, 0, meta.doseG]) },
+      { name: 'set_cup',     code: XBLOOM_CMD.SET_CUP,     frame: encodeXBloomWireFrame(XBLOOM_CMD.SET_CUP, [floatToUint32BitsLE(cupMax), floatToUint32BitsLE(cupMin)]) },
+      { name: 'recipe',      code: meta.recipeCmd,         frame: encodeXBloomWireFrame(meta.recipeCmd, meta.blob) }
+    ];
+    return {
+      frames: frames,
+      meta: meta
+    };
+  }
+
   const commands = {
     /* 1. Acaia */
     acaiaIdentify: function(){
@@ -50368,8 +50611,46 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       return pkt;
     },
 
-    /* 16. xBloom Original & Studio (with 0x41 vs 0x44/0xFE Hard Safety Gate) */
+    /* 16. xBloom Original & Studio (Legacy Summary + Hardware-Verified 58 01 01 FFE1 Wire Frames) */
+    XBLOOM_CMD: XBLOOM_CMD,
     encodeXBloomRecipePayload: encodeXBloomRecipePayload,
+    encodeXBloomWireFrame: encodeXBloomWireFrame,
+    encodeXBloomRecipeBlob: encodeXBloomRecipeBlob,
+    buildXBloomLoadFrames: buildXBloomLoadFrames,
+    xbloomHandshake: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.HANDSHAKE, [185, 1]);
+    },
+    xbloomStatusQuery: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BACK_TO_HOME);
+    },
+    xbloomExecute: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.EXECUTE);
+    },
+    xbloomStartConfirm: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_PAUSE);
+    },
+    xbloomPause: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_PAUSE);
+    },
+    xbloomResume: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_RESUME);
+    },
+    xbloomStop: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.BREW_STOP);
+    },
+    xbloomTare: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.TARE);
+    },
+    xbloomQuitRecipe: function(){
+      return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_RECIPE);
+    },
+    xbloomQuitModule: function(modName){
+      const m = String(modName || '').toLowerCase();
+      if (m === 'grinder') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_GRINDER);
+      if (m === 'brewer') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_BREWER);
+      if (m === 'scale') return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_SCALE);
+      return encodeXBloomWireFrame(XBLOOM_CMD.QUIT_RECIPE);
+    },
 
     /* 17. Fellow Stagg EKG+ Kettle (Magic Init EF DD 0B ... 9A 6D + 8-Byte Seq Commands) */
     staggAuth: function(){
@@ -51525,6 +51806,37 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
   }
 
   /* --- 16. xBloom Original (`0x58 0x42`) & Studio (`0x58 0x02 0x07` + CRC16-Kermit) Telemetry --- */
+  const XBLOOM_REFUSAL_BITS = [
+    [0x000040, 'no_water',           'Water tank is low — refill water tank first.'],
+    [0x000800, 'not_on_home_screen', 'Switch xBloom to its Home/Standby screen and retry.'],
+    [0x001000, 'not_on_home_screen', 'Switch xBloom to its Home/Standby screen and retry.'],
+    [0x100000, 'not_ready',          'xBloom is calibrating or waking up — return to Standby and retry.'],
+    [0x200000, 'restore_incomplete', 'xBloom is finishing startup — wait a moment and retry.'],
+    [0x400000, 'recipe_rejected',    'xBloom rejected recipe water/pour bounds — check dose & pours.'],
+    [0x800000, 'machine_busy',       'xBloom is busy with another action — wait or press Stop first.'],
+    [0x000100, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x000200, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x000400, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x004000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x010000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x020000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x040000, 'machine_busy',       'xBloom is busy — wait until current task finishes.'],
+    [0x080000, 'machine_busy',       'xBloom is busy — wait until current task finishes.']
+  ];
+
+  function decodeXBloomAsciiField(u8, start, end){
+    if (!u8 || u8.length < end) return null;
+    let out = '';
+    for (let i = start; i < end; i++){
+      const ch = u8[i];
+      if (ch === 0) break;
+      if (ch < 32 || ch >= 127) return null;
+      out += String.fromCharCode(ch);
+    }
+    const trimmed = out.trim();
+    return trimmed || null;
+  }
+
   function decodeXBloom(input){
     const b = toU8(input);
     if (b.length < 6 || b[0] !== 0x58) return null;
@@ -51556,8 +51868,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       };
     }
 
-    /* xBloom Studio real-hardware telemetry / ACK frame (`58 02 07 ...` / `58 01 ...` + CRC16-Kermit) */
+    /* xBloom Studio / Original real-hardware telemetry & echo frame (`58 02 07 ...` / `58 01 ...` + CRC16-Kermit) */
     if (b[1] === 0x02 || b[1] === 0x01){
+      if (b.length < 10) return null;
       const bodyEnd = b.length - 2;
       const kCrc = crc16Kermit(b.subarray(0, bodyEnd));
       const mCrc = crc16Modbus(b.subarray(0, bodyEnd));
@@ -51567,67 +51880,323 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
                     (ck0 === mCrc[0] && ck1 === mCrc[1]);
       if (!crcOk) return null;
 
+      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+      const cmdCode = dv.getUint16(3, true);
+
       if (b[1] === 0x01){
         return {
           brand: 'xbloom',
           slot: 'machine',
           packetType: 'ack',
-          opcode: b[2],
+          cmd: cmdCode,
+          opcode: b[3],
           stage: 'active',
           checksumValid: true
         };
       }
 
-      const studioStageMap = {
-        0x00:'idle', 0x01:'idle', 0x1F:'armed', 0x23:'grinding',
-        0x33:'blooming', 0x3B:'pouring', 0x43:'pouring', 0x41:'done',
-        0x02:'grinding', 0x03:'pouring', 0x04:'draining', 0x05:'done'
-      };
-      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-      let c1Idx = -1;
-      for (let i = 3; i < bodyEnd; i++){
-        if (b[i] === 0xC1){ c1Idx = i; break; }
-      }
+      /* Standard 58 02 07 notification: header(9 B) + statusByte(index 9, usually 0xC1) + payload(10..bodyEnd-1) */
+      const hasStandardHeader = (b.length >= 12 && b[2] === 0x07);
+      const payload = hasStandardHeader ? b.subarray(10, bodyEnd) : new Uint8Array(0);
+      const payloadDv = payload.length ? new DataView(payload.buffer, payload.byteOffset, payload.byteLength) : null;
 
-      let stageCode = 0x01;
-      let tempC = null;
-      let weightG = null;
-      if (c1Idx >= 3){
-        stageCode = (c1Idx + 1 < bodyEnd) ? b[c1Idx + 1] : 0x01;
-        if (c1Idx + 6 <= bodyEnd){
-          const fExp = ((b[c1Idx + 5] & 0x7F) << 1) | (b[c1Idx + 4] >>> 7);
-          if (fExp >= 115 && fExp <= 142){
-            const fw = dv.getFloat32(c1Idx + 2, true);
-            if (Number.isFinite(fw) && Math.abs(fw) <= 5000) weightG = +(fw.toFixed(1));
+      /* Check 24-bit command refusal mask at payload[12..14] (big-endian, AppBleManager.processErrorMsg) */
+      let refusal = null;
+      let refusalCode = null;
+      let refusalMessage = null;
+      if (payload.length >= 16){
+        const rawErr = ((payload[12] << 16) | (payload[13] << 8) | payload[14]) >>> 0;
+        if (rawErr !== 0){
+          refusalCode = rawErr;
+          for (let ri = 0; ri < XBLOOM_REFUSAL_BITS.length; ri++){
+            if ((rawErr & XBLOOM_REFUSAL_BITS[ri][0]) !== 0){
+              refusal = XBLOOM_REFUSAL_BITS[ri][1];
+              refusalMessage = XBLOOM_REFUSAL_BITS[ri][2];
+              break;
+            }
+          }
+          if (!refusal){
+            refusal = 'machine_busy';
+            refusalMessage = 'xBloom is busy — wait until current task finishes.';
           }
         }
-        if (weightG === null && c1Idx + 4 <= bodyEnd){
-          const iw = dv.getInt16(c1Idx + 2, true);
-          if (Math.abs(iw) <= 30000) weightG = +(iw / 10).toFixed(1);
-        }
-      } else {
-        stageCode = bodyEnd > 4 ? b[4] : b[3];
-        if (bodyEnd > 5 && b[5] >= 20 && b[5] <= 105) tempC = b[5];
-        if (bodyEnd >= 8){
-          const iw2 = dv.getInt16(6, true);
-          if (Math.abs(iw2) <= 30000) weightG = +(iw2 / 10).toFixed(1);
-        }
       }
 
-      return {
+      const out = {
         brand: 'xbloom',
         slot: 'machine',
         variant: 'studio',
         packetType: 'telemetry',
-        opcode: b[2],
-        subType: b[3],
-        stage: studioStageMap[stageCode] || 'active',
-        tempC: tempC,
-        weightG: weightG !== null ? cleanZero(weightG) : null,
+        cmd: cmdCode,
+        opcode: b[3],
+        subType: b[4],
+        statusMarker: b[9],
+        stage: null,
+        tempC: null,
+        weightG: null,
+        waterMl: null,
+        pourIndex: null,
+        activity: null,
+        module: null,
+        waterEnough: null,
+        fwVersion: null,
+        serial: null,
+        hwModel: null,
+        grindSizeCurrent: null,
+        mode: null,
+        refusal: refusal,
+        refusalCode: refusalCode,
+        refusalMessage: refusalMessage,
+        takenOnResend: !!(refusalCode && ((refusalCode & 0x800000) !== 0 || (refusalCode & 0x200000) !== 0)),
         checksumValid: true
       };
+
+      /* Decode specific FFE2 command/notification codes (verified on firmware V12.0D.500) */
+      if ((cmdCode === 20501 || cmdCode === 10507) && payloadDv && payload.length >= 4){
+        const fw = payloadDv.getFloat32(0, true);
+        if (Number.isFinite(fw) && fw >= -50 && fw <= 2000){
+          out.weightG = cleanZero(+(Math.max(0, fw).toFixed(1)));
+        }
+        out.packetType = 'scale';
+        return out;
+      }
+      if (cmdCode === 40523 && payloadDv && payload.length >= 4){
+        const rawUl = payloadDv.getFloat32(0, true);
+        const ml = rawUl / 1000;
+        if (Number.isFinite(ml) && ml >= 0 && ml <= 2500){
+          out.waterMl = cleanZero(+(ml.toFixed(1)));
+        }
+        out.packetType = 'water';
+        return out;
+      }
+      if (cmdCode === 40510 && payloadDv && payload.length >= 4){
+        out.pourIndex = payloadDv.getUint32(0, true);
+        out.stage = 'pouring';
+        return out;
+      }
+      if (cmdCode === 8023 && payloadDv && payload.length >= 4){
+        const act = payloadDv.getUint32(0, true);
+        out.activity = act;
+        if (act === 1){ out.stage = 'idle'; out.module = 'home'; }
+        else if (act === 2){ out.module = 'grinder'; }
+        else if (act === 3){ out.module = 'brewer'; }
+        else if (act === 4 || act === 5){ out.module = 'scale'; }
+        else if (act === 65){ out.module = 'auto'; }
+        else if (act === 29){ out.stage = 'idle'; }
+        else if (act === 30 || act === 0x1F){ out.stage = 'armed'; }
+        else if (act === 31){ out.stage = 'paused'; }
+        else if (act === 34){ out.stage = 'grinding'; }
+        else if (act === 16 || act === 35){ out.stage = 'pouring'; }
+        else if (act === 36){ out.stage = 'done'; }
+        return out;
+      }
+      if (cmdCode === 40521 && payload.length >= 35){
+        out.packetType = 'machine_info';
+        out.serial = decodeXBloomAsciiField(payload, 0, 13);
+        out.hwModel = decodeXBloomAsciiField(payload, 13, 19);
+        const fwStr = decodeXBloomAsciiField(payload, 19, 29);
+        if (fwStr && /\d/.test(fwStr)) out.fwVersion = fwStr;
+        out.waterEnough = payload[33] !== 0;
+        if (payload.length >= 38 && payload[37] > 30) out.grindSizeCurrent = Math.max(1, payload[37] - 30);
+        if (payload.length >= 55){
+          const mHex = bytesToHex(payload.subarray(51, 55));
+          out.mode = (mHex === '91327856') ? 'auto' : 'pro';
+        }
+        return out;
+      }
+      if (cmdCode === 40522){
+        if (payload.length >= 1){
+          out.waterEnough = payload[0] !== 0;
+          if (!out.waterEnough){
+            out.stage = 'error';
+            out.refusal = 'no_water';
+            out.refusalMessage = 'xBloom water tank is low — refill water tank.';
+          }
+        } else {
+          out.waterEnough = false;
+          out.stage = 'error';
+          out.refusal = 'no_water';
+          out.refusalMessage = 'xBloom water tank is empty.';
+        }
+        return out;
+      }
+      if (cmdCode === 40517){
+        out.stage = 'error';
+        out.refusal = 'no_beans';
+        out.refusalMessage = 'xBloom hopper has no beans — add beans or choose Pre-Ground.';
+        return out;
+      }
+      if (cmdCode === 8204){
+        out.stage = 'error';
+        out.refusal = 'recipe_rejected';
+        out.refusalMessage = 'xBloom reported invalid dose/water ratio.';
+        return out;
+      }
+      if (cmdCode === 8009){ out.sleeping = true; out.stage = 'idle'; return out; }
+      if (cmdCode === 8011){ out.sleeping = false; return out; }
+      if (cmdCode === 9003 || cmdCode === 40506){ out.stage = 'grinding'; return out; }
+      if (cmdCode === 40507){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 9005 || cmdCode === 40511){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 40515 || cmdCode === 9009 || cmdCode === 9010){ out.stage = 'paused'; return out; }
+      if (cmdCode === 40516 || cmdCode === 9011){ out.stage = 'pouring'; return out; }
+      if (cmdCode === 40512){ out.stage = 'done'; return out; }
+      if (cmdCode === 40513){ out.stage = 'idle'; return out; }
+      if (cmdCode === 9007){ out.tared = true; return out; }
+      if (cmdCode === 8001 || cmdCode === 8004){
+        out.packetType = 'ack';
+        if (!out.refusal) out.stage = 'armed';
+        return out;
+      }
+      if (cmdCode === 8002){
+        out.packetType = 'ack';
+        if (!out.refusal) out.stage = 'grinding';
+        return out;
+      }
+      if (cmdCode === 40519){
+        out.packetType = 'ack';
+        out.stage = 'idle';
+        return out;
+      }
+
+      /* Fallback compatibility for raw 0x57 status frames or custom test frames */
+      const studioStageMap = {
+        0x00:'idle', 0x01:'idle', 0x0C:'error', 0x0F:'error',
+        0x10:'pouring', 0x1D:'armed', 0x1E:'armed', 0x1F:'armed',
+        0x22:'grinding', 0x23:'grinding', 0x24:'done',
+        0x33:'blooming', 0x3B:'pouring', 0x43:'pouring', 0x41:'done',
+        0x02:'grinding', 0x03:'pouring', 0x04:'draining', 0x05:'done'
+      };
+      let c1Idx = -1;
+      for (let i = 3; i < bodyEnd; i++){
+        if (b[i] === 0xC1){ c1Idx = i; break; }
+      }
+      if (b[3] === 0x57 && c1Idx >= 3 && c1Idx + 1 < bodyEnd){
+        const stByte = b[c1Idx + 1];
+        out.stage = studioStageMap[stByte] || 'active';
+        if (stByte === 0x0C) out.refusalMessage = 'xBloom water tank is low.';
+        if (stByte === 0x0F) out.refusalMessage = 'xBloom is waiting for beans.';
+        return out;
+      }
+      if (!hasStandardHeader){
+        let stageCode = 0x01;
+        if (c1Idx >= 3){
+          stageCode = (c1Idx + 1 < bodyEnd) ? b[c1Idx + 1] : 0x01;
+          if (c1Idx + 6 <= bodyEnd){
+            const fExp = ((b[c1Idx + 5] & 0x7F) << 1) | (b[c1Idx + 4] >>> 7);
+            if (fExp >= 115 && fExp <= 142){
+              const fw = dv.getFloat32(c1Idx + 2, true);
+              if (Number.isFinite(fw) && Math.abs(fw) <= 5000) out.weightG = cleanZero(+(fw.toFixed(1)));
+            }
+          }
+          if (out.weightG === null && c1Idx + 4 <= bodyEnd){
+            const iw = dv.getInt16(c1Idx + 2, true);
+            if (Math.abs(iw) <= 30000) out.weightG = cleanZero(+(iw / 10).toFixed(1));
+          }
+        } else {
+          stageCode = bodyEnd > 4 ? b[4] : b[3];
+          if (bodyEnd > 5 && b[5] >= 20 && b[5] <= 105) out.tempC = b[5];
+          if (bodyEnd >= 8){
+            const iw2 = dv.getInt16(6, true);
+            if (Math.abs(iw2) <= 30000) out.weightG = cleanZero(+(iw2 / 10).toFixed(1));
+          }
+        }
+        out.opcode = b[2];
+        out.subType = b[3];
+        out.stage = studioStageMap[stageCode] || 'active';
+        return out;
+      }
+
+      out.packetType = 'ack';
+      return out;
     }
     return null;
+  }
+
+  /* MTU Multi-Frame Assembler for xBloom FFE2/FFE3 (`58 02 07` coalesced & split frames up to 1024 B) */
+  function createXBloomStreamParser(){
+    const ring = createMtuRingBuffer(1024);
+    function readDeclared5802Len(buf, off){
+      const rem = buf.length - off;
+      if (rem < 9) return -1;
+      if (buf[off] !== 0x58 || buf[off + 1] !== 0x02) return 0;
+      const dv = new DataView(buf.buffer, buf.byteOffset + off, rem);
+      const len = dv.getUint32(5, true);
+      if (len >= 12 && len <= 1024) return len;
+      return 0;
+    }
+    return {
+      reset: function(){ ring.clear(); },
+      length: function(){ return ring.length(); },
+      push: function(chunk){
+        const c = toU8(chunk);
+        if (!c.length) return [];
+        /* Fast path for legacy 0x58 0x42 or non-length-walkable standalone frames when ring is empty */
+        if (ring.length() === 0 && c[0] === 0x58 && c[1] === 0x42){
+          const direct = decodeXBloom(c);
+          return direct ? [direct] : [];
+        }
+        ring.append(c);
+        const results = [];
+        while (ring.length() > 0){
+          const cur = ring.peek();
+          let syncIdx = -1;
+          for (let i = 0; i < cur.length; i++){
+            if (cur[i] === 0x58){ syncIdx = i; break; }
+          }
+          if (syncIdx < 0){
+            ring.clear();
+            break;
+          }
+          if (syncIdx > 0){
+            ring.consume(syncIdx);
+            continue;
+          }
+          const head = ring.peek();
+          if (head.length < 2) break;
+          if (head[1] === 0x42){
+            if (head.length < 6) break;
+            const total42 = 4 + head[3] + 2;
+            if (head.length < total42) break;
+            const parsed42 = decodeXBloom(head.subarray(0, total42));
+            if (parsed42){
+              results.push(parsed42);
+              ring.consume(total42);
+            } else {
+              ring.consume(1);
+            }
+            continue;
+          }
+          if (head[1] === 0x02 || head[1] === 0x01){
+            if (head.length < 9) break;
+            const declDv = new DataView(head.buffer, head.byteOffset, head.byteLength);
+            const declLen = declDv.getUint32(5, true);
+            if (declLen >= 12 && declLen <= 1024){
+              if (head.length < declLen) break;
+              const slice = head.subarray(0, declLen);
+              const parsed = decodeXBloom(slice);
+              if (parsed){
+                results.push(parsed);
+                ring.consume(declLen);
+              } else {
+                ring.consume(1);
+              }
+              continue;
+            }
+            /* Custom short test frame without u32 length header */
+            const fallbackParsed = decodeXBloom(head);
+            if (fallbackParsed){
+              results.push(fallbackParsed);
+              ring.clear();
+              break;
+            }
+            ring.consume(1);
+            continue;
+          }
+          ring.consume(1);
+        }
+        return results;
+      }
+    };
   }
 
   /* --- 17. Fellow Stagg EKG+ Kettle (`0x1820` / `0x2A80` / `2291c4b5-...` Live Temp, Target, Hold & Power) --- */
@@ -52325,11 +52894,24 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     if (slot === 'machine' || slot === 'kettle'){
       if (slot !== 'kettle' && (svcMap[UUID.XBLOOM_SVC] || (svcMap[UUID.XBLOOM_SHORT_SVC] && /xbloom|tbdx/i.test(name)))){
         const xs = svcMap[UUID.XBLOOM_SVC] || svcMap[UUID.XBLOOM_SHORT_SVC];
-        const xw = findChar(xs.uuid, UUID.XBLOOM_WRITE) || findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) || xs.chars[0];
-        const xn = findChar(xs.uuid, UUID.XBLOOM_NOTIFY) || findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY);
-        const xAux = findChar(xs.uuid, UUID.XBLOOM_AUX);
-        const xExtra = (xAux && (!xn || xAux.uuid !== xn.uuid) && canNotify(xAux)) ? [xAux.uuid] : [];
-        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:xn ? xn.uuid : (xAux ? xAux.uuid : null), extraNotifyUuids:xExtra, writeUuid:xw.uuid };
+        const xw = findChar(xs.uuid, UUID.XBLOOM_SHORT_WRITE) ||
+                   findChar(xs.uuid, UUID.XBLOOM_WRITE) ||
+                   xs.chars.find(function(c){ return canWrite(c) && /ffe1/.test(c.uuid); }) ||
+                   xs.chars.find(canWrite) ||
+                   xs.chars[0];
+        const xn = findChar(xs.uuid, UUID.XBLOOM_SHORT_NOTIFY) ||
+                   findChar(xs.uuid, UUID.XBLOOM_NOTIFY) ||
+                   xs.chars.find(function(c){ return canNotify(c) && /ffe2/.test(c.uuid); });
+        const xAuxShort = findChar(xs.uuid, UUID.XBLOOM_SHORT_AUX);
+        const xAuxLong = findChar(xs.uuid, UUID.XBLOOM_AUX);
+        const xExtra = [];
+        [xAuxShort, xAuxLong].forEach(function(xc){
+          if (xc && (!xn || xc.uuid !== xn.uuid) && canNotify(xc) && xExtra.indexOf(xc.uuid) < 0){
+            xExtra.push(xc.uuid);
+          }
+        });
+        const primaryNotify = xn ? xn.uuid : (xExtra.length ? xExtra.shift() : null);
+        if (xw) return { family:'xbloom', slot:'machine', serviceUuid:xs.uuid, notifyUuid:primaryNotify, extraNotifyUuids:xExtra, writeUuid:xw.uuid };
       }
       if (svcMap[UUID.STAGG_EKG_SVC] && (/stagg|ekg|fellow/i.test(name) || slot === 'kettle')){
         const pickedK = pickNotifyAndWrite(
@@ -52601,6 +53183,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     const timemoreOspStream = createTimemoreOspStreamParser();
     const variaStream = createVariaStreamParser();
     const bookooStream = createBookooStreamParser();
+    const xbloomStream = createXBloomStreamParser();
     const asciiStream = createAsciiStreamParser();
     let promoted = false;
 
@@ -52701,8 +53284,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         return bp ? [bp] : [];
       }
       if (fam === 'xbloom'){
-        const xb = decodeXBloom(u8);
-        return xb ? [xb] : [];
+        return xbloomStream.push(u8);
       }
       if (fam === 'stagg_ekg_plus'){
         const st = decodeStaggKettle(u8);
@@ -52725,6 +53307,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         timemoreOspStream.reset();
         variaStream.reset();
         bookooStream.reset();
+        xbloomStream.reset();
         asciiStream.reset();
       },
       push: function(chunk){
@@ -52788,7 +53371,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     { id:'bookoo_pressure', slot:'pressure',      name:'Bookoo Espresso Monitor (EM)',          tier:'verified_gatt', protocol:'0x0FFF / 0x0FFE bar + XOR' },
     { id:'difluid_r2',      slot:'refractometer', name:'DiFluid R2 Extract Refractometer',      tier:'verified_gatt', protocol:'0x00FF %TDS / nD20 / tempC' },
     { id:'difluid_omni',    slot:'omni',          name:'DiFluid Omni Roast & PSD Analyzer',     tier:'verified_gatt', protocol:'0x00FC Agtron + D10/50/90 + Bins' },
-    { id:'xbloom',          slot:'machine',       name:'xBloom Studio & Original',              tier:'experimental_ble', protocol:'0xFFE0 0x58 0x42 CRC16 (0x41/0x44 Gate)' },
+    { id:'xbloom',          slot:'machine',       name:'xBloom Studio & Original',              tier:'verified_gatt', protocol:'0xE0FF FFE1/FFE2 0x58 0x01 CRC16-Kermit (8100/8001/8004/8002)' },
     { id:'stagg_ekg_plus',  slot:'machine',       name:'Fellow Stagg EKG+ (Classic BLE)',       tier:'experimental_ble', protocol:'0x1820 Live Temp & Hold' }
   ];
 
@@ -52854,6 +53437,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     createTimemoreOspStreamParser: createTimemoreOspStreamParser,
     createVariaStreamParser: createVariaStreamParser,
     createBookooStreamParser: createBookooStreamParser,
+    createXBloomStreamParser: createXBloomStreamParser,
     createAsciiStreamParser: createAsciiStreamParser,
     createCharacteristicStream: createCharacteristicStream
   };
@@ -53146,13 +53730,13 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       m[UUID.PRESSENSOR_SIG_SVC] = [UUID.PRESSENSOR_SIG_CHAR, UUID.ESS_TEMP_CHAR];
       m[UUID.PRESSENSOR_SVC] = [UUID.PRESSENSOR_NOTIFY, UUID.PRESSENSOR_WRITE];
       m[UUID.SHARED_FFF0_SVC] = [UUID.DECENT_NOTIFY, UUID.DECENT_WRITE, UUID.FFF1_NOTIFY, UUID.FFF2_WRITE];
-      m[UUID.FELICITA_SVC] = [UUID.FELICITA_CHAR, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY];
+      m[UUID.FELICITA_SVC] = [UUID.FELICITA_CHAR, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX].filter(Boolean);
       m[UUID.SKALE_SVC] = [UUID.SKALE_NOTIFY, UUID.SKALE_WRITE, UUID.SKALE_BTN_NOTIFY];
       m[UUID.EUREKA_ALT_SVC] = [UUID.EUREKA_ALT_CHAR];
       m[UUID.HIROIA_SVC] = [UUID.HIROIA_NOTIFY, UUID.HIROIA_WRITE];
       m[UUID.WEIGHT_SIG_SVC] = [UUID.WEIGHT_SIG_NOTIFY, UUID.TIMEMORE_SIG_WRITE, UUID.WEIGHT_SIG_CTRL];
       m[UUID.TIMEMORE_CUSTOM_SVC] = [UUID.TIMEMORE_CUSTOM_WRITE];
-      m[UUID.XBLOOM_SVC] = [UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX];
+      m[UUID.XBLOOM_SVC] = [UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX, UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX].filter(Boolean);
       m[UUID.NUS_SVC] = [UUID.NUS_NOTIFY, UUID.NUS_WRITE];
       m[UUID.BATTERY_SVC] = [UUID.BATTERY_LEVEL];
       return m;
@@ -53517,7 +54101,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
               } else if (hasNoResp && !hasWrite){
                 methodOrder = ['writeValueWithoutResponse', 'writeValue'];
               } else if (hasWrite && !hasNoResp){
-                methodOrder = ['writeValueWithResponse', 'writeValue'];
+                methodOrder = preferNoResp
+                  ? ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue']
+                  : ['writeValueWithResponse', 'writeValue'];
               } else {
                 methodOrder = preferNoResp
                   ? ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue']
@@ -54088,8 +54674,22 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       xbloomConnected: false,
       xbloomName: '',
       xbloomStage: 'idle',
+      xbloomHandshakeOk: false,
+      xbloomRecipeArmed: false,
+      xbloomArmedSig: '',
+      xbloomFwVersion: '',
+      xbloomSerial: '',
+      xbloomHwModel: '',
+      xbloomWaterOk: null,
+      xbloomModule: 'home',
+      xbloomActivity: null,
+      xbloomPourIndex: null,
+      xbloomWaterMl: null,
       xbloomWeightG: null,
       xbloomTempC: null,
+      xbloomErrorText: '',
+      xbloomRxCount: 0,
+      xbloomLastAckAt: 0,
       kettleConnected: false,
       kettleName: '',
       kettleTempC: null,
@@ -54300,7 +54900,16 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         tempC: state.kettleTempC,
         targetTempC: state.kettleTargetTempC,
         hold: state.kettleHold,
-        stage: state.xbloomStage
+        stage: state.xbloomStage,
+        handshakeOk: !!state.xbloomHandshakeOk,
+        recipeArmed: !!state.xbloomRecipeArmed,
+        fwVersion: state.xbloomFwVersion,
+        waterOk: state.xbloomWaterOk,
+        waterMl: state.xbloomWaterMl,
+        weightG: state.xbloomWeightG,
+        pourIndex: state.xbloomPourIndex,
+        errorText: state.xbloomErrorText,
+        rxCount: state.xbloomRxCount
       };
       return snap;
     }
@@ -56101,20 +56710,135 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     }
 
     /* ---------- Slot 5: Smart Brewer & Kettle (`xBloom` & `Fellow Stagg EKG+`) ---------- */
+    let xbloomSimTimers = [];
+    function clearXBloomSimTimers(){
+      while (xbloomSimTimers.length > 0){
+        clearTimeout(xbloomSimTimers.pop());
+      }
+    }
+
+    function computeXBloomSig(profile, opts){
+      try {
+        const built = Codecs.commands.encodeXBloomRecipeBlob(profile, opts);
+        return built.recipeCmd + ':' + built.doseG + ':' + bytesToHex(built.blob);
+      } catch(e){
+        return JSON.stringify(profile || {});
+      }
+    }
+
     async function disconnectMachineSlot(){
+      clearXBloomSimTimers();
       if (sessions.machine){
         const s = sessions.machine;
         sessions.machine = null;
         s.markIntentional();
+        if (s.clearEchoWaiters) s.clearEchoWaiters('Disconnected');
         try { await s.gatt.disconnect(); } catch(e){}
       }
       state.machineConnected = false;
       state.xbloomConnected = false;
       state.xbloomName = '';
+      state.xbloomStage = 'idle';
+      state.xbloomHandshakeOk = false;
+      state.xbloomRecipeArmed = false;
+      state.xbloomArmedSig = '';
+      state.xbloomFwVersion = '';
+      state.xbloomSerial = '';
+      state.xbloomHwModel = '';
+      state.xbloomWaterOk = null;
+      state.xbloomModule = 'home';
+      state.xbloomActivity = null;
+      state.xbloomPourIndex = null;
+      state.xbloomWaterMl = null;
+      state.xbloomErrorText = '';
       state.kettleConnected = false;
       state.kettleName = '';
       state.slots.machine = { connected:false, deviceId:'', brand:'', name:'', batteryPct:null };
       emit();
+    }
+
+    async function writeXBloomRawChunked(sess, frameBytes){
+      const chunkMax = 180;
+      for (let off = 0; off < frameBytes.length; off += chunkMax){
+        const chunk = frameBytes.subarray(off, Math.min(frameBytes.length, off + chunkMax));
+        const chunkOk = await sess.gatt.write(sess.profile.serviceUuid, sess.profile.writeUuid, chunk, { withoutResponse:true });
+        if (!chunkOk) return false;
+      }
+      return true;
+    }
+
+    async function writeXBloomFrameConfirmed(sess, stepName, frameBytes, opts){
+      const o = opts || {};
+      const timeoutMs = o.timeoutMs != null ? +o.timeoutMs : 2500;
+      const maxAttempts = o.maxAttempts != null ? +o.maxAttempts : 2;
+      const fallbackDelayMs = o.fallbackDelayMs != null ? +o.fallbackDelayMs : 450;
+      if (!sess || !sess.gatt) throw new Error('xBloom Bluetooth session is not open.');
+
+      const cmdCode = (frameBytes && frameBytes.length >= 5 && frameBytes[0] === 0x58)
+        ? ((frameBytes[3] | (frameBytes[4] << 8)) >>> 0)
+        : null;
+
+      /* Degrade gracefully to paced writes if FFE2 notifications were unavailable on this adapter */
+      if (!sess.notifyActive || cmdCode === null){
+        const okPlain = await writeXBloomRawChunked(sess, frameBytes);
+        if (!okPlain) return { ok:false, echoed:false };
+        await waitMs(fallbackDelayMs);
+        return { ok:true, echoed:false };
+      }
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++){
+        let timerId = null;
+        let resolved = false;
+        const waitPromise = new Promise(function(resolve){
+          sess.echoWaiters[cmdCode] = function(replyFrame){
+            if (resolved) return;
+            resolved = true;
+            if (timerId) clearTimeout(timerId);
+            resolve({ timedOut:false, reply:replyFrame });
+          };
+          timerId = setTimeout(function(){
+            if (resolved) return;
+            resolved = true;
+            delete sess.echoWaiters[cmdCode];
+            resolve({ timedOut:true, reply:null });
+          }, timeoutMs);
+        });
+
+        const wroteOk = await writeXBloomRawChunked(sess, frameBytes);
+        if (!wroteOk){
+          if (timerId) clearTimeout(timerId);
+          delete sess.echoWaiters[cmdCode];
+          return { ok:false, echoed:false };
+        }
+
+        const outcome = await waitPromise;
+        delete sess.echoWaiters[cmdCode];
+
+        if (!outcome.timedOut && outcome.reply){
+          const rep = outcome.reply;
+          if (!rep.refusal || (attempt > 1 && rep.takenOnResend)){
+            await waitMs(90);
+            return { ok:true, echoed:true, reply:rep };
+          }
+          /* Auto-recover once if xBloom was parked on Grinder/Brewer/Scale screen instead of Home */
+          if (rep.refusal === 'not_on_home_screen' && !o._retriedHome && Codecs.commands.xbloomQuitModule){
+            const quitFrame = Codecs.commands.xbloomQuitModule(state.xbloomModule || 'recipe');
+            await writeXBloomRawChunked(sess, quitFrame);
+            await waitMs(400);
+            return writeXBloomFrameConfirmed(sess, stepName, frameBytes, Object.assign({}, o, { _retriedHome:true }));
+          }
+          state.xbloomErrorText = rep.refusalMessage || ('xBloom refused ' + stepName + ' (' + rep.refusal + ').');
+          emit();
+          throw new Error(state.xbloomErrorText);
+        }
+      }
+
+      /* If FFE1 write succeeded on GATT but machine firmware didn't echo this opcode (e.g. older Original firmware), allow non-execute or handshake to proceed with settle */
+      if (o.allowSilentAccept){
+        await waitMs(250);
+        return { ok:true, echoed:false };
+      }
+      return { ok:false, echoed:false, timedOut:true };
     }
 
     async function establishXBloomSession(transportDev){
@@ -56124,6 +56848,8 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         if (intentional) return;
         state.machineConnected = false;
         state.xbloomConnected = false;
+        state.xbloomHandshakeOk = false;
+        state.xbloomRecipeArmed = false;
         state.slots.machine.connected = false;
         state.lastStatusText = 'xBloom disconnected.';
         emit();
@@ -56133,7 +56859,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         services = await gatt.discoverServices(optionalServices);
         profile = Codecs.detectGattProfile(services, gatt.name || transportDev.name || 'xBloom', 'machine');
         if (!profile || !profile.writeUuid){
-          throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom app first.');
+          throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom phone app first.');
         }
       } catch(setupErr){
         intentional = true;
@@ -56141,14 +56867,50 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         throw setupErr;
       }
 
+      const echoWaiters = Object.create(null);
+      const sessObj = {
+        kind: 'xbloom',
+        gatt: gatt,
+        profile: profile,
+        notifyActive: false,
+        echoWaiters: echoWaiters,
+        clearEchoWaiters: function(){
+          Object.keys(echoWaiters).forEach(function(k){ delete echoWaiters[k]; });
+        },
+        markIntentional: function(){ intentional = true; }
+      };
+
       const handleXBloomRx = function(u8, chrUuid, streamObj){
         recordRxTelemetry(u8, profile.serviceUuid, chrUuid);
+        state.xbloomRxCount = (state.xbloomRxCount || 0) + 1;
+        state.xbloomHandshakeOk = true;
+        state.xbloomLastAckAt = Date.now();
         const res = streamObj.push(u8);
         for (let i = 0; i < res.frames.length; i++){
           const xf = res.frames[i];
-          if (xf.stage) state.xbloomStage = xf.stage;
+          if (xf.cmd != null && echoWaiters[xf.cmd]){
+            const fn = echoWaiters[xf.cmd];
+            delete echoWaiters[xf.cmd];
+            try { fn(xf); } catch(e){}
+          }
+          if (xf.stage){
+            state.xbloomStage = xf.stage;
+            if (xf.stage === 'grinding' || xf.stage === 'pouring' || xf.stage === 'done'){
+              state.xbloomRecipeArmed = false;
+            }
+            if (xf.stage !== 'error') state.xbloomErrorText = '';
+          }
+          if (xf.module) state.xbloomModule = xf.module;
+          if (xf.activity != null) state.xbloomActivity = xf.activity;
+          if (xf.pourIndex != null) state.xbloomPourIndex = xf.pourIndex;
+          if (xf.waterMl != null) state.xbloomWaterMl = xf.waterMl;
           if (xf.weightG != null) state.xbloomWeightG = xf.weightG;
           if (xf.tempC != null) state.xbloomTempC = xf.tempC;
+          if (xf.fwVersion) state.xbloomFwVersion = xf.fwVersion;
+          if (xf.serial) state.xbloomSerial = xf.serial;
+          if (xf.hwModel) state.xbloomHwModel = xf.hwModel;
+          if (xf.waterEnough !== null && xf.waterEnough !== undefined) state.xbloomWaterOk = !!xf.waterEnough;
+          if (xf.refusalMessage && xf.stage === 'error') state.xbloomErrorText = xf.refusalMessage;
           emit();
         }
         dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
@@ -56165,6 +56927,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
           await gatt.startNotifications(profile.serviceUuid, profile.notifyUuid, function(u8){
             handleXBloomRx(u8, profile.notifyUuid, xbPrimaryStream);
           });
+          sessObj.notifyActive = true;
         } catch(e){}
       }
       if (Array.isArray(profile.extraNotifyUuids)){
@@ -56180,23 +56943,36 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
             await gatt.startNotifications(profile.serviceUuid, xExtra, function(u8){
               handleXBloomRx(u8, xExtra, xbExtraStream);
             });
+            sessObj.notifyActive = true;
           } catch(e){}
         }
       }
 
-      sessions.machine = {
-        kind: 'xbloom',
-        gatt: gatt,
-        profile: profile,
-        markIntentional: function(){ intentional = true; }
-      };
+      sessions.machine = sessObj;
       state.machineConnected = true;
       state.xbloomConnected = true;
       state.kettleConnected = false;
+      state.xbloomStage = 'idle';
+      state.xbloomErrorText = '';
       state.xbloomName = gatt.name || transportDev.name || 'xBloom Studio';
       state.slots.machine = { connected:true, deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName, batteryPct:null };
-      state.lastStatusText = 'Connected to ' + state.xbloomName;
       rememberDevice({ slot:'machine', deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName });
+
+      /* Kickstart real app session (`8100 / 0x1FA4` handshake) so xBloom lights Connected & emits RD_MachineInfo (40521) */
+      if (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
+        try {
+          await waitMs(280);
+          const hsRes = await writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
+            timeoutMs: 1800,
+            maxAttempts: 2,
+            allowSilentAccept: true
+          });
+          if (hsRes && hsRes.echoed) state.xbloomHandshakeOk = true;
+        } catch(e){}
+      }
+
+      state.lastStatusText = 'Connected to ' + state.xbloomName +
+        (state.xbloomFwVersion ? (' (FW ' + state.xbloomFwVersion + ')') : (state.xbloomHandshakeOk ? ' (Verified)' : ''));
       emit();
       return snapshotState();
     }
@@ -56211,9 +56987,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
         filters: acceptAll ? [] : dedupeDeviceFilters([
           { services:[UUID.XBLOOM_SVC] },
           { services:[UUID.XBLOOM_SHORT_SVC] },
+          { namePrefix:'XBLOOM' },
           { namePrefix:'xBloom' },
           { namePrefix:'XBloom' },
-          { namePrefix:'XBLOOM' },
           { namePrefix:'xbloom' },
           { namePrefix:'TBDx' },
           { namePrefix:'tbdx' }
@@ -56230,29 +57006,235 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     }
 
     async function sendXBloomRecipe(profile, opts){
-      const payload = Codecs.commands.encodeXBloomRecipePayload(profile, opts);
-      const isPreGround = payload[2] === 0x44;
+      const legacyPayload = Codecs.commands.encodeXBloomRecipePayload(profile, opts);
+      const isPreGround = legacyPayload[2] === 0x44;
+      const loadBundle = Codecs.commands.buildXBloomLoadFrames(profile, opts);
+      const sig = computeXBloomSig(profile, opts);
+      const totalWireBytes = loadBundle.frames.reduce(function(acc, f){ return acc + f.frame.length; }, 0);
+
       if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
         if (state.simulatorActive){
-          state.lastStatusText = 'Simulated xBloom recipe upload (' + payload.length + ' B, ' + (isPreGround ? '0x44/0xFE Pre-Ground Grinder OFF' : '0x41 Whole-Bean Grinder ON') + ').';
+          clearXBloomSimTimers();
+          state.xbloomStage = 'armed';
+          state.xbloomHandshakeOk = true;
+          state.xbloomRecipeArmed = true;
+          state.xbloomArmedSig = sig;
+          state.xbloomErrorText = '';
+          state.lastStatusText = 'Simulated xBloom recipe armed (' + loadBundle.meta.totalMl + ' mL, ' + (isPreGround ? 'Grinder OFF 0x44' : 'Whole-Bean 0x41') + ').';
           emit();
-          return { ok:true, simulated:true, preGroundSafe:isPreGround, opcode:payload[2], grindByte:payload[6], bytes:payload.length, payload:payload };
+          return {
+            ok:true, simulated:true, armed:true, preGroundSafe:isPreGround,
+            opcode:legacyPayload[2], grindByte:legacyPayload[6],
+            bytes:totalWireBytes, payload:legacyPayload,
+            wireFrames: loadBundle.frames.map(function(f){ return f.frame; })
+          };
         }
         await connectXBloom();
       }
+
       const sess = sessions.machine;
-      const chunkMax = 180;
+      state.xbloomErrorText = '';
       let ok = true;
-      for (let off = 0; off < payload.length; off += chunkMax){
-        const chunk = payload.subarray(off, Math.min(payload.length, off + chunkMax));
-        const chunkOk = await sess.gatt.write(sess.profile.serviceUuid, sess.profile.writeUuid, chunk, { withoutResponse:true });
-        if (!chunkOk){ ok = false; break; }
+      let echoedCount = 0;
+      for (let fi = 0; fi < loadBundle.frames.length; fi++){
+        const step = loadBundle.frames[fi];
+        const stepRes = await writeXBloomFrameConfirmed(sess, step.name, step.frame, {
+          timeoutMs: step.name === 'recipe' ? 3200 : 2400,
+          maxAttempts: 2,
+          fallbackDelayMs: step.name === 'recipe' ? 900 : 450,
+          allowSilentAccept: !sess.notifyActive
+        });
+        if (!stepRes || !stepRes.ok){
+          ok = false;
+          break;
+        }
+        if (stepRes.echoed) echoedCount++;
       }
-      state.lastStatusText = ok
-        ? ('Uploaded recipe to ' + (state.xbloomName || 'xBloom') + ' (' + payload.length + ' B, ' + (isPreGround ? 'Grinder OFF 0x44' : 'Whole-Bean 0x41') + ').')
-        : 'xBloom BLE recipe upload failed - close official phone app and retry.';
+
+      if (ok){
+        state.xbloomRecipeArmed = true;
+        state.xbloomArmedSig = sig;
+        state.xbloomStage = 'armed';
+        state.lastStatusText = 'Recipe pushed & armed on ' + (state.xbloomName || 'xBloom') +
+          ' (' + loadBundle.meta.totalMl + ' mL · ' + (isPreGround ? 'Grinder OFF' : ('Grind ' + loadBundle.meta.grindByte + ' @ ' + loadBundle.meta.rpmByte + ' RPM')) + ').';
+      } else {
+        state.xbloomRecipeArmed = false;
+        state.lastStatusText = state.xbloomErrorText || 'xBloom did not acknowledge recipe — wake machine on Standby screen & close official xBloom app.';
+      }
       emit();
-      return { ok:ok, simulated:false, preGroundSafe:isPreGround, opcode:payload[2], grindByte:payload[6], bytes:payload.length, payload:payload };
+      return {
+        ok:ok, simulated:false, armed:ok, echoedCount:echoedCount,
+        preGroundSafe:isPreGround, opcode:legacyPayload[2], grindByte:legacyPayload[6],
+        bytes:totalWireBytes, payload:legacyPayload,
+        wireFrames: loadBundle.frames.map(function(f){ return f.frame; })
+      };
+    }
+
+    async function startXBloomBrew(profile, opts){
+      const o = opts || {};
+      const hasProfile = !!(profile && typeof profile === 'object');
+      const sig = hasProfile ? computeXBloomSig(profile, o) : state.xbloomArmedSig;
+
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        if (state.simulatorActive){
+          if (hasProfile && (!state.xbloomRecipeArmed || state.xbloomArmedSig !== sig || o.forcePush)){
+            await sendXBloomRecipe(profile, o);
+          }
+          clearXBloomSimTimers();
+          const targetMl = (hasProfile && Array.isArray(profile.pours))
+            ? profile.pours.reduce(function(s, p){ return s + Math.max(0, +p.volumeMl || 0); }, 0) || 240
+            : 240;
+          const isPgSim = !!(hasProfile && (profile.preGround || profile.grinderOn === false));
+          state.xbloomRecipeArmed = false;
+          state.xbloomStage = isPgSim ? 'pouring' : 'grinding';
+          state.xbloomWaterMl = 0;
+          state.xbloomWeightG = 0;
+          state.lastStatusText = 'Simulated xBloom brew started (' + targetMl + ' mL)!';
+          emit();
+          xbloomSimTimers.push(setTimeout(function(){
+            state.xbloomStage = 'pouring';
+            state.xbloomWaterMl = Math.round(targetMl * 0.25);
+            state.xbloomWeightG = Math.round(targetMl * 0.20);
+            emit();
+          }, 1200));
+          xbloomSimTimers.push(setTimeout(function(){
+            state.xbloomStage = 'done';
+            state.xbloomWaterMl = targetMl;
+            state.xbloomWeightG = Math.round(targetMl * 0.88);
+            state.lastStatusText = 'Simulated xBloom brew complete!';
+            emit();
+          }, 4500));
+          return { ok:true, simulated:true, started:true, stage:state.xbloomStage };
+        }
+        await connectXBloom();
+      }
+
+      /* Automatically push & arm recipe first if not yet armed or if recipe settings changed */
+      if (hasProfile && (!state.xbloomRecipeArmed || state.xbloomArmedSig !== sig || o.forcePush)){
+        const pushRes = await sendXBloomRecipe(profile, o);
+        if (!pushRes || !pushRes.ok){
+          return { ok:false, simulated:false, started:false, reason: state.lastStatusText };
+        }
+        await waitMs(150);
+      }
+
+      const sess = sessions.machine;
+      const execFrame = Codecs.commands.xbloomExecute();
+      const execRes = await writeXBloomFrameConfirmed(sess, 'execute', execFrame, {
+        timeoutMs: 3000,
+        maxAttempts: 2,
+        fallbackDelayMs: 600,
+        allowSilentAccept: !sess.notifyActive
+      });
+      if (!execRes || !execRes.ok){
+        state.lastStatusText = state.xbloomErrorText || 'xBloom did not start — confirm cup & water are ready on Standby screen.';
+        emit();
+        return { ok:false, simulated:false, started:false, reason: state.lastStatusText };
+      }
+
+      /* Watch briefly: if firmware parks in awaiting_confirm (activity 30 / 0x1E), nudge with 0x9E46 start frame */
+      await waitMs(1400);
+      if (state.xbloomActivity === 30 && state.xbloomStage !== 'grinding' && state.xbloomStage !== 'pouring'){
+        try {
+          await writeXBloomRawChunked(sess, Codecs.commands.xbloomStartConfirm());
+        } catch(e){}
+      }
+
+      state.xbloomRecipeArmed = false;
+      if (state.xbloomStage === 'idle' || state.xbloomStage === 'armed'){
+        state.xbloomStage = (hasProfile && (profile.preGround || profile.grinderOn === false)) ? 'pouring' : 'grinding';
+      }
+      state.lastStatusText = 'xBloom brew started on ' + (state.xbloomName || 'xBloom') + '!';
+      emit();
+      return { ok:true, simulated:false, started:true, stage:state.xbloomStage };
+    }
+
+    async function pauseXBloomBrew(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        clearXBloomSimTimers();
+        state.xbloomStage = 'paused';
+        state.lastStatusText = 'Simulated xBloom paused.';
+        emit();
+        return { ok:true, simulated:true, stage:'paused' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'pause', Codecs.commands.xbloomPause(), {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      if (res && res.ok){
+        state.xbloomStage = 'paused';
+        state.lastStatusText = 'xBloom brew paused.';
+        emit();
+      }
+      return { ok: !!(res && res.ok), stage: state.xbloomStage };
+    }
+
+    async function resumeXBloomBrew(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomStage = 'pouring';
+        state.lastStatusText = 'Simulated xBloom resumed.';
+        emit();
+        return { ok:true, simulated:true, stage:'pouring' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'resume', Codecs.commands.xbloomResume(), {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      if (res && res.ok){
+        state.xbloomStage = 'pouring';
+        state.lastStatusText = 'xBloom brew resumed.';
+        emit();
+      }
+      return { ok: !!(res && res.ok), stage: state.xbloomStage };
+    }
+
+    async function stopXBloomBrew(){
+      clearXBloomSimTimers();
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomStage = 'idle';
+        state.xbloomRecipeArmed = false;
+        state.lastStatusText = 'Simulated xBloom stopped.';
+        emit();
+        return { ok:true, simulated:true, stage:'idle' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const sess = sessions.machine;
+      const frame = state.xbloomRecipeArmed && (state.xbloomStage === 'armed' || state.xbloomStage === 'idle')
+        ? Codecs.commands.xbloomQuitRecipe()
+        : Codecs.commands.xbloomStop();
+      const res = await writeXBloomFrameConfirmed(sess, 'stop', frame, {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      state.xbloomStage = 'idle';
+      state.xbloomRecipeArmed = false;
+      state.lastStatusText = 'xBloom brew stopped.';
+      emit();
+      return { ok: !!(res && res.ok), stage: 'idle' };
+    }
+
+    async function tareXBloomScale(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomWeightG = 0;
+        state.lastStatusText = 'Simulated xBloom scale tared.';
+        emit();
+        return { ok:true, simulated:true };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'tare', Codecs.commands.xbloomTare(), {
+        timeoutMs: 1800, maxAttempts: 2, allowSilentAccept: true
+      });
+      state.xbloomWeightG = 0;
+      state.lastStatusText = 'xBloom scale tared (0.0 g).';
+      emit();
+      return { ok: !!(res && res.ok) };
     }
 
     async function connectKettleWithDevice(transportDev){
@@ -57227,6 +58209,12 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       disconnectXBloom: disconnectXBloom,
       disconnectMachine: disconnectMachineSlot,
       sendXBloomRecipe: sendXBloomRecipe,
+      pushXBloomRecipe: sendXBloomRecipe,
+      startXBloomBrew: startXBloomBrew,
+      pauseXBloomBrew: pauseXBloomBrew,
+      resumeXBloomBrew: resumeXBloomBrew,
+      stopXBloomBrew: stopXBloomBrew,
+      tareXBloomScale: tareXBloomScale,
       encodeXBloomRecipePayload: Codecs.commands.encodeXBloomRecipePayload,
 
       connectKettle: connectKettle,
@@ -65941,7 +66929,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'e6215fd210e5';
+    const stamped = '490291064701';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -90461,28 +91449,89 @@ if (typeof window !== 'undefined') {
     var sh = (typeof getShell === 'function') ? getShell() : ((typeof window !== 'undefined' && window.BTShell) ? window.BTShell : null);
     var inn = (typeof window !== 'undefined' && window.BTInnovate) ? window.BTInnovate : null;
     var card = dom('section', { class: 'bt-card-v6 bt-espresso-plaque bt-xbloom-cockpit-card', id: 'bt-xbloom-console' });
-    var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge', hidden: true });
-    var sendBtnTxtEl = dom('span', { text: 'Beam to xBloom' });
+    var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge' });
+    var connDotEl = dom('span', { style: 'width:9px;height:9px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
+    var connHeadlineEl = dom('strong', { style: 'font-size:0.84rem;color:#FFF6EC;white-space:normal;overflow-wrap:anywhere', text: 'xBloom Bluetooth: Not Connected' });
+    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.38;white-space:normal;overflow-wrap:anywhere', text: 'Close the official xBloom phone app first, then tap Pair xBloom.' });
+    var pairBtnWrapEl = dom('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%' });
+    var topSendBtnTxtEl = dom('span', { text: 'Push Recipe' });
+    var topStartBtnTxtEl = dom('span', { text: 'Start Brew' });
+    var sendBtnTxtEl = dom('span', { text: 'Push Recipe to xBloom' });
+    var startBtnTxtEl = dom('span', { text: 'Start xBloom Brew' });
+    var inFlightRowEl = dom('div', { style: 'display:none;align-items:center;gap:8px;flex-wrap:wrap;width:100%;justify-content:flex-start;margin-top:4px;white-space:normal' });
+    var pauseResumeTxtEl = dom('span', { text: 'Pause xBloom' });
+
+    function formatXBloomStageLabel(rawStage, armed) {
+      var s = String(rawStage || 'idle').toLowerCase();
+      if (s === 'armed' || (armed && s === 'idle')) return 'Recipe Armed';
+      if (s === 'grinding') return 'Grinding';
+      if (s === 'pouring' || s === 'blooming') return 'Pouring';
+      if (s === 'paused') return 'Paused';
+      if (s === 'done') return 'Brew Ready';
+      if (s === 'error') return 'Check Machine';
+      return 'Idle / Ready';
+    }
 
     function syncXBloomLiveStatus(stObj) {
       var bleRef = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
       var st = stObj || ((bleRef && typeof bleRef.getState === 'function') ? (bleRef.getState() || {}) : {});
-      var conn = !!(st.xbloomConnected || st.simulatorActive);
+      var hwConn = !!st.xbloomConnected;
+      var conn = !!(hwConn || st.simulatorActive);
+      var stageRaw = String(st.xbloomStage || (st.machine && st.machine.stage) || 'idle').toLowerCase();
+      var armed = !!(st.xbloomRecipeArmed || (st.machine && st.machine.recipeArmed) || stageRaw === 'armed');
+      var hsOk = !!(st.xbloomHandshakeOk || (st.machine && st.machine.handshakeOk) || st.simulatorActive);
+      var stageNice = formatXBloomStageLabel(stageRaw, armed);
+
       if (conn) {
-        var stageStr = st.xbloomStage ? String(st.xbloomStage) : 'idle';
-        var parts = [st.xbloomConnected ? 'xBloom Live' : 'xBloom Sim'];
-        if (stageStr) parts.push(stageStr.charAt(0).toUpperCase() + stageStr.slice(1));
-        if (st.kettleTempC != null && isFinite(+st.kettleTempC) && +st.kettleTempC > 0) {
-          parts.push(Math.round(+st.kettleTempC) + '\u00B0C');
-        }
-        liveBadgeEl.textContent = parts.join(' \u00B7 ');
+        var devName = st.xbloomName || (st.machine && st.machine.name) || (hwConn ? 'xBloom Studio' : 'xBloom Simulator');
+        liveBadgeEl.textContent = (hwConn ? 'Connected' : 'Simulator') + ' \u00B7 ' + stageNice;
+        liveBadgeEl.className = 'bt-badge-v62 ' + (stageRaw === 'error' ? 'is-warn' : 'is-good');
         liveBadgeEl.hidden = false;
         liveBadgeEl.style.display = 'inline-flex';
+
+        connDotEl.style.background = stageRaw === 'error' ? '#E87931' : '#26B378';
+        connDotEl.style.boxShadow = stageRaw === 'error' ? '0 0 8px rgba(232,121,49,0.75)' : '0 0 8px rgba(38,179,120,0.8)';
+        connHeadlineEl.textContent = 'Connected: ' + devName + ' \u00B7 ' + stageNice;
+
+        var metaBits = [];
+        metaBits.push(hsOk ? 'Two-Way BLE Verified' : 'GATT Link Open');
+        if (st.xbloomFwVersion) metaBits.push('FW ' + st.xbloomFwVersion);
+        if (st.xbloomWaterOk === true) metaBits.push('Tank OK');
+        else if (st.xbloomWaterOk === false) metaBits.push('Tank Low');
+        if (st.xbloomWaterMl != null && isFinite(+st.xbloomWaterMl) && +st.xbloomWaterMl > 0) {
+          metaBits.push('Poured ' + Math.round(+st.xbloomWaterMl) + ' mL');
+        }
+        if (st.xbloomWeightG != null && isFinite(+st.xbloomWeightG)) {
+          metaBits.push('Scale ' + (+st.xbloomWeightG).toFixed(1) + ' g');
+        }
+        if (st.xbloomErrorText) metaBits.push(st.xbloomErrorText);
+        connSubEl.textContent = metaBits.join(' \u00B7 ');
       } else {
-        liveBadgeEl.hidden = true;
-        liveBadgeEl.style.display = 'none';
+        liveBadgeEl.textContent = 'Not Paired';
+        liveBadgeEl.className = 'bt-badge-v62';
+        liveBadgeEl.hidden = false;
+        liveBadgeEl.style.display = 'inline-flex';
+
+        connDotEl.style.background = '#D48A3B';
+        connDotEl.style.boxShadow = 'none';
+        connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
+        connSubEl.textContent = 'Close the official xBloom phone app first so it releases Bluetooth, then tap Pair xBloom.';
       }
-      sendBtnTxtEl.textContent = 'Beam to xBloom';
+
+      topSendBtnTxtEl.textContent = armed ? 'Update Recipe' : 'Push Recipe';
+      topStartBtnTxtEl.textContent = (stageRaw === 'grinding' || stageRaw === 'pouring')
+        ? 'Brewing...'
+        : (armed ? 'Start Brew \u2192' : 'Start xBloom \u2192');
+      sendBtnTxtEl.textContent = armed ? 'Push Updated Recipe' : 'Push Recipe to xBloom';
+      startBtnTxtEl.textContent = (stageRaw === 'grinding' || stageRaw === 'pouring')
+        ? 'Brewing on xBloom...'
+        : (armed ? 'Start Armed Brew \u2192' : 'Push & Start Brew \u2192');
+
+      var isBusyOrArmed = conn && (armed || stageRaw === 'grinding' || stageRaw === 'pouring' || stageRaw === 'blooming' || stageRaw === 'paused');
+      inFlightRowEl.style.display = isBusyOrArmed ? 'flex' : 'none';
+      pauseResumeTxtEl.textContent = stageRaw === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
+
+      if (pairBtnWrapEl._syncConnButtons) pairBtnWrapEl._syncConnButtons(conn, hwConn);
     }
 
     function repaint() {
@@ -90621,6 +91670,130 @@ if (typeof window !== 'undefined') {
           (sh && typeof sh.buildFieldHelpButton === 'function') ? sh.buildFieldHelpButton('xbloom_cockpit', { label: 'Cockpit?' }) : null
         )
       ));
+
+      /* 0. Always-Visible Live Bluetooth Connection & Handshake Status Bar */
+      pairBtnWrapEl.textContent = '';
+      var pairXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-pair-ble-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          Promise.resolve(ble.connectXBloom()).then(function (stAfter) {
+            haptic('snap');
+            syncXBloomLiveStatus(stAfter);
+            var nm = (stAfter && stAfter.xbloomName) || 'xBloom';
+            showToast('Connected to ' + nm + ' \u2014 ready to Push Recipe or Start Brew!');
+          }).catch(function (err) {
+            showToast((err && err.message) ? err.message : 'Could not pair xBloom \u2014 close official xBloom app first.');
+          });
+        }
+      }, ico('ble-wave', 14), dom('span', { text: 'Pair xBloom' }));
+
+      var scanAllXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-scanall-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        title: 'Show all nearby Bluetooth devices if your xBloom uses a custom name',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') return;
+          Promise.resolve(ble.connectXBloom({ acceptAll: true })).then(function (stAfter) {
+            haptic('snap');
+            syncXBloomLiveStatus(stAfter);
+            showToast('Connected to ' + ((stAfter && stAfter.xbloomName) || 'xBloom') + '!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, dom('span', { text: 'Scan All' }));
+
+      var tareXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-tare-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.tareXBloomScale === 'function') {
+            Promise.resolve(ble.tareXBloomScale()).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast('Tared xBloom scale (0.0 g).');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, dom('span', { text: 'Tare Scale' }));
+
+      var discXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-disc-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var curS = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var p = curS.xbloomConnected && typeof ble.disconnectXBloom === 'function'
+            ? ble.disconnectXBloom()
+            : (curS.simulatorActive && typeof ble.stopSimulator === 'function' ? ble.stopSimulator() : Promise.resolve());
+          Promise.resolve(p).then(function () {
+            haptic('tick');
+            syncXBloomLiveStatus();
+            showToast('Disconnected from xBloom.');
+          });
+        }
+      }, dom('span', { text: 'Disconnect' }));
+
+      var topPushXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-top-push-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var btmBtn = document.getElementById('bt-xbloom-send-ble-btn');
+          if (btmBtn) btmBtn.click();
+        }
+      }, ico('ble-wave', 13), topSendBtnTxtEl);
+
+      var topStartXbBtn = dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-top-start-btn',
+        class: 'bt-chip-v6 is-active',
+        style: 'background:linear-gradient(180deg,#2CC988,#1E9A65);color:#091A12;border-color:#44E2A0;font-weight:800',
+        onclick: function () {
+          var btmStart = document.getElementById('bt-xbloom-start-ble-btn');
+          if (btmStart) btmStart.click();
+        }
+      }, ico('play', 13), topStartBtnTxtEl);
+
+      pairBtnWrapEl.appendChild(pairXbBtn);
+      pairBtnWrapEl.appendChild(scanAllXbBtn);
+      pairBtnWrapEl.appendChild(topPushXbBtn);
+      pairBtnWrapEl.appendChild(topStartXbBtn);
+      pairBtnWrapEl.appendChild(tareXbBtn);
+      pairBtnWrapEl.appendChild(discXbBtn);
+      pairBtnWrapEl._syncConnButtons = function (isConn) {
+        pairXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
+        tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+        discXbBtn.style.display = isConn ? 'inline-flex' : 'none';
+      };
+
+      card.appendChild(dom('div', {
+        id: 'bt-xbloom-conn-bar',
+        style: 'display:flex;flex-direction:column;align-items:stretch;gap:8px;white-space:normal;width:100%;max-width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:rgba(16,9,6,0.55);border:1px solid rgba(232,121,49,0.28)'
+      },
+        dom('div', { style: 'display:flex;flex-direction:column;gap:3px;min-width:0;width:100%;white-space:normal' },
+          dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0;white-space:normal' }, connDotEl, connHeadlineEl),
+          connSubEl
+        ),
+        pairBtnWrapEl
+      ));
+      syncXBloomLiveStatus();
 
       /* 1. Model (Studio 1-80 | Original 1-30) + Grinder Mode (Built-In | External | Pre-Ground) */
       card.appendChild(dom('div', { class: 'bt-xb-control-grid' },
@@ -90913,54 +92086,144 @@ if (typeof window !== 'undefined') {
         )
       ));
 
-      /* 4. Direct Bluetooth Beam CTA */
-      card.appendChild(dom('div', { style: 'display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px' },
-        dom('button', {
-          type: 'button',
-          id: 'bt-xbloom-send-ble-btn',
-          class: 'bt-tactile-btn bt-tactile-btn--copper',
-          onclick: function () {
-            var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-            var xbPayload = {
-              model: xb.model || 'studio',
-              doseG: +a.brew.dose || 15,
-              ratio: +xb.ratio || +a.brew.ratio || 16,
-              preGround: !xb.grinderOn,
-              wholeBean: !!xb.grinderOn,
-              grinderOn: !!xb.grinderOn,
-              useExternalGrinder: !!xb.useExternalGrinder,
-              opcode: xb.grinderOn ? 0x41 : 0x44,
-              grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
-              grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-              rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-              agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
-              vessel: xb.vessel || 'omni2',
-              pours: xb.pours
-            };
-            if (ble && typeof ble.sendXBloomRecipe === 'function') {
+      /* 4. Direct Bluetooth Push (Arm) + Start Brew + Pause/Stop Controls */
+      var buildCurrentXBloomBlePayload = function () {
+        return {
+          model: xb.model || 'studio',
+          doseG: +a.brew.dose || 15,
+          ratio: +xb.ratio || +a.brew.ratio || 16,
+          preGround: !xb.grinderOn,
+          wholeBean: !!xb.grinderOn,
+          grinderOn: !!xb.grinderOn,
+          useExternalGrinder: !!xb.useExternalGrinder,
+          opcode: xb.grinderOn ? 0x41 : 0x44,
+          grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
+          grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
+          vessel: xb.vessel || 'omni2',
+          pours: xb.pours
+        };
+      };
+
+      inFlightRowEl.textContent = '';
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-pause-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var isPaused = String(st.xbloomStage || '').toLowerCase() === 'paused';
+          var fn = isPaused ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
+          if (typeof fn === 'function') {
+            Promise.resolve(fn.call(ble)).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('pause', 14), pauseResumeTxtEl));
+
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-stop-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.stopXBloomBrew === 'function') {
+            Promise.resolve(ble.stopXBloomBrew()).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              showToast('Stopped xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('stop-square', 14), dom('span', { text: 'Stop / Cancel xBloom' })));
+
+      card.appendChild(dom('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:6px' },
+        dom('div', { style: 'display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap' },
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-send-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--copper',
+            onclick: function () {
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (ble && typeof ble.sendXBloomRecipe === 'function') {
+                var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
+                  ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
+                  : Promise.resolve(curSt);
+                Promise.resolve(ensureConn).then(function () {
+                  return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+                }).then(function (res) {
+                  syncXBloomLiveStatus();
+                  if (res && res.ok === false) {
+                    showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
+                  } else {
+                    haptic('snap');
+                    showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
+                  }
+                }).catch(function (err) {
+                  syncXBloomLiveStatus();
+                  showToast((err && err.message) ? err.message : ((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile ready (' + Math.round(curTotalMl) + ' mL).'));
+                });
+              } else {
+                showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile ready (' + Math.round(curTotalMl) + ' mL).');
+              }
+            }
+          }, ico('ble-wave', 16), sendBtnTxtEl),
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-start-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--emerald',
+            onclick: function () {
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (!ble || typeof ble.startXBloomBrew !== 'function') {
+                showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+                return;
+              }
               var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
-                ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
+              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive && typeof ble.connectXBloom === 'function')
+                ? ble.connectXBloom()
                 : Promise.resolve(curSt);
               Promise.resolve(ensureConn).then(function () {
-                return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+                return ble.startXBloomBrew(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
               }).then(function (res) {
                 syncXBloomLiveStatus();
-                if (res && res.ok === false) {
-                  showToast('xBloom BLE upload could not complete \u2014 close official phone app and retry.');
-                } else {
-                  haptic('snap');
-                  showToast('Beamed ' + xb.pours.length + '-pour recipe to ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + '!');
+                if (!res || res.ok === false) {
+                  showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom could not start \u2014 check water tank & Standby screen.');
+                  return;
                 }
-              }).catch(function () {
-                showToast((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile armed (' + Math.round(curTotalMl) + ' mL · ' + (isOrigXb ? 85 : xb.rpm) + ' RPM).');
+                haptic('snap');
+                showToast('xBloom brew started! Opening Live Timer...');
+                if (typeof goBrewStep === 'function') {
+                  _timerSession.stopped = false;
+                  _timerSession.actualStoppedS = null;
+                  _timerSession.elapsedS = 0;
+                  _timerSession.running = true;
+                  _timerSession.startedAtMs = Date.now();
+                  goBrewStep('timer');
+                }
+              }).catch(function (err) {
+                syncXBloomLiveStatus();
+                showToast((err && err.message) ? err.message : 'xBloom start cancelled or refused.');
               });
-            } else {
-              showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile armed (' + Math.round(curTotalMl) + ' mL).');
             }
-          }
-        }, ico('ble-wave', 16), sendBtnTxtEl)
+          }, ico('play', 16), startBtnTxtEl)
+        ),
+        inFlightRowEl
       ));
+      syncXBloomLiveStatus();
     }
 
     repaint();
@@ -93333,6 +94596,8 @@ if (typeof window !== 'undefined') {
     var xbStep4Bar = null;
     if (rec.method.key === 'xbloom' && a.brew && a.brew.xbloomProfile) {
       var xbS4 = a.brew.xbloomProfile;
+      var xbS4IsOrig = xbS4.model === 'original';
+      var xbS4GrindMap = mapGrinderClicks(a.brew.grindUm, xbS4IsOrig ? 'xbloom-original' : 'xbloom-studio', 'xbloom', a);
       var xbS4Pours = Array.isArray(xbS4.pours) ? xbS4.pours : [];
       var xbTempUnit = (a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
       var xbPoursLine = xbS4Pours.map(function (p, i) {
@@ -93341,25 +94606,217 @@ if (typeof window !== 'undefined') {
         if (p.temp === 'RT' || p.temp === 'rt') tStr += ' (RT)';
         return (i === 0 ? 'Bloom ' : ('P' + (i + 1) + ' ')) + Math.round(+p.volumeMl || 0) + ' mL @ ' + tStr;
       }).join(' \u00B7 ');
-      xbStep4Bar = dom('div', { class: 'bt-card-v6 bt-espresso-plaque', id: 'bt-timer-xbloom-sync', style: 'padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:6px;white-space:normal' },
-        dom('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
-          dom('span', { class: 'bt-kicker', text: 'xBloom Live Sync · ' + (xbS4.model === 'original' ? 'Original' : 'Studio') + (xbS4.grinderOn ? (' · ' + (xbS4.rpm || 70) + ' RPM') : ' · Grinder OFF') }),
-          dom('button', {
-            type: 'button',
-            class: 'bt-chip-v6 bt-chip-accent is-active',
-            text: 'Beam to xBloom',
-            onclick: function () {
-              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-              if (ble && typeof ble.sendXBloomRecipe === 'function') {
-                Promise.resolve(ble.sendXBloomRecipe(xbS4)).then(function () { showToast('Beamed live recipe to xBloom!'); }).catch(function () {});
+
+      var buildStep4XBloomPayload = function () {
+        var gOn4 = xbS4.grinderOn !== false && !xbS4.preGround;
+        return {
+          model: xbS4.model || 'studio',
+          doseG: +a.brew.dose || 15,
+          ratio: +xbS4.ratio || +a.brew.ratio || 16,
+          preGround: !gOn4,
+          wholeBean: gOn4,
+          grinderOn: gOn4,
+          useExternalGrinder: !!xbS4.useExternalGrinder,
+          opcode: gOn4 ? 0x41 : 0x44,
+          grindStep: gOn4 ? xbS4GrindMap.clicks : 0xFE,
+          grindRpm: gOn4 ? (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) : 0,
+          rpm: gOn4 ? (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) : 0,
+          agitationLockedOff: !!(xbS4.agitationLockedOff || xbS4.vessel === 'third_party'),
+          vessel: xbS4.vessel || 'omni2',
+          pours: xbS4Pours
+        };
+      };
+
+      var s4ConnDot = dom('span', { style: 'width:8px;height:8px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
+      var s4ConnTxt = dom('span', { id: 'bt-timer-xbloom-status', class: 'bt-kicker', style: 'text-transform:none;letter-spacing:0.01em;font-size:0.8rem;color:#FFF6EC', text: 'xBloom Live Sync' });
+      var s4TelemTxt = dom('span', { class: 'bt-num', style: 'font-size:11.5px;color:#E6CCB5', text: '' });
+      var s4PairBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-pair-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble || typeof ble.connectXBloom !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          Promise.resolve(ble.connectXBloom()).then(function (stA) {
+            haptic('snap');
+            syncStep4XbBar(stA);
+            showToast('Connected to ' + ((stA && stA.xbloomName) || 'xBloom') + '!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, ico('ble-wave', 13), dom('span', { text: 'Pair xBloom' }));
+
+      var s4PushTxt = dom('span', { text: 'Push Recipe' });
+      var s4PushBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-push-btn',
+        class: 'bt-chip-v6 bt-chip-accent is-active',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          var pl4 = buildStep4XBloomPayload();
+          if (ble && typeof ble.sendXBloomRecipe === 'function') {
+            Promise.resolve(ble.sendXBloomRecipe(pl4, { preGround: pl4.preGround, wholeBean: pl4.wholeBean })).then(function (res) {
+              syncStep4XbBar();
+              if (res && res.ok === false) {
+                showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom recipe push did not complete.');
               } else {
-                showToast('xBloom profile ready to beam.');
+                haptic('snap');
+                showToast('Recipe pushed & armed on xBloom!');
               }
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          } else {
+            showToast('xBloom profile ready to push.');
+          }
+        }
+      }, ico('ble-wave', 13), s4PushTxt);
+
+      var s4StartTxt = dom('span', { text: 'Start xBloom + Timer' });
+      var s4StartBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-start-btn',
+        class: 'bt-chip-v6 is-active',
+        style: 'background:linear-gradient(180deg,#2CC988,#1E9A65);color:#091A12;border-color:#44E2A0;font-weight:800',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          var pl4 = buildStep4XBloomPayload();
+          if (!ble || typeof ble.startXBloomBrew !== 'function') {
+            showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+            return;
+          }
+          AudioCoach.unlock();
+          Promise.resolve(ble.startXBloomBrew(pl4, { preGround: pl4.preGround, wholeBean: pl4.wholeBean })).then(function (res) {
+            syncStep4XbBar();
+            if (!res || res.ok === false) {
+              showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom did not start \u2014 check water & Standby screen.');
+              return;
             }
-          })
+            haptic('snap');
+            if (!_timerSession.running) {
+              _timerSession.stopped = false;
+              _timerSession.actualStoppedS = null;
+              toggleStartPause();
+            }
+            showToast('xBloom machine + brew timer started!');
+          }).catch(function (err) {
+            if (err && err.message) showToast(err.message);
+          });
+        }
+      }, ico('play', 13), s4StartTxt);
+
+      var s4PauseTxt = dom('span', { text: 'Pause xBloom' });
+      var s4PauseBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-pause-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var pausedNow = String(st.xbloomStage || '').toLowerCase() === 'paused';
+          var fn = pausedNow ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
+          if (typeof fn === 'function') {
+            Promise.resolve(fn.call(ble)).then(function () {
+              haptic('tick');
+              if (pausedNow && !_timerSession.running) toggleStartPause();
+              else if (!pausedNow && _timerSession.running) toggleStartPause();
+              syncStep4XbBar();
+              showToast(pausedNow ? 'Resumed xBloom + timer.' : 'Paused xBloom + timer.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, s4PauseTxt);
+
+      var s4StopBtn = dom('button', {
+        type: 'button',
+        id: 'bt-timer-xbloom-stop-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.stopXBloomBrew === 'function') {
+            Promise.resolve(ble.stopXBloomBrew()).then(function () {
+              haptic('tick');
+              syncStep4XbBar();
+              showToast('Stopped xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, dom('span', { text: 'Stop xBloom' }));
+
+      function syncStep4XbBar(stIn) {
+        var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+        var st = stIn || ((ble && typeof ble.getState === 'function') ? (ble.getState() || {}) : {});
+        var hwConn = !!st.xbloomConnected;
+        var conn = !!(hwConn || st.simulatorActive);
+        var stg = String(st.xbloomStage || (st.machine && st.machine.stage) || 'idle').toLowerCase();
+        var armed = !!(st.xbloomRecipeArmed || (st.machine && st.machine.recipeArmed) || stg === 'armed');
+        var modelLbl = xbS4IsOrig ? 'Original' : 'Studio';
+        var rpmLbl = (xbS4.grinderOn !== false && !xbS4.preGround) ? (' \u00B7 ' + (xbS4IsOrig ? 85 : (xbS4.rpm || 70)) + ' RPM') : ' \u00B7 Grinder OFF';
+        if (conn) {
+          var nm = st.xbloomName || (hwConn ? ('xBloom ' + modelLbl) : 'xBloom Simulator');
+          var stgNice = stg === 'grinding' ? 'Grinding' : stg === 'pouring' ? 'Pouring' : stg === 'paused' ? 'Paused' : stg === 'done' ? 'Brew Complete!' : (armed ? 'Recipe Armed' : 'Idle / Ready');
+          s4ConnDot.style.background = stg === 'error' ? '#E87931' : '#26B378';
+          s4ConnTxt.textContent = 'Connected: ' + nm + ' \u00B7 ' + stgNice + rpmLbl;
+          var tBits = [];
+          if (st.xbloomWaterMl != null && isFinite(+st.xbloomWaterMl) && +st.xbloomWaterMl > 0) tBits.push('Water ' + Math.round(+st.xbloomWaterMl) + ' mL');
+          if (st.xbloomWeightG != null && isFinite(+st.xbloomWeightG)) tBits.push('Cup ' + (+st.xbloomWeightG).toFixed(1) + ' g');
+          if (st.xbloomWaterOk === false) tBits.push('Tank Low');
+          if (st.xbloomErrorText) tBits.push(st.xbloomErrorText);
+          s4TelemTxt.textContent = tBits.join(' \u00B7 ');
+          s4TelemTxt.style.display = tBits.length ? 'block' : 'none';
+          s4PairBtn.style.display = 'none';
+          s4PauseBtn.style.display = (stg === 'grinding' || stg === 'pouring' || stg === 'paused') ? 'inline-flex' : 'none';
+          s4StopBtn.style.display = (armed || stg === 'grinding' || stg === 'pouring' || stg === 'paused') ? 'inline-flex' : 'none';
+          s4PauseTxt.textContent = stg === 'paused' ? 'Resume xBloom' : 'Pause xBloom';
+          s4PushTxt.textContent = armed ? 'Re-Push Recipe' : 'Push Recipe';
+          s4StartTxt.textContent = (stg === 'grinding' || stg === 'pouring') ? 'Brewing...' : 'Start xBloom + Timer';
+        } else {
+          s4ConnDot.style.background = '#D48A3B';
+          s4ConnTxt.textContent = 'xBloom Live Sync (' + modelLbl + rpmLbl + ') \u00B7 Not Connected';
+          s4TelemTxt.textContent = 'Close official xBloom phone app, then Pair or tap Start xBloom + Timer.';
+          s4TelemTxt.style.display = 'block';
+          s4PairBtn.style.display = 'inline-flex';
+          s4PauseBtn.style.display = 'none';
+          s4StopBtn.style.display = 'none';
+          s4PushTxt.textContent = 'Push Recipe';
+          s4StartTxt.textContent = 'Start xBloom + Timer';
+        }
+      }
+
+      xbStep4Bar = dom('div', { class: 'bt-card-v6 bt-espresso-plaque', id: 'bt-timer-xbloom-sync', style: 'padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:7px;white-space:normal' },
+        dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0' }, s4ConnDot, s4ConnTxt),
+        s4TelemTxt,
+        dom('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+          s4PairBtn,
+          s4PushBtn,
+          s4StartBtn,
+          s4PauseBtn,
+          s4StopBtn
         ),
         xbPoursLine ? dom('span', { class: 'bt-num', style: 'font-size:12px;color:#F8E9D6;line-height:1.35', text: xbPoursLine }) : null
       );
+      syncStep4XbBar();
+
+      var bleRefS4 = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+      if (bleRefS4 && typeof bleRefS4.subscribe === 'function') {
+        var unsubS4Xb = bleRefS4.subscribe(function (stLive4) {
+          if (!xbStep4Bar.isConnected) {
+            try { unsubS4Xb(); } catch (e) {}
+            return;
+          }
+          syncStep4XbBar(stLive4);
+        });
+      }
     }
 
     var timerOverviewCard = (shTimer && typeof shTimer.buildScreenOverviewCard === 'function')
@@ -93372,12 +94829,12 @@ if (typeof window !== 'undefined') {
       giantHeroEl,
       dom('div', { class: 'bt-timer-dial-rhs' },
         transportWrap,
+        xbStep4Bar,
         approxGramsHeroEl,
         phaseStripEl,
         audioBar,
         timerOverviewCard,
         lockedBannerEl,
-        xbStep4Bar,
         flowCoachEl,
         agitCueBannerEl,
         curveCardEl,
@@ -113374,14 +114831,64 @@ if (typeof window !== 'undefined') {
             Promise.resolve(b.sendXBloomRecipe(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
               if (res && res.ok) {
                 CK.haptic('celebrate');
-                notify('Sent recipe to xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+                notify('Pushed & armed recipe on xBloom (' + (sendPg ? 'Pre-Ground Grinder OFF' : 'Whole-Bean Grinder ON') + ').');
+              } else {
+                notify((b.getState && b.getState().lastStatusText) || 'xBloom did not acknowledge recipe — check Standby screen.');
               }
             }).catch(function (err) {
               if (err && err.message) notify('xBloom send: ' + err.message);
             });
           }
         }
-      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Send Recipe to xBloom' })),
+      }, ic('brewer-xbloom', { size: 14 }), domH('span', { text: 'Push Recipe' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-start-btn',
+        'data-ble-action': 'xbloom-start-brew',
+        class: 'bt-lab-btn is-sm is-primary',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          const isPg = !!labState.bleBench.xbloomPreGround;
+          const prof = buildActiveXBloomProfileFromApp(isPg);
+          const sendPg = !!(isPg || (prof && prof.preGround));
+          if (typeof b.startXBloomBrew === 'function') {
+            Promise.resolve(b.startXBloomBrew(prof, { preGround: sendPg, wholeBean: !sendPg })).then(function (res) {
+              if (res && res.ok) {
+                CK.haptic('celebrate');
+                notify('Started xBloom brew!');
+              } else {
+                notify((res && res.reason) || (b.getState && b.getState().lastStatusText) || 'xBloom could not start — check water & Standby screen.');
+              }
+            }).catch(function (err) {
+              if (err && err.message) notify('xBloom start: ' + err.message);
+            });
+          }
+        }
+      }, domH('span', { text: 'Start Brew' })),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-stop-btn',
+        'data-ble-action': 'xbloom-stop-brew',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.stopXBloomBrew === 'function') {
+            runBleAsync(b.stopXBloomBrew(), 'Stop xBloom');
+          }
+        }
+      }, 'Stop'),
+      domH('button', {
+        type: 'button',
+        id: idPfx + 'xbloom-tare-btn',
+        'data-ble-action': 'xbloom-tare',
+        class: 'bt-lab-btn is-sm',
+        onclick: function () {
+          const b = window.BTBle || ble;
+          if (typeof b.tareXBloomScale === 'function') {
+            runBleAsync(b.tareXBloomScale(), 'Tare xBloom');
+          }
+        }
+      }, 'Tare'),
       domH('button', {
         type: 'button',
         id: idPfx + 'xbloom-disconnect-btn',
@@ -113397,7 +114904,7 @@ if (typeof window !== 'undefined') {
           }
           CK.haptic('tick');
         }
-      }, 'Disconnect xBloom')
+      }, 'Disconnect')
     );
 
     const machineCard = domH('div', {
@@ -113868,11 +115375,19 @@ if (typeof window !== 'undefined') {
 
       const rawStage = String(cur.xbloomStage || (cur.machine && cur.machine.stage) || 'idle');
       const stageCap = rawStage.charAt(0).toUpperCase() + rawStage.slice(1);
+      const xbExtra = [];
+      if (cur.xbloomHandshakeOk || cur.simulatorActive) xbExtra.push('BLE Verified');
+      if (cur.xbloomRecipeArmed) xbExtra.push('Recipe Armed');
+      if (cur.xbloomFwVersion) xbExtra.push('FW ' + cur.xbloomFwVersion);
+      if (cur.xbloomWaterOk === true) xbExtra.push('Tank OK');
+      else if (cur.xbloomWaterOk === false) xbExtra.push('Tank Low');
+      if (cur.xbloomWaterMl != null && Number.isFinite(+cur.xbloomWaterMl) && +cur.xbloomWaterMl > 0) xbExtra.push(Math.round(+cur.xbloomWaterMl) + ' mL');
+      if (cur.xbloomWeightG != null && Number.isFinite(+cur.xbloomWeightG)) xbExtra.push((+cur.xbloomWeightG).toFixed(1) + ' g');
       setTextIfChanged(
         xbloomStatusLine,
         xbOn
-          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap)
-          : 'xBloom Studio / Original: Standby \u00B7 Safety Gate Armed'
+          ? ((cur.xbloomName || 'xBloom Studio') + ' \u00B7 Stage: ' + stageCap + (xbExtra.length ? (' \u00B7 ' + xbExtra.join(' \u00B7 ')) : ''))
+          : 'xBloom Studio / Original: Not Connected \u00B7 Close official xBloom app to pair'
       );
       setClassIfChanged(xbloomSafetyChip, 'bt-lab-chip' + (labState.bleBench.xbloomPreGround ? ' is-active' : ''));
       xbloomSafetyChip.setAttribute('aria-pressed', String(!!labState.bleBench.xbloomPreGround));

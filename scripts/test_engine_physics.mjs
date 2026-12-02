@@ -1468,6 +1468,89 @@ await checkAsync('Suite 8: Centralized R2 telemetry, non-reversal guards, CSV ro
   }
   assert(chainSteps[0] > chainSteps[1] && chainSteps[1] > chainSteps[2], `Turns 0..2 sour grindStep must decrease monotonically with d50Um (${chainSteps.slice(0, 3).join(' -> ')})`);
   assert(chainSteps[3] < chainSteps[4], `Turns 3..4 bitter grindStep must increase monotonically with d50Um (${chainSteps.slice(3).join(' -> ')})`);
+
+  /* 16. Hardware-Verified xBloom FFE1/FFE2 Wire Frames, Float32 Volume Gate & Stream Assembler */
+  const bCodecs = win.BTBleCodecs;
+  const kermitVec = Array.from(bCodecs.checksums.crc16Kermit(new TextEncoder().encode('123456789')));
+  assert.deepEqual(kermitVec, [0x89, 0x21], 'CRC-16/KERMIT("123456789") === 0x2189 LE');
+  assert.equal(bCodecs.bytesToHex(bCodecs.commands.xbloomExecute()), '580101421f0c000000017fcf', 'Byte-exact HCI capture vector for xbloomExecute (8002 / 0x1F42)');
+  assert.equal(bCodecs.bytesToHex(bCodecs.commands.xbloomPause()), '580101469e0c0000000180a1', 'Byte-exact HCI capture vector for xbloomPause/StartConfirm (40518 / 0x9E46)');
+  assert.equal(bCodecs.bytesToHex(bCodecs.commands.xbloomStop()), '580101479e0c00000001553e', 'Byte-exact HCI capture vector for xbloomStop (40519 / 0x9E47)');
+
+  const wbLoad = bCodecs.commands.buildXBloomLoadFrames({
+    model: 'studio',
+    vessel: 'omni2',
+    doseG: 15,
+    ratio: 16,
+    grindStep: 42,
+    rpm: 80,
+    wholeBean: true,
+    grinderOn: true,
+    pours: [
+      { volumeMl: 45, temp: 'BP', pattern: 'spiral', agitation: true, pauseS: 32, flowRateMls: 3.3 },
+      { volumeMl: 135, temp: 93, pattern: 'circular', agitation: false, pauseS: 12, flowRateMls: 3.2 },
+      { volumeMl: 60, temp: 'RT', pattern: 'center', agitation: false, pauseS: 0, flowRateMls: 3.0 }
+    ]
+  }, { wholeBean: true });
+  assert.equal(wbLoad.frames.length, 4, 'buildXBloomLoadFrames returns 4 load frames (never includes 8002 execute)');
+  assert.deepEqual(Array.from(wbLoad.frames.map(f => f.code)), [8100, 8102, 8104, 8001], 'Whole-bean load sequence codes === [8100, 8102, 8104, 8001]');
+  for (const lf of wbLoad.frames) {
+    assert.notEqual(lf.code, 8002, 'Load frames must never include 8002 execute');
+    const cCalc = bCodecs.checksums.crc16Kermit(lf.frame.subarray(0, lf.frame.length - 2));
+    assert.equal(lf.frame[lf.frame.length - 2], cCalc[0], `${lf.name} CRC lo valid`);
+    assert.equal(lf.frame[lf.frame.length - 1], cCalc[1], `${lf.name} CRC hi valid`);
+  }
+  const recFrameWb = wbLoad.frames[3].frame;
+  assert.equal(recFrameWb[11 + 1], 98, 'BP sentinel encodes to wire byte 98');
+  assert.equal(recFrameWb[11 + 2], 2, 'spiral pattern encodes to wire byte 2');
+  assert.equal(recFrameWb[11 + 3], 2, 'spiral + shake encodes vibration byte 2');
+  assert.equal(recFrameWb[recFrameWb.length - 4], 42, 'Whole-bean grindStep 42 encoded before ratio tail');
+
+  const pgLoad = bCodecs.commands.buildXBloomLoadFrames({
+    model: 'studio',
+    doseG: 15,
+    ratio: 16,
+    preGround: true,
+    grinderOn: false,
+    pours: [{ volumeMl: 60, temp: 93 }, { volumeMl: 180, temp: 92 }]
+  }, { preGround: true });
+  assert.equal(pgLoad.frames[3].code, 8004, 'Pre-ground load uses 8004 (0x1F44) no-grind opcode');
+  assert.equal(pgLoad.meta.grindByte, 0xFE, 'Pre-ground load sets grindByte 0xFE');
+  assert.equal(pgLoad.meta.rpmByte, 0, 'Pre-ground load sets rpmByte 0');
+
+  /* Multi-frame FFE2 stream assembler: split 58 02 07 frame across 2 chunks + coalesced frames */
+  const makeNotify5802 = (cmd, payloadBytes) => {
+    const total = 12 + payloadBytes.length;
+    const head = new Uint8Array(10 + payloadBytes.length);
+    const dv = new DataView(head.buffer);
+    head[0] = 0x58; head[1] = 0x02; head[2] = 0x07;
+    dv.setUint16(3, cmd, true);
+    dv.setUint32(5, total, true);
+    head[9] = 0xC1;
+    head.set(payloadBytes, 10);
+    const crc = bCodecs.checksums.crc16Kermit(head);
+    const full = new Uint8Array(total);
+    full.set(head, 0);
+    full[total - 2] = crc[0];
+    full[total - 1] = crc[1];
+    return full;
+  };
+  const wtPayload = new Uint8Array(4);
+  new DataView(wtPayload.buffer).setFloat32(0, 42.5, true);
+  const wtFrame = makeNotify5802(20501, wtPayload);
+  const ack8001 = makeNotify5802(8001, new Uint8Array(16));
+  const xbStream = bCodecs.streams.createCharacteristicStream('xbloom', { slot: 'machine', serviceUuid: bCodecs.UUID.XBLOOM_SVC, charUuid: bCodecs.UUID.XBLOOM_SHORT_NOTIFY });
+  assert.equal(xbStream.push(wtFrame.subarray(0, 4)).frames.length, 0, 'Partial 4B 5802 header buffers cleanly');
+  const joinedRes = xbStream.push(wtFrame.subarray(4));
+  assert.equal(joinedRes.frames.length, 1, 'Second chunk completes split 5802 weight frame');
+  assert.equal(joinedRes.frames[0].weightG, 42.5, 'Decoded split FFE2 weight === 42.5g');
+  const coalesced = new Uint8Array(wtFrame.length + ack8001.length);
+  coalesced.set(wtFrame, 0);
+  coalesced.set(ack8001, wtFrame.length);
+  const coalRes = xbStream.push(coalesced);
+  assert.equal(coalRes.frames.length, 2, 'Coalesced FFE2 notification splits into 2 decoded frames');
+  assert.equal(coalRes.frames[1].cmd, 8001, 'Second coalesced frame is 8001 recipe ACK');
+  assert.equal(coalRes.frames[1].stage, 'armed', '8001 recipe ACK transitions stage to armed');
 });
 
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);

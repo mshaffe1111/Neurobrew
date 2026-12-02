@@ -257,13 +257,13 @@
       m[UUID.PRESSENSOR_SIG_SVC] = [UUID.PRESSENSOR_SIG_CHAR, UUID.ESS_TEMP_CHAR];
       m[UUID.PRESSENSOR_SVC] = [UUID.PRESSENSOR_NOTIFY, UUID.PRESSENSOR_WRITE];
       m[UUID.SHARED_FFF0_SVC] = [UUID.DECENT_NOTIFY, UUID.DECENT_WRITE, UUID.FFF1_NOTIFY, UUID.FFF2_WRITE];
-      m[UUID.FELICITA_SVC] = [UUID.FELICITA_CHAR, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY];
+      m[UUID.FELICITA_SVC] = [UUID.FELICITA_CHAR, UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX].filter(Boolean);
       m[UUID.SKALE_SVC] = [UUID.SKALE_NOTIFY, UUID.SKALE_WRITE, UUID.SKALE_BTN_NOTIFY];
       m[UUID.EUREKA_ALT_SVC] = [UUID.EUREKA_ALT_CHAR];
       m[UUID.HIROIA_SVC] = [UUID.HIROIA_NOTIFY, UUID.HIROIA_WRITE];
       m[UUID.WEIGHT_SIG_SVC] = [UUID.WEIGHT_SIG_NOTIFY, UUID.TIMEMORE_SIG_WRITE, UUID.WEIGHT_SIG_CTRL];
       m[UUID.TIMEMORE_CUSTOM_SVC] = [UUID.TIMEMORE_CUSTOM_WRITE];
-      m[UUID.XBLOOM_SVC] = [UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX];
+      m[UUID.XBLOOM_SVC] = [UUID.XBLOOM_SHORT_WRITE, UUID.XBLOOM_SHORT_NOTIFY, UUID.XBLOOM_SHORT_AUX, UUID.XBLOOM_WRITE, UUID.XBLOOM_NOTIFY, UUID.XBLOOM_AUX].filter(Boolean);
       m[UUID.NUS_SVC] = [UUID.NUS_NOTIFY, UUID.NUS_WRITE];
       m[UUID.BATTERY_SVC] = [UUID.BATTERY_LEVEL];
       return m;
@@ -628,7 +628,9 @@
               } else if (hasNoResp && !hasWrite){
                 methodOrder = ['writeValueWithoutResponse', 'writeValue'];
               } else if (hasWrite && !hasNoResp){
-                methodOrder = ['writeValueWithResponse', 'writeValue'];
+                methodOrder = preferNoResp
+                  ? ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue']
+                  : ['writeValueWithResponse', 'writeValue'];
               } else {
                 methodOrder = preferNoResp
                   ? ['writeValueWithoutResponse', 'writeValueWithResponse', 'writeValue']
@@ -1199,8 +1201,22 @@
       xbloomConnected: false,
       xbloomName: '',
       xbloomStage: 'idle',
+      xbloomHandshakeOk: false,
+      xbloomRecipeArmed: false,
+      xbloomArmedSig: '',
+      xbloomFwVersion: '',
+      xbloomSerial: '',
+      xbloomHwModel: '',
+      xbloomWaterOk: null,
+      xbloomModule: 'home',
+      xbloomActivity: null,
+      xbloomPourIndex: null,
+      xbloomWaterMl: null,
       xbloomWeightG: null,
       xbloomTempC: null,
+      xbloomErrorText: '',
+      xbloomRxCount: 0,
+      xbloomLastAckAt: 0,
       kettleConnected: false,
       kettleName: '',
       kettleTempC: null,
@@ -1411,7 +1427,16 @@
         tempC: state.kettleTempC,
         targetTempC: state.kettleTargetTempC,
         hold: state.kettleHold,
-        stage: state.xbloomStage
+        stage: state.xbloomStage,
+        handshakeOk: !!state.xbloomHandshakeOk,
+        recipeArmed: !!state.xbloomRecipeArmed,
+        fwVersion: state.xbloomFwVersion,
+        waterOk: state.xbloomWaterOk,
+        waterMl: state.xbloomWaterMl,
+        weightG: state.xbloomWeightG,
+        pourIndex: state.xbloomPourIndex,
+        errorText: state.xbloomErrorText,
+        rxCount: state.xbloomRxCount
       };
       return snap;
     }
@@ -3212,20 +3237,135 @@
     }
 
     /* ---------- Slot 5: Smart Brewer & Kettle (`xBloom` & `Fellow Stagg EKG+`) ---------- */
+    let xbloomSimTimers = [];
+    function clearXBloomSimTimers(){
+      while (xbloomSimTimers.length > 0){
+        clearTimeout(xbloomSimTimers.pop());
+      }
+    }
+
+    function computeXBloomSig(profile, opts){
+      try {
+        const built = Codecs.commands.encodeXBloomRecipeBlob(profile, opts);
+        return built.recipeCmd + ':' + built.doseG + ':' + bytesToHex(built.blob);
+      } catch(e){
+        return JSON.stringify(profile || {});
+      }
+    }
+
     async function disconnectMachineSlot(){
+      clearXBloomSimTimers();
       if (sessions.machine){
         const s = sessions.machine;
         sessions.machine = null;
         s.markIntentional();
+        if (s.clearEchoWaiters) s.clearEchoWaiters('Disconnected');
         try { await s.gatt.disconnect(); } catch(e){}
       }
       state.machineConnected = false;
       state.xbloomConnected = false;
       state.xbloomName = '';
+      state.xbloomStage = 'idle';
+      state.xbloomHandshakeOk = false;
+      state.xbloomRecipeArmed = false;
+      state.xbloomArmedSig = '';
+      state.xbloomFwVersion = '';
+      state.xbloomSerial = '';
+      state.xbloomHwModel = '';
+      state.xbloomWaterOk = null;
+      state.xbloomModule = 'home';
+      state.xbloomActivity = null;
+      state.xbloomPourIndex = null;
+      state.xbloomWaterMl = null;
+      state.xbloomErrorText = '';
       state.kettleConnected = false;
       state.kettleName = '';
       state.slots.machine = { connected:false, deviceId:'', brand:'', name:'', batteryPct:null };
       emit();
+    }
+
+    async function writeXBloomRawChunked(sess, frameBytes){
+      const chunkMax = 180;
+      for (let off = 0; off < frameBytes.length; off += chunkMax){
+        const chunk = frameBytes.subarray(off, Math.min(frameBytes.length, off + chunkMax));
+        const chunkOk = await sess.gatt.write(sess.profile.serviceUuid, sess.profile.writeUuid, chunk, { withoutResponse:true });
+        if (!chunkOk) return false;
+      }
+      return true;
+    }
+
+    async function writeXBloomFrameConfirmed(sess, stepName, frameBytes, opts){
+      const o = opts || {};
+      const timeoutMs = o.timeoutMs != null ? +o.timeoutMs : 2500;
+      const maxAttempts = o.maxAttempts != null ? +o.maxAttempts : 2;
+      const fallbackDelayMs = o.fallbackDelayMs != null ? +o.fallbackDelayMs : 450;
+      if (!sess || !sess.gatt) throw new Error('xBloom Bluetooth session is not open.');
+
+      const cmdCode = (frameBytes && frameBytes.length >= 5 && frameBytes[0] === 0x58)
+        ? ((frameBytes[3] | (frameBytes[4] << 8)) >>> 0)
+        : null;
+
+      /* Degrade gracefully to paced writes if FFE2 notifications were unavailable on this adapter */
+      if (!sess.notifyActive || cmdCode === null){
+        const okPlain = await writeXBloomRawChunked(sess, frameBytes);
+        if (!okPlain) return { ok:false, echoed:false };
+        await waitMs(fallbackDelayMs);
+        return { ok:true, echoed:false };
+      }
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++){
+        let timerId = null;
+        let resolved = false;
+        const waitPromise = new Promise(function(resolve){
+          sess.echoWaiters[cmdCode] = function(replyFrame){
+            if (resolved) return;
+            resolved = true;
+            if (timerId) clearTimeout(timerId);
+            resolve({ timedOut:false, reply:replyFrame });
+          };
+          timerId = setTimeout(function(){
+            if (resolved) return;
+            resolved = true;
+            delete sess.echoWaiters[cmdCode];
+            resolve({ timedOut:true, reply:null });
+          }, timeoutMs);
+        });
+
+        const wroteOk = await writeXBloomRawChunked(sess, frameBytes);
+        if (!wroteOk){
+          if (timerId) clearTimeout(timerId);
+          delete sess.echoWaiters[cmdCode];
+          return { ok:false, echoed:false };
+        }
+
+        const outcome = await waitPromise;
+        delete sess.echoWaiters[cmdCode];
+
+        if (!outcome.timedOut && outcome.reply){
+          const rep = outcome.reply;
+          if (!rep.refusal || (attempt > 1 && rep.takenOnResend)){
+            await waitMs(90);
+            return { ok:true, echoed:true, reply:rep };
+          }
+          /* Auto-recover once if xBloom was parked on Grinder/Brewer/Scale screen instead of Home */
+          if (rep.refusal === 'not_on_home_screen' && !o._retriedHome && Codecs.commands.xbloomQuitModule){
+            const quitFrame = Codecs.commands.xbloomQuitModule(state.xbloomModule || 'recipe');
+            await writeXBloomRawChunked(sess, quitFrame);
+            await waitMs(400);
+            return writeXBloomFrameConfirmed(sess, stepName, frameBytes, Object.assign({}, o, { _retriedHome:true }));
+          }
+          state.xbloomErrorText = rep.refusalMessage || ('xBloom refused ' + stepName + ' (' + rep.refusal + ').');
+          emit();
+          throw new Error(state.xbloomErrorText);
+        }
+      }
+
+      /* If FFE1 write succeeded on GATT but machine firmware didn't echo this opcode (e.g. older Original firmware), allow non-execute or handshake to proceed with settle */
+      if (o.allowSilentAccept){
+        await waitMs(250);
+        return { ok:true, echoed:false };
+      }
+      return { ok:false, echoed:false, timedOut:true };
     }
 
     async function establishXBloomSession(transportDev){
@@ -3235,6 +3375,8 @@
         if (intentional) return;
         state.machineConnected = false;
         state.xbloomConnected = false;
+        state.xbloomHandshakeOk = false;
+        state.xbloomRecipeArmed = false;
         state.slots.machine.connected = false;
         state.lastStatusText = 'xBloom disconnected.';
         emit();
@@ -3244,7 +3386,7 @@
         services = await gatt.discoverServices(optionalServices);
         profile = Codecs.detectGattProfile(services, gatt.name || transportDev.name || 'xBloom', 'machine');
         if (!profile || !profile.writeUuid){
-          throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom app first.');
+          throw new Error('xBloom BLE write characteristic (FFE1) not found - close official xBloom phone app first.');
         }
       } catch(setupErr){
         intentional = true;
@@ -3252,14 +3394,50 @@
         throw setupErr;
       }
 
+      const echoWaiters = Object.create(null);
+      const sessObj = {
+        kind: 'xbloom',
+        gatt: gatt,
+        profile: profile,
+        notifyActive: false,
+        echoWaiters: echoWaiters,
+        clearEchoWaiters: function(){
+          Object.keys(echoWaiters).forEach(function(k){ delete echoWaiters[k]; });
+        },
+        markIntentional: function(){ intentional = true; }
+      };
+
       const handleXBloomRx = function(u8, chrUuid, streamObj){
         recordRxTelemetry(u8, profile.serviceUuid, chrUuid);
+        state.xbloomRxCount = (state.xbloomRxCount || 0) + 1;
+        state.xbloomHandshakeOk = true;
+        state.xbloomLastAckAt = Date.now();
         const res = streamObj.push(u8);
         for (let i = 0; i < res.frames.length; i++){
           const xf = res.frames[i];
-          if (xf.stage) state.xbloomStage = xf.stage;
+          if (xf.cmd != null && echoWaiters[xf.cmd]){
+            const fn = echoWaiters[xf.cmd];
+            delete echoWaiters[xf.cmd];
+            try { fn(xf); } catch(e){}
+          }
+          if (xf.stage){
+            state.xbloomStage = xf.stage;
+            if (xf.stage === 'grinding' || xf.stage === 'pouring' || xf.stage === 'done'){
+              state.xbloomRecipeArmed = false;
+            }
+            if (xf.stage !== 'error') state.xbloomErrorText = '';
+          }
+          if (xf.module) state.xbloomModule = xf.module;
+          if (xf.activity != null) state.xbloomActivity = xf.activity;
+          if (xf.pourIndex != null) state.xbloomPourIndex = xf.pourIndex;
+          if (xf.waterMl != null) state.xbloomWaterMl = xf.waterMl;
           if (xf.weightG != null) state.xbloomWeightG = xf.weightG;
           if (xf.tempC != null) state.xbloomTempC = xf.tempC;
+          if (xf.fwVersion) state.xbloomFwVersion = xf.fwVersion;
+          if (xf.serial) state.xbloomSerial = xf.serial;
+          if (xf.hwModel) state.xbloomHwModel = xf.hwModel;
+          if (xf.waterEnough !== null && xf.waterEnough !== undefined) state.xbloomWaterOk = !!xf.waterEnough;
+          if (xf.refusalMessage && xf.stage === 'error') state.xbloomErrorText = xf.refusalMessage;
           emit();
         }
         dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
@@ -3276,6 +3454,7 @@
           await gatt.startNotifications(profile.serviceUuid, profile.notifyUuid, function(u8){
             handleXBloomRx(u8, profile.notifyUuid, xbPrimaryStream);
           });
+          sessObj.notifyActive = true;
         } catch(e){}
       }
       if (Array.isArray(profile.extraNotifyUuids)){
@@ -3291,23 +3470,36 @@
             await gatt.startNotifications(profile.serviceUuid, xExtra, function(u8){
               handleXBloomRx(u8, xExtra, xbExtraStream);
             });
+            sessObj.notifyActive = true;
           } catch(e){}
         }
       }
 
-      sessions.machine = {
-        kind: 'xbloom',
-        gatt: gatt,
-        profile: profile,
-        markIntentional: function(){ intentional = true; }
-      };
+      sessions.machine = sessObj;
       state.machineConnected = true;
       state.xbloomConnected = true;
       state.kettleConnected = false;
+      state.xbloomStage = 'idle';
+      state.xbloomErrorText = '';
       state.xbloomName = gatt.name || transportDev.name || 'xBloom Studio';
       state.slots.machine = { connected:true, deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName, batteryPct:null };
-      state.lastStatusText = 'Connected to ' + state.xbloomName;
       rememberDevice({ slot:'machine', deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName });
+
+      /* Kickstart real app session (`8100 / 0x1FA4` handshake) so xBloom lights Connected & emits RD_MachineInfo (40521) */
+      if (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
+        try {
+          await waitMs(280);
+          const hsRes = await writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
+            timeoutMs: 1800,
+            maxAttempts: 2,
+            allowSilentAccept: true
+          });
+          if (hsRes && hsRes.echoed) state.xbloomHandshakeOk = true;
+        } catch(e){}
+      }
+
+      state.lastStatusText = 'Connected to ' + state.xbloomName +
+        (state.xbloomFwVersion ? (' (FW ' + state.xbloomFwVersion + ')') : (state.xbloomHandshakeOk ? ' (Verified)' : ''));
       emit();
       return snapshotState();
     }
@@ -3322,9 +3514,9 @@
         filters: acceptAll ? [] : dedupeDeviceFilters([
           { services:[UUID.XBLOOM_SVC] },
           { services:[UUID.XBLOOM_SHORT_SVC] },
+          { namePrefix:'XBLOOM' },
           { namePrefix:'xBloom' },
           { namePrefix:'XBloom' },
-          { namePrefix:'XBLOOM' },
           { namePrefix:'xbloom' },
           { namePrefix:'TBDx' },
           { namePrefix:'tbdx' }
@@ -3341,29 +3533,235 @@
     }
 
     async function sendXBloomRecipe(profile, opts){
-      const payload = Codecs.commands.encodeXBloomRecipePayload(profile, opts);
-      const isPreGround = payload[2] === 0x44;
+      const legacyPayload = Codecs.commands.encodeXBloomRecipePayload(profile, opts);
+      const isPreGround = legacyPayload[2] === 0x44;
+      const loadBundle = Codecs.commands.buildXBloomLoadFrames(profile, opts);
+      const sig = computeXBloomSig(profile, opts);
+      const totalWireBytes = loadBundle.frames.reduce(function(acc, f){ return acc + f.frame.length; }, 0);
+
       if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
         if (state.simulatorActive){
-          state.lastStatusText = 'Simulated xBloom recipe upload (' + payload.length + ' B, ' + (isPreGround ? '0x44/0xFE Pre-Ground Grinder OFF' : '0x41 Whole-Bean Grinder ON') + ').';
+          clearXBloomSimTimers();
+          state.xbloomStage = 'armed';
+          state.xbloomHandshakeOk = true;
+          state.xbloomRecipeArmed = true;
+          state.xbloomArmedSig = sig;
+          state.xbloomErrorText = '';
+          state.lastStatusText = 'Simulated xBloom recipe armed (' + loadBundle.meta.totalMl + ' mL, ' + (isPreGround ? 'Grinder OFF 0x44' : 'Whole-Bean 0x41') + ').';
           emit();
-          return { ok:true, simulated:true, preGroundSafe:isPreGround, opcode:payload[2], grindByte:payload[6], bytes:payload.length, payload:payload };
+          return {
+            ok:true, simulated:true, armed:true, preGroundSafe:isPreGround,
+            opcode:legacyPayload[2], grindByte:legacyPayload[6],
+            bytes:totalWireBytes, payload:legacyPayload,
+            wireFrames: loadBundle.frames.map(function(f){ return f.frame; })
+          };
         }
         await connectXBloom();
       }
+
       const sess = sessions.machine;
-      const chunkMax = 180;
+      state.xbloomErrorText = '';
       let ok = true;
-      for (let off = 0; off < payload.length; off += chunkMax){
-        const chunk = payload.subarray(off, Math.min(payload.length, off + chunkMax));
-        const chunkOk = await sess.gatt.write(sess.profile.serviceUuid, sess.profile.writeUuid, chunk, { withoutResponse:true });
-        if (!chunkOk){ ok = false; break; }
+      let echoedCount = 0;
+      for (let fi = 0; fi < loadBundle.frames.length; fi++){
+        const step = loadBundle.frames[fi];
+        const stepRes = await writeXBloomFrameConfirmed(sess, step.name, step.frame, {
+          timeoutMs: step.name === 'recipe' ? 3200 : 2400,
+          maxAttempts: 2,
+          fallbackDelayMs: step.name === 'recipe' ? 900 : 450,
+          allowSilentAccept: !sess.notifyActive
+        });
+        if (!stepRes || !stepRes.ok){
+          ok = false;
+          break;
+        }
+        if (stepRes.echoed) echoedCount++;
       }
-      state.lastStatusText = ok
-        ? ('Uploaded recipe to ' + (state.xbloomName || 'xBloom') + ' (' + payload.length + ' B, ' + (isPreGround ? 'Grinder OFF 0x44' : 'Whole-Bean 0x41') + ').')
-        : 'xBloom BLE recipe upload failed - close official phone app and retry.';
+
+      if (ok){
+        state.xbloomRecipeArmed = true;
+        state.xbloomArmedSig = sig;
+        state.xbloomStage = 'armed';
+        state.lastStatusText = 'Recipe pushed & armed on ' + (state.xbloomName || 'xBloom') +
+          ' (' + loadBundle.meta.totalMl + ' mL · ' + (isPreGround ? 'Grinder OFF' : ('Grind ' + loadBundle.meta.grindByte + ' @ ' + loadBundle.meta.rpmByte + ' RPM')) + ').';
+      } else {
+        state.xbloomRecipeArmed = false;
+        state.lastStatusText = state.xbloomErrorText || 'xBloom did not acknowledge recipe — wake machine on Standby screen & close official xBloom app.';
+      }
       emit();
-      return { ok:ok, simulated:false, preGroundSafe:isPreGround, opcode:payload[2], grindByte:payload[6], bytes:payload.length, payload:payload };
+      return {
+        ok:ok, simulated:false, armed:ok, echoedCount:echoedCount,
+        preGroundSafe:isPreGround, opcode:legacyPayload[2], grindByte:legacyPayload[6],
+        bytes:totalWireBytes, payload:legacyPayload,
+        wireFrames: loadBundle.frames.map(function(f){ return f.frame; })
+      };
+    }
+
+    async function startXBloomBrew(profile, opts){
+      const o = opts || {};
+      const hasProfile = !!(profile && typeof profile === 'object');
+      const sig = hasProfile ? computeXBloomSig(profile, o) : state.xbloomArmedSig;
+
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        if (state.simulatorActive){
+          if (hasProfile && (!state.xbloomRecipeArmed || state.xbloomArmedSig !== sig || o.forcePush)){
+            await sendXBloomRecipe(profile, o);
+          }
+          clearXBloomSimTimers();
+          const targetMl = (hasProfile && Array.isArray(profile.pours))
+            ? profile.pours.reduce(function(s, p){ return s + Math.max(0, +p.volumeMl || 0); }, 0) || 240
+            : 240;
+          const isPgSim = !!(hasProfile && (profile.preGround || profile.grinderOn === false));
+          state.xbloomRecipeArmed = false;
+          state.xbloomStage = isPgSim ? 'pouring' : 'grinding';
+          state.xbloomWaterMl = 0;
+          state.xbloomWeightG = 0;
+          state.lastStatusText = 'Simulated xBloom brew started (' + targetMl + ' mL)!';
+          emit();
+          xbloomSimTimers.push(setTimeout(function(){
+            state.xbloomStage = 'pouring';
+            state.xbloomWaterMl = Math.round(targetMl * 0.25);
+            state.xbloomWeightG = Math.round(targetMl * 0.20);
+            emit();
+          }, 1200));
+          xbloomSimTimers.push(setTimeout(function(){
+            state.xbloomStage = 'done';
+            state.xbloomWaterMl = targetMl;
+            state.xbloomWeightG = Math.round(targetMl * 0.88);
+            state.lastStatusText = 'Simulated xBloom brew complete!';
+            emit();
+          }, 4500));
+          return { ok:true, simulated:true, started:true, stage:state.xbloomStage };
+        }
+        await connectXBloom();
+      }
+
+      /* Automatically push & arm recipe first if not yet armed or if recipe settings changed */
+      if (hasProfile && (!state.xbloomRecipeArmed || state.xbloomArmedSig !== sig || o.forcePush)){
+        const pushRes = await sendXBloomRecipe(profile, o);
+        if (!pushRes || !pushRes.ok){
+          return { ok:false, simulated:false, started:false, reason: state.lastStatusText };
+        }
+        await waitMs(150);
+      }
+
+      const sess = sessions.machine;
+      const execFrame = Codecs.commands.xbloomExecute();
+      const execRes = await writeXBloomFrameConfirmed(sess, 'execute', execFrame, {
+        timeoutMs: 3000,
+        maxAttempts: 2,
+        fallbackDelayMs: 600,
+        allowSilentAccept: !sess.notifyActive
+      });
+      if (!execRes || !execRes.ok){
+        state.lastStatusText = state.xbloomErrorText || 'xBloom did not start — confirm cup & water are ready on Standby screen.';
+        emit();
+        return { ok:false, simulated:false, started:false, reason: state.lastStatusText };
+      }
+
+      /* Watch briefly: if firmware parks in awaiting_confirm (activity 30 / 0x1E), nudge with 0x9E46 start frame */
+      await waitMs(1400);
+      if (state.xbloomActivity === 30 && state.xbloomStage !== 'grinding' && state.xbloomStage !== 'pouring'){
+        try {
+          await writeXBloomRawChunked(sess, Codecs.commands.xbloomStartConfirm());
+        } catch(e){}
+      }
+
+      state.xbloomRecipeArmed = false;
+      if (state.xbloomStage === 'idle' || state.xbloomStage === 'armed'){
+        state.xbloomStage = (hasProfile && (profile.preGround || profile.grinderOn === false)) ? 'pouring' : 'grinding';
+      }
+      state.lastStatusText = 'xBloom brew started on ' + (state.xbloomName || 'xBloom') + '!';
+      emit();
+      return { ok:true, simulated:false, started:true, stage:state.xbloomStage };
+    }
+
+    async function pauseXBloomBrew(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        clearXBloomSimTimers();
+        state.xbloomStage = 'paused';
+        state.lastStatusText = 'Simulated xBloom paused.';
+        emit();
+        return { ok:true, simulated:true, stage:'paused' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'pause', Codecs.commands.xbloomPause(), {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      if (res && res.ok){
+        state.xbloomStage = 'paused';
+        state.lastStatusText = 'xBloom brew paused.';
+        emit();
+      }
+      return { ok: !!(res && res.ok), stage: state.xbloomStage };
+    }
+
+    async function resumeXBloomBrew(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomStage = 'pouring';
+        state.lastStatusText = 'Simulated xBloom resumed.';
+        emit();
+        return { ok:true, simulated:true, stage:'pouring' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'resume', Codecs.commands.xbloomResume(), {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      if (res && res.ok){
+        state.xbloomStage = 'pouring';
+        state.lastStatusText = 'xBloom brew resumed.';
+        emit();
+      }
+      return { ok: !!(res && res.ok), stage: state.xbloomStage };
+    }
+
+    async function stopXBloomBrew(){
+      clearXBloomSimTimers();
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomStage = 'idle';
+        state.xbloomRecipeArmed = false;
+        state.lastStatusText = 'Simulated xBloom stopped.';
+        emit();
+        return { ok:true, simulated:true, stage:'idle' };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const sess = sessions.machine;
+      const frame = state.xbloomRecipeArmed && (state.xbloomStage === 'armed' || state.xbloomStage === 'idle')
+        ? Codecs.commands.xbloomQuitRecipe()
+        : Codecs.commands.xbloomStop();
+      const res = await writeXBloomFrameConfirmed(sess, 'stop', frame, {
+        timeoutMs: 2000, maxAttempts: 2, allowSilentAccept: true
+      });
+      state.xbloomStage = 'idle';
+      state.xbloomRecipeArmed = false;
+      state.lastStatusText = 'xBloom brew stopped.';
+      emit();
+      return { ok: !!(res && res.ok), stage: 'idle' };
+    }
+
+    async function tareXBloomScale(){
+      if (state.simulatorActive && !state.xbloomConnected){
+        state.xbloomWeightG = 0;
+        state.lastStatusText = 'Simulated xBloom scale tared.';
+        emit();
+        return { ok:true, simulated:true };
+      }
+      if (!state.xbloomConnected || !sessions.machine || sessions.machine.kind !== 'xbloom'){
+        throw new Error('xBloom is not connected.');
+      }
+      const res = await writeXBloomFrameConfirmed(sessions.machine, 'tare', Codecs.commands.xbloomTare(), {
+        timeoutMs: 1800, maxAttempts: 2, allowSilentAccept: true
+      });
+      state.xbloomWeightG = 0;
+      state.lastStatusText = 'xBloom scale tared (0.0 g).';
+      emit();
+      return { ok: !!(res && res.ok) };
     }
 
     async function connectKettleWithDevice(transportDev){
@@ -4338,6 +4736,12 @@
       disconnectXBloom: disconnectXBloom,
       disconnectMachine: disconnectMachineSlot,
       sendXBloomRecipe: sendXBloomRecipe,
+      pushXBloomRecipe: sendXBloomRecipe,
+      startXBloomBrew: startXBloomBrew,
+      pauseXBloomBrew: pauseXBloomBrew,
+      resumeXBloomBrew: resumeXBloomBrew,
+      stopXBloomBrew: stopXBloomBrew,
+      tareXBloomScale: tareXBloomScale,
       encodeXBloomRecipePayload: Codecs.commands.encodeXBloomRecipePayload,
 
       connectKettle: connectKettle,
