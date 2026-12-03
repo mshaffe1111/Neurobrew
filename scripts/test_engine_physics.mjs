@@ -1768,6 +1768,17 @@ await checkAsync('Suite 9: XBLOOM 67V093 hung FFE2 startNotifications -> clean G
 
   const bleWin = {
     isSecureContext: true,
+    __BT_BLE_TIMING_OVERRIDES: {
+      notifyStartMs: 260,
+      firstWriteMs: 260,
+      steadyWriteMs: 240,
+      probeReadMs: 200,
+      probeWithRespMs: 220,
+      disconnectWaitMs: 80,
+      resetSettleAndroidMs: 90,
+      resetSettleDefaultMs: 80,
+      postDiscoverySettleAndroidMs: 30
+    },
     location: { href: 'https://mshaffe1111.github.io/Neurobrew/' },
     navigator: {
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0',
@@ -2074,6 +2085,17 @@ await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeo
       : [];
     const winObj = {
       isSecureContext: true,
+      __BT_BLE_TIMING_OVERRIDES: behavior.timingOverrides || {
+        notifyStartMs: 260,
+        firstWriteMs: 260,
+        steadyWriteMs: 240,
+        probeReadMs: 200,
+        probeWithRespMs: 220,
+        disconnectWaitMs: 80,
+        resetSettleAndroidMs: 90,
+        resetSettleDefaultMs: 80,
+        postDiscoverySettleAndroidMs: 30
+      },
       location: { href: 'https://mshaffe1111.github.io/Neurobrew/' },
       navigator: {
         userAgent: edgeAndroidUa,
@@ -2197,13 +2219,23 @@ await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeo
       blockedErr = e;
     }
     assert(blockedErr, '10D connectXBloom() MUST throw when every over-the-air ATT read & write is blocked');
-    assert.match(blockedErr.message, /Force stop.*Connected devices.*Forget\/Unpair/i, `10D expected Android-specific remediation, got: ${blockedErr.message}`);
+    assert.match(blockedErr.message, /Force stop.*Pairing request.*Connected devices.*Forget/i, `10D expected Android-specific remediation, got: ${blockedErr.message}`);
     const stD = hD.BTBle.getState();
     assert.equal(stD.xbloomConnected, false, '10D must disconnect cleanly (never leave false-positive xbloomConnected===true)');
     assert.equal(stD.xbloomWriteReady, false, '10D xbloomWriteReady must be false');
     assert.equal(stD.xbloomLastErrorCode, 'gatt_att_blocked', '10D error code === gatt_att_blocked');
     const savedAfterBlock = hD.app.prefs.gear.ble.rememberedDevices || [];
     assert.equal(savedAfterBlock.some(d => d && d.skipFfe2Notify === true), false, '10D must NOT poison skipFfe2Notify in storage when entire ATT bearer was blocked');
+
+    /* Verify Claude Fix #3: calling sendXBloomRecipe on a blocked link NEVER logs "Push recipe: 4 frames" */
+    let pushAfterBlockErr = null;
+    try {
+      await hD.BTBle.sendXBloomRecipe(sampleProfile, { wholeBean: true });
+    } catch (e) {
+      pushAfterBlockErr = e;
+    }
+    assert(pushAfterBlockErr, 'sendXBloomRecipe must throw when ATT bearer is blocked');
+    assert.equal(hD.BTBle.getState().xbloomDiagLog.some(l => /Push recipe:/i.test(l)), false, 'Must NEVER log or push recipe frames after ATT bearer blocked');
   }
 
   /* 10E. Alternate writable characteristic (0xFFE3 writable when 0xFFE1 hung or non-writable) */

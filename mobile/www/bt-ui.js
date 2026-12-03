@@ -8687,7 +8687,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'd57f7885588d';
+    const stamped = '1af31c2bbee6';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -35374,7 +35374,7 @@ if (typeof window !== 'undefined') {
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.2 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.3 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),
@@ -35527,7 +35527,7 @@ if (typeof window !== 'undefined') {
           connSubEl.textContent = 'Open this page in Chrome, Edge, Brave, or Android Chrome over HTTPS (or Bluefy on iOS) for direct Bluetooth control.';
         } else {
         connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
-        connSubEl.textContent = '1) Force-stop official xBloom app (Android Settings -> Apps -> xBloom -> Force stop, or close phone app \u2014 xBloom allows 1 connection). 2) Do NOT pair in Android/Windows OS Settings (Forget/Unpair XBLOOM there first) \u2014 pair ONLY via Pair xBloom below. 3) Wake machine (Studio: press knob; Original: hold back button 3s).';
+        connSubEl.textContent = '1) Android Settings -> Apps -> xBloom -> Force stop (and close xBloom on any nearby phone/tablet). 2) Check your Notification Shade for any silent XBLOOM "Pairing request", and Forget XBLOOM under Connected devices if saved. 3) Power-cycle xBloom 10s, toggle phone Bluetooth OFF 5s / ON, wake machine on Home screen, and tap Pair xBloom.';
         }
         if (lastErr) {
           connDiagMsgEl.textContent = 'Last BLE Attempt: ' + lastErr;
@@ -35904,10 +35904,16 @@ if (typeof window !== 'undefined') {
         if (knownXbName) reconnectXbTxtEl.textContent = 'Reconnect ' + knownXbName;
         scanAllXbBtn.style.display = isConn ? 'none' : 'inline-flex';
         scanAllXbBtn.disabled = !!isConnecting;
+        topPushXbBtn.disabled = !!isConnecting;
+        topStartXbBtn.disabled = !!isConnecting;
         tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
         discXbBtn.style.display = (isConn || isConnecting) ? 'inline-flex' : 'none';
         discXbTxtEl.textContent = isConnecting ? 'Cancel' : 'Disconnect';
         alwaysCopyLogBtn.style.display = hasLog ? 'inline-flex' : 'none';
+        var btmSendEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('bt-xbloom-send-ble-btn') : null;
+        var btmStartEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('bt-xbloom-start-ble-btn') : null;
+        if (btmSendEl) btmSendEl.disabled = !!isConnecting || !!_xbPushPending;
+        if (btmStartEl) btmStartEl.disabled = !!isConnecting || !!_xbStartPending;
       };
 
       var bleKnownProbe = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
@@ -36197,10 +36203,19 @@ if (typeof window !== 'undefined') {
               if (ble && typeof ble.sendXBloomRecipe === 'function') {
                 setXBloomPushBusy(true);
                 var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                if (curSt.xbloomConnecting) {
+                  setXBloomPushBusy(false);
+                  showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
+                  return;
+                }
                 var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
                   ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
                   : Promise.resolve(curSt);
                 Promise.resolve(ensureConn).then(function () {
+                  var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                  if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
+                    throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 recipe push aborted.');
+                  }
                   return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
                 }).then(function (res) {
                   syncXBloomLiveStatus();
@@ -36236,10 +36251,19 @@ if (typeof window !== 'undefined') {
               _xbStartPending = true;
               _xbStartDidNav = false;
               var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+              if (curSt.xbloomConnecting) {
+                _xbStartPending = false;
+                showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
+                return;
+              }
               var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive && typeof ble.connectXBloom === 'function')
                 ? ble.connectXBloom()
                 : Promise.resolve(curSt);
               Promise.resolve(ensureConn).then(function () {
+                var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
+                  throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 brew start aborted.');
+                }
                 return ble.startXBloomBrew(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
               }).then(function (res) {
                 if (card.isConnected) syncXBloomLiveStatus();
