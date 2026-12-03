@@ -1206,6 +1206,10 @@
       return null;
     }
 
+    function isRawCapacitorPlugin(plugin){
+      return !!(plugin && plugin !== global.BleClient && typeof plugin.addListener === 'function');
+    }
+
     async function ensureInit(){
       const ble = getNativePlugin();
       if (!ble) throw new Error('Capacitor BluetoothLe plugin unavailable');
@@ -1216,13 +1220,21 @@
       return ble;
     }
 
+    /* @capacitor-community/bluetooth-le@6.x Android/iOS Conversion.kt stringToBytes() splits on spaces ("58 01 01"). */
+    function bytesToNativeSpaceHex(u8){
+      const parts = new Array(u8.length);
+      for (let i = 0; i < u8.length; i++){
+        parts[i] = (u8[i] & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+      }
+      return parts.join(' ');
+    }
+
     function bytesToNativeValue(u8){
-      /* @capacitor-community/bluetooth-le accepts hex string on bridge & DataView on BleClient */
       const plugin = getNativePlugin();
       if (plugin && plugin === global.BleClient && typeof DataView !== 'undefined'){
         return new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
       }
-      return bytesToHex(u8);
+      return bytesToNativeSpaceHex(u8);
     }
 
     function nativeValueToU8(val){
@@ -1232,6 +1244,14 @@
       return toU8(val);
     }
 
+    async function safeRemoveListener(handleOrPromise){
+      if (!handleOrPromise) return;
+      try {
+        const h = (typeof handleOrPromise.then === 'function') ? await handleOrPromise : handleOrPromise;
+        if (h && typeof h.remove === 'function') await h.remove();
+      } catch(_){}
+    }
+
     return {
       kind: 'capacitor-native',
       getCapabilities: function(){
@@ -1239,6 +1259,7 @@
         const plat = (global.BTPlatform && typeof global.BTPlatform.getPlatform === 'function')
           ? global.BTPlatform.getPlatform()
           : 'native';
+        const rawUa = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
         return {
           kind: 'capacitor-native',
           supported: !!ble,
@@ -1246,37 +1267,63 @@
           hasWebBluetooth: false,
           canSilentReconnect: !!ble,
           canLiveRssiScan: !!ble,
+          isAndroid: plat === 'android',
           isIOS: plat === 'ios',
           isSafari: false,
           isBluefy: false,
           iosBluefyDeepLink: null,
           epistemicTier: 'verified_science',
+          userAgentSummary: summarizeUserAgent(rawUa) + ' [NativeAPK/' + plat + ']',
           platformLabel: plat === 'ios' ? 'Native iOS CoreBluetooth Ready' : 'Native Android BLE Ready',
-          guidance: 'Native Bluetooth Low Energy active across all 15 hardware families with silent proximity auto-reconnect.'
+          guidance: 'Native Bluetooth Low Energy active across all 15 hardware families with Realtek RTL8762x MTU guard and silent reconnect.'
         };
       },
       requestDevice: async function(query){
         const ble = await ensureInit();
         const q = query || {};
-        /* Omit restrictive primary services array on iOS so name-only advertisers appear cleanly */
-        const req = {
-          optionalServices: mergeOptionalServices(q.optionalServices)
-        };
+        const req = {};
         if (!q.acceptAll && !q.acceptAllDevices){
-          if (q.namePrefix){
-            req.namePrefix = String(q.namePrefix);
-          } else if (Array.isArray(q.filters) && q.filters.length){
-            const prefixes = [];
+          const prefixes = [];
+          const seenUpper = Object.create(null);
+          const pushPrefix = function(np){
+            const clean = String(np || '').trim();
+            if (!clean) return;
+            const up = clean.toUpperCase();
+            if (!seenUpper[up]){
+              seenUpper[up] = true;
+              prefixes.push(clean);
+            }
+          };
+          if (q.namePrefix) pushPrefix(q.namePrefix);
+          if (Array.isArray(q.filters) && q.filters.length){
             for (let fi = 0; fi < q.filters.length; fi++){
-              const np = q.filters[fi] && q.filters[fi].namePrefix;
-              if (typeof np === 'string' && np.length > 0 && prefixes.indexOf(np) < 0){
-                prefixes.push(np);
+              if (q.filters[fi] && typeof q.filters[fi].namePrefix === 'string'){
+                pushPrefix(q.filters[fi].namePrefix);
               }
             }
-            if (prefixes.length === 1){
-              req.namePrefix = prefixes[0];
-            }
           }
+          if (prefixes.length === 1){
+            req.namePrefix = prefixes[0];
+          } else if (prefixes.length > 1){
+            /* Patched Android DeviceScanner.kt matches comma-separated prefixes case-insensitively without dropping name-only advertisers */
+            req.namePrefix = prefixes.join(',');
+          } else if (Array.isArray(q.filters) && q.filters.length){
+            const svcList = [];
+            for (let si = 0; si < q.filters.length; si++){
+              const fs = q.filters[si] && q.filters[si].services;
+              if (Array.isArray(fs)){
+                for (let j = 0; j < fs.length; j++){
+                  const nu = normUuid(fs[j]);
+                  if (nu && svcList.indexOf(nu) < 0) svcList.push(nu);
+                }
+              }
+            }
+            if (svcList.length) req.services = svcList;
+          }
+          const optSvcs = q.strictOptionalServices && Array.isArray(q.optionalServices)
+            ? normalizeServiceList(q.optionalServices)
+            : mergeOptionalServices(q.optionalServices);
+          if (optSvcs.length) req.optionalServices = optSvcs;
         }
         const dev = await ble.requestDevice(req);
         const unwrapped = (dev && dev.device) ? dev.device : dev;
@@ -1312,135 +1359,214 @@
       },
       connectGatt: async function(transportDevice, onDisconnect){
         const ble = await ensureInit();
+        const rawPlugin = isRawCapacitorPlugin(ble);
         const deviceId = transportDevice.deviceId;
-        const writeQueue = createWriteQueue(40, 4500);
+        const writeQueue = createWriteQueue(36, 12000);
         let connected = false;
+        let discListenerHandle = null;
         const activeNotifySubs = [];
+        const charPropsMap = Object.create(null);
 
-        await ble.connect({ deviceId:deviceId }, function(){
+        const handleNativeDisconnect = function(){
           connected = false;
-          activeNotifySubs.length = 0;
+          while (activeNotifySubs.length > 0){
+            const s = activeNotifySubs.pop();
+            if (s && s.handle) safeRemoveListener(s.handle);
+          }
           writeQueue.clear();
           if (typeof onDisconnect === 'function'){
             try { onDisconnect(deviceId); } catch(e){}
           }
-        });
-        connected = true;
+        };
+
+        async function openNativeLink(){
+          await safeRemoveListener(discListenerHandle);
+          discListenerHandle = null;
+          if (rawPlugin){
+            discListenerHandle = await ble.addListener('disconnected|' + deviceId, handleNativeDisconnect);
+            try {
+              await ble.connect({ deviceId:deviceId, timeout:14000 });
+            } catch(cErr){
+              await safeRemoveListener(discListenerHandle);
+              discListenerHandle = null;
+              throw cErr;
+            }
+          } else {
+            await ble.connect({ deviceId:deviceId, timeout:14000 }, handleNativeDisconnect);
+          }
+          connected = true;
+        }
+
+        await openNativeLink();
 
         return {
           deviceId: deviceId,
           name: transportDevice.name || '',
           writeQueue: writeQueue,
           isConnected: function(){ return connected; },
+          isWedged: function(){ return false; },
+          getMtu: async function(){
+            try {
+              if (typeof ble.getMtu === 'function'){
+                const m = await ble.getMtu({ deviceId:deviceId });
+                return (m && typeof m.value === 'number') ? m.value : (typeof m === 'number' ? m : null);
+              }
+            } catch(_){}
+            return null;
+          },
+          getCharacteristicProperties: function(serviceUuid, charUuid){
+            const k = normUuid(serviceUuid) + '|' + normUuid(charUuid);
+            return charPropsMap[k] || null;
+          },
           discoverServices: function(){
             return writeQueue.enqueue(async function(){
               const res = await ble.getServices({ deviceId:deviceId });
               const rawSvcs = Array.isArray(res) ? res : (res && Array.isArray(res.services) ? res.services : []);
               return rawSvcs.map(function(s){
+                const su = normUuid(s.uuid);
                 return {
-                  uuid: normUuid(s.uuid),
+                  uuid: su,
                   characteristics: (s.characteristics || []).map(function(c){
+                    const cu = normUuid(c.uuid);
                     const p = c.properties || {};
+                    const normProps = {
+                      hasExplicit: true,
+                      read: !!p.read,
+                      write: !!(p.write || p.writeWithoutResponse),
+                      writeWithResponse: !!p.write,
+                      writeWithoutResponse: !!p.writeWithoutResponse,
+                      rawNotify: !!p.notify,
+                      notify: !!(p.notify || p.indicate),
+                      indicate: !!p.indicate
+                    };
+                    charPropsMap[su + '|' + cu] = normProps;
                     return {
-                      uuid: normUuid(c.uuid),
-                      properties: {
-                        read: !!p.read,
-                        write: !!p.write,
-                        writeWithoutResponse: !!p.writeWithoutResponse,
-                        notify: !!p.notify,
-                        indicate: !!p.indicate
-                      }
+                      uuid: cu,
+                      properties: normProps
                     };
                   })
                 };
               });
-            });
+            }, 12000);
           },
-          startNotifications: function(serviceUuid, charUuid, onBytes){
+          startNotifications: function(serviceUuid, charUuid, onBytes, notifyOpts){
             const su = normUuid(serviceUuid);
             const cu = normUuid(charUuid);
+            const nOpts = notifyOpts || {};
+            const tm = getBleTimings();
+            const startTmo = nOpts.timeoutMs != null ? Math.max(250, +nOpts.timeoutMs) : tm.notifyStartMs;
             return writeQueue.enqueue(async function(){
               const cb = function(ev){
                 if (typeof onBytes === 'function') onBytes(nativeValueToU8(ev));
               };
-              await ble.startNotifications({ deviceId:deviceId, service:su, characteristic:cu }, cb);
-              const sub = { service:su, characteristic:cu };
+              let listenerHandle = null;
+              if (rawPlugin){
+                const evKey = 'notification|' + deviceId + '|' + su + '|' + cu;
+                listenerHandle = await ble.addListener(evKey, cb);
+                try {
+                  await withTimeout(
+                    ble.startNotifications({ deviceId:deviceId, service:su, characteristic:cu }),
+                    startTmo,
+                    'startNotifications(' + cu + ')'
+                  );
+                } catch(nErr){
+                  await safeRemoveListener(listenerHandle);
+                  throw nErr;
+                }
+              } else {
+                await withTimeout(
+                  ble.startNotifications({ deviceId:deviceId, service:su, characteristic:cu }, cb),
+                  startTmo,
+                  'startNotifications(' + cu + ')'
+                );
+              }
+              const sub = { service:su, characteristic:cu, handle:listenerHandle };
               activeNotifySubs.push(sub);
-              return async function(){
+              return async function(stopRemote){
                 const idx = activeNotifySubs.indexOf(sub);
                 if (idx >= 0) activeNotifySubs.splice(idx, 1);
-                try { await ble.stopNotifications({ deviceId:deviceId, service:su, characteristic:cu }); } catch(e){}
+                await safeRemoveListener(sub.handle);
+                sub.handle = null;
+                if (stopRemote !== false){
+                  try { await withTimeout(ble.stopNotifications({ deviceId:deviceId, service:su, characteristic:cu }), 2000, 'stopNotifications'); } catch(e){}
+                }
               };
-            });
+            }, startTmo + 2000);
           },
-          read: function(serviceUuid, charUuid){
+          read: function(serviceUuid, charUuid, readOpts){
             const su = normUuid(serviceUuid);
             const cu = normUuid(charUuid);
+            const rOpts = readOpts || {};
+            const tm = getBleTimings();
+            const readTmo = rOpts.timeoutMs != null ? Math.max(200, +rOpts.timeoutMs) : tm.probeReadMs;
             return writeQueue.enqueue(async function(){
-              const val = await ble.read({ deviceId:deviceId, service:su, characteristic:cu });
+              const val = await withTimeout(
+                ble.read({ deviceId:deviceId, service:su, characteristic:cu, timeout:readTmo }),
+                readTmo + 600,
+                'read(' + cu + ')'
+              );
               return nativeValueToU8(val);
-            });
+            }, readTmo + 1800);
           },
           write: function(serviceUuid, charUuid, bytes, opts){
             const su = normUuid(serviceUuid);
             const cu = normUuid(charUuid);
             const u8 = toStandaloneU8(bytes);
-            const noResp = !!(opts && (opts.withoutResponse || opts.blindWithoutResponse));
-            const onlyNoResp = !!(opts && (opts.onlyWithoutResponse || opts.blindWithoutResponse));
-            const onlyWithResp = !!(opts && opts.onlyWithResponse);
+            const o = opts || {};
+            const tm = getBleTimings();
+            const writeTmo = o.timeoutMs != null ? Math.max(250, +o.timeoutMs) : tm.steadyWriteMs;
+            const noResp = !!(o.withoutResponse || o.blindWithoutResponse);
+            const onlyNoResp = !!(o.onlyWithoutResponse || o.blindWithoutResponse);
+            const onlyWithResp = !!o.onlyWithResponse;
             return writeQueue.enqueue(async function(){
-              const payload = { deviceId:deviceId, service:su, characteristic:cu, value:bytesToNativeValue(u8) };
+              const payload = { deviceId:deviceId, service:su, characteristic:cu, value:bytesToNativeValue(u8), timeout:writeTmo };
               if (onlyWithResp){
-                await ble.write(payload);
+                await withTimeout(ble.write(payload), writeTmo + 600, 'write(' + cu + ')');
                 return true;
               }
               if (onlyNoResp && typeof ble.writeWithoutResponse === 'function'){
-                await ble.writeWithoutResponse(payload);
+                await withTimeout(ble.writeWithoutResponse(payload), writeTmo + 600, 'writeWithoutResponse(' + cu + ')');
                 return true;
               }
               if (noResp && typeof ble.writeWithoutResponse === 'function'){
                 try {
-                  await ble.writeWithoutResponse(payload);
+                  await withTimeout(ble.writeWithoutResponse(payload), writeTmo + 600, 'writeWithoutResponse(' + cu + ')');
                   return true;
                 } catch(e){
-                  await ble.write(payload);
+                  await withTimeout(ble.write(payload), writeTmo + 600, 'write(' + cu + ')');
                   return true;
                 }
               }
               try {
-                await ble.write(payload);
+                await withTimeout(ble.write(payload), writeTmo + 600, 'write(' + cu + ')');
                 return true;
               } catch(e){
                 if (typeof ble.writeWithoutResponse === 'function'){
-                  await ble.writeWithoutResponse(payload);
+                  await withTimeout(ble.writeWithoutResponse(payload), writeTmo + 600, 'writeWithoutResponse(' + cu + ')');
                   return true;
                 }
                 throw e;
               }
-            });
+            }, writeTmo + 2000);
           },
           warmCharacteristic: async function(){
             return true;
           },
           resetConnection: async function(resetOpts){
             const rOpts = resetOpts || {};
-            const settleMs = rOpts.settleMs != null ? Math.max(120, +rOpts.settleMs) : 500;
+            const settleMs = rOpts.settleMs != null ? Math.max(120, +rOpts.settleMs) : 650;
             writeQueue.clear();
             while (activeNotifySubs.length > 0){
               const sub = activeNotifySubs.pop();
+              await safeRemoveListener(sub && sub.handle);
               try { await ble.stopNotifications({ deviceId:deviceId, service:sub.service, characteristic:sub.characteristic }); } catch(e){}
             }
-            try { await ble.disconnect({ deviceId:deviceId }); } catch(e){}
+            await safeRemoveListener(discListenerHandle);
+            discListenerHandle = null;
+            connected = false;
+            try { await ble.disconnect({ deviceId:deviceId, timeout:4000 }); } catch(e){}
             await waitMs(settleMs);
-            await ble.connect({ deviceId:deviceId }, function(){
-              connected = false;
-              activeNotifySubs.length = 0;
-              writeQueue.clear();
-              if (typeof onDisconnect === 'function'){
-                try { onDisconnect(deviceId); } catch(e){}
-              }
-            });
-            connected = true;
+            await openNativeLink();
             return true;
           },
           disconnect: async function(){
@@ -1448,9 +1574,12 @@
             writeQueue.clear();
             while (activeNotifySubs.length > 0){
               const sub = activeNotifySubs.pop();
+              await safeRemoveListener(sub && sub.handle);
               try { await ble.stopNotifications({ deviceId:deviceId, service:sub.service, characteristic:sub.characteristic }); } catch(e){}
             }
-            try { await ble.disconnect({ deviceId:deviceId }); } catch(e){}
+            await safeRemoveListener(discListenerHandle);
+            discListenerHandle = null;
+            try { await ble.disconnect({ deviceId:deviceId, timeout:4000 }); } catch(e){}
           }
         };
       }
@@ -4604,7 +4733,14 @@
           await ensureEpochAlive();
 
           state.xbloomConnectPhase = 'Step 3/4: Discovering xBloom GATT services (' + attempt + '/' + maxSetupAttempts + ')...';
-          pushXBloomDiag('2/4 GATT connected (attempt ' + attempt + '/' + maxSetupAttempts + ')');
+          let mtuDiag = '';
+          if (typeof gatt.getMtu === 'function'){
+            try {
+              const mv = await gatt.getMtu();
+              if (typeof mv === 'number' && mv > 0) mtuDiag = ', mtu=' + mv;
+            } catch(_){}
+          }
+          pushXBloomDiag('2/4 GATT connected (attempt ' + attempt + '/' + maxSetupAttempts + mtuDiag + ')');
           emit();
 
           services = await gatt.discoverServices(xbServices, { strictCandidates: true, skipStandardServiceChars: true });

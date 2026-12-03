@@ -2260,6 +2260,132 @@ await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeo
     assert.equal(stE.xbloomActiveGattLabel, 'xB:0xE0FF/0xFFE3', '10E promoted activeGatt to xB:0xE0FF/0xFFE3');
     assert.deepEqual(hE.txCmds, [8100], '10E delivered 8100 handshake onto 0xFFE3');
   }
+
+  /* 10F. Native Capacitor 6 Android BLE bridge (@capacitor-community/bluetooth-le@6.0.1 Conversion.kt space-hex + addListener events + MTU 23 guard) */
+  {
+    const listeners = new Map();
+    const nativeWrites = [];
+    const nativeTxCmds = [];
+    let rxBuf = new Uint8Array(0);
+    const xbSvc = '0000e0ff-3c17-d293-8e48-14fe2e4da212';
+    const ffe1 = '0000ffe1-0000-1000-8000-00805f9b34fb';
+    const ffe2 = '0000ffe2-0000-1000-8000-00805f9b34fb';
+    const ffe3 = '0000ffe3-0000-1000-8000-00805f9b34fb';
+    const devId = 'AA:BB:CC:DD:EE:93';
+    const strictV6StringToBytes = (str) => {
+      if (typeof str !== 'string' || !str.length) throw new Error('v6.0.1 Conversion.kt requires non-empty string');
+      const parts = str.trim().split(' ');
+      const out = new Uint8Array(parts.length);
+      for (let i = 0; i < parts.length; i++) {
+        if (parts[i].length !== 2 || !/^[0-9A-Fa-f]{2}$/.test(parts[i])) {
+          throw new Error(`v6.0.1 Conversion.kt hexToByte crash on token "${parts[i]}" in "${str}"`);
+        }
+        out[i] = parseInt(parts[i], 16);
+      }
+      return out;
+    };
+    const bytesToSpaceHex = (u8) => Array.from(u8).map(b => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+    const buildAck5802 = (cmd) => {
+      const head = new Uint8Array(10);
+      const dv = new DataView(head.buffer);
+      head[0] = 0x58; head[1] = 0x02; head[2] = 0x07;
+      dv.setUint16(3, cmd, true);
+      dv.setUint32(5, 12, true);
+      head[9] = 0x00;
+      const crc = bleCodecs.checksums.crc16Kermit(head);
+      const full = new Uint8Array(12);
+      full.set(head, 0); full[10] = crc[0]; full[11] = crc[1];
+      return full;
+    };
+    const emitNativeEvent = (key, payload) => {
+      const set = listeners.get(key);
+      if (set) for (const fn of set) fn(payload);
+    };
+    const mockBluetoothLe = {
+      initialize: async () => {},
+      addListener: async (eventName, cb) => {
+        if (!listeners.has(eventName)) listeners.set(eventName, new Set());
+        listeners.get(eventName).add(cb);
+        return { remove: async () => { listeners.get(eventName)?.delete(cb); } };
+      },
+      requestDevice: async (req) => {
+        assert.match(String(req.namePrefix || ''), /XBLOOM/, `10F native requestDevice must include XBLOOM prefix, got ${JSON.stringify(req)}`);
+        return { deviceId: devId, name: 'XBLOOM 67V093' };
+      },
+      connect: async ({ deviceId }) => { assert.equal(deviceId, devId); },
+      disconnect: async () => {},
+      getMtu: async () => ({ value: 23 }),
+      getServices: async () => ({
+        services: [{
+          uuid: xbSvc,
+          characteristics: [
+            { uuid: ffe1, properties: { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false } },
+            { uuid: ffe2, properties: { read: false, write: false, writeWithoutResponse: false, notify: true, indicate: false } },
+            { uuid: ffe3, properties: { read: true, write: true, writeWithoutResponse: true, notify: true, indicate: false } }
+          ]
+        }]
+      }),
+      startNotifications: async () => {},
+      stopNotifications: async () => {},
+      writeWithoutResponse: async ({ value }) => {
+        nativeWrites.push(value);
+        const bytes = strictV6StringToBytes(value);
+        const merged = new Uint8Array(rxBuf.length + bytes.length);
+        merged.set(rxBuf, 0); merged.set(bytes, rxBuf.length);
+        rxBuf = merged;
+        while (rxBuf.length >= 11 && rxBuf[0] === 0x58 && rxBuf[1] === 0x01) {
+          const dv = new DataView(rxBuf.buffer, rxBuf.byteOffset, rxBuf.byteLength);
+          const cmd = dv.getUint16(3, true);
+          const totalLen = dv.getUint32(5, true);
+          if (rxBuf.length < totalLen) break;
+          rxBuf = rxBuf.slice(totalLen);
+          nativeTxCmds.push(cmd);
+          setTimeout(() => {
+            emitNativeEvent(`notification|${devId}|${xbSvc}|${ffe2}`, { value: bytesToSpaceHex(buildAck5802(cmd)) });
+          }, 5);
+        }
+      },
+      write: async ({ value }) => { strictV6StringToBytes(value); },
+      read: async () => ({ value: '00 01' })
+    };
+
+    const nativeWin = {
+      console, setTimeout, clearTimeout, setInterval, clearInterval,
+      Date, Math, Promise, Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, ArrayBuffer, DataView,
+      TextEncoder, TextDecoder,
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 17; Pixel 11 Pro XL) AppleWebKit/537.36 Chrome/160.0.0.0 Mobile Safari/537.36' },
+      BTPlatform: { isNative: () => true, getPlatform: () => 'android' },
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { BluetoothLe: mockBluetoothLe } },
+      app: { prefs: { gear: { ble: { rememberedDevices: [] } } } },
+      __BT_BLE_TIMING_OVERRIDES: { notifyStartMs: 500, firstWriteMs: 500, steadyWriteMs: 500, postDiscoverySettleAndroidMs: 25 }
+    };
+    nativeWin.window = nativeWin;
+    nativeWin.globalThis = nativeWin;
+    const nativeCtx = vm.createContext(nativeWin);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/v6/platform/02-bt-ble-codecs.js'), 'utf8'), nativeCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/v6/platform/03-bt-ble-session.js'), 'utf8'), nativeCtx);
+
+    const capF = nativeWin.BTBle.capabilities();
+    assert.equal(capF.kind, 'capacitor-native', '10F auto-selects capacitor-native transport');
+    assert.equal(capF.platformLabel, 'Native Android BLE Ready', '10F reports Native Android BLE Ready');
+    assert.equal(capF.isAndroid, true, '10F reports isAndroid === true');
+
+    const stF = await nativeWin.BTBle.connectXBloom();
+    assert.equal(stF.xbloomConnected, true, '10F native connectXBloom succeeded');
+    assert.equal(stF.xbloomNotifyMode, 'notify', '10F FFE2 notify active via Capacitor addListener');
+    assert.equal(stF.xbloomHandshakeOk, true, '10F received live 8100 echo over FFE2 notification');
+    assert(stF.xbloomDiagLog.some(l => /mtu=23/.test(l)), `10F diag log should capture mtu=23: ${stF.xbloomDiagLog.join(' | ')}`);
+    assert(nativeWrites.length > 0 && nativeWrites.every(w => /^[0-9A-F]{2}( [0-9A-F]{2})*$/.test(w)), '10F every native write payload uses v6.0.1 space-separated uppercase hex');
+
+    nativeTxCmds.length = 0;
+    const startF = await nativeWin.BTBle.startXBloomBrew(sampleProfile, { wholeBean: true });
+    assert.equal(startF.ok, true, '10F native startXBloomBrew succeeded');
+    assert.deepEqual(nativeTxCmds, [8100, 8102, 8104, 8001, 8002], '10F delivered full [8100, 8102, 8104, 8001, 8002] over native Android BLE');
+
+    /* Verify disconnected|<deviceId> event updates session cleanly */
+    emitNativeEvent(`disconnected|${devId}`, null);
+    assert.equal(nativeWin.BTBle.getState().xbloomConnected, false, '10F disconnected|<deviceId> event cleanly updates xbloomConnected=false');
+  }
 });
 
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);
