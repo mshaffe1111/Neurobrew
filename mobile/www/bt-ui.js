@@ -8687,7 +8687,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'e8cd38a38f40';
+    const stamped = '95386e26ce03';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -35374,7 +35374,7 @@ if (typeof window !== 'undefined') {
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.4 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.5 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),

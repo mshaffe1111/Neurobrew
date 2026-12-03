@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
 <meta name="theme-color" id="metaThemeLight" content="#FAF6F0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" id="metaThemeDark" content="#140D09" media="(prefers-color-scheme: dark)">
-<meta name="bt-build" content="e8cd38a38f40">
+<meta name="bt-build" content="95386e26ce03">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -58999,22 +58999,25 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
           ? global.BTPlatform.getPlatform()
           : 'native';
         const rawUa = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+        const hasNativeXBloom = !!(global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.XBloomNative && typeof global.Capacitor.Plugins.XBloomNative.connect === 'function');
         return {
           kind: 'capacitor-native',
-          supported: !!ble,
+          supported: !!ble || hasNativeXBloom,
           secureContext: true,
           hasWebBluetooth: false,
-          canSilentReconnect: !!ble,
-          canLiveRssiScan: !!ble,
+          canSilentReconnect: !!ble || hasNativeXBloom,
+          canLiveRssiScan: !!ble || hasNativeXBloom,
           isAndroid: plat === 'android',
           isIOS: plat === 'ios',
           isSafari: false,
           isBluefy: false,
           iosBluefyDeepLink: null,
           epistemicTier: 'verified_science',
-          userAgentSummary: summarizeUserAgent(rawUa) + ' [NativeAPK/' + plat + ']',
-          platformLabel: plat === 'ios' ? 'Native iOS CoreBluetooth Ready' : 'Native Android BLE Ready',
-          guidance: 'Native Bluetooth Low Energy active across all 15 hardware families with Realtek RTL8762x MTU guard and silent reconnect.'
+          userAgentSummary: summarizeUserAgent(rawUa) + ' [NativeAPK/' + plat + (hasNativeXBloom ? '/XBloomBleManager' : '') + ']',
+          platformLabel: plat === 'ios'
+            ? 'Native iOS CoreBluetooth Ready'
+            : (hasNativeXBloom ? 'Native Android XBloomBleManager Ready' : 'Native Android BLE Ready'),
+          guidance: 'Native Bluetooth Low Energy active across all 15 hardware families with dedicated Kotlin XBloomBleManager.'
         };
       },
       requestDevice: async function(query){
@@ -59374,7 +59377,7 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
   function selectDefaultTransport(){
     try {
       if (global.BTPlatform && typeof global.BTPlatform.isNative === 'function' && global.BTPlatform.isNative()){
-        if ((global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.BluetoothLe) || global.BleClient){
+        if ((global.Capacitor && global.Capacitor.Plugins && (global.Capacitor.Plugins.BluetoothLe || global.Capacitor.Plugins.XBloomNative)) || global.BleClient){
           return createCapacitorNativeBleTransport();
         }
       }
@@ -61946,6 +61949,14 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       if (!cleanFrame.length) return true;
 
       const mode = (sess && sess.writeMode) || 'without-response';
+      if (sess && sess.nativeManaged){
+        /* Native Kotlin XBloomBleManager handles <=100B chunking + WRITE_TYPE_NO_RESPONSE under gattOpMutex */
+        return sess.gatt.write(writeSvc, writeChr, cleanFrame, {
+          withoutResponse: true,
+          onlyWithoutResponse: true,
+          writeTimeoutMs: (writeOpts && writeOpts.writeTimeoutMs != null) ? +writeOpts.writeTimeoutMs : getBleTimings().steadyWriteMs
+        });
+      }
       if (mode === 'blind-no-response'){
         return sendXBloomCoalescedBlind(sess, [cleanFrame], 'frame');
       }
@@ -62888,7 +62899,287 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
       return snapshotState();
     }
 
+    function getNativeXBloomPlugin(){
+      try {
+        if (global.Capacitor && typeof global.Capacitor.isNativePlatform === 'function' && global.Capacitor.isNativePlatform() &&
+            global.Capacitor.Plugins && global.Capacitor.Plugins.XBloomNative &&
+            typeof global.Capacitor.Plugins.XBloomNative.connect === 'function'){
+          return global.Capacitor.Plugins.XBloomNative;
+        }
+      } catch(_){}
+      return null;
+    }
+
+    async function connectXBloomViaNativeManager(opts){
+      const nativeXb = getNativeXBloomPlugin();
+      if (!nativeXb) throw new Error('Native XBloomBleManager plugin unavailable.');
+      await abortInFlightMachineSetup();
+      if (sessions.machine) await disconnectMachineSlot();
+      const myEpoch = ++machineSetupEpoch;
+
+      state.xbloomConnecting = true;
+      state.xbloomConnectPhase = 'Step 1/5: Scanning LOW_LATENCY for xBloom...';
+      state.xbloomLastError = '';
+      state.xbloomLastErrorCode = '';
+      state.xbloomAttProbe = 'native_kotlin';
+      state.xbloomWriteMode = 'without-response';
+      state.xbloomHandshakeOk = false;
+      state.xbloomWriteReady = false;
+      state.xbloomNotifyMode = 'none';
+      state.xbloomRxCount = 0;
+      state.xbloomDiagServices = [];
+      state.xbloomDiagLog = [];
+      pushXBloomDiag('Starting native Kotlin XBloomBleManager (stopScan+200ms -> TRANSPORT_LE -> MTU 185 -> FFE2 CCCD -> 8100)');
+      emit();
+
+      let intentional = false;
+      let setupReady = false;
+      let notifyHandle = null;
+      let stateHandle = null;
+      const echoWaiters = Object.create(null);
+      let xbOpChain = Promise.resolve();
+
+      const xbStream = Codecs.streams.createCharacteristicStream('xbloom', {
+        slot: 'machine',
+        deviceName: 'xBloom',
+        serviceUuid: UUID.XBLOOM_SVC,
+        charUuid: UUID.XBLOOM_SHORT_NOTIFY
+      });
+
+      const removeNativeListeners = async function(){
+        const nh = notifyHandle;
+        const sh = stateHandle;
+        notifyHandle = null;
+        stateHandle = null;
+        try { if (nh && typeof nh.remove === 'function') await nh.remove(); } catch(_){}
+        try { if (sh && typeof sh.remove === 'function') await sh.remove(); } catch(_){}
+      };
+
+      const sessObj = {
+        kind: 'xbloom',
+        nativeManaged: true,
+        gatt: null,
+        profile: {
+          family: 'xbloom',
+          serviceUuid: UUID.XBLOOM_SVC,
+          writeServiceUuid: UUID.XBLOOM_SVC,
+          notifyServiceUuid: UUID.XBLOOM_SVC,
+          writeUuid: UUID.XBLOOM_SHORT_WRITE,
+          notifyUuid: UUID.XBLOOM_SHORT_NOTIFY
+        },
+        discoveredServices: [],
+        notifyActive: true,
+        aborted: false,
+        writeMode: 'without-response',
+        force20ByteMtu: false,
+        echoWaiters: echoWaiters,
+        runExclusive: function(fn){
+          const run = xbOpChain.then(fn, fn);
+          xbOpChain = run.catch(function(){});
+          return run;
+        },
+        clearEchoWaiters: function(){
+          Object.keys(echoWaiters).forEach(function(k){ delete echoWaiters[k]; });
+        },
+        markIntentional: function(){ intentional = true; sessObj.aborted = true; }
+      };
+
+      const syncNativeDiag = function(list){
+        if (!Array.isArray(list) || !list.length) return;
+        state.xbloomDiagLog = list.slice(-48);
+      };
+
+      const handleNativeNotify = function(ev){
+        if (sessObj.aborted || myEpoch !== machineSetupEpoch) return;
+        const hex = ev && typeof ev.hex === 'string' ? ev.hex : '';
+        if (!hex) return;
+        const u8 = hexToBytes(hex);
+        if (!u8.length) return;
+        recordRxTelemetry(u8, UUID.XBLOOM_SVC, UUID.XBLOOM_SHORT_NOTIFY);
+        state.xbloomRxCount = (state.xbloomRxCount || 0) + 1;
+        state.xbloomHandshakeOk = true;
+        state.xbloomWriteReady = true;
+        state.xbloomLastAckAt = Date.now();
+        const res = xbStream.push(u8);
+        for (let i = 0; i < res.frames.length; i++){
+          const xf = res.frames[i];
+          if (xf.cmd != null && echoWaiters[xf.cmd]){
+            const fn = echoWaiters[xf.cmd];
+            delete echoWaiters[xf.cmd];
+            try { fn(xf); } catch(_){}
+          }
+          if (xf.stage){
+            state.xbloomStage = xf.stage;
+            if (xf.stage === 'grinding' || xf.stage === 'pouring' || xf.stage === 'done'){
+              state.xbloomRecipeArmed = false;
+            }
+            if (xf.stage !== 'error') state.xbloomErrorText = '';
+          }
+          if (xf.module) state.xbloomModule = xf.module;
+          if (xf.activity != null) state.xbloomActivity = xf.activity;
+          if (xf.pourIndex != null) state.xbloomPourIndex = xf.pourIndex;
+          if (xf.waterMl != null) state.xbloomWaterMl = xf.waterMl;
+          if (xf.weightG != null) state.xbloomWeightG = xf.weightG;
+          if (xf.tempC != null) state.xbloomTempC = xf.tempC;
+          if (xf.fwVersion) state.xbloomFwVersion = xf.fwVersion;
+          if (xf.serial) state.xbloomSerial = xf.serial;
+          if (xf.hwModel) state.xbloomHwModel = xf.hwModel;
+          if (xf.waterEnough !== null && xf.waterEnough !== undefined) state.xbloomWaterOk = !!xf.waterEnough;
+          if (xf.refusalMessage && xf.stage === 'error') state.xbloomErrorText = xf.refusalMessage;
+          emit();
+        }
+        dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
+      };
+
+      const handleNativeState = function(ev){
+        if (myEpoch !== machineSetupEpoch) return;
+        const stName = String((ev && ev.state) || '');
+        if (ev && Array.isArray(ev.diagLog)) syncNativeDiag(ev.diagLog);
+        if (stName === 'SCANNING'){
+          state.xbloomConnectPhase = 'Step 1/5: Scanning LOW_LATENCY for xBloom...';
+          emit();
+        } else if (stName === 'CONNECTING'){
+          state.xbloomConnectPhase = 'Step 2/5: Opening TRANSPORT_LE GATT link...';
+          emit();
+        } else if (stName === 'INITIALIZING'){
+          state.xbloomConnectPhase = 'Step 3/5: MTU 185 -> Services -> FFE2 CCCD -> 8100 handshake...';
+          emit();
+        } else if ((stName === 'DISCONNECTED' || stName === 'ERROR') && setupReady && !intentional){
+          if (sessions.machine === sessObj) sessions.machine = null;
+          sessObj.aborted = true;
+          removeNativeListeners();
+          state.machineConnected = false;
+          state.xbloomConnected = false;
+          state.xbloomConnecting = false;
+          state.xbloomConnectPhase = '';
+          state.xbloomHandshakeOk = false;
+          state.xbloomWriteReady = false;
+          state.xbloomNotifyMode = 'none';
+          state.xbloomRecipeArmed = false;
+          state.slots.machine.connected = false;
+          state.lastStatusText = 'xBloom disconnected.';
+          emit();
+        }
+      };
+
+      if (typeof nativeXb.addListener === 'function'){
+        try { notifyHandle = await nativeXb.addListener('xbloomNotify', handleNativeNotify); } catch(_){}
+        try { stateHandle = await nativeXb.addListener('xbloomState', handleNativeState); } catch(_){}
+      }
+
+      inFlightMachineTeardown = async function(){
+        intentional = true;
+        sessObj.aborted = true;
+        await removeNativeListeners();
+        try { await nativeXb.disconnect(); } catch(_){}
+      };
+
+      let connRes = null;
+      try {
+        connRes = await nativeXb.connect({ timeoutMs: (opts && opts.timeoutMs) || 12000 });
+      } catch(callErr){
+        await removeNativeListeners();
+        inFlightMachineTeardown = null;
+        state.xbloomConnecting = false;
+        state.xbloomConnectPhase = '';
+        const errTxt = (callErr && callErr.message) ? String(callErr.message) : String(callErr || 'Native xBloom connect failed.');
+        state.xbloomLastErrorCode = 'native_xbloom_error';
+        state.xbloomLastError = errTxt;
+        state.lastStatusText = errTxt;
+        pushXBloomDiag('Native connect exception: ' + errTxt);
+        emit();
+        throw new Error(errTxt);
+      }
+
+      if (myEpoch !== machineSetupEpoch){
+        await removeNativeListeners();
+        try { await nativeXb.disconnect(); } catch(_){}
+        throw new Error('xBloom connection superseded by newer request.');
+      }
+
+      if (connRes && Array.isArray(connRes.diagLog)) syncNativeDiag(connRes.diagLog);
+      if (connRes && Array.isArray(connRes.services)) state.xbloomDiagServices = connRes.services.slice();
+
+      if (!connRes || !connRes.ok){
+        await removeNativeListeners();
+        inFlightMachineTeardown = null;
+        sessObj.aborted = true;
+        const failMsg = (connRes && connRes.error) ? String(connRes.error) : 'xBloom native BLE connection failed.';
+        state.machineConnected = false;
+        state.xbloomConnected = false;
+        state.xbloomConnecting = false;
+        state.xbloomConnectPhase = '';
+        state.xbloomHandshakeOk = false;
+        state.xbloomWriteReady = false;
+        state.xbloomNotifyMode = 'none';
+        state.xbloomLastErrorCode = 'native_xbloom_error';
+        state.xbloomLastError = failMsg;
+        state.lastStatusText = failMsg;
+        emit();
+        throw new Error(failMsg);
+      }
+
+      const devId = String(connRes.deviceId || 'xbloom-native');
+      const devName = String(connRes.name || 'xBloom Studio');
+      const negMtu = Number(connRes.mtu) || 185;
+      let nativeConnected = true;
+
+      sessObj.gatt = {
+        deviceId: devId,
+        name: devName,
+        isConnected: function(){ return nativeConnected && !sessObj.aborted; },
+        isWedged: function(){ return false; },
+        getMtu: async function(){ return negMtu; },
+        write: async function(svcUuid, chrUuid, bytes, wOpts){
+          const hex = bytesToHex(toStandaloneU8(bytes));
+          const wr = await nativeXb.writeFrame({
+            hex: hex,
+            waitAck: false,
+            timeoutMs: (wOpts && wOpts.writeTimeoutMs) || 3000
+          });
+          if (wr && Array.isArray(wr.diagLog)) syncNativeDiag(wr.diagLog);
+          if (!wr || !wr.ok){
+            throw new Error((wr && wr.error) || 'Native FFE1 write failed.');
+          }
+          return true;
+        },
+        disconnect: async function(){
+          intentional = true;
+          nativeConnected = false;
+          sessObj.aborted = true;
+          await removeNativeListeners();
+          try { await nativeXb.disconnect(); } catch(_){}
+        }
+      };
+
+      setupReady = true;
+      inFlightMachineTeardown = null;
+      sessions.machine = sessObj;
+      state.machineConnected = true;
+      state.xbloomConnected = true;
+      state.xbloomConnecting = false;
+      state.xbloomConnectPhase = '';
+      state.xbloomLastError = '';
+      state.xbloomLastErrorCode = '';
+      state.xbloomNotifyMode = 'notify';
+      state.xbloomWriteReady = true;
+      state.xbloomHandshakeOk = !!(connRes.handshakeAckHex || connRes.rxCount > 0 || state.xbloomRxCount > 0);
+      state.xbloomActiveGattLabel = 'xB:0xE0FF/0xFFE1(mtu=' + negMtu + ')';
+      state.kettleConnected = false;
+      state.xbloomStage = 'idle';
+      state.xbloomErrorText = '';
+      state.xbloomName = devName;
+      state.slots.machine = { connected:true, deviceId:devId, brand:'xbloom', name:devName, batteryPct:null };
+      rememberDevice({ slot:'machine', deviceId:devId, brand:'xbloom', name:devName });
+      state.lastStatusText = 'Connected to ' + devName + ' (Native MTU ' + negMtu + ')';
+      emit();
+      return snapshotState();
+    }
+
     async function connectXBloom(opts){
+      if (getNativeXBloomPlugin()){
+        return connectXBloomViaNativeManager(opts);
+      }
       const o = opts || {};
       const acceptAll = !!(o.acceptAll || o.acceptAllDevices || opts === 'any');
       await abortInFlightMachineSetup();
@@ -62944,6 +63235,9 @@ if (G.BTCoreV6 && typeof G.BTCoreV6 === 'object'){
     async function reconnectXBloom(){
       if (state.xbloomConnected && sessions.machine && sessions.machine.kind === 'xbloom'){
         return snapshotState();
+      }
+      if (getNativeXBloomPlugin()){
+        return connectXBloomViaNativeManager();
       }
       const transport = getTransport();
       const savedXb = getRememberedDevices().filter(function(d){
@@ -73689,7 +73983,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'e8cd38a38f40';
+    const stamped = '95386e26ce03';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -100376,7 +100670,7 @@ if (typeof window !== 'undefined') {
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.4 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.5 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),

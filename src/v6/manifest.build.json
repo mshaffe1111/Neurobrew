@@ -1,6 +1,6 @@
 {
   "name": "BeanTelligence",
-  "version": "8.1.4",
+  "version": "8.1.5",
   "schema": 1,
   "description": "Deterministic Zero-Node ordered module concatenation manifest for BeanTelligence v6.2 standalone web PWA and Horizon-2 Capacitor www bundle.",
   "encoding": "utf-8-nobom",

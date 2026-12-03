@@ -2386,6 +2386,90 @@ await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeo
     emitNativeEvent(`disconnected|${devId}`, null);
     assert.equal(nativeWin.BTBle.getState().xbloomConnected, false, '10F disconnected|<deviceId> event cleanly updates xbloomConnected=false');
   }
+
+  /* 10G. Dedicated Native Kotlin XBloomBleManager Plugin (`XBloomNative`) end-to-end flow */
+  {
+    const xbListeners = new Map();
+    const sentFramesHex = [];
+    const sentCmds = [];
+    const emitXb = (evName, payload) => {
+      const set = xbListeners.get(evName);
+      if (set) for (const fn of set) fn(payload);
+    };
+    const buildAck5802Hex = (cmd) => {
+      const head = new Uint8Array(10);
+      const dv = new DataView(head.buffer);
+      head[0] = 0x58; head[1] = 0x02; head[2] = 0x07;
+      dv.setUint16(3, cmd, true);
+      dv.setUint32(5, 12, true);
+      head[9] = 0x00;
+      const crc = bleCodecs.checksums.crc16Kermit(head);
+      const full = new Uint8Array(12);
+      full.set(head, 0); full[10] = crc[0]; full[11] = crc[1];
+      return bleCodecs.bytesToHex(full);
+    };
+    const mockXBloomNative = {
+      addListener: async (evName, cb) => {
+        if (!xbListeners.has(evName)) xbListeners.set(evName, new Set());
+        xbListeners.get(evName).add(cb);
+        return { remove: async () => { xbListeners.get(evName)?.delete(cb); } };
+      },
+      connect: async () => {
+        emitXb('xbloomState', { state: 'SCANNING' });
+        emitXb('xbloomState', { state: 'CONNECTING' });
+        emitXb('xbloomState', { state: 'INITIALIZING' });
+        return {
+          ok: true,
+          state: 'READY',
+          deviceId: 'AA:BB:CC:DD:EE:93',
+          name: 'XBLOOM 67V093',
+          mtu: 185,
+          services: ['xB:0xE0FF[0xFFE1(w,wnr),0xFFE2(n)]'],
+          handshakeSent: true,
+          handshakeAckHex: buildAck5802Hex(8100),
+          rxCount: 1,
+          diagLog: ['[18:20:00] 5/5 READY: mtu=185, cccd=OK, 8100=ECHOED']
+        };
+      },
+      writeFrame: async ({ hex }) => {
+        sentFramesHex.push(hex);
+        const bytes = bleCodecs.hexToBytes(hex);
+        assert.equal(bytes[0], 0x58, '10G full unchunked frame starts with 0x58');
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const cmd = dv.getUint16(3, true);
+        assert.equal(bytes.length, dv.getUint32(5, true), '10G Kotlin XBloomBleManager receives complete frame (handles <=100B chunking natively)');
+        sentCmds.push(cmd);
+        setTimeout(() => emitXb('xbloomNotify', { hex: buildAck5802Hex(cmd) }), 5);
+        return { ok: true, echoed: false, statusCode: 0 };
+      },
+      disconnect: async () => ({ ok: true, state: 'DISCONNECTED' })
+    };
+    const natXbWin = {
+      console, setTimeout, clearTimeout, setInterval, clearInterval,
+      Date, Math, Promise, Uint8Array, Int8Array, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, ArrayBuffer, DataView,
+      TextEncoder, TextDecoder,
+      navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 17; Pixel 11 Pro XL) AppleWebKit/537.36 Chrome/160.0.0.0 Mobile Safari/537.36' },
+      BTPlatform: { isNative: () => true, getPlatform: () => 'android' },
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { XBloomNative: mockXBloomNative } },
+      app: { prefs: { gear: { ble: { rememberedDevices: [] } } } }
+    };
+    natXbWin.window = natXbWin;
+    natXbWin.globalThis = natXbWin;
+    const natXbCtx = vm.createContext(natXbWin);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/v6/platform/02-bt-ble-codecs.js'), 'utf8'), natXbCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/v6/platform/03-bt-ble-session.js'), 'utf8'), natXbCtx);
+
+    const capG = natXbWin.BTBle.capabilities();
+    assert.equal(capG.platformLabel, 'Native Android XBloomBleManager Ready', '10G reports Native Android XBloomBleManager Ready');
+    const stG = await natXbWin.BTBle.connectXBloom();
+    assert.equal(stG.xbloomConnected, true, '10G connected via XBloomNative');
+    assert.equal(stG.xbloomActiveGattLabel, 'xB:0xE0FF/0xFFE1(mtu=185)', '10G activeGatt reports mtu=185');
+    const brewG = await natXbWin.BTBle.startXBloomBrew(sampleProfile, { wholeBean: true });
+    assert.equal(brewG.ok, true, '10G startXBloomBrew succeeded');
+    assert.deepEqual(sentCmds, [8100, 8102, 8104, 8001, 8002], '10G sent complete unchunked frames [8100, 8102, 8104, 8001, 8002] to Kotlin XBloomBleManager');
+    emitXb('xbloomState', { state: 'DISCONNECTED' });
+    assert.equal(natXbWin.BTBle.getState().xbloomConnected, false, '10G DISCONNECTED state updates xbloomConnected=false');
+  }
 });
 
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);
