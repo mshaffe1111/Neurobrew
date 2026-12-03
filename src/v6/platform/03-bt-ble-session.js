@@ -114,6 +114,41 @@
     return new Promise(function(resolve){ setTimeout(resolve, Math.max(0, +ms || 0)); });
   }
 
+  /* Normalize any Uint8Array / subarray view into a standalone contiguous ArrayBuffer-backed Uint8Array
+   * (byteOffset === 0 && buffer.byteLength === byteLength) so Android/iOS/WinRT WebBLE bridges NEVER
+   * transmit parent buffer bytes outside a subarray slice. */
+  function toStandaloneU8(input){
+    const b = toU8(input);
+    if (!b.length) return new Uint8Array(0);
+    if (b.byteOffset === 0 && b.buffer && b.buffer.byteLength === b.byteLength){
+      return b;
+    }
+    return b.slice(0);
+  }
+
+  function summarizeUserAgent(rawUa){
+    const s = String(rawUa || '').trim();
+    if (!s) return 'unknown';
+    const tokens = [];
+    const mAndroid = /Android\s+([0-9._]+)/i.exec(s);
+    if (mAndroid) tokens.push('Android/' + mAndroid[1]);
+    else if (/Windows NT\s+([0-9._]+)/i.test(s)) tokens.push('WinNT/' + RegExp.$1);
+    else if (/iPhone OS\s+([0-9_]+)/i.test(s)) tokens.push('iOS/' + RegExp.$1.replace(/_/g, '.'));
+    else if (/Mac OS X\s+([0-9_]+)/i.test(s)) tokens.push('macOS/' + RegExp.$1.replace(/_/g, '.'));
+    else if (/Linux/i.test(s)) tokens.push('Linux');
+    const mModel = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|\))/i.exec(s);
+    if (mModel && mModel[1]) tokens.push(mModel[1].trim().slice(0, 28));
+    const mBluefy = /Bluefy\/([0-9.]+)/i.exec(s);
+    const mEdgA = /EdgA\/([0-9.]+)/i.exec(s);
+    const mEdg = /Edg\/([0-9.]+)/i.exec(s);
+    const mChr = /(?:Chrome|CriOS)\/([0-9.]+)/i.exec(s);
+    if (mBluefy) tokens.push('Bluefy/' + mBluefy[1]);
+    if (mEdgA) tokens.push('EdgA/' + mEdgA[1]);
+    else if (mEdg) tokens.push('Edg/' + mEdg[1]);
+    if (mChr) tokens.push('Chrome/' + mChr[1]);
+    return tokens.length ? tokens.join(' ') : s.slice(0, 72);
+  }
+
   function withTimeout(promiseOrVal, timeoutMs, label){
     const ms = timeoutMs == null ? 4500 : Math.max(100, +timeoutMs);
     let timerId = null;
@@ -256,17 +291,27 @@
       const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
       const isBluefy = /Bluefy/i.test(ua);
       const isIOS = /iPhone|iPod|iPad/i.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isEdge = /\bEdg(?:A|iOS)?\//i.test(ua);
+      const isWindows = /Windows NT/i.test(ua);
       const isSafari = /^((?!chrome|android|crios|fxios|edgios|opr|bluefy).)*safari/i.test(ua);
       const secureContext = !!(typeof global !== 'undefined' && global.isSecureContext !== false);
       const hasWebBluetooth = !!(typeof navigator !== 'undefined' && navigator.bluetooth && typeof navigator.bluetooth.requestDevice === 'function');
       const canSilentReconnect = !!(hasWebBluetooth && typeof navigator.bluetooth.getDevices === 'function');
       const supported = !!(hasWebBluetooth && secureContext);
       const iosBluefyDeepLink = (isIOS && !isBluefy) ? buildBluefyUrl() : null;
+      const uaSummary = summarizeUserAgent(ua);
 
       let platformLabel = 'Web Bluetooth Ready';
       let guidance = 'Direct zero-key BLE GATT ready across all 15 supported coffee hardware families and 5 concurrent slots.';
       if (supported && isBluefy){
         platformLabel = 'Bluefy iOS Web Bluetooth Ready';
+      } else if (supported && isAndroid && isEdge){
+        platformLabel = 'Edge Android Web Bluetooth Ready';
+      } else if (supported && isAndroid){
+        platformLabel = 'Chrome Android Web Bluetooth Ready';
+      } else if (supported && isWindows && isEdge){
+        platformLabel = 'Edge Windows Web Bluetooth Ready';
       } else if (isIOS && !isBluefy){
         platformLabel = 'iOS / iPadOS Safari - Open in Bluefy or Run 10Hz Simulator';
         guidance = 'Apple WebKit omits navigator.bluetooth in iOS Safari. Tap Open in Bluefy on iPhone/iPad for live hardware BLE, or run the 10Hz 5-Slot Physics Simulator right here.';
@@ -286,8 +331,12 @@
         canSilentReconnect: canSilentReconnect,
         canLiveRssiScan: false,
         isIOS: isIOS,
+        isAndroid: isAndroid,
+        isEdge: isEdge,
+        isWindows: isWindows,
         isSafari: isSafari,
         isBluefy: isBluefy,
+        userAgentSummary: uaSummary,
         iosBluefyDeepLink: iosBluefyDeepLink,
         epistemicTier: 'verified_science',
         platformLabel: platformLabel,
@@ -462,12 +511,15 @@
         try { await prevTeardown(); } catch(e){}
         await waitMs(220);
       }
+      const cap = getCapabilities();
+      const isAndroidStack = !!cap.isAndroid;
       const writeQueue = createWriteQueue(40, 4500);
       const svcCache = {};
       const charCache = {};
       const activeNotifyCleanups = [];
       let listenerAttached = false;
       let suppressDisconnectCallback = false;
+      let nativeOpWedged = false;
 
       function clearGattCaches(){
         Object.keys(svcCache).forEach(function(k){ delete svcCache[k]; });
@@ -540,7 +592,7 @@
         }
         throw lastConnErr;
       }
-      await waitMs(120);
+      await waitMs(isAndroidStack ? 260 : 90);
 
       async function ensureConnected(){
         if (raw.gatt && raw.gatt.connected === false){
@@ -552,13 +604,14 @@
             try {
               server = await withTimeout(raw.gatt.connect(), 7500, 'GATT reconnect');
               reconnErr = null;
+              nativeOpWedged = false;
               break;
             } catch(re){
               reconnErr = re;
             }
           }
           if (reconnErr) throw reconnErr;
-          await waitMs(100);
+          await waitMs(isAndroidStack ? 220 : 100);
         }
         return server;
       }
@@ -666,9 +719,12 @@
             normChars.push({
               uuid: cu,
               properties: {
+                hasExplicit: hasExplicitProps,
                 read: hasExplicitProps ? !!p.read : (p.read !== false),
                 write: hasExplicitProps ? (!!p.write || !!p.writeWithoutResponse) : (p.write !== false),
+                writeWithResponse: hasExplicitProps ? !!p.write : (p.write !== false),
                 writeWithoutResponse: !!p.writeWithoutResponse,
+                rawNotify: hasExplicitProps ? !!p.notify : (p.notify !== false),
                 notify: hasExplicitProps ? (!!p.notify || !!p.indicate) : (p.notify !== false),
                 indicate: !!p.indicate
               }
@@ -743,6 +799,29 @@
         isConnected: function(){
           return !!(raw && raw.gatt && raw.gatt.connected !== false);
         },
+        isWedged: function(){
+          return !!nativeOpWedged;
+        },
+        getCharacteristicProperties: function(serviceUuid, charUuid){
+          const key = normUuid(serviceUuid) + '|' + normUuid(charUuid);
+          const ch = charCache[key];
+          if (!ch) return null;
+          const p = ch.properties || {};
+          const hasExplicit = !!(ch.properties && (
+            typeof p.notify === 'boolean' ||
+            typeof p.indicate === 'boolean' ||
+            typeof p.write === 'boolean' ||
+            typeof p.writeWithoutResponse === 'boolean'
+          ));
+          return {
+            hasExplicit: hasExplicit,
+            read: hasExplicit ? !!p.read : (p.read !== false),
+            writeWithResponse: hasExplicit ? !!p.write : (p.write !== false),
+            writeWithoutResponse: !!p.writeWithoutResponse,
+            notify: hasExplicit ? !!p.notify : (p.notify !== false),
+            indicate: !!p.indicate
+          };
+        },
         discoverServices: function(candidateUuids, discOpts){
           const dOpts = discOpts || {};
           const candList = (dOpts.strictCandidates && Array.isArray(candidateUuids) && candidateUuids.length)
@@ -755,6 +834,9 @@
         },
         startNotifications: function(serviceUuid, charUuid, onBytes){
           return writeQueue.enqueue(async function(){
+            if (nativeOpWedged){
+              throw new Error('GATT operation already in progress.');
+            }
             const ch = await resolveChar(serviceUuid, charUuid);
             const props = ch.properties || {};
             if (typeof props.notify === 'boolean' && typeof props.indicate === 'boolean' && !props.notify && !props.indicate){
@@ -773,6 +855,9 @@
               try {
                 await withTimeout(ch.startNotifications(), 3200, 'startNotifications(' + normUuid(charUuid) + ')');
               } catch(startErr){
+                if (/timed out/i.test(String((startErr && startErr.message) || startErr || ''))){
+                  nativeOpWedged = true;
+                }
                 if (typeof ch.removeEventListener === 'function'){
                   try { ch.removeEventListener('characteristicvaluechanged', handler); } catch(_){}
                 } else if (ch.oncharacteristicvaluechanged === handler){
@@ -781,42 +866,105 @@
                 throw startErr;
               }
             } else if (props.indicate && typeof ch.startIndications === 'function'){
-              await withTimeout(ch.startIndications(), 3200, 'startIndications(' + normUuid(charUuid) + ')');
+              try {
+                await withTimeout(ch.startIndications(), 3200, 'startIndications(' + normUuid(charUuid) + ')');
+              } catch(indErr){
+                if (/timed out/i.test(String((indErr && indErr.message) || indErr || ''))){
+                  nativeOpWedged = true;
+                }
+                throw indErr;
+              }
             }
             const stopFn = async function(stopRemote){
               try {
                 if (typeof ch.removeEventListener === 'function') ch.removeEventListener('characteristicvaluechanged', handler);
                 else if (ch.oncharacteristicvaluechanged === handler) ch.oncharacteristicvaluechanged = null;
-                if (stopRemote !== false && typeof ch.stopNotifications === 'function') await withTimeout(ch.stopNotifications(), 1200, 'stopNotifications');
+                if (stopRemote !== false && !nativeOpWedged && typeof ch.stopNotifications === 'function') await withTimeout(ch.stopNotifications(), 1200, 'stopNotifications');
               } catch(e){}
             };
             activeNotifyCleanups.push(stopFn);
             return stopFn;
           }, 3800);
         },
-        read: function(serviceUuid, charUuid){
+        read: function(serviceUuid, charUuid, readOpts){
+          const rOpts = readOpts || {};
+          const readTmo = rOpts.timeoutMs != null ? Math.max(250, +rOpts.timeoutMs) : 2500;
           return writeQueue.enqueue(async function(){
+            if (nativeOpWedged){
+              throw new Error('GATT operation already in progress.');
+            }
             const ch = await resolveChar(serviceUuid, charUuid);
             if (!ch || typeof ch.readValue !== 'function') return new Uint8Array(0);
-            const dv = await ch.readValue();
-            return toU8(dv);
-          });
+            try {
+              const dv = await withTimeout(ch.readValue(), readTmo, 'readValue(' + normUuid(charUuid) + ')');
+              return toU8(dv);
+            } catch(readErr){
+              if (/timed out/i.test(String((readErr && readErr.message) || readErr || ''))){
+                nativeOpWedged = true;
+              }
+              throw readErr;
+            }
+          }, readTmo + 1200);
         },
         write: function(serviceUuid, charUuid, bytes, opts){
-          const u8 = toU8(bytes);
+          const cleanU8 = toStandaloneU8(bytes);
           const preferNoResp = !!(opts && opts.withoutResponse);
           const onlyNoResp = !!(opts && opts.onlyWithoutResponse);
+          const onlyWithResp = !!(opts && opts.onlyWithResponse);
+          const blindNoResp = !!(opts && opts.blindWithoutResponse);
+          const writeTmo = (opts && opts.writeTimeoutMs != null) ? Math.max(300, +opts.writeTimeoutMs) : 2800;
+          const blindFlushMs = (opts && opts.blindFlushMs != null) ? Math.max(120, +opts.blindFlushMs) : 520;
           return writeQueue.enqueue(async function(){
+            if (nativeOpWedged){
+              throw new Error('GATT operation already in progress.');
+            }
             const ch = await resolveChar(serviceUuid, charUuid);
             if (!ch) return false;
             const props = ch.properties || {};
             const hasExplicit = (typeof props.write === 'boolean' || typeof props.writeWithoutResponse === 'boolean');
             const hasWrite = !!props.write;
             const hasNoResp = !!props.writeWithoutResponse;
+
+            if (blindNoResp){
+              const blindFn = typeof ch.writeValueWithoutResponse === 'function'
+                ? function(){ return ch.writeValueWithoutResponse(cleanU8); }
+                : (typeof ch.writeValue === 'function' ? function(){ return ch.writeValue(cleanU8); } : null);
+              if (!blindFn) throw new Error('GATT characteristic does not expose writeValueWithoutResponse: ' + normUuid(charUuid));
+              let settled = false;
+              let blindTimer = null;
+              const rawOp = Promise.resolve().then(blindFn).then(function(){
+                settled = true;
+                return { settled: true };
+              }, function(opErr){
+                settled = true;
+                throw opErr;
+              });
+              rawOp.catch(function(){});
+              const raceOut = await Promise.race([
+                rawOp,
+                new Promise(function(resolve){
+                  blindTimer = setTimeout(function(){
+                    resolve({ settled: false });
+                  }, blindFlushMs);
+                })
+              ]);
+              if (blindTimer) clearTimeout(blindTimer);
+              if (!settled && (!raceOut || !raceOut.settled)){
+                /* Android OEM chipset transmitted ATT 0x52 packet over the air while suppressing onCharacteristicWrite:
+                 * mark native C++ pending_write_callbacks_ occupied so any subsequent transaction resets cleanly first. */
+                nativeOpWedged = true;
+              }
+              return true;
+            }
+
             let methodOrder;
-            if (onlyNoResp){
-              /* Strict ATT 0x52 Write Command path — NEVER invoke writeValueWithResponse (ATT 0x12) */
-              if (typeof ch.writeValueWithoutResponse === 'function'){
+            if (onlyWithResp){
+              methodOrder = ['writeValueWithResponse', 'writeValue'];
+            } else if (onlyNoResp){
+              /* If peripheral explicitly advertises write:true and writeWithoutResponse:false, ATT 0x52 is unsupported on this handle */
+              if (hasExplicit && !hasNoResp && hasWrite){
+                methodOrder = ['writeValueWithResponse', 'writeValue'];
+              } else if (typeof ch.writeValueWithoutResponse === 'function'){
                 methodOrder = ['writeValueWithoutResponse'];
               } else if (typeof ch.writeValue === 'function'){
                 methodOrder = ['writeValue'];
@@ -854,11 +1002,15 @@
                 for (let bi = 0; bi < busyBackoffs.length; bi++){
                   if (busyBackoffs[bi] > 0) await waitMs(busyBackoffs[bi]);
                   try {
-                    await withTimeout(ch[mName](u8), 2800, mName + '(' + normUuid(charUuid) + ')');
+                    await withTimeout(ch[mName](cleanU8), writeTmo, mName + '(' + normUuid(charUuid) + ')');
                     return true;
                   } catch(err){
                     lastErr = err;
                     const errMsg = (err && err.message) ? String(err.message) : String(err || '');
+                    if (/timed out/i.test(errMsg)){
+                      nativeOpWedged = true;
+                      throw err;
+                    }
                     const isGattBusy = /in progress|already in use|busy/i.test(errMsg);
                     if (!isGattBusy){
                       break;
@@ -873,17 +1025,23 @@
             }
             if (lastErr) throw lastErr;
             return attempted > 0;
-          }, 4800);
+          }, Math.max(4800, writeTmo + 2000));
         },
         warmCharacteristic: function(serviceUuid, charUuid){
           return writeQueue.enqueue(async function(){
+            const key = normUuid(serviceUuid) + '|' + normUuid(charUuid);
+            const wasCached = !!charCache[key];
             const ch = await resolveChar(serviceUuid, charUuid);
+            if (ch && !wasCached && isAndroidStack){
+              /* Allow Android BluetoothGatt auto-MTU (517) & peripheral Connection Parameter Update to finish post-discovery */
+              await waitMs(220);
+            }
             return !!ch;
           }, 5500);
         },
         resetConnection: async function(resetOpts){
           const rOpts = resetOpts || {};
-          const settleMs = rOpts.settleMs != null ? Math.max(120, +rOpts.settleMs) : 650;
+          const settleMs = rOpts.settleMs != null ? Math.max(120, +rOpts.settleMs) : (isAndroidStack ? 850 : 650);
           suppressDisconnectCallback = true;
           let reconnectedOk = false;
           try {
@@ -925,6 +1083,7 @@
                 server = await withTimeout(raw.gatt.connect(), 7500, 'GATT clean reset connect ' + (ri + 1));
                 reconnErr = null;
                 reconnectedOk = true;
+                nativeOpWedged = false;
                 break;
               } catch(re){
                 reconnErr = re;
@@ -932,7 +1091,7 @@
             }
             if (reconnErr) throw reconnErr;
             clearGattCaches();
-            await waitMs(140);
+            await waitMs(isAndroidStack ? 240 : 140);
             return true;
           } finally {
             suppressDisconnectCallback = false;
@@ -1167,11 +1326,16 @@
           write: function(serviceUuid, charUuid, bytes, opts){
             const su = normUuid(serviceUuid);
             const cu = normUuid(charUuid);
-            const u8 = toU8(bytes);
-            const noResp = !!(opts && opts.withoutResponse);
-            const onlyNoResp = !!(opts && opts.onlyWithoutResponse);
+            const u8 = toStandaloneU8(bytes);
+            const noResp = !!(opts && (opts.withoutResponse || opts.blindWithoutResponse));
+            const onlyNoResp = !!(opts && (opts.onlyWithoutResponse || opts.blindWithoutResponse));
+            const onlyWithResp = !!(opts && opts.onlyWithResponse);
             return writeQueue.enqueue(async function(){
               const payload = { deviceId:deviceId, service:su, characteristic:cu, value:bytesToNativeValue(u8) };
+              if (onlyWithResp){
+                await ble.write(payload);
+                return true;
+              }
               if (onlyNoResp && typeof ble.writeWithoutResponse === 'function'){
                 await ble.writeWithoutResponse(payload);
                 return true;
@@ -1533,6 +1697,8 @@
       xbloomStage: 'idle',
       xbloomHandshakeOk: false,
       xbloomWriteReady: false,
+      xbloomWriteMode: 'without-response',
+      xbloomAttProbe: '',
       xbloomNotifyMode: 'none',
       xbloomRecipeArmed: false,
       xbloomArmedSig: '',
@@ -1767,6 +1933,9 @@
         hold: state.kettleHold,
         stage: state.xbloomStage,
         handshakeOk: !!state.xbloomHandshakeOk,
+        writeReady: !!state.xbloomWriteReady,
+        writeMode: state.xbloomWriteMode || 'without-response',
+        attProbe: state.xbloomAttProbe || '',
         recipeArmed: !!state.xbloomRecipeArmed,
         fwVersion: state.xbloomFwVersion,
         waterOk: state.xbloomWaterOk,
@@ -3616,6 +3785,27 @@
       }
     }
 
+    function formatCharPropsCompact(props){
+      if (!props || typeof props !== 'object') return '';
+      const flags = [];
+      if (props.read) flags.push('r');
+      if (props.writeWithResponse !== undefined ? props.writeWithResponse : props.write) flags.push('w');
+      if (props.writeWithoutResponse) flags.push('wnr');
+      if (props.rawNotify !== undefined ? props.rawNotify : props.notify) flags.push('n');
+      if (props.indicate) flags.push('i');
+      if (flags.length) return '(' + flags.join(',') + ')';
+      return props.hasExplicit ? '(none)' : '';
+    }
+
+    function buildXBloomAttBlockedMessage(devName){
+      const nm = devName ? ('"' + devName + '"') : 'xBloom';
+      const capNow = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
+      if (capNow.isAndroid){
+        return 'Connected to ' + nm + ' (cached GATT 0xE0FF), but Android Bluetooth blocked every over-the-air command write. Fix on Android: 1) Open Android Settings -> Apps -> xBloom -> Force stop (swiping away leaves xBloom\'s background BLE service holding the machine while Edge/Chrome sees cached services). 2) Open Android Settings -> Connected devices — if ' + nm + ' is under Saved/Paired devices, tap Gear -> Forget/Unpair (OS PIN bonding stalls GATT writes). 3) Toggle Android Bluetooth OFF for 5s then ON, wake xBloom on Home screen, and tap Pair xBloom.';
+      }
+      return 'Connected to ' + nm + ', but your OS Bluetooth stack blocked every GATT command write. Fix: 1) Force-close the official xBloom app on all phones/tablets (xBloom allows only 1 BLE connection). 2) Open OS Bluetooth Settings — if ' + nm + ' shows Paired/Saved there, click Remove/Forget Device (pair ONLY via Pair xBloom here). 3) Toggle Bluetooth OFF/ON once, wake xBloom on Home screen, and tap Pair xBloom.';
+    }
+
     function classifyXBloomConnectError(err, devName, discoveredSvcs){
       const rawMsg = (err && err.message) ? String(err.message) : String(err || 'Unknown Bluetooth error');
       const low = rawMsg.toLowerCase();
@@ -3639,6 +3829,12 @@
         return {
           code: 'ota_only',
           message: 'Connected to ' + nm + ', which exposed its OTA service but hid command service 0xE0FF. Unplug xBloom for 10s to clear BLE state, force-close the xBloom phone app, and remove XBLOOM from OS Bluetooth Settings if paired there.'
+        };
+      }
+      if (/gatt_att_blocked|blocked every over-the-air|blocked every gatt command/i.test(low)){
+        return {
+          code: 'gatt_att_blocked',
+          message: buildXBloomAttBlockedMessage(devName)
         };
       }
       if (/gatt server is disconnected|networkerror|disconnected|timed out|connection_lost|in progress|auth|encryption/i.test(low)){
@@ -3692,14 +3888,14 @@
       return false;
     }
 
-    function markXBloomSkipFfe2Notify(devId, devName, skipVal){
+    function markXBloomSkipFfe2Notify(devId, devName, skipVal, persistToStorage){
       const skip = !!skipVal;
       const keys = xbloomNotifyDeviceKeys(devId, devName);
       for (let i = 0; i < keys.length; i++){
         if (skip) xbloomSkipNotifySet[keys[i]] = true;
         else delete xbloomSkipNotifySet[keys[i]];
       }
-      if (devId){
+      if (devId && persistToStorage !== false){
         rememberDevice({
           slot: 'machine',
           deviceId: String(devId),
@@ -3708,6 +3904,22 @@
           skipFfe2Notify: skip
         });
       }
+    }
+
+    function clearAllXBloomSkipNotify(){
+      Object.keys(xbloomSkipNotifySet).forEach(function(k){ delete xbloomSkipNotifySet[k]; });
+      try {
+        const curSaved = getRememberedDevices();
+        let mutated = false;
+        const cleaned = curSaved.map(function(d){
+          if (d && d.skipFfe2Notify && (d.brand === 'xbloom' || /xbloom|tbdx|j15|j20/i.test(String(d.name || '')))){
+            mutated = true;
+            return Object.assign({}, d, { skipFfe2Notify: false });
+          }
+          return d;
+        });
+        if (mutated) saveRememberedDevices(cleaned);
+      } catch(_){}
     }
 
     async function abortInFlightMachineSetup(){
@@ -3737,6 +3949,8 @@
       state.xbloomStage = 'idle';
       state.xbloomHandshakeOk = false;
       state.xbloomWriteReady = false;
+      state.xbloomWriteMode = 'without-response';
+      state.xbloomAttProbe = '';
       state.xbloomNotifyMode = 'none';
       state.xbloomRecipeArmed = false;
       state.xbloomArmedSig = '';
@@ -3760,23 +3974,72 @@
       return /in progress|already in use|busy|disconnected|invalidstate|service not found|characteristic not found|timed out/i.test(msg);
     }
 
+    function coalesceXBloomFrames(framesArr){
+      const list = (Array.isArray(framesArr) ? framesArr : []).map(toStandaloneU8).filter(function(b){ return b.length > 0; });
+      let total = 0;
+      for (let i = 0; i < list.length; i++) total += list[i].length;
+      const out = new Uint8Array(total);
+      let off = 0;
+      for (let j = 0; j < list.length; j++){
+        out.set(list[j], off);
+        off += list[j].length;
+      }
+      return out;
+    }
+
+    async function sendXBloomCoalescedBlind(sess, framesArr, stepLabel){
+      const writeSvc = (sess && sess.profile && (sess.profile.writeServiceUuid || sess.profile.serviceUuid)) || UUID.XBLOOM_SVC;
+      const writeChr = sess && sess.profile && sess.profile.writeUuid;
+      if (!writeChr) return false;
+      const coalesced = coalesceXBloomFrames(framesArr);
+      if (!coalesced.length) return true;
+      const capNow = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
+      if (typeof sess.gatt.isWedged === 'function' && sess.gatt.isWedged() && typeof sess.gatt.resetConnection === 'function'){
+        await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 750 : 550 });
+        if (typeof sess.gatt.warmCharacteristic === 'function'){
+          await sess.gatt.warmCharacteristic(writeSvc, writeChr);
+        }
+      }
+      const ok = await sess.gatt.write(writeSvc, writeChr, coalesced, {
+        blindWithoutResponse: true,
+        blindFlushMs: 520
+      });
+      if (!ok) return false;
+      await waitMs(stepLabel === 'recipe_bundle' ? 500 : 320);
+      return true;
+    }
+
     async function writeXBloomRawChunked(sess, frameBytes){
       const writeSvc = (sess && sess.profile && (sess.profile.writeServiceUuid || sess.profile.serviceUuid)) || UUID.XBLOOM_SVC;
       const writeChr = sess && sess.profile && sess.profile.writeUuid;
       if (!writeChr) return false;
+      const cleanFrame = toStandaloneU8(frameBytes);
+      if (!cleanFrame.length) return true;
 
-      /* xBloom FFE1 accepts ATT 0x52 Write Command (writeValueWithoutResponse) ONLY, and reassembles frames by
-       * Header + totalLen(u32le) regardless of BLE write boundaries! Always slice >20B frames into <=20B ATT-safe chunks
-       * so un-negotiated 23-byte ATT MTU stacks (Android BluetoothGatt / iOS Bluefy / Windows WinRT) NEVER silently truncate
-       * or hang on 24B (8102) or 47B+ (8001/8004) payloads! */
+      const mode = (sess && sess.writeMode) || 'without-response';
+      if (mode === 'blind-no-response'){
+        return sendXBloomCoalescedBlind(sess, [cleanFrame], 'frame');
+      }
+
+      const capNow = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
+      const chunkGapMs = capNow.isAndroid ? 35 : 25;
+      const useWithResp = (mode === 'with-response');
+
+      /* Slice >20B frames into standalone <=20B ArrayBuffer-backed chunks (byteOffset === 0) so un-negotiated
+       * 23-byte ATT MTU stacks NEVER silently truncate 24B (8102) or 47B+ (8001/8004) frames, and WebView/BLE
+       * bridges NEVER read parent buffer bytes outside a subarray view. */
       const mtuChunk = 20;
-      for (let off = 0; off < frameBytes.length; off += mtuChunk){
-        const chunk = (off === 0 && frameBytes.length <= mtuChunk)
-          ? frameBytes
-          : frameBytes.subarray(off, Math.min(frameBytes.length, off + mtuChunk));
-        const chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, { withoutResponse:true, onlyWithoutResponse:true });
+      for (let off = 0; off < cleanFrame.length; off += mtuChunk){
+        const end = Math.min(cleanFrame.length, off + mtuChunk);
+        const chunk = (off === 0 && end === cleanFrame.length)
+          ? cleanFrame
+          : cleanFrame.slice(off, end);
+        const chunkOk = await sess.gatt.write(writeSvc, writeChr, chunk, useWithResp
+          ? { withoutResponse:false, onlyWithResponse:true, writeTimeoutMs:2400 }
+          : { withoutResponse:true, onlyWithoutResponse:true, writeTimeoutMs:2800 }
+        );
         if (!chunkOk) return false;
-        if (off + mtuChunk < frameBytes.length) await waitMs(25);
+        if (end < cleanFrame.length) await waitMs(chunkGapMs);
       }
       return true;
     }
@@ -3866,20 +4129,219 @@
       if (!sess || !sess.gatt || typeof sess.gatt.resetConnection !== 'function') return false;
       const writeSvc = (sess.profile && (sess.profile.writeServiceUuid || sess.profile.serviceUuid)) || UUID.XBLOOM_SVC;
       const writeChr = sess.profile && sess.profile.writeUuid;
+      const capNow = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
       pushXBloomDiag('Self-healing GATT (' + causeLabel + ') -> clean disconnect/reconnect');
       sess.notifyActive = false;
       state.xbloomNotifyMode = 'paced';
       state.xbloomHandshakeOk = false;
+      state.xbloomWriteReady = false;
       state.xbloomRecipeArmed = false;
-      markXBloomSkipFfe2Notify(sess.gatt.deviceId, sess.gatt.name || state.xbloomName, true);
+      markXBloomSkipFfe2Notify(sess.gatt.deviceId, sess.gatt.name || state.xbloomName, true, false);
       if (sess.clearEchoWaiters) sess.clearEchoWaiters('GATT reset');
-      await sess.gatt.resetConnection({ settleMs: 650 });
+      await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 850 : 650 });
       if (writeChr && typeof sess.gatt.warmCharacteristic === 'function'){
         await sess.gatt.warmCharacteristic(writeSvc, writeChr);
       }
-      state.xbloomWriteReady = true;
-      pushXBloomDiag('Self-heal OK: direct FFE1 write link ready (' + shortBleUuid(writeChr) + ')');
+      pushXBloomDiag('Self-heal GATT reconnected (' + shortBleUuid(writeChr) + ')');
       return true;
+    }
+
+    /* Multi-stage transport probe invoked ONLY when writeValueWithoutResponse (ATT 0x52) hangs across
+     * BOTH the initial GATT session AND a freshly reset GATT session (e.g. Edge/Chrome on Android):
+     *   Probe A: Over-the-air ATT readValue() on FFE2 or 0x180A/0x2A26 (1500ms cap) to test live ATT bearer.
+     *   Probe B: Controlled writeValueWithResponse (ATT 0x12, 1800ms cap) on FFE1:
+     *     - Resolves -> switch session to 'with-response' (hardware/OS prefers ATT 0x12).
+     *     - Rejects fast from peripheral (e.g. Unlikely Error 0x0E) OR Probe A succeeded -> ATT radio is LIVE,
+     *       proving Android OEM BluetoothGatt suppresses onCharacteristicWrite for WRITE_TYPE_NO_RESPONSE ->
+     *       switch session to 'blind-no-response' coalesced bursts!
+     *     - Both Probe A & Probe B time out -> OS BluetoothGatt ATT bearer is completely blocked (background
+     *       xBloom Android app or OS Settings PIN bond) -> fail honestly & disconnect cleanly! */
+    async function diagnoseAndFallbackXBloomWriteMode(sess, discoveredSvcs, causeLabel){
+      if (!sess || !sess.gatt || typeof sess.gatt.resetConnection !== 'function'){
+        return { recovered:false, code:'gatt_recovery_failed' };
+      }
+      sess._probedWriteFallback = true;
+      const writeSvc = (sess.profile && (sess.profile.writeServiceUuid || sess.profile.serviceUuid)) || UUID.XBLOOM_SVC;
+      const writeChr = sess.profile && sess.profile.writeUuid;
+      const notifySvc = (sess.profile && (sess.profile.notifyServiceUuid || sess.profile.serviceUuid)) || writeSvc;
+      const notifyChr = sess.profile && sess.profile.notifyUuid;
+      const capNow = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
+      pushXBloomDiag('Probing ATT bearer & FFE1 write fallback (' + causeLabel + ')');
+
+      await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 850 : 650 });
+      if (writeChr && typeof sess.gatt.warmCharacteristic === 'function'){
+        await sess.gatt.warmCharacteristic(writeSvc, writeChr);
+      }
+
+      let attBearerAlive = false;
+      const probeParts = [];
+
+      /* Probe A: Over-the-air ATT Read Request */
+      let readSvc = null;
+      let readChr = null;
+      if (notifyChr && typeof sess.gatt.read === 'function'){
+        const nProps = typeof sess.gatt.getCharacteristicProperties === 'function'
+          ? sess.gatt.getCharacteristicProperties(notifySvc, notifyChr)
+          : null;
+        if (!nProps || nProps.read !== false){
+          readSvc = notifySvc;
+          readChr = notifyChr;
+        }
+      }
+      const svcsArr = Array.isArray(discoveredSvcs) ? discoveredSvcs : [];
+      if (!readChr && svcsArr.some(function(s){ return normUuid(s.uuid) === UUID.DEVICE_INFO_SVC; })){
+        readSvc = UUID.DEVICE_INFO_SVC;
+        readChr = '00002a26-0000-1000-8000-00805f9b34fb';
+      }
+      if (readSvc && readChr && typeof sess.gatt.read === 'function'){
+        const rPropsPre = typeof sess.gatt.getCharacteristicProperties === 'function'
+          ? sess.gatt.getCharacteristicProperties(readSvc, readChr)
+          : null;
+        if (!rPropsPre || rPropsPre.read !== false){
+          const tRead0 = perfNow();
+          try {
+            const readBytes = await sess.gatt.read(readSvc, readChr, { timeoutMs: 1500 });
+            attBearerAlive = true;
+            probeParts.push('read_ok(' + readBytes.length + 'B)');
+            pushXBloomDiag('ATT read probe OK (' + shortBleUuid(readChr) + ', ' + readBytes.length + 'B)');
+            if (readChr.indexOf('2a26') >= 0 && readBytes.length > 0 && !state.xbloomFwVersion){
+              let fwStr = '';
+              for (let fi = 0; fi < readBytes.length; fi++){
+                const cc = readBytes[fi];
+                if (cc >= 32 && cc <= 126) fwStr += String.fromCharCode(cc);
+              }
+              if (fwStr.trim()) state.xbloomFwVersion = fwStr.trim().slice(0, 24);
+            }
+          } catch(rErr){
+            const rElapsed = perfNow() - tRead0;
+            const rMsg = String((rErr && rErr.message) || rErr || '');
+            if (/timed out/i.test(rMsg)){
+              probeParts.push('read_timeout');
+              pushXBloomDiag('ATT read probe timed out (1500ms)');
+              await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 750 : 550 });
+              if (writeChr && typeof sess.gatt.warmCharacteristic === 'function'){
+                await sess.gatt.warmCharacteristic(writeSvc, writeChr);
+              }
+            } else {
+              probeParts.push('read_err');
+              const rPropsPost = typeof sess.gatt.getCharacteristicProperties === 'function'
+                ? sess.gatt.getCharacteristicProperties(readSvc, readChr)
+                : null;
+              if (rPropsPost && rPropsPost.read === true && rElapsed >= 8 && !/in progress|already in use|disconnected|invalidstate|not found/i.test(rMsg)){
+                attBearerAlive = true;
+              }
+            }
+          }
+        }
+      }
+
+      /* Probe B: Controlled writeValueWithResponse (ATT 0x12) on FFE1 */
+      if (writeChr && Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
+        const wPropsPre = typeof sess.gatt.getCharacteristicProperties === 'function'
+          ? sess.gatt.getCharacteristicProperties(writeSvc, writeChr)
+          : null;
+        const canTryWithResp = !wPropsPre || !wPropsPre.hasExplicit || wPropsPre.writeWithResponse === true;
+        if (canTryWithResp){
+          const hsFrame = toStandaloneU8(Codecs.commands.xbloomHandshake());
+          const tWr0 = perfNow();
+          try {
+            const wrOk = await sess.gatt.write(writeSvc, writeChr, hsFrame, {
+              withoutResponse: false,
+              onlyWithResponse: true,
+              writeTimeoutMs: 1800
+            });
+            if (wrOk){
+              sess.writeMode = 'with-response';
+              state.xbloomWriteMode = 'with-response';
+              state.xbloomWriteReady = true;
+              probeParts.push('wr_ok');
+              state.xbloomAttProbe = probeParts.join('+');
+              pushXBloomDiag('Fallback OK: FFE1 writeValueWithResponse active');
+              return { recovered:true, writeMode:'with-response', handshakeSent:true };
+            }
+          } catch(wrErr){
+            const wrElapsed = perfNow() - tWr0;
+            const wrMsg = String((wrErr && wrErr.message) || wrErr || '');
+            if (/timed out/i.test(wrMsg)){
+              probeParts.push('wr_timeout');
+              pushXBloomDiag('FFE1 writeWithResponse probe timed out (1800ms)');
+              if (attBearerAlive){
+                await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 750 : 550 });
+                if (typeof sess.gatt.warmCharacteristic === 'function'){
+                  await sess.gatt.warmCharacteristic(writeSvc, writeChr);
+                }
+              }
+            } else if (!/not supported|not permitted|in progress|already in use|disconnected|invalidstate|not a function/i.test(wrMsg) && wrElapsed >= 5){
+              /* Peripheral rejected ATT 0x12 over the air (e.g. GATT 0x0E Unlikely Error) -> radio bearer is LIVE! */
+              attBearerAlive = true;
+              probeParts.push('wr_remote_reject');
+              pushXBloomDiag('FFE1 writeWithResponse rejected by peripheral (' + wrMsg + ') — ATT radio verified live');
+            } else {
+              probeParts.push('wr_unsupported');
+            }
+          }
+        } else {
+          probeParts.push('wr_prop_false');
+        }
+      }
+
+      /* Probe C: If peripheral explicitly advertised a secondary writable characteristic (e.g. FFE3/FFE2 on custom board), test it cleanly */
+      const altWriteChr = sess.profile && sess.profile.altWriteUuid;
+      const altWriteSvc = (sess.profile && sess.profile.altWriteServiceUuid) || writeSvc;
+      if (altWriteChr && altWriteChr !== writeChr && Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
+        if (typeof sess.gatt.isWedged === 'function' && sess.gatt.isWedged()){
+          await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 750 : 550 });
+        }
+        if (typeof sess.gatt.warmCharacteristic === 'function'){
+          try { await sess.gatt.warmCharacteristic(altWriteSvc, altWriteChr); } catch(_){}
+        }
+        const altProps = typeof sess.gatt.getCharacteristicProperties === 'function'
+          ? sess.gatt.getCharacteristicProperties(altWriteSvc, altWriteChr)
+          : null;
+        const altPreferWithResp = !!(altProps && altProps.hasExplicit && !altProps.writeWithoutResponse && altProps.writeWithResponse);
+        try {
+          const altOk = await sess.gatt.write(altWriteSvc, altWriteChr, toStandaloneU8(Codecs.commands.xbloomHandshake()), altPreferWithResp
+            ? { withoutResponse: false, onlyWithResponse: true, writeTimeoutMs: 1600 }
+            : { withoutResponse: true, onlyWithoutResponse: true, writeTimeoutMs: 1600 }
+          );
+          if (altOk){
+            sess.profile.writeServiceUuid = altWriteSvc;
+            sess.profile.writeUuid = altWriteChr;
+            sess.writeMode = altPreferWithResp ? 'with-response' : 'without-response';
+            state.xbloomWriteMode = sess.writeMode;
+            state.xbloomActiveGattLabel = shortBleUuid(altWriteSvc) + '/' + shortBleUuid(altWriteChr);
+            state.xbloomWriteReady = true;
+            probeParts.push('alt_wr_ok(' + shortBleUuid(altWriteChr) + ')');
+            state.xbloomAttProbe = probeParts.join('+');
+            pushXBloomDiag('Fallback OK: promoted writable ' + shortBleUuid(altWriteChr) + ' (' + sess.writeMode + ')');
+            return { recovered:true, writeMode:sess.writeMode, handshakeSent:true };
+          }
+        } catch(_){
+          probeParts.push('alt_wr_fail');
+          if (attBearerAlive && typeof sess.gatt.isWedged === 'function' && sess.gatt.isWedged()){
+            await sess.gatt.resetConnection({ settleMs: capNow.isAndroid ? 750 : 550 });
+            if (writeChr && typeof sess.gatt.warmCharacteristic === 'function'){
+              await sess.gatt.warmCharacteristic(writeSvc, writeChr);
+            }
+          }
+        }
+      }
+
+      state.xbloomAttProbe = probeParts.join('+') || 'none';
+
+      if (attBearerAlive && writeChr){
+        sess.writeMode = 'blind-no-response';
+        state.xbloomWriteMode = 'blind-no-response';
+        if (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
+          await sendXBloomCoalescedBlind(sess, [Codecs.commands.xbloomHandshake()], 'handshake');
+        }
+        state.xbloomWriteReady = true;
+        pushXBloomDiag('Fallback OK: Android OEM blind-no-response mode active (' + state.xbloomAttProbe + ')');
+        return { recovered:true, writeMode:'blind-no-response', handshakeSent:true };
+      }
+
+      pushXBloomDiag('ATT bearer blocked (' + state.xbloomAttProbe + ') — OS/app holding BLE link');
+      return { recovered:false, code:'gatt_att_blocked' };
     }
 
     async function executeXBloomWithAutoHeal(sess, opLabel, fn){
@@ -3908,6 +4370,9 @@
             await recoverXBloomGattSession(sess, opLabel);
             const out2 = await fn();
             state.xbloomWriteReady = true;
+            if (!sess.notifyActive){
+              markXBloomSkipFfe2Notify(sess.gatt.deviceId, sess.gatt.name || state.xbloomName, true, true);
+            }
             state.xbloomLastError = '';
             state.xbloomLastErrorCode = '';
             state.xbloomErrorText = '';
@@ -3915,19 +4380,46 @@
           } catch(err2){
             const msg2 = (err2 && err2.message) ? String(err2.message) : String(err2 || '');
             pushXBloomDiag(opLabel + ' retry failed: ' + msg2);
+            if (/timed out/i.test(msg2) && sess.writeMode === 'without-response' && !sess._probedWriteFallback){
+              try {
+                const fb = await diagnoseAndFallbackXBloomWriteMode(sess, sess.discoveredServices || [], opLabel);
+                if (fb && fb.recovered){
+                  const out3 = await fn();
+                  state.xbloomWriteReady = true;
+                  state.xbloomLastError = '';
+                  state.xbloomLastErrorCode = '';
+                  state.xbloomErrorText = '';
+                  return out3;
+                }
+                if (fb && fb.code === 'gatt_att_blocked'){
+                  const savedProbeMid = state.xbloomAttProbe;
+                  const blockedMsg = buildXBloomAttBlockedMessage(state.xbloomName || sess.gatt.name || 'xBloom');
+                  if (sessions.machine === sess){
+                    await disconnectMachineSlot();
+                  }
+                  state.xbloomAttProbe = savedProbeMid;
+                  state.xbloomLastErrorCode = 'gatt_att_blocked';
+                  state.xbloomLastError = blockedMsg;
+                  state.xbloomErrorText = blockedMsg;
+                  state.lastStatusText = blockedMsg;
+                  emit();
+                  throw new Error(blockedMsg);
+                }
+              } catch(err3){
+                if (err3 && state.xbloomLastErrorCode === 'gatt_att_blocked'){
+                  throw err3;
+                }
+              }
+            }
             const linkDead = typeof sess.gatt.isConnected === 'function' && !sess.gatt.isConnected();
-            if (linkDead && sessions.machine === sess){
-              sessions.machine = null;
-              state.machineConnected = false;
-              state.xbloomConnected = false;
-              state.xbloomWriteReady = false;
-              state.xbloomRecipeArmed = false;
-              state.slots.machine.connected = false;
+            const linkWedged = typeof sess.gatt.isWedged === 'function' && sess.gatt.isWedged();
+            if ((linkDead || linkWedged) && sessions.machine === sess){
+              await disconnectMachineSlot();
             }
             const friendly = /in progress|already in use/i.test(msg2)
-              ? 'Bluetooth GATT queue is locked by your OS/browser. Tap Disconnect, toggle Bluetooth OFF/ON (and close the xBloom phone app), then pair again.'
-              : msg2;
-            state.xbloomLastErrorCode = 'gatt_recovery_failed';
+              ? 'Bluetooth GATT queue is locked by your OS/browser. Tap Disconnect, toggle Bluetooth OFF/ON (and Force-stop the xBloom phone app), then pair again.'
+              : (/timed out/i.test(msg2) ? buildXBloomAttBlockedMessage(state.xbloomName || (sess.gatt && sess.gatt.name) || 'xBloom') : msg2);
+            state.xbloomLastErrorCode = /timed out/i.test(msg2) ? 'gatt_att_blocked' : 'gatt_recovery_failed';
             state.xbloomLastError = friendly;
             state.xbloomErrorText = friendly;
             state.lastStatusText = friendly;
@@ -3951,11 +4443,16 @@
       const myEpoch = ++machineSetupEpoch;
       const xbServices = XBLOOM_OPTIONAL_SERVICES.slice();
       const devLabel = String((transportDev && transportDev.name) || (transportDev && transportDev.deviceId) || 'xBloom');
+      const capSetup = getTransport().getCapabilities ? (getTransport().getCapabilities() || {}) : {};
+      const isAndroidSetup = !!capSetup.isAndroid;
       state.xbloomConnecting = true;
       state.xbloomLastError = '';
       state.xbloomLastErrorCode = '';
+      state.xbloomWriteReady = false;
+      state.xbloomWriteMode = 'without-response';
+      state.xbloomAttProbe = '';
       state.xbloomDiagServices = [];
-      pushXBloomDiag('1/4 Picker authorized "' + devLabel + '"');
+      pushXBloomDiag('1/4 Picker authorized "' + devLabel + '"' + (capSetup.userAgentSummary ? (' [' + capSetup.userAgentSummary + ']') : ''));
 
       const maxSetupAttempts = 3;
       const attemptSettleMs = [0, 550, 1100];
@@ -4030,7 +4527,9 @@
           await ensureEpochAlive();
           const diagSummary = (services || []).map(function(s){
             const chs = Array.isArray(s.characteristics)
-              ? s.characteristics.map(function(c){ return shortBleUuid(c.uuid); }).join(',')
+              ? s.characteristics.map(function(c){
+                  return shortBleUuid(c.uuid) + formatCharPropsCompact(c.properties);
+                }).join(',')
               : '';
             return shortBleUuid(s.uuid) + (chs ? ('[' + chs + ']') : '');
           });
@@ -4086,6 +4585,16 @@
         throw new Error(classified.message);
       }
 
+      const primaryNotifySvc = profile.notifyServiceUuid || profile.serviceUuid;
+      const primaryWriteSvc = profile.writeServiceUuid || profile.serviceUuid;
+      const ffe1PropsInit = (typeof gatt.getCharacteristicProperties === 'function')
+        ? gatt.getCharacteristicProperties(primaryWriteSvc, profile.writeUuid)
+        : null;
+      const initialWriteMode = (ffe1PropsInit && ffe1PropsInit.hasExplicit && !ffe1PropsInit.writeWithoutResponse && ffe1PropsInit.writeWithResponse)
+        ? 'with-response'
+        : 'without-response';
+      state.xbloomWriteMode = initialWriteMode;
+
       setupReady = true;
       intentional = false;
       const echoWaiters = Object.create(null);
@@ -4094,7 +4603,11 @@
         kind: 'xbloom',
         gatt: gatt,
         profile: profile,
+        discoveredServices: services,
         notifyActive: false,
+        writeMode: initialWriteMode,
+        _probedWriteFallback: false,
+        _ffe2SkippedAfterTimeout: false,
         force20ByteMtu: true,
         echoWaiters: echoWaiters,
         runExclusive: function(fn){
@@ -4145,18 +4658,17 @@
         dispatchSafeEvent('bt-ble-xbloom', { bytes:Array.from(u8), frames:res.frames });
       };
 
-      const primaryNotifySvc = profile.notifyServiceUuid || profile.serviceUuid;
-      const primaryWriteSvc = profile.writeServiceUuid || profile.serviceUuid;
       const knownSkipFfe2 = shouldSkipXBloomFfe2Notify(gatt.deviceId, gatt.name || transportDev.name);
       if (knownSkipFfe2){
         sessObj.notifyActive = false;
         state.xbloomNotifyMode = 'paced';
         state.xbloomConnectPhase = 'Step 4/4: Opening direct FFE1 command link...';
-        pushXBloomDiag('4a/4 FFE2 notify bypassed (known hung CCCD on "' + devLabel + '") - direct FFE1 mode');
+        pushXBloomDiag('4a/4 FFE2 notify bypassed (verified direct FFE1 unit "' + devLabel + '")');
         emit();
         if (typeof gatt.warmCharacteristic === 'function'){
           try { await gatt.warmCharacteristic(primaryWriteSvc, profile.writeUuid); } catch(_){}
         }
+        if (isAndroidSetup) await waitMs(220);
       } else if (profile.notifyUuid && !/ffe3/.test(profile.notifyUuid)){
         state.xbloomConnectPhase = 'Step 4/4: Subscribing FFE2 status notifications...';
         pushXBloomDiag('4a/4 Subscribing FFE2 (' + shortBleUuid(profile.notifyUuid) + ')');
@@ -4167,7 +4679,8 @@
           serviceUuid: primaryNotifySvc,
           charUuid: profile.notifyUuid
         });
-        await waitMs(120);
+        /* Allow Android BluetoothGatt auto-MTU (517) & peripheral Connection Parameter Update to finish before CCCD write */
+        await waitMs(isAndroidSetup ? 360 : 80);
         await ensureEpochAlive();
         try {
           await withTimeout(
@@ -4180,7 +4693,7 @@
           await ensureEpochAlive();
           sessObj.notifyActive = true;
           state.xbloomNotifyMode = 'notify';
-          markXBloomSkipFfe2Notify(gatt.deviceId, gatt.name || transportDev.name, false);
+          markXBloomSkipFfe2Notify(gatt.deviceId, gatt.name || transportDev.name, false, true);
           pushXBloomDiag('4a/4 FFE2 notify active');
         } catch(nErr){
           if (myEpoch !== machineSetupEpoch){
@@ -4190,9 +4703,10 @@
           sessObj.notifyActive = false;
           state.xbloomNotifyMode = 'paced';
           const nMsg = (nErr && nErr.message) ? String(nErr.message) : String(nErr || '');
-          /* Record immediately so future connects/reconnects to this unit skip FFE2 and never wedge WinRT again! */
+          /* Keep in-memory skip tentative until FFE1 write actually succeeds (prevents poisoning localStorage if OS blocked the whole ATT bearer!) */
           if (!/does not support notify/i.test(nMsg)){
-            markXBloomSkipFfe2Notify(gatt.deviceId, gatt.name || transportDev.name, true);
+            sessObj._ffe2SkippedAfterTimeout = true;
+            markXBloomSkipFfe2Notify(gatt.deviceId, gatt.name || transportDev.name, true, false);
           }
           /* CRITICAL: A timed-out ch.startNotifications() leaves Chromium's native C++ GATT server wedged
            * in GATT_OPERATION_IN_PROGRESS forever! Disconnect & reconnect cleanly WITHOUT startNotifications
@@ -4202,7 +4716,7 @@
             pushXBloomDiag('4a/4 FFE2 notify skipped (' + nMsg + ') — resetting wedged GATT');
             emit();
             try {
-              await gatt.resetConnection({ settleMs: 650 });
+              await gatt.resetConnection({ settleMs: isAndroidSetup ? 850 : 650 });
               await ensureEpochAlive();
               if (typeof gatt.warmCharacteristic === 'function'){
                 await gatt.warmCharacteristic(primaryWriteSvc, profile.writeUuid);
@@ -4251,35 +4765,40 @@
       state.xbloomErrorText = '';
       state.xbloomName = gatt.name || transportDev.name || 'xBloom Studio';
       state.slots.machine = { connected:true, deviceId:gatt.deviceId, brand:'xbloom', name:state.xbloomName, batteryPct:null };
-      state.lastStatusText = 'Connected to ' + state.xbloomName + ' (sending 8100 handshake...)';
+      state.lastStatusText = 'Connected to ' + state.xbloomName + ' (verifying 8100 command link...)';
       rememberDevice({
         slot: 'machine',
         deviceId: gatt.deviceId,
         brand: 'xbloom',
-        name: state.xbloomName,
-        skipFfe2Notify: !sessObj.notifyActive && shouldSkipXBloomFfe2Notify(gatt.deviceId, state.xbloomName)
+        name: state.xbloomName
       });
       emit();
 
       /* Kickstart real app session (`8100 / 0x1FA4` handshake) inside exclusive session mutex so user Push Recipe clicks queue cleanly behind it! */
       let fatalUnrecoveredHsErr = null;
+      let fatalUnrecoveredHsCode = '';
       if (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function'){
         await sessObj.runExclusive(async function(){
           try {
-            await waitMs(140);
+            await waitMs(isAndroidSetup ? 240 : 120);
             const hsRes = await withTimeout(
               writeXBloomFrameConfirmed(sessObj, 'handshake', Codecs.commands.xbloomHandshake(), {
-                timeoutMs: 1600,
-                maxAttempts: 2,
+                timeoutMs: 1200,
+                maxAttempts: 1,
                 fallbackDelayMs: 320,
                 allowSilentAccept: true
               }),
-              4200,
+              4500,
               'xBloom 8100 handshake'
             );
-            if (hsRes && hsRes.ok) state.xbloomWriteReady = true;
+            if (hsRes && hsRes.ok){
+              state.xbloomWriteReady = true;
+              if (sessObj._ffe2SkippedAfterTimeout && !sessObj.notifyActive){
+                markXBloomSkipFfe2Notify(gatt.deviceId, state.xbloomName, true, true);
+              }
+            }
             if (hsRes && hsRes.echoed) state.xbloomHandshakeOk = true;
-            pushXBloomDiag('4b/4 Ready: write=' + shortBleUuid(profile.writeUuid) + ', notify=' + (sessObj.notifyActive ? shortBleUuid(profile.notifyUuid) : 'paced') + ', 8100=' + (state.xbloomHandshakeOk ? 'echoed' : 'sent'));
+            pushXBloomDiag('4b/4 Ready: write=' + shortBleUuid(profile.writeUuid) + '(' + sessObj.writeMode + '), notify=' + (sessObj.notifyActive ? shortBleUuid(profile.notifyUuid) : 'paced') + ', 8100=' + (state.xbloomHandshakeOk ? 'echoed' : 'sent'));
           } catch(hsErr){
             const hsMsg = (hsErr && hsErr.message) ? String(hsErr.message) : String(hsErr || '');
             pushXBloomDiag('4b/4 Handshake warn: ' + hsMsg);
@@ -4294,14 +4813,34 @@
                 });
                 if (hsRetry && hsRetry.ok){
                   state.xbloomWriteReady = true;
+                  markXBloomSkipFfe2Notify(gatt.deviceId, state.xbloomName, true, true);
                   pushXBloomDiag('4b/4 Handshake recovered via clean FFE1 write link');
                 }
               } catch(hsErr2){
                 const hsMsg2 = (hsErr2 && hsErr2.message) ? String(hsErr2.message) : String(hsErr2 || '');
                 pushXBloomDiag('4b/4 Handshake recovery warn: ' + hsMsg2);
-                const deadAfterHs = typeof gatt.isConnected === 'function' && !gatt.isConnected();
-                if (deadAfterHs || /in progress|already in use|disconnected/i.test(hsMsg2)){
-                  fatalUnrecoveredHsErr = hsErr2;
+                let recoveredViaProbe = false;
+                if (/timed out/i.test(hsMsg2) && sessObj.writeMode === 'without-response'){
+                  try {
+                    const fbRes = await diagnoseAndFallbackXBloomWriteMode(sessObj, services, '8100 handshake');
+                    if (fbRes && fbRes.recovered){
+                      recoveredViaProbe = true;
+                      state.xbloomWriteReady = true;
+                      markXBloomSkipFfe2Notify(gatt.deviceId, state.xbloomName, true, true);
+                    } else if (fbRes && fbRes.code === 'gatt_att_blocked'){
+                      fatalUnrecoveredHsCode = 'gatt_att_blocked';
+                      fatalUnrecoveredHsErr = new Error(buildXBloomAttBlockedMessage(devLabel));
+                    }
+                  } catch(fbErr){
+                    fatalUnrecoveredHsErr = fbErr;
+                  }
+                }
+                if (!recoveredViaProbe && !fatalUnrecoveredHsErr){
+                  const deadAfterHs = typeof gatt.isConnected === 'function' && !gatt.isConnected();
+                  if (deadAfterHs || /in progress|already in use|disconnected|timed out/i.test(hsMsg2)){
+                    fatalUnrecoveredHsCode = /timed out/i.test(hsMsg2) ? 'gatt_att_blocked' : 'gatt_wedged';
+                    fatalUnrecoveredHsErr = hsErr2;
+                  }
                 }
               }
             }
@@ -4310,14 +4849,22 @@
       }
 
       if (fatalUnrecoveredHsErr){
+        const savedProbeHs = state.xbloomAttProbe;
         const rawFatal = (fatalUnrecoveredHsErr && fatalUnrecoveredHsErr.message) ? String(fatalUnrecoveredHsErr.message) : 'Bluetooth GATT queue locked';
+        /* Never cache skipFfe2Notify when FFE1 ALSO failed (ATT bearer was blocked, not FFE2-specific!) */
+        if (sessObj._ffe2SkippedAfterTimeout){
+          markXBloomSkipFfe2Notify(gatt.deviceId, state.xbloomName, false, true);
+        }
         if (sessions.machine === sessObj){
           await disconnectMachineSlot();
         }
-        const friendlyFatal = /in progress|already in use/i.test(rawFatal)
-          ? 'Bluetooth GATT queue was locked by your OS driver on first attempt. Direct FFE1 mode is now saved for "' + devLabel + '" — toggle OS Bluetooth OFF/ON once (and remove XBLOOM from OS Bluetooth Settings if paired there), then tap Pair xBloom again.'
-          : classifyXBloomConnectError(fatalUnrecoveredHsErr, devLabel, services).message;
-        state.xbloomLastErrorCode = 'gatt_wedged';
+        state.xbloomAttProbe = savedProbeHs;
+        const friendlyFatal = fatalUnrecoveredHsCode === 'gatt_att_blocked'
+          ? buildXBloomAttBlockedMessage(devLabel)
+          : (/in progress|already in use/i.test(rawFatal)
+            ? 'Bluetooth GATT queue was locked by your OS driver on first attempt. Toggle OS Bluetooth OFF/ON once (and Force-stop the xBloom phone app / Forget XBLOOM in OS Bluetooth Settings if paired there), then tap Pair xBloom again.'
+            : classifyXBloomConnectError(fatalUnrecoveredHsErr, devLabel, services).message);
+        state.xbloomLastErrorCode = fatalUnrecoveredHsCode || 'gatt_wedged';
         state.xbloomLastError = friendlyFatal;
         state.lastStatusText = friendlyFatal;
         emit();
@@ -4335,6 +4882,8 @@
       const acceptAll = !!(o.acceptAll || o.acceptAllDevices || opts === 'any');
       await abortInFlightMachineSetup();
       if (sessions.machine) await disconnectMachineSlot();
+      /* Scrub any stale v8.1.1 skipFfe2Notify poison when user explicitly initiates a fresh Pair / Scan All */
+      clearAllXBloomSkipNotify();
       state.xbloomConnecting = true;
       state.xbloomConnectPhase = acceptAll
         ? 'Step 1/4: Scanning all nearby Bluetooth devices...'
@@ -4422,23 +4971,56 @@
 
     async function sendXBloomRecipeOnSession(sess, loadBundle, legacyPayload, isPreGround, sig, totalWireBytes){
       state.xbloomErrorText = '';
-      /* In write-only paced mode, if a previous recipe was already armed on xBloom's screen, send 8017 QUIT_RECIPE first so firmware returns to Home and accepts the updated recipe! */
-      if (!sess.notifyActive && state.xbloomRecipeArmed && Codecs.commands && typeof Codecs.commands.xbloomQuitRecipe === 'function'){
+      if (sess && sess.writeMode === 'blind-no-response'){
+        const blindBatch = [];
+        if (state.xbloomRecipeArmed && Codecs.commands && typeof Codecs.commands.xbloomQuitRecipe === 'function'){
+          blindBatch.push(Codecs.commands.xbloomQuitRecipe());
+        }
+        for (let bi = 0; bi < loadBundle.frames.length; bi++){
+          blindBatch.push(loadBundle.frames[bi].frame);
+        }
+        pushXBloomDiag('Push recipe: ' + loadBundle.frames.length + ' frames (' + loadBundle.meta.totalMl + ' mL, cmd=' + loadBundle.meta.recipeCmd + ', mode=blind-no-response)');
+        const blindOk = await sendXBloomCoalescedBlind(sess, blindBatch, 'recipe_bundle');
+        if (blindOk){
+          state.xbloomRecipeArmed = true;
+          state.xbloomArmedSig = sig;
+          state.xbloomStage = 'armed';
+          state.xbloomWriteReady = true;
+          pushXBloomDiag('Push recipe OK: armed (coalesced blind-no-response burst)');
+          state.lastStatusText = 'Recipe pushed & armed on ' + (state.xbloomName || 'xBloom') +
+            ' (' + loadBundle.meta.totalMl + ' mL · ' + (isPreGround ? 'Grinder OFF' : ('Grind ' + loadBundle.meta.grindByte + ' @ ' + loadBundle.meta.rpmByte + ' RPM')) + ').';
+        } else {
+          state.xbloomRecipeArmed = false;
+          pushXBloomDiag('Push recipe unconfirmed (blind write failed)');
+          state.lastStatusText = 'xBloom did not accept recipe — wake machine on Standby screen & Force-stop official xBloom app.';
+        }
+        emit();
+        return {
+          ok:blindOk, simulated:false, armed:blindOk, echoedCount:0,
+          preGroundSafe:isPreGround, opcode:legacyPayload[2], grindByte:legacyPayload[6],
+          bytes:totalWireBytes, payload:legacyPayload,
+          wireFrames: loadBundle.frames.map(function(f){ return f.frame; })
+        };
+      }
+
+      /* In write-only or silent-notify mode, if a previous recipe was already armed on xBloom's screen, send 8017 QUIT_RECIPE first so firmware returns to Home and accepts the updated recipe! */
+      const hasLiveEcho = !!(sess.notifyActive && (state.xbloomHandshakeOk || state.xbloomRxCount > 0));
+      if (!hasLiveEcho && state.xbloomRecipeArmed && Codecs.commands && typeof Codecs.commands.xbloomQuitRecipe === 'function'){
         try {
           await writeXBloomRawChunked(sess, Codecs.commands.xbloomQuitRecipe());
           await waitMs(350);
         } catch(_){}
       }
-      pushXBloomDiag('Push recipe: ' + loadBundle.frames.length + ' frames (' + loadBundle.meta.totalMl + ' mL, cmd=' + loadBundle.meta.recipeCmd + ', notify=' + (sess.notifyActive ? 'on' : 'paced') + ')');
+      pushXBloomDiag('Push recipe: ' + loadBundle.frames.length + ' frames (' + loadBundle.meta.totalMl + ' mL, cmd=' + loadBundle.meta.recipeCmd + ', notify=' + (hasLiveEcho ? 'on' : 'paced') + ')');
       let ok = true;
       let echoedCount = 0;
       for (let fi = 0; fi < loadBundle.frames.length; fi++){
         const step = loadBundle.frames[fi];
         const stepRes = await writeXBloomFrameConfirmed(sess, step.name, step.frame, {
-          timeoutMs: step.name === 'recipe' ? 3200 : 2400,
-          maxAttempts: 2,
+          timeoutMs: hasLiveEcho ? (step.name === 'recipe' ? 3200 : 2400) : 420,
+          maxAttempts: hasLiveEcho ? 2 : 1,
           fallbackDelayMs: step.name === 'recipe' ? 750 : 380,
-          allowSilentAccept: !sess.notifyActive
+          allowSilentAccept: !hasLiveEcho
         });
         if (!stepRes || !stepRes.ok){
           ok = false;
@@ -4452,7 +5034,7 @@
         state.xbloomArmedSig = sig;
         state.xbloomStage = 'armed';
         state.xbloomWriteReady = true;
-        pushXBloomDiag('Push recipe OK: armed (' + (echoedCount > 0 ? (echoedCount + '/4 echoed') : '4/4 paced writes') + ')');
+        pushXBloomDiag('Push recipe OK: armed (' + (echoedCount > 0 ? (echoedCount + '/4 echoed') : ('4/4 ' + (sess.writeMode || 'paced') + ' writes')) + ')');
         state.lastStatusText = 'Recipe pushed & armed on ' + (state.xbloomName || 'xBloom') +
           ' (' + loadBundle.meta.totalMl + ' mL · ' + (isPreGround ? 'Grinder OFF' : ('Grind ' + loadBundle.meta.grindByte + ' @ ' + loadBundle.meta.rpmByte + ' RPM')) + ').';
       } else {
@@ -4558,12 +5140,22 @@
 
         pushXBloomDiag('Start brew: sending 8002 EXECUTE');
         const execFrame = Codecs.commands.xbloomExecute();
-        const execRes = await writeXBloomFrameConfirmed(sess, 'execute', execFrame, {
-          timeoutMs: 3000,
-          maxAttempts: 2,
-          fallbackDelayMs: 550,
-          allowSilentAccept: !sess.notifyActive
-        });
+        let execRes;
+        if (sess.writeMode === 'blind-no-response'){
+          const blindExecFrames = (Codecs.commands && typeof Codecs.commands.xbloomHandshake === 'function')
+            ? [Codecs.commands.xbloomHandshake(), execFrame]
+            : [execFrame];
+          const blindExecOk = await sendXBloomCoalescedBlind(sess, blindExecFrames, 'execute');
+          execRes = { ok: blindExecOk, echoed: false };
+        } else {
+          const hasLiveEchoExec = !!(sess.notifyActive && (state.xbloomHandshakeOk || state.xbloomRxCount > 0));
+          execRes = await writeXBloomFrameConfirmed(sess, 'execute', execFrame, {
+            timeoutMs: hasLiveEchoExec ? 3000 : 550,
+            maxAttempts: hasLiveEchoExec ? 2 : 1,
+            fallbackDelayMs: 550,
+            allowSilentAccept: !hasLiveEchoExec
+          });
+        }
         if (!execRes || !execRes.ok){
           state.lastStatusText = state.xbloomErrorText || 'xBloom did not start — confirm cup & water are ready on Standby screen.';
           pushXBloomDiag('Start brew unconfirmed: ' + state.lastStatusText);

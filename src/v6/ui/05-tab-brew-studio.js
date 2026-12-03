@@ -5587,10 +5587,10 @@
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.1 (' + bldId + ') xBloom BLE Diagnostics',
-        'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
+        'BeanTelligence v8.1.2 (' + bldId + ') xBloom BLE Diagnostics',
+        'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
-        'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none'),
+        'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),
         'rxCount=' + (stC.xbloomRxCount || 0) + ' lastHex=' + (stC.lastRawHex || 'none'),
         'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
         'lastError=' + (stC.xbloomLastError || 'none'),
@@ -5678,6 +5678,8 @@
 
         var metaBits = [];
         metaBits.push(hsOk ? 'Two-Way BLE Verified' : (st.xbloomWriteReady ? 'Direct BLE Command Link' : 'GATT Link Open'));
+        if (st.xbloomWriteMode === 'with-response') metaBits.push('ATT Write-Ack');
+        else if (st.xbloomWriteMode === 'blind-no-response') metaBits.push('Coalesced Burst Mode');
         if (st.xbloomFwVersion) metaBits.push('FW ' + st.xbloomFwVersion);
         if (st.xbloomWaterOk === true) metaBits.push('Tank OK');
         else if (st.xbloomWaterOk === false) metaBits.push('Tank Low');
@@ -5737,8 +5739,8 @@
           connHeadlineEl.textContent = 'xBloom Bluetooth: WebBLE Unavailable in This Browser';
           connSubEl.textContent = 'Open this page in Chrome, Edge, Brave, or Android Chrome over HTTPS (or Bluefy on iOS) for direct Bluetooth control.';
         } else {
-          connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
-          connSubEl.textContent = '1) Force-close xBloom phone app (or toggle phone BT off 10s \u2014 xBloom allows 1 connection). 2) Do NOT pair in Windows/Android OS Settings (Remove/Forget XBLOOM there first) \u2014 pair ONLY via Pair xBloom below. 3) Wake machine (Studio: press knob; Original: hold back button 3s).';
+        connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
+        connSubEl.textContent = '1) Force-stop official xBloom app (Android Settings -> Apps -> xBloom -> Force stop, or close phone app \u2014 xBloom allows 1 connection). 2) Do NOT pair in Android/Windows OS Settings (Forget/Unpair XBLOOM there first) \u2014 pair ONLY via Pair xBloom below. 3) Wake machine (Studio: press knob; Original: hold back button 3s).';
         }
         if (lastErr) {
           connDiagMsgEl.textContent = 'Last BLE Attempt: ' + lastErr;
@@ -6118,7 +6120,7 @@
         tareXbBtn.style.display = isConn ? 'inline-flex' : 'none';
         discXbBtn.style.display = (isConn || isConnecting) ? 'inline-flex' : 'none';
         discXbTxtEl.textContent = isConnecting ? 'Cancel' : 'Disconnect';
-        alwaysCopyLogBtn.style.display = (isConn && hasLog) ? 'inline-flex' : 'none';
+        alwaysCopyLogBtn.style.display = hasLog ? 'inline-flex' : 'none';
       };
 
       var bleKnownProbe = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;

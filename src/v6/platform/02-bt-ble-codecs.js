@@ -3202,18 +3202,24 @@
             return null;
           };
 
-          /* 1. Resolve FFE1 / command write characteristic across all candidate services */
+          /* 1. Resolve FFE1 / command write characteristic across all candidate services (preferring explicit writable props) */
           writeHit =
             findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE && canWrite(c); }) ||
             findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_WRITE && canWrite(c); }) ||
             findInXbSvcs(function(c){ return /ffe1/.test(c.uuid) && canWrite(c); }) ||
-            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE || c.uuid === UUID.XBLOOM_WRITE || /ffe1/.test(c.uuid); }) ||
             findInXbSvcs(function(c, sv){
               return (sv.uuid === UUID.XBLOOM_SVC || sv.uuid === UUID.XBLOOM_SIG_E0FF_SVC || sv.uuid === UUID.XBLOOM_VENDOR_FFE0_SVC || sv.uuid === UUID.XBLOOM_SHORT_SVC || sv.uuid === UUID.XBLOOM_SPLIT_FFE5_SVC || /xbloom|tbdx|j15|j20/i.test(name)) && canWrite(c);
             }) ||
+            findInXbSvcs(function(c){ return c.uuid === UUID.XBLOOM_SHORT_WRITE || c.uuid === UUID.XBLOOM_WRITE || /ffe1/.test(c.uuid); }) ||
             ((xbCandSvcs[0] && (xbCandSvcs[0].uuid === UUID.XBLOOM_SVC || xbCandSvcs[0].uuid === UUID.XBLOOM_SIG_E0FF_SVC || /xbloom|tbdx/i.test(name)) && xbCandSvcs[0].chars[0])
               ? { svc: xbCandSvcs[0], ch: xbCandSvcs[0].chars[0] }
               : null);
+
+          const altWriteHit = writeHit
+            ? findInXbSvcs(function(c, sv){
+                return !(sv.uuid === writeHit.svc.uuid && c.uuid === writeHit.ch.uuid) && hasExplicitWrite(c);
+              })
+            : null;
 
           /* 2. Resolve FFE2 primary status/echo notification characteristic (even if hosted on a sibling service) */
           notifyHit =
@@ -3252,6 +3258,8 @@
               serviceUuid: writeHit.svc.uuid,
               writeServiceUuid: writeHit.svc.uuid,
               writeUuid: writeHit.ch.uuid,
+              altWriteServiceUuid: altWriteHit ? altWriteHit.svc.uuid : null,
+              altWriteUuid: altWriteHit ? altWriteHit.ch.uuid : null,
               notifyServiceUuid: notifyHit ? notifyHit.svc.uuid : writeHit.svc.uuid,
               notifyUuid: notifyHit ? notifyHit.ch.uuid : null,
               extraNotifyUuids: extraNotifyUuids,

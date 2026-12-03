@@ -1542,20 +1542,20 @@ function buildTier5Cases(repoRoot) {
     // ==================== T5-06: Real SW Offline Reload, LS Preservation, 70/70 Audio & www Parity ====================
     {
       id: 'T5-06',
-      name: 'SW bt-pwa-v8.1.1 offline reload resilience, LS preservation, 70/70 RIFFWAVE audio & mobile/www parity',
+      name: 'SW bt-pwa-v8.1.2 offline reload resilience, LS preservation, 70/70 RIFFWAVE audio & mobile/www parity',
       run: (runner) =>
         runner.withIsolatedPage(async (page) => {
           await bootApp(page, VP_MOBILE);
 
-          // Wait for SW registration & activation (bt-pwa-v8.1.1)
+          // Wait for SW registration & activation (bt-pwa-v8.1.2)
           const swReady = await waitFor(
             () => evalFn(page, async () => {
               if (!('serviceWorker' in navigator)) return { error: 'no-sw' };
               const reg = await navigator.serviceWorker.ready;
               const keys = await caches.keys();
-              const hasCache = keys.includes('bt-pwa-v8.1.1');
+              const hasCache = keys.includes('bt-pwa-v8.1.2');
               if (!hasCache) return null;
-              const cache = await caches.open('bt-pwa-v8.1.1');
+              const cache = await caches.open('bt-pwa-v8.1.2');
               const cachedUrls = (await cache.keys()).map((r) => r.url);
               const hasIndex = cachedUrls.some((u) => /\/index\.html(\?|$)/.test(u));
               const hasStage = cachedUrls.some((u) => /icons\/gouache\/stage\.webp/.test(u));
@@ -1564,7 +1564,7 @@ function buildTier5Cases(repoRoot) {
                 ? { state: reg.active.state, cacheCount: cachedUrls.length, keys }
                 : null;
             }),
-            { timeoutMs: 12000, intervalMs: 150, label: 'SW bt-pwa-v8.1.1 activated & precached' }
+            { timeoutMs: 12000, intervalMs: 150, label: 'SW bt-pwa-v8.1.2 activated & precached' }
           );
           assert.ok(swReady && swReady.cacheCount >= 90, `Unexpected SW precache count: ${JSON.stringify(swReady)}`);
 
@@ -1821,10 +1821,10 @@ function buildTier5Cases(repoRoot) {
           assert.match(barAfterPair, /Connected:\s*XBLOOM 67V093/i, `Missing Connected headline: ${barAfterPair}`);
           assert.match(barAfterPair, /Direct BLE Command Link/i, `Missing Direct BLE Command Link badge: ${barAfterPair}`);
 
-          // Verify Copy BLE Log prints v8.1.1 build ID + writeReady=true + notifyMode=paced
+          // Verify Copy BLE Log prints v8.1.2 build ID + writeReady=true + notifyMode=paced
           await clickSelector(page, '#bt-xbloom-always-copy-log-btn');
           const diagCopied = await evalFn(page, () => window.__xb67State.copiedText);
-          assert.match(diagCopied, /BeanTelligence v8\.1\.1 \([a-f0-9]{12}|dev\) xBloom BLE Diagnostics/);
+          assert.match(diagCopied, /BeanTelligence v8\.1\.2 \([a-f0-9]{12}|dev\) xBloom BLE Diagnostics/);
           assert.match(diagCopied, /writeReady=true notifyMode=paced/);
           assert.equal(/Handshake warn:\s*GATT operation already in progress/i.test(diagCopied), false, `Unrecovered GATT warn in log: ${diagCopied}`);
 
@@ -1881,6 +1881,224 @@ function buildTier5Cases(repoRoot) {
 
           assertNoRuntimeErrors(page, 'T5-07');
         })
+    },
+
+    // ==================== T5-08: Microsoft Edge on Android ("XBLOOM 67V093") Hung FFE1 writeValueWithoutResponse ====================
+    {
+      id: 'T5-08',
+      name: 'Edge on Android ("EdgA/131"): hung 0xFFE1 writeValueWithoutResponse -> ATT probe fallback & honest gatt_att_blocked teardown + Copy BLE Log',
+      run: (runner) =>
+        runner.withIsolatedPage(async (page) => {
+          await page.send('Network.setUserAgentOverride', {
+            userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro Build/UQ1A.240205.004) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.104 Mobile Safari/537.36 EdgA/131.0.2903.77'
+          });
+          await bootApp(page, VP_MOBILE);
+
+          await evalFn(page, () => {
+            const Codecs = window.BTBleCodecs;
+            window.__edgeXb = {
+              mode: 'with_response_fallback',
+              activeGen: 0,
+              connected: false,
+              wedgedGen: 0,
+              crcBad: 0,
+              nonStandalone: 0,
+              txCmds: [],
+              copiedText: ''
+            };
+            Object.defineProperty(navigator, 'clipboard', {
+              configurable: true,
+              value: { writeText: async (txt) => { window.__edgeXb.copiedText = String(txt || ''); } }
+            });
+
+            const discListeners = [];
+            const makeEdgeGen = (gen) => {
+              let rxReasm = new Uint8Array(0);
+              const assertOk = () => {
+                const st = window.__edgeXb;
+                if (!st.connected || st.activeGen !== gen) {
+                  throw new DOMException('GATT Server is disconnected.', 'InvalidStateError');
+                }
+                if (st.wedgedGen === gen) {
+                  throw new DOMException('GATT operation already in progress.', 'NetworkError');
+                }
+              };
+              const ffe1 = {
+                uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+                properties: { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false },
+                writeValueWithoutResponse: () => {
+                  assertOk();
+                  window.__edgeXb.wedgedGen = gen;
+                  return new Promise(() => {});
+                },
+                writeValueWithResponse: (buf) => {
+                  assertOk();
+                  if (window.__edgeXb.mode === 'att_blocked') {
+                    window.__edgeXb.wedgedGen = gen;
+                    return new Promise(() => {});
+                  }
+                  if (!(buf instanceof Uint8Array) || buf.byteOffset !== 0 || buf.buffer.byteLength !== buf.byteLength) {
+                    window.__edgeXb.nonStandalone++;
+                  }
+                  const part = buf.subarray(0, 20);
+                  const merged = new Uint8Array(rxReasm.length + part.length);
+                  merged.set(rxReasm, 0);
+                  merged.set(part, rxReasm.length);
+                  rxReasm = merged;
+                  while (rxReasm.length >= 9) {
+                    const declLen = new DataView(rxReasm.buffer, rxReasm.byteOffset, rxReasm.byteLength).getUint32(5, true);
+                    if (rxReasm.length < declLen) break;
+                    const u8 = rxReasm.slice(0, declLen);
+                    rxReasm = rxReasm.slice(declLen);
+                    const crc = Codecs.checksums.crc16Kermit(u8.subarray(0, u8.length - 2));
+                    if (u8[u8.length - 2] !== crc[0] || u8[u8.length - 1] !== crc[1]) {
+                      window.__edgeXb.crcBad++;
+                    } else {
+                      window.__edgeXb.txCmds.push(u8[3] | (u8[4] << 8));
+                    }
+                  }
+                  return Promise.resolve();
+                }
+              };
+              const ffe2 = {
+                uuid: '0000ffe2-0000-1000-8000-00805f9b34fb',
+                properties: { read: true, write: false, writeWithoutResponse: false, notify: false, indicate: false },
+                readValue: () => {
+                  assertOk();
+                  if (window.__edgeXb.mode === 'att_blocked') {
+                    window.__edgeXb.wedgedGen = gen;
+                    return new Promise(() => {});
+                  }
+                  return Promise.resolve(new DataView(new Uint8Array([0x58, 0x02]).buffer));
+                }
+              };
+              const ffe3 = {
+                uuid: '0000ffe3-0000-1000-8000-00805f9b34fb',
+                properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false }
+              };
+              const devInfoSvc = { uuid: '0000180a-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [] };
+              const xbSvc = {
+                uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+                getCharacteristics: async () => { assertOk(); return [ffe1, ffe2, ffe3]; },
+                getCharacteristic: async (cu) => {
+                  assertOk();
+                  const s = String(cu).toLowerCase();
+                  if (s.includes('ffe1')) return ffe1;
+                  if (s.includes('ffe2')) return ffe2;
+                  if (s.includes('ffe3')) return ffe3;
+                  throw new DOMException('NotFoundError', 'NotFoundError');
+                }
+              };
+              return {
+                get connected() { return window.__edgeXb.connected && window.__edgeXb.activeGen === gen; },
+                getPrimaryServices: async () => { assertOk(); return [devInfoSvc, xbSvc]; },
+                getPrimaryService: async (u) => String(u).toLowerCase().includes('e0ff') ? xbSvc : devInfoSvc
+              };
+            };
+
+            const mockDev = {
+              id: 'edge-android-67v093',
+              name: 'XBLOOM 67V093',
+              addEventListener: (ev, fn) => { if (ev === 'gattserverdisconnected') discListeners.push(fn); },
+              removeEventListener: (ev, fn) => {
+                const i = discListeners.indexOf(fn);
+                if (i >= 0) discListeners.splice(i, 1);
+              },
+              gatt: {
+                get connected() { return window.__edgeXb.connected; },
+                connect: async () => {
+                  const st = window.__edgeXb;
+                  st.activeGen++;
+                  st.connected = true;
+                  st.wedgedGen = 0;
+                  return makeEdgeGen(st.activeGen);
+                },
+                disconnect: () => {
+                  const st = window.__edgeXb;
+                  st.connected = false;
+                  st.wedgedGen = 0;
+                  discListeners.slice().forEach((fn) => fn({ target: mockDev }));
+                }
+              }
+            };
+            Object.defineProperty(navigator, 'bluetooth', {
+              configurable: true,
+              value: { requestDevice: async () => mockDev, getDevices: async () => [mockDev] }
+            });
+          });
+
+          await navigateDock(page, 'gear');
+          await clickSelector(page, '[data-brw="xbloom"]');
+          await navigateDock(page, 'recipe');
+
+          // 1. Pair XBLOOM 67V093 on Edge Android where FFE1 writeValueWithoutResponse hangs -> Probe B recovers via writeValueWithResponse
+          await clickSelector(page, '#bt-xbloom-pair-ble-btn');
+          const recovered = await waitFor(
+            () => evalFn(page, () => {
+              const st = window.BTBle?.getState?.();
+              return st?.xbloomConnected && st?.xbloomWriteReady && st?.xbloomWriteMode === 'with-response'
+                ? { ble: st, hw: window.__edgeXb }
+                : null;
+            }),
+            { timeoutMs: 14000, label: 'Edge Android FFE1 writeValueWithResponse fallback' }
+          );
+          assert.equal(recovered.hw.crcBad, 0);
+          assert.equal(recovered.hw.nonStandalone, 0);
+          assert.deepEqual(recovered.hw.txCmds, [8100]);
+
+          await clickSelector(page, '#bt-xbloom-always-copy-log-btn');
+          const log1 = await evalFn(page, () => window.__edgeXb.copiedText);
+          assert.match(log1, /platform=Edge Android Web Bluetooth Ready supported=true ua=Android\/14 .*EdgA\/131\.0/);
+          assert.match(log1, /writeMode=with-response attProbe=read_ok\(2B\)\+wr_ok/);
+          assert.match(log1, /services=0x180A \| xB:0xE0FF\[0xFFE1\(w,wnr\),0xFFE2\(r\),0xFFE3\(r,n\)\]/);
+
+          // Push Recipe succeeds cleanly on Edge Android fallback mode
+          await evalFn(page, () => { window.__edgeXb.txCmds = []; });
+          await clickSelector(page, '#bt-xbloom-send-ble-btn');
+          await waitFor(
+            () => evalFn(page, () => window.BTBle?.getState?.()?.xbloomRecipeArmed ? true : null),
+            { timeoutMs: 7000, label: 'Edge Android Push Recipe armed' }
+          );
+          const pushTx = await evalFn(page, () => window.__edgeXb.txCmds.slice());
+          assert.deepEqual(pushTx, [8100, 8102, 8104, 8001]);
+
+          // 2. Disconnect & switch mock to total Android ATT bearer block -> must tear down cleanly (connected=false) & keep Copy BLE Log button visible!
+          await clickSelector(page, '#bt-xbloom-disc-ble-btn');
+          await sleep(150);
+          await evalFn(page, () => {
+            window.__edgeXb.mode = 'att_blocked';
+            window.__edgeXb.copiedText = '';
+          });
+          await clickSelector(page, '#bt-xbloom-pair-ble-btn');
+          const blockedDone = await waitFor(
+            () => evalFn(page, () => {
+              const st = window.BTBle?.getState?.();
+              return st?.xbloomLastErrorCode === 'gatt_att_blocked' && !st?.xbloomConnected && !st?.xbloomConnecting
+                ? {
+                    st,
+                    diagVisible: getComputedStyle(document.getElementById('bt-xbloom-diag-box')).display !== 'none',
+                    alwaysCopyVisible: getComputedStyle(document.getElementById('bt-xbloom-always-copy-log-btn')).display !== 'none',
+                    diagTxt: document.getElementById('bt-xbloom-diag-box')?.innerText || ''
+                  }
+                : null;
+            }),
+            { timeoutMs: 18000, label: 'Edge Android ATT-blocked honest teardown' }
+          );
+          assert.equal(blockedDone.st.xbloomConnected, false, 'Must NOT report false-positive connected=true when ATT bearer is blocked');
+          assert.equal(blockedDone.st.xbloomWriteReady, false);
+          assert.equal(blockedDone.diagVisible, true);
+          assert.equal(blockedDone.alwaysCopyVisible, true, 'Copy BLE Log action button must stay visible even after clean disconnect');
+          assert.match(blockedDone.diagTxt, /Force stop.*Connected devices.*Forget\/Unpair/i);
+
+          await clickSelector(page, '#bt-xbloom-always-copy-log-btn');
+          const log2 = await evalFn(page, () => window.__edgeXb.copiedText);
+          assert.match(log2, /connected=false connecting=false/);
+          assert.match(log2, /lastErrorCode=gatt_att_blocked/);
+          assert.match(log2, /attProbe=read_timeout\+wr_timeout/);
+
+          await assertNoHorizontalOverflow(page, 'T5-08-EdgeAndroidDiag');
+          assertNoRuntimeErrors(page, 'T5-08');
+        })
     }
   ];
 }
@@ -1923,7 +2141,9 @@ async function main() {
       repoRoot: REPO_ROOT,
       opts: { timeoutMs: 60000 }
     });
-    const cases = buildTier5Cases(REPO_ROOT);
+    const filterArg = process.argv.slice(2).find((a) => a.startsWith('--filter='));
+    const filterRe = filterArg ? new RegExp(filterArg.slice('--filter='.length), 'i') : null;
+    const cases = buildTier5Cases(REPO_ROOT).filter((tc) => !filterRe || filterRe.test(tc.id) || filterRe.test(tc.name));
     console.log(`[BeanTelligence Tier 5 Adversarial] baseUrl=${srv.baseUrl} cases=${cases.length}`);
     for (const tc of cases) {
       const t0 = Date.now();

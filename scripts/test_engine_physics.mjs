@@ -1888,4 +1888,346 @@ await checkAsync('Suite 9: XBLOOM 67V093 hung FFE2 startNotifications -> clean G
   assert.equal(BTBle.getState().xbloomConnected, false, 'Must clear zombie xbloomConnected when resetConnection reconnect fails!');
 });
 
+/* =========================================================================
+   SUITE 10: Microsoft Edge on Android ("XBLOOM 67V093") FFE1 Hung WriteWithoutResponse,
+             Standalone ArrayBuffer Slicing, ATT Bearer Probes & Honest Block Detection
+   ========================================================================= */
+await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeout fallbacks (with-response, OEM blind-no-response, alt-char & ATT-blocked teardown)', async () => {
+  const edgeAndroidUa = 'Mozilla/5.0 (Linux; Android 14; SM-S928U Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.104 Mobile Safari/537.36 EdgA/131.0.2903.77';
+  const sessSrc10 = fs.readFileSync(path.join(ROOT, 'src/v6/platform/03-bt-ble-session.js'), 'utf8');
+
+  const createEdgeAndroidHarness = (behavior) => {
+    let activeGen = 0;
+    let connected = false;
+    let wedgedGen = 0;
+    let ffe2NotifyCalls = 0;
+    let crcBad = 0;
+    let nonStandaloneBufferViews = 0;
+    const txCmds = [];
+    const writeMethodsUsed = [];
+    const discListeners = [];
+
+    const ingestBytes = (rxState, u8, truncateTo20) => {
+      if (!(u8 instanceof Uint8Array) || u8.byteOffset !== 0 || !u8.buffer || u8.buffer.byteLength !== u8.byteLength) {
+        nonStandaloneBufferViews++;
+      }
+      const part = truncateTo20 ? u8.subarray(0, 20) : u8;
+      const merged = new Uint8Array(rxState.buf.length + part.length);
+      merged.set(rxState.buf, 0);
+      merged.set(part, rxState.buf.length);
+      rxState.buf = merged;
+      while (rxState.buf.length >= 9) {
+        const declLen = new DataView(rxState.buf.buffer, rxState.buf.byteOffset, rxState.buf.byteLength).getUint32(5, true);
+        if (rxState.buf.length < declLen) break;
+        const frame = rxState.buf.slice(0, declLen);
+        rxState.buf = rxState.buf.slice(declLen);
+        const crc = bleCodecs.checksums.crc16Kermit(frame.subarray(0, frame.length - 2));
+        if (frame[frame.length - 2] !== crc[0] || frame[frame.length - 1] !== crc[1]) {
+          crcBad++;
+        } else {
+          txCmds.push(frame[3] | (frame[4] << 8));
+        }
+      }
+    };
+
+    const makeGen = (gen) => {
+      const rxState = { buf: new Uint8Array(0) };
+      const checkGuard = () => {
+        if (!connected || gen !== activeGen) {
+          const e = new Error('GATT Server is disconnected.');
+          e.name = 'InvalidStateError';
+          throw e;
+        }
+        if (wedgedGen === gen) {
+          const e = new Error('GATT operation already in progress.');
+          e.name = 'NetworkError';
+          throw e;
+        }
+      };
+
+      const ffe1 = {
+        uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+        properties: behavior.ffe1Props || { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false },
+        writeValueWithoutResponse: (buf) => {
+          checkGuard();
+          writeMethodsUsed.push('wnr');
+          if (behavior.mode === 'normal_wnr') {
+            ingestBytes(rxState, buf, true);
+            return Promise.resolve();
+          }
+          if (behavior.mode === 'oem_blind_wnr') {
+            /* Exact Android OEM chipset bug: sends ATT 0x52 over the air (up to 512B MTU) while never firing onCharacteristicWrite! */
+            ingestBytes(rxState, buf, false);
+            wedgedGen = gen;
+            return new Promise(() => {});
+          }
+          /* with_response_only, att_blocked, or alt_ffe3: FFE1 writeWithoutResponse hangs forever & wedges GATT gen */
+          wedgedGen = gen;
+          return new Promise(() => {});
+        },
+        writeValueWithResponse: async (buf) => {
+          checkGuard();
+          writeMethodsUsed.push('wr');
+          if (behavior.mode === 'with_response_only') {
+            ingestBytes(rxState, buf, true);
+            return;
+          }
+          if (behavior.mode === 'oem_blind_wnr') {
+            await new Promise((r) => setTimeout(r, 15));
+            throw new Error('GATT Error: Write Not Permitted');
+          }
+          wedgedGen = gen;
+          return new Promise(() => {});
+        }
+      };
+
+      const ffe2 = {
+        uuid: '0000ffe2-0000-1000-8000-00805f9b34fb',
+        properties: behavior.ffe2Props || { read: true, write: false, writeWithoutResponse: false, notify: false, indicate: false },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        readValue: () => {
+          checkGuard();
+          if (behavior.mode === 'att_blocked') {
+            wedgedGen = gen;
+            return new Promise(() => {});
+          }
+          const dvBuf = new Uint8Array([0x58, 0x02, 0x00, 0x01]).buffer;
+          return Promise.resolve(new DataView(dvBuf));
+        },
+        startNotifications: () => {
+          checkGuard();
+          ffe2NotifyCalls++;
+          if (behavior.ffe2NotifyOk) return Promise.resolve(ffe2);
+          wedgedGen = gen;
+          return new Promise(() => {});
+        },
+        stopNotifications: async () => {}
+      };
+
+      const ffe3 = {
+        uuid: '0000ffe3-0000-1000-8000-00805f9b34fb',
+        properties: behavior.ffe3Props || { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        writeValueWithoutResponse: async (buf) => {
+          checkGuard();
+          writeMethodsUsed.push('ffe3_wnr');
+          ingestBytes(rxState, buf, true);
+        }
+      };
+
+      const xbSvc = {
+        uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+        getCharacteristics: async () => { checkGuard(); return [ffe1, ffe2, ffe3]; },
+        getCharacteristic: async (cu) => {
+          checkGuard();
+          const s = String(cu).toLowerCase();
+          if (s.includes('ffe1')) return ffe1;
+          if (s.includes('ffe2')) return ffe2;
+          if (s.includes('ffe3')) return ffe3;
+          throw new Error('NotFoundError');
+        }
+      };
+      const devInfoSvc = {
+        uuid: '0000180a-0000-1000-8000-00805f9b34fb',
+        getCharacteristics: async () => []
+      };
+      return {
+        get connected() { return connected && gen === activeGen; },
+        getPrimaryServices: async () => { checkGuard(); return [devInfoSvc, xbSvc]; },
+        getPrimaryService: async (su) => {
+          checkGuard();
+          if (String(su).toLowerCase().includes('e0ff')) return xbSvc;
+          if (String(su).toLowerCase().includes('180a')) return devInfoSvc;
+          throw new Error('NotFoundError');
+        }
+      };
+    };
+
+    const rawDev = {
+      id: 'xb-edge-android-67v093',
+      name: 'XBLOOM 67V093',
+      addEventListener: (ev, fn) => { if (ev === 'gattserverdisconnected') discListeners.push(fn); },
+      removeEventListener: (ev, fn) => {
+        const i = discListeners.indexOf(fn);
+        if (i >= 0) discListeners.splice(i, 1);
+      },
+      gatt: {
+        get connected() { return connected; },
+        connect: async () => {
+          activeGen++;
+          connected = true;
+          wedgedGen = 0;
+          return makeGen(activeGen);
+        },
+        disconnect: () => {
+          connected = false;
+          wedgedGen = 0;
+          discListeners.slice().forEach((fn) => fn({ target: rawDev }));
+        }
+      }
+    };
+
+    const rememberedSeed = behavior.seedPoisonedSkip
+      ? [{ slot: 'machine', deviceId: 'xb-edge-android-67v093', brand: 'xbloom', name: 'XBLOOM 67V093', skipFfe2Notify: true }]
+      : [];
+    const winObj = {
+      isSecureContext: true,
+      location: { href: 'https://mshaffe1111.github.io/Neurobrew/' },
+      navigator: {
+        userAgent: edgeAndroidUa,
+        bluetooth: {
+          requestDevice: async () => rawDev,
+          getDevices: async () => [rawDev]
+        }
+      },
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      app: { prefs: { gear: { ble: { rememberedDevices: rememberedSeed } } } },
+      BTBleCodecs: bleCodecs,
+      dispatchEvent: () => {},
+      addEventListener: () => {}
+    };
+    const ctx = vm.createContext({
+      window: winObj, self: winObj, globalThis: winObj,
+      navigator: winObj.navigator, location: winObj.location, localStorage: winObj.localStorage,
+      console, Math, Number, String, Boolean, Array, Object, JSON, Date, RegExp, Error, Set, Map, Promise,
+      Uint8Array, Uint16Array, Int32Array, Float64Array, DataView, ArrayBuffer,
+      parseInt, parseFloat, isFinite, isNaN, setTimeout, clearTimeout, setInterval, clearInterval
+    });
+    winObj.window = winObj;
+    winObj.self = winObj;
+    vm.runInContext(sessSrc10, ctx, { filename: '03-bt-ble-session.js' });
+    return {
+      BTBle: winObj.BTBle,
+      app: winObj.app,
+      getActiveGen: () => activeGen,
+      getFfe2NotifyCalls: () => ffe2NotifyCalls,
+      getCrcBad: () => crcBad,
+      getNonStandaloneViews: () => nonStandaloneBufferViews,
+      txCmds,
+      writeMethodsUsed
+    };
+  };
+
+  const sampleProfile = {
+    model: 'studio',
+    vessel: 'omni2',
+    doseG: 15,
+    ratio: 16,
+    grindStep: 42,
+    rpm: 80,
+    wholeBean: true,
+    grinderOn: true,
+    pours: [
+      { volumeMl: 60, temp: 93, pattern: 'spiral', agitation: true, pauseS: 28 },
+      { volumeMl: 90, temp: 92, pattern: 'circular', agitation: false, pauseS: 16 },
+      { volumeMl: 90, temp: 91, pattern: 'center', agitation: false, pauseS: 0 }
+    ]
+  };
+
+  /* 10A. Edge Android UA detection, poisoned v8.1.1 skipFfe2Notify scrub, char property flags & standalone ArrayBuffer slices */
+  {
+    const hA = createEdgeAndroidHarness({
+      mode: 'normal_wnr',
+      seedPoisonedSkip: true,
+      ffe2NotifyOk: true,
+      ffe2Props: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false }
+    });
+    const cap = hA.BTBle.capabilities();
+    assert.equal(cap.isAndroid, true, 'Edge Android cap.isAndroid === true');
+    assert.equal(cap.isEdge, true, 'Edge Android cap.isEdge === true');
+    assert.equal(cap.platformLabel, 'Edge Android Web Bluetooth Ready', 'Detects Edge Android Web Bluetooth Ready');
+    assert.match(cap.userAgentSummary, /Android\/14.*SM-S928U.*EdgA\/131\.0/, `Unexpected userAgentSummary: ${cap.userAgentSummary}`);
+
+    const stA = await hA.BTBle.connectXBloom();
+    assert.equal(hA.getFfe2NotifyCalls(), 1, 'Explicit connectXBloom() must scrub poisoned v8.1.1 skipFfe2Notify and attempt FFE2 notify');
+    assert.equal(stA.xbloomNotifyMode, 'notify', 'FFE2 notify succeeded after scrubbing poisoned skip flag');
+    assert.match(stA.xbloomDiagServices.join(' | '), /xB:0xE0FF\[0xFFE1\(w,wnr\),0xFFE2\(r,n\),0xFFE3\(r,n\)\]/, `Expected exact characteristic property flags in xbloomDiagServices: ${stA.xbloomDiagServices.join(' | ')}`);
+
+    /* Also pass a subarray slice over a shared padded ArrayBuffer directly into transport write via sendXBloomRecipe */
+    hA.txCmds.length = 0;
+    const pushA = await hA.BTBle.sendXBloomRecipe(sampleProfile, { wholeBean: true });
+    assert.equal(pushA.ok, true, '10A sendXBloomRecipe succeeded');
+    assert.equal(hA.getNonStandaloneViews(), 0, 'Every outgoing BLE write chunk must be a standalone byteOffset===0 ArrayBuffer view');
+    assert.equal(hA.getCrcBad(), 0, '10A zero CRC errors');
+    assert.deepEqual(hA.txCmds, [8100, 8102, 8104, 8001], '10A wrote [8100, 8102, 8104, 8001]');
+  }
+
+  /* 10B. FFE1 writeValueWithoutResponse hangs 2800ms -> Probe B falls back to writeValueWithResponse ('with-response') */
+  {
+    const hB = createEdgeAndroidHarness({ mode: 'with_response_only' });
+    const stB = await hB.BTBle.connectXBloom();
+    assert.equal(stB.xbloomConnected, true, '10B connected via writeValueWithResponse fallback');
+    assert.equal(stB.xbloomWriteReady, true, '10B xbloomWriteReady === true');
+    assert.equal(stB.xbloomWriteMode, 'with-response', '10B switched xbloomWriteMode to with-response');
+    assert.match(stB.xbloomAttProbe, /wr_ok/, `10B expected wr_ok in xbloomAttProbe, got ${stB.xbloomAttProbe}`);
+    assert.deepEqual(hB.txCmds, [8100], '10B delivered 8100 handshake via writeValueWithResponse');
+
+    hB.txCmds.length = 0;
+    const startB = await hB.BTBle.startXBloomBrew(sampleProfile, { wholeBean: true });
+    assert.equal(startB.ok, true, '10B startXBloomBrew succeeded in with-response mode');
+    assert.equal(hB.getCrcBad(), 0, '10B zero CRC errors');
+    assert.deepEqual(hB.txCmds, [8100, 8102, 8104, 8001, 8002], '10B delivered full load + 8002 EXECUTE via writeValueWithResponse');
+  }
+
+  /* 10C. Android OEM callback suppression: writeValueWithoutResponse transmits over the air without firing callback, readValue proves live ATT -> 'blind-no-response' */
+  {
+    const hC = createEdgeAndroidHarness({ mode: 'oem_blind_wnr' });
+    const stC = await hC.BTBle.connectXBloom();
+    assert.equal(stC.xbloomConnected, true, '10C connected via Android OEM blind-no-response fallback');
+    assert.equal(stC.xbloomWriteReady, true, '10C xbloomWriteReady === true');
+    assert.equal(stC.xbloomWriteMode, 'blind-no-response', '10C switched xbloomWriteMode to blind-no-response');
+    assert.match(stC.xbloomAttProbe, /read_ok/, `10C expected read_ok in xbloomAttProbe, got ${stC.xbloomAttProbe}`);
+
+    hC.txCmds.length = 0;
+    const startC = await hC.BTBle.startXBloomBrew(sampleProfile, { wholeBean: true });
+    assert.equal(startC.ok, true, '10C startXBloomBrew succeeded in blind-no-response coalesced burst mode');
+    assert.equal(hC.getCrcBad(), 0, '10C zero CRC errors across coalesced bursts');
+    assert.deepEqual(hC.txCmds, [8100, 8102, 8104, 8001, 8100, 8002], `10C expected coalesced load + [8100,8002] execute, got ${JSON.stringify(hC.txCmds)}`);
+  }
+
+  /* 10D. Total ATT bearer block (background Android xBloom app / OS PIN bond holds link) -> rejects honestly, disconnects cleanly, never poisons skipFfe2Notify */
+  {
+    const hD = createEdgeAndroidHarness({ mode: 'att_blocked' });
+    let blockedErr = null;
+    try {
+      await hD.BTBle.connectXBloom();
+    } catch (e) {
+      blockedErr = e;
+    }
+    assert(blockedErr, '10D connectXBloom() MUST throw when every over-the-air ATT read & write is blocked');
+    assert.match(blockedErr.message, /Force stop.*Connected devices.*Forget\/Unpair/i, `10D expected Android-specific remediation, got: ${blockedErr.message}`);
+    const stD = hD.BTBle.getState();
+    assert.equal(stD.xbloomConnected, false, '10D must disconnect cleanly (never leave false-positive xbloomConnected===true)');
+    assert.equal(stD.xbloomWriteReady, false, '10D xbloomWriteReady must be false');
+    assert.equal(stD.xbloomLastErrorCode, 'gatt_att_blocked', '10D error code === gatt_att_blocked');
+    const savedAfterBlock = hD.app.prefs.gear.ble.rememberedDevices || [];
+    assert.equal(savedAfterBlock.some(d => d && d.skipFfe2Notify === true), false, '10D must NOT poison skipFfe2Notify in storage when entire ATT bearer was blocked');
+  }
+
+  /* 10E. Alternate writable characteristic (0xFFE3 writable when 0xFFE1 hung or non-writable) */
+  {
+    const profNonWritableFfe1 = bleCodecs.detectGattProfile([
+      {
+        uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+        characteristics: [
+          { uuid: '0000ffe1-0000-1000-8000-00805f9b34fb', properties: { read: true, write: false, writeWithoutResponse: false, notify: true } },
+          { uuid: '0000ffe3-0000-1000-8000-00805f9b34fb', properties: { read: false, write: true, writeWithoutResponse: true, notify: false } }
+        ]
+      }
+    ], 'XBLOOM 67V093', 'machine');
+    assert.equal(profNonWritableFfe1.writeUuid, '0000ffe3-0000-1000-8000-00805f9b34fb', 'detectGattProfile must prefer writable 0xFFE3 over non-writable 0xFFE1');
+
+    const hE = createEdgeAndroidHarness({
+      mode: 'alt_ffe3',
+      ffe3Props: { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false }
+    });
+    const stE = await hE.BTBle.connectXBloom();
+    assert.equal(stE.xbloomConnected, true, '10E recovered via Probe C onto writable 0xFFE3');
+    assert.equal(stE.xbloomActiveGattLabel, 'xB:0xE0FF/0xFFE3', '10E promoted activeGatt to xB:0xE0FF/0xFFE3');
+    assert.deepEqual(hE.txCmds, [8100], '10E delivered 8100 handshake onto 0xFFE3');
+  }
+});
+
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);
