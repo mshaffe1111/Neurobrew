@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  VIEWPORTS, V8_TABS_5, TRAIL_STEPS_6, BANNED_LEGACY_WIDGETS, EMOJI_REGEX, THEME_TOKENS
+  VIEWPORTS, STATIONS_6, V8_TABS_5, TRAIL_STEPS_6, BANNED_LEGACY_WIDGETS, EMOJI_REGEX, THEME_TOKENS
 } from './contracts.mjs';
 
 export function sleep(ms) {
@@ -312,18 +312,51 @@ export async function selectOption(page, selectorOrHint, valueOrLabel) {
     const vRe = vUseRe ? new RegExp(vSrc, vFlags) : null;
     const isVis = (node) => {
       for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
-        if (cur.hasAttribute('hidden')) return false;
+        if (cur.hasAttribute('hidden') || cur.inert || cur.hasAttribute('inert')) return false;
         const st = getComputedStyle(cur);
         if (st.display === 'none' || st.visibility === 'hidden') return false;
       }
       return true;
     };
+    const vTarget = clean(vSrc).toLowerCase();
+    const pickTwoPass = (nodes) => {
+      if (vUseRe) {
+        return nodes.find((b) => {
+          const titleTxt = clean(b.querySelector('.bt-stamp-opt-lbl, .bt-drawer-option-title')?.textContent);
+          const fullTxt = clean(b.innerText || b.getAttribute('aria-label') || b.dataset?.value || b.getAttribute('data-stamp-val') || '');
+          const dataVal = clean(b.dataset?.value || b.getAttribute('data-stamp-val') || '');
+          return (titleTxt && vRe.test(titleTxt)) || vRe.test(fullTxt) || (dataVal && vRe.test(dataVal));
+        }) || null;
+      }
+      // Pass 1: Exact match on label/title, full text, aria-label, or data value
+      const exact = nodes.find((b) => {
+        const cands = [
+          clean(b.querySelector('.bt-stamp-opt-lbl, .bt-drawer-option-title')?.textContent),
+          clean(b.innerText),
+          clean(b.getAttribute('aria-label')),
+          clean(b.dataset?.value || b.getAttribute('data-stamp-val'))
+        ].filter(Boolean);
+        return cands.some((c) => c.toLowerCase() === vTarget);
+      });
+      if (exact) return exact;
+      // Pass 2: Substring fallback only if Pass 1 finds nothing
+      return nodes.find((b) => {
+        const t = clean(b.innerText || b.getAttribute('aria-label') || b.dataset?.value || b.getAttribute('data-stamp-val') || '');
+        return t.toLowerCase().includes(vTarget);
+      }) || null;
+    };
+
     let sel = null;
+    let tactileTarget = null;
     if (!hUseRe) {
       try { sel = document.querySelector(hSrc); } catch {}
       if (sel && !isVis(sel)) sel = null;
+      if (sel && sel.tagName !== 'SELECT') {
+        tactileTarget = sel;
+        sel = null;
+      }
     }
-    if (!sel) {
+    if (!sel && !tactileTarget) {
       const hTarget = clean(hSrc).toLowerCase();
       for (const s of document.querySelectorAll('select')) {
         if (!isVis(s)) continue;
@@ -333,21 +366,169 @@ export async function selectOption(page, selectorOrHint, valueOrLabel) {
         if (matched) { sel = s; break; }
       }
     }
-    if (!sel) return { found: false };
-    const vTarget = clean(vSrc).toLowerCase();
-    const opt = Array.from(sel.options).find((o) => {
-      const oVal = clean(o.value);
-      const oTxt = clean(o.textContent);
-      if (vUseRe) return vRe.test(oVal) || vRe.test(oTxt);
-      return oVal.toLowerCase() === vTarget || oTxt.toLowerCase().includes(vTarget);
-    });
-    if (!opt) return { found: true, matched: false, available: Array.from(sel.options).slice(0, 10).map((o) => o.value) };
+    if (!sel) {
+      // Fallback for BTTactile drawer pickers and stamp selectors (zero native <select>)
+      const hTarget = clean(hSrc).toLowerCase();
+      const matchHint = (txt) => (hUseRe ? hRe.test(txt) : txt.toLowerCase().includes(hTarget));
+
+      const tryDrawerTarget = (node) => {
+        const isTrig = node.matches('.bt-drawer-trigger, .bt-drawer-picker-trigger, [data-tactile-picker], button[aria-haspopup="listbox"]');
+        const wrap = node.closest('.bt-drawer-picker, .bt-field, .field') || (node.matches('.bt-drawer-picker') ? node : node.parentElement);
+        const trig = isTrig
+          ? node
+          : node.querySelector('.bt-drawer-trigger, .bt-drawer-picker-trigger, [data-tactile-picker], button[aria-haspopup="listbox"]');
+        if (!trig || !isVis(trig)) return null;
+        const openInline = wrap?.querySelector('.bt-drawer-inline-panel:not([hidden])');
+        if (!openInline || trig.getAttribute('aria-expanded') !== 'true') {
+          trig.click();
+        }
+        const pickerRoot = trig.closest('.bt-drawer-picker') || wrap;
+        const allPickers = Array.from(document.querySelectorAll('.bt-drawer-picker'));
+        const pickerIdx = pickerRoot ? allPickers.indexOf(pickerRoot) : -1;
+        return {
+          found: true,
+          matched: false,
+          needsDrawerPick: true,
+          pickerId: pickerRoot?.id || '',
+          pickerIdx
+        };
+      };
+
+      const tryStampGroup = (grp) => {
+        const btns = Array.from(grp.querySelectorAll('button, [role="radio"]')).filter(isVis);
+        const btn = pickTwoPass(btns);
+        if (btn) {
+          btn.click();
+          return { found: true, matched: true, tactile: 'stamp', text: clean(btn.innerText) };
+        }
+        return { found: true, matched: false, available: btns.slice(0, 10).map((b) => clean(b.innerText)) };
+      };
+
+      // 0) If a CSS selector resolved directly to a non-SELECT tactile control, route to it directly
+      if (tactileTarget) {
+        if (tactileTarget.matches('.bt-drawer-picker, .bt-drawer-trigger, .bt-drawer-picker-trigger, [data-tactile-picker], button[aria-haspopup="listbox"]')) {
+          const res = tryDrawerTarget(tactileTarget);
+          if (res) return res;
+        }
+        if (tactileTarget.matches('.bt-stamp-selector, .bt-stamp-group, [role="radiogroup"], .bt-tactile-group')) {
+          return tryStampGroup(tactileTarget);
+        }
+        const nestedDrawer = tactileTarget.querySelector('.bt-drawer-picker, .bt-drawer-trigger, .bt-drawer-picker-trigger, [data-tactile-picker], button[aria-haspopup="listbox"]');
+        if (nestedDrawer && isVis(nestedDrawer)) {
+          const res = tryDrawerTarget(nestedDrawer);
+          if (res) return res;
+        }
+        const nestedStamp = tactileTarget.querySelector('.bt-stamp-selector, .bt-stamp-group, [role="radiogroup"], .bt-tactile-group');
+        if (nestedStamp && isVis(nestedStamp)) {
+          return tryStampGroup(nestedStamp);
+        }
+        if (tactileTarget.querySelector('button, [role="radio"]')) {
+          return tryStampGroup(tactileTarget);
+        }
+      }
+
+      // 1) Try stamp/pill groups by hint
+      const groups = Array.from(document.querySelectorAll('.bt-stamp-selector, .bt-stamp-group, [role="radiogroup"], .bt-tactile-group')).filter(isVis);
+      for (const grp of groups) {
+        const grpTxt = clean([grp.getAttribute('aria-label'), grp.id, grp.previousElementSibling?.textContent].filter(Boolean).join(' '));
+        if (!matchHint(grpTxt)) continue;
+        const res = tryStampGroup(grp);
+        if (res.matched) return res;
+      }
+
+      // 2) Try drawer picker triggers by hint
+      const triggers = Array.from(document.querySelectorAll('.bt-drawer-trigger, .bt-drawer-picker-trigger, [data-tactile-picker], button[aria-haspopup="listbox"]')).filter(isVis);
+      for (const trig of triggers) {
+        const wrap = trig.closest('.bt-drawer-picker, .bt-field, .field') || trig.parentElement;
+        const trigTxt = clean([
+          trig.id, wrap?.id, trig.getAttribute('aria-label'), trig.innerText,
+          wrap?.querySelector('label, .bt-label, .bt-drawer-label')?.textContent
+        ].filter(Boolean).join(' '));
+        if (!matchHint(trigTxt)) continue;
+        const res = tryDrawerTarget(trig);
+        if (res) return res;
+      }
+      return { found: false };
+    }
+    const allOpts = Array.from(sel.options);
+    let opt = null;
+    if (vUseRe) {
+      opt = allOpts.find((o) => vRe.test(clean(o.value)) || vRe.test(clean(o.textContent)));
+    } else {
+      opt = allOpts.find((o) => clean(o.value).toLowerCase() === vTarget || clean(o.textContent).toLowerCase() === vTarget)
+        || allOpts.find((o) => clean(o.textContent).toLowerCase().includes(vTarget));
+    }
+    if (!opt) return { found: true, matched: false, available: allOpts.slice(0, 10).map((o) => o.value) };
     sel.value = opt.value;
     sel.dispatchEvent(new Event('input', { bubbles: true }));
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     return { found: true, matched: true, value: sel.value, text: opt.textContent };
   }, h.src, h.flags, h.useRegex, v.src, v.flags, v.useRegex);
-  assert.ok(ok?.found, `Select control "${selectorOrHint}" not found`);
+  if (ok?.needsDrawerPick) {
+    await sleep(140);
+    const picked = await evalFn(page, (vSrc, vFlags, vUseRe, pickerId, pickerIdx) => {
+      const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+      const vRe = vUseRe ? new RegExp(vSrc, vFlags) : null;
+      const vTarget = clean(vSrc).toLowerCase();
+      const isVis = (node) => {
+        for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
+          if (cur.hasAttribute('hidden') || cur.inert || cur.hasAttribute('inert')) return false;
+          const st = getComputedStyle(cur);
+          if (st.display === 'none' || st.visibility === 'hidden') return false;
+        }
+        return true;
+      };
+      const isOptionBtn = (b) => isVis(b)
+        && !b.classList.contains('bt-drawer-trigger')
+        && !b.classList.contains('bt-drawer-picker-trigger')
+        && !b.classList.contains('bt-sheet-close');
+
+      let opts = [];
+      const pickerEl = (pickerId ? document.getElementById(pickerId) : null)
+        || (typeof pickerIdx === 'number' && pickerIdx >= 0 ? document.querySelectorAll('.bt-drawer-picker')[pickerIdx] : null);
+      const inlinePanel = pickerEl ? pickerEl.querySelector('.bt-drawer-inline-panel:not([hidden])') : null;
+      if (inlinePanel && isVis(inlinePanel)) {
+        opts = Array.from(inlinePanel.querySelectorAll('.bt-drawer-option, .bt-drawer-option-row, [role="option"], button')).filter(isOptionBtn);
+      }
+      if (!opts.length) {
+        opts = Array.from(document.querySelectorAll(
+          '#sheet .bt-drawer-inline-panel:not([hidden]) .bt-drawer-option-row, ' +
+          '#sheet .bt-drawer-sheet-wrap .bt-drawer-option-row, ' +
+          '#sheet .bt-drawer-option, ' +
+          '.bt-drawer-option, .bt-drawer-option-row, .bt-drawer-panel button'
+        )).filter(isOptionBtn);
+      }
+
+      let hit = null;
+      if (vUseRe) {
+        hit = opts.find((b) => {
+          const titleTxt = clean(b.querySelector('.bt-drawer-option-title')?.textContent);
+          const fullTxt = clean(b.innerText || b.getAttribute('aria-label') || b.dataset?.value || '');
+          return (titleTxt && vRe.test(titleTxt)) || vRe.test(fullTxt);
+        }) || null;
+      } else {
+        hit = opts.find((b) => {
+          const cands = [
+            clean(b.querySelector('.bt-drawer-option-title')?.textContent),
+            clean(b.innerText),
+            clean(b.getAttribute('aria-label')),
+            clean(b.dataset?.value)
+          ].filter(Boolean);
+          return cands.some((c) => c.toLowerCase() === vTarget);
+        }) || opts.find((b) => {
+          const t = clean(b.innerText || b.getAttribute('aria-label') || b.dataset?.value || '');
+          return t.toLowerCase().includes(vTarget);
+        }) || null;
+      }
+      if (!hit) return { matched: false, available: opts.slice(0, 10).map((b) => clean(b.innerText)) };
+      hit.click();
+      return { matched: true, text: clean(hit.innerText) };
+    }, v.src, v.flags, v.useRegex, ok.pickerId || '', ok.pickerIdx ?? -1);
+    assert.ok(picked?.matched, `Option "${valueOrLabel}" not found in tactile picker "${selectorOrHint}" (sample: ${JSON.stringify(picked?.available)})`);
+    await sleep(120);
+    return picked;
+  }
+  assert.ok(ok?.found, `Select/tactile control "${selectorOrHint}" not found`);
   assert.ok(ok?.matched, `Option "${valueOrLabel}" not found in "${selectorOrHint}" (sample: ${JSON.stringify(ok.available)})`);
   await sleep(100);
   return ok;
@@ -443,7 +624,7 @@ export async function assertNoCollapsedContainers(page, label = 'screen') {
       return true;
     };
     const bad = [];
-    const sels = '#mount > *, #mount button, #mount a, #mount input:not([type="hidden"]), #mount select, #mount textarea, #mount [role="button"], #mount [role="tab"], #mount svg, #bottom-dock button, #bottom-dock a, #top-chrome button, main section, main article, .bt-card, .bt-step-card, svg.bt-chart';
+    const sels = '#mount > *, #mount button, #mount a, #mount input:not([type="hidden"]), #mount select, #mount textarea, #mount [role="button"], #mount [role="tab"], #mount svg, #bottom-dock button, #bottom-dock a, #studio-top-bar button, .bt-bar-hero-topbar button, main section, main article, .bt-card, .bt-step-card, svg.bt-chart';
     for (const el of document.querySelectorAll(sels)) {
       if (el.id === 'bt-svg-defs' || el.closest('#bt-svg-defs')) continue;
       if (!isVis(el)) continue;
@@ -562,14 +743,18 @@ export async function assertV8ShellPresent(page) {
     const dock = document.getElementById('bottom-dock') || document.querySelector('nav[aria-label*="Primary"]');
     const dockBtns = dock ? Array.from(dock.querySelectorAll('button, a')).filter((el) => getComputedStyle(el).display !== 'none') : [];
     const tabLabels = dockBtns.map((el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim());
-    const topChrome = document.getElementById('top-chrome');
+    const studioBar = document.getElementById('studio-top-bar');
+    const barHeroTop = document.querySelector('.bt-bar-hero-topbar');
     const hasOldLens = Boolean(document.getElementById('top-lens-seg'));
     const hasOldAside = Boolean(document.getElementById('studio-aside'));
     const hasOldCtaShelf = Boolean(document.getElementById('cta-shelf'));
     const hasOldDetailPane = Boolean(document.getElementById('detail-pane'));
-    const topText = topChrome ? (topChrome.innerText || '').replace(/\s+/g, ' ').trim() : '';
-    const diffBadge = Array.from(document.querySelectorAll('#top-chrome button, #top-chrome [role="button"], #top-chrome span'))
-      .find((el) => /^(beginner|moderate|expert)$/i.test((el.innerText || '').trim()));
+    const topText = ((studioBar || barHeroTop)?.innerText || '').replace(/\s+/g, ' ').trim();
+    const activeLensBtn = document.querySelector('#studio-top-bar [data-mlens][aria-pressed="true"]');
+    const lvl = window.BTScienceLens && typeof window.BTScienceLens.level === 'function' ? window.BTScienceLens.level() : '';
+    const diffBadge = activeLensBtn
+      ? activeLensBtn.innerText.trim()
+      : (lvl === 'starter' || lvl === 'simple' || lvl === 'beginner' ? 'Beginner' : (lvl === 'scientist' || lvl === 'lab' || lvl === 'expert' ? 'Expert' : 'Moderate'));
     return {
       tabCount: dockBtns.length,
       tabLabels,
@@ -578,31 +763,43 @@ export async function assertV8ShellPresent(page) {
       hasOldCtaShelf,
       hasOldDetailPane,
       topText,
-      diffBadge: diffBadge ? diffBadge.innerText.trim() : null
+      diffBadge
     };
   });
 
-  assert.equal(snap.hasOldLens, false, 'v8.0 top bar must NOT contain #top-lens-seg (Start|Comfy|Sci)');
-  assert.equal(snap.hasOldAside, false, 'v8.0 shell must NOT contain #studio-aside clutter');
-  assert.equal(snap.hasOldCtaShelf, false, 'v8.0 shell must NOT contain #cta-shelf');
-  assert.equal(snap.hasOldDetailPane, false, 'v8.0 shell must NOT contain #detail-pane');
-  assert.equal(snap.tabCount, 5, `Expected 5 bottom tabs (Brew | My Coffees | Shop | Tools | Menu), got ${snap.tabCount}: ${JSON.stringify(snap.tabLabels)}`);
-  for (const t of V8_TABS_5) {
+  assert.equal(snap.hasOldLens, false, 'v8.1 top bar must NOT contain #top-lens-seg (Start|Comfy|Sci)');
+  assert.equal(snap.hasOldAside, false, 'v8.1 shell must NOT contain #studio-aside clutter');
+  assert.equal(snap.hasOldCtaShelf, false, 'v8.1 shell must NOT contain #cta-shelf');
+  assert.equal(snap.hasOldDetailPane, false, 'v8.1 shell must NOT contain #detail-pane');
+  assert.equal(snap.tabCount, 6, `Expected 6 bottom stations (Bar | Beans | Gear | Pour | Timer | Taste), got ${snap.tabCount}: ${JSON.stringify(snap.tabLabels)}`);
+  for (const t of STATIONS_6) {
     const matched = snap.tabLabels.some((lbl) => t.labels.some((exp) => lbl.toLowerCase().includes(exp.toLowerCase())));
-    assert.ok(matched, `Missing v8.0 bottom tab "${t.labels.join(' / ')}" in ${JSON.stringify(snap.tabLabels)}`);
+    assert.ok(matched, `Missing v8.1 bottom station "${t.labels.join(' / ')}" in ${JSON.stringify(snap.tabLabels)}`);
   }
-  assert.ok(snap.diffBadge, `Top bar missing compact Difficulty badge (Beginner|Moderate|Expert); topText="${snap.topText}"`);
+  assert.ok(snap.diffBadge, `Top bar / lens missing Difficulty/Lens indicator; topText="${snap.topText}"`);
   return snap;
 }
 
 export async function navigateV8Tab(page, tabKey) {
   await assertV8ShellPresent(page);
-  const tabSpec = V8_TABS_5.find((t) => t.key === tabKey);
+  const k = String(tabKey || '').toLowerCase();
+  const dockKey = k === 'brew' ? 'beans' : k;
+  const stationSpec = STATIONS_6.find((t) => t.key === dockKey);
+  if (stationSpec) {
+    await clickByText(page, new RegExp(stationSpec.labels.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i'), {
+      rootSelector: '#bottom-dock, nav[aria-label*="Primary"]',
+      tagSelector: 'button, a, [role="tab"]'
+    });
+    await sleep(150);
+    return;
+  }
+  const tabSpec = V8_TABS_5.find((t) => t.key === k);
   assert.ok(tabSpec, `Unknown tabKey: ${tabKey}`);
-  await clickByText(page, new RegExp(tabSpec.labels.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i'), {
-    rootSelector: '#bottom-dock, #side-nav, nav[aria-label*="Primary"]',
-    tagSelector: 'button, a, [role="tab"]'
-  });
+  await evalFn(page, (tk) => {
+    if (window.BTShell && typeof window.BTShell.switchTab === 'function') {
+      window.BTShell.switchTab(tk);
+    }
+  }, k);
   await sleep(150);
 }
 
@@ -725,7 +922,7 @@ export async function setCuppingOption(page, optionLabel) {
 
 export async function setTheme(page, modeLabel) {
   await navigateV8Tab(page, 'menu');
-  await clickByText(page, modeLabel instanceof RegExp ? modeLabel : new RegExp(modeLabel, 'i'), { rootSelector: '#mount, #top-chrome' });
+  await clickByText(page, modeLabel instanceof RegExp ? modeLabel : new RegExp(modeLabel, 'i'), { rootSelector: '#mount, #studio-top-bar, .bt-bar-hero-topbar' });
   await sleep(150);
 }
 

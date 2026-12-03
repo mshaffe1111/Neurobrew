@@ -291,7 +291,7 @@
   line-height: 1.2;
   cursor: pointer;
   box-sizing: border-box;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
 .bt-lab-chip:active,
@@ -736,7 +736,7 @@
 .bt-bc-isolabel {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
-  fill: var(--ink-muted, #6E5849);
+  fill: var(--ink-secondary, #5A4230);
 }
 
 .bt-bc-zone-sca {
@@ -977,7 +977,7 @@
 }
 
 .bt-vs-liquid {
-  fill: rgba(146, 72, 24, 0.78);
+  fill: rgba(122, 58, 16, 0.94);
 }
 
 .bt-vs-meniscus-pill {
@@ -1008,6 +1008,7 @@
 .bt-vs-ret-sponge { fill: rgba(120, 82, 54, 0.35); stroke: var(--line-strong, #8A725F); }
 .bt-vs-bev-col { fill: rgba(180, 76, 16, 0.25); stroke: var(--accent, #9A4212); }
 .bt-vs-col-txt { font-size: 12px; font-weight: 700; fill: var(--ink, #1C130E); }
+.bt-vs-col-txt.bt-vs-mug-txt { fill: #FFFDF9 !important; }
 
 .bt-milk-verdict {
   padding: 10px 12px;
@@ -4441,77 +4442,82 @@ button.bt-trait-row:hover {
   white-space: nowrap;
 }
 
-/* Side-by-Side 2-Round 8-Trait CVA Cupping Comparison Table */
-.bt-cupping-compare-wrap {
-  width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 13px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-sizing: border-box;
+/* Side-by-Side 2-Round 8-Trait CVA & Multi-Cup Comparison Plaques (Zero HTML tables) */
+.bt-cupping-compare-plaque .bt-data-plaque-row,
+.bt-compare-plaque .bt-data-plaque-row {
+  min-width: 0;
 }
 
-.bt-cupping-compare-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.78rem;
-  line-height: 1.3;
-  color: var(--ink);
-  table-layout: auto;
-}
-
-.bt-cupping-compare-table th,
-.bt-cupping-compare-table td {
-  padding: 7px 9px;
-  border-bottom: 1px solid var(--line-soft, var(--line));
-  text-align: left;
-  vertical-align: middle;
-}
-
-.bt-cupping-compare-table th {
-  background: var(--bg-subtle);
-  color: var(--ink-secondary);
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.bt-cupping-compare-table td:not(:first-child),
-.bt-cupping-compare-table th:not(:first-child) {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.bt-cupping-compare-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-.bt-cupping-compare-table tr.is-total td,
-.bt-cupping-compare-table tfoot td {
-  background: var(--well);
-  font-weight: 800;
-  border-top: 1.5px solid var(--line);
-  border-bottom: none;
-}
-
-.bt-cupping-compare-table .is-pos {
-  color: var(--good);
+.bt-cupping-compare-plaque .is-pos {
+  color: var(--good, #1B6341);
   font-weight: 800;
 }
 
-.bt-cupping-compare-table .is-neg {
-  color: var(--bad);
+.bt-cupping-compare-plaque .is-neg {
+  color: var(--bad, #A1231F);
   font-weight: 800;
 }
 
-.bt-cupping-compare-table .is-tie {
-  color: var(--ink-muted);
+.bt-cupping-compare-plaque .is-tie {
+  color: var(--kraft-ink-muted, #6E5849);
   font-weight: 700;
+}
+
+.bt-compare-plaque {
+  width: 100%;
+  min-width: 0;
+}
+
+.bt-compare-plaque:not(.is-2col) {
+  min-width: max-content;
+}
+
+.bt-compare-plaque.is-2col {
+  min-width: 0;
+  width: 100%;
+}
+
+.bt-compare-plaque.is-2col .bt-data-plaque-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bt-compare-plaque.is-2col .bt-tc-pill {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.bt-compare-plaque.is-2col .bt-tc-badge {
+  max-width: 100%;
+  padding: 3px 7px;
+}
+
+.bt-compare-plaque .bt-compare-plaque-row {
+  display: grid;
+  align-items: stretch;
+  gap: 0;
+}
+
+.bt-compare-plaque .bt-data-plaque-cell {
+  padding: 7px 9px;
+  border-bottom: 1px dashed rgba(90, 62, 38, 0.24);
+  overflow-wrap: anywhere;
+}
+
+.bt-compare-plaque .bt-compare-plaque-row.is-diff .bt-data-plaque-cell {
+  background: rgba(200, 75, 49, 0.06);
+}
+
+.bt-compare-plaque .bt-data-plaque-cell.bt-compare-winner-col {
+  background: rgba(212, 168, 83, 0.16);
+  border-left: 1.5px solid #B87A1E;
+  border-right: 1.5px solid #B87A1E;
+}
+
+.bt-compare-plaque .bt-data-plaque-cell.is-diff-cell {
+  font-weight: 800;
+  color: #8E2B15;
+  background: rgba(200, 75, 49, 0.13);
 }
 
 @media (max-width: 480px) {
@@ -4520,13 +4526,10 @@ button.bt-trait-row:hover {
     gap: 8px;
   }
 
-  .bt-cupping-compare-table {
-    font-size: 0.75rem;
-  }
-
-  .bt-cupping-compare-table th,
-  .bt-cupping-compare-table td {
+  .bt-cupping-compare-plaque .bt-data-plaque-cell,
+  .bt-compare-plaque .bt-data-plaque-cell {
     padding: 5px 6px;
+    font-size: 0.75rem;
   }
 }
 
@@ -5153,6 +5156,1270 @@ button.bt-trait-row:hover {
 
 .bt-flavor-label {
   font-size: 0.84rem;
+}
+
+/* ============================================================================
+ * M3 GOUACHE PLAQUE OVERHAUL, STATION 6 (#mob-cafe), & EVENING/390px HARDENING
+ * ============================================================================ */
+
+/* ---- Station 6: Out at a Café & -18°C Cellar (#mob-cafe) ---- */
+.bt-mob-cafe-station {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.bt-cafe-tray-wall {
+  background: var(--wall-bot, #D7E0CF);
+  padding: 4px 10px 0;
+}
+
+.bt-cafe-tray-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  align-items: end;
+  padding: 2px 2px 0;
+}
+
+.bt-cafe-tray-btn {
+  min-width: 0;
+  padding: 2px 1px;
+  gap: 2px;
+}
+
+.bt-cafe-tray-btn img {
+  max-width: 100%;
+  height: auto;
+}
+
+.bt-cafe-tray-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kraft-ink, #2B1B10);
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+:root[data-lamp="evening"] .bt-cafe-tray-lbl,
+html[data-lamp="evening"] .bt-cafe-tray-lbl {
+  color: #FAF2E4;
+}
+
+.bt-cafe-oak-ledge {
+  height: 14px;
+  width: 100%;
+}
+
+#all-drinks-drawer {
+  padding: 8px 12px 0;
+}
+
+#all-drinks-drawer[hidden] {
+  display: none !important;
+}
+
+.bt-cafe-drawer-card {
+  padding: 9px 10px;
+}
+
+.bt-cafe-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.bt-cafe-extra-btn {
+  min-height: 44px;
+  font-size: 12px;
+  padding: 6px 5px;
+  line-height: 1.2;
+}
+
+.bt-cafe-tabs-wrap {
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bt-cafe-tabs-row {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+.bt-cafe-main-card {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+  padding: 11px;
+}
+
+.bt-cafe-stitched-body {
+  padding: 10px;
+}
+
+.bt-cafe-order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.bt-cafe-drink-title {
+  font-size: 19px;
+  line-height: 1.2;
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.bt-cafe-drink-nutri {
+  font-size: 12px;
+  font-weight: 700;
+  color: #16563D;
+}
+
+.bt-cafe-callout-deck {
+  padding: 10px 11px;
+  margin-bottom: 9px;
+}
+
+.bt-cafe-callout-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #F6DF9E;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.bt-cafe-order-script {
+  font-size: 16.5px;
+  color: #FFF9EE;
+  line-height: 1.28;
+}
+
+.bt-cafe-sub-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kraft-ink-sec, #5A4230);
+  margin-bottom: 4px;
+}
+
+.bt-cafe-milk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.bt-cafe-milk-grid .ink-stamp {
+  min-height: 44px;
+}
+
+.bt-cafe-why-txt {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--kraft-ink-sec, #5A4230);
+  margin-bottom: 10px;
+}
+
+.bt-cafe-clone-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+}
+
+.bt-cafe-passport-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bt-cafe-input-lbl {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--kraft-ink-sec, #4F3928);
+}
+
+.bt-cafe-stamp-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  margin-bottom: 9px;
+}
+
+.bt-cafe-passport-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+
+.passport-row {
+  background: rgba(255, 252, 244, 0.68);
+  border: 1px solid rgba(78, 50, 26, 0.28);
+  border-radius: 10px;
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.passport-row-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.passport-row-badge {
+  flex: none;
+  color: #0E422D;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bt-cafe-savings-box {
+  background: #E2ECE0;
+  border: 1.5px solid #1B4D38;
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.bt-cafe-savings-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0E422D;
+  margin-bottom: 4px;
+}
+
+.bt-cafe-full-log-toggle,
+.bt-cafe-shelf-link-btn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  text-align: center;
+}
+
+.bt-cafe-full-logger-host {
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.bt-cafe-vault-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.bt-cafe-vault-lbl {
+  color: #0E422D;
+}
+
+.bt-cafe-vials-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bt-cafe-vial-btn {
+  padding: 8px 4px;
+  text-align: center;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.bt-cafe-vial-name {
+  font-size: 11px;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+
+.bt-cafe-vial-dose {
+  font-size: 10.5px;
+  color: #0E422D;
+}
+
+.bt-mob-cafe-station .diecut-tab {
+  background: #DFD1B7;
+  color: var(--kraft-ink, #24160C);
+  border-color: rgba(78, 50, 26, 0.42);
+}
+
+:root[data-lamp="evening"] .bt-mob-cafe-station .diecut-tab,
+html[data-lamp="evening"] .bt-mob-cafe-station .diecut-tab {
+  background: #D5C5A6;
+  color: #24160C;
+}
+
+.bt-mob-cafe-station .diecut-tab[aria-selected="true"] {
+  background: var(--kraft-bg, #F3EAD9);
+  color: var(--kraft-ink, #24160C);
+}
+
+.bt-mob-cafe-station .ink-stamp[aria-pressed="true"],
+.bt-mob-cafe-station .ink-stamp[aria-selected="true"] {
+  background: #DCE9DD;
+  border-color: #145339;
+  color: #0E422D;
+}
+
+.bt-cafe-myths-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.bt-cafe-myth-btn {
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 44px;
+  line-height: 1.32;
+}
+
+/* ---- Gouache Plaque Restyle for ALL M3 Cards & Cellar/Lab/Palate/Academy Surfaces ---- */
+.bt-page-hero,
+.bt-studio-card,
+.bt-ble-slot-card,
+.bt-tool-hub-card,
+.bt-tool-detail-topbar,
+.bt-lab-hw-bar,
+.bt-tc-card,
+.bt-card-sculpted,
+.bt-shop-saved-banner,
+.bt-cellar-bag-card,
+.bt-cupping-history-card,
+.bt-origin-passport-card,
+.bt-folk-swipe-card,
+.bt-folk-reveal-box,
+.bt-vault-dropzone,
+.bt-tc-guide-strip,
+.bt-saved-palate-banner,
+.bt-gym-coach-banner,
+.bt-ble-zero-key-banner,
+.bt-tc-section-plaque,
+.bt-tools-cat-plaque,
+.bt-hero-stage.bt-coffees-hero,
+.bt-hero-stage.bt-palate-hero,
+.bt-hero-stage.bt-vault-standalone-head {
+  background: linear-gradient(180deg, var(--kraft-bg, #F3EAD9) 0%, var(--kraft-deep, #E6D8C0) 100%) !important;
+  border: 1.5px solid rgba(78, 50, 26, 0.42) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 8px 20px rgba(22, 14, 6, 0.20), inset 0 1px 0 rgba(255, 252, 244, 0.72) !important;
+  color: var(--kraft-ink, #2B1B10) !important;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-primary: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+  --ink-muted: #543C2B;
+  --muted: #543C2B;
+  --accent: #80320A;
+  --accent-soft: rgba(154, 66, 18, 0.13);
+  --accent-border: rgba(154, 66, 18, 0.36);
+  --primary: #1B4D38;
+  --primary-soft: rgba(27, 77, 56, 0.13);
+  --good: #16563D;
+  --good-bg: rgba(22, 86, 61, 0.13);
+  --good-border: rgba(22, 86, 61, 0.34);
+  --science: #16556E;
+  --science-bg: rgba(22, 85, 110, 0.12);
+  --science-border: rgba(22, 85, 110, 0.34);
+  --warn: #7A4704;
+  --warn-bg: #F9ECCE;
+  --bad: #8E1F1B;
+  --bad-bg: rgba(161, 35, 31, 0.13);
+  --surface: #F3EAD9;
+  --surface-2: #E6D8C0;
+  --bg-subtle: #E6D8C0;
+  --well: #DFD1B7;
+  --line: rgba(78, 50, 26, 0.32);
+  --line-strong: rgba(78, 50, 26, 0.46);
+}
+
+.bt-tc-section-plaque {
+  padding: 10px 13px !important;
+  border-radius: 16px !important;
+}
+
+.bt-tools-cat-plaque {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 7px 14px !important;
+  border-radius: 14px !important;
+}
+
+.bt-tools-cat-plaque .bt-tools-cat-title {
+  margin: 0 !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+.bt-ble-zero-key-banner {
+  padding: 13px 14px !important;
+}
+
+.bt-ble-zero-key-banner .bt-lab-btn:not(.is-accent):not(.is-primary) {
+  background: linear-gradient(180deg, #F6DF9E 0%, #D4A853 52%, #AA7C2C 100%) !important;
+  color: #26170A !important;
+  border: 1.5px solid #5C3D14 !important;
+  font-weight: 700 !important;
+  text-decoration: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 235, 0.7), 0 2px 4px rgba(20, 12, 4, 0.22) !important;
+}
+
+.bt-hero-stage.bt-coffees-hero h1,
+.bt-hero-stage.bt-coffees-hero h2,
+.bt-hero-stage.bt-coffees-hero h3,
+.bt-hero-stage.bt-coffees-hero p,
+.bt-hero-stage.bt-coffees-hero .bt-tc-title,
+.bt-hero-stage.bt-coffees-hero .bt-lab-sub,
+.bt-hero-stage.bt-palate-hero h1,
+.bt-hero-stage.bt-palate-hero h2,
+.bt-hero-stage.bt-palate-hero h3,
+.bt-hero-stage.bt-palate-hero p,
+.bt-hero-stage.bt-palate-hero .bt-lab-sub,
+.bt-hero-stage.bt-palate-hero .bt-palate-hero-title,
+.bt-hero-stage.bt-vault-standalone-head h1,
+.bt-hero-stage.bt-vault-standalone-head h2,
+.bt-hero-stage.bt-vault-standalone-head h3,
+.bt-hero-stage.bt-vault-standalone-head p,
+.bt-hero-stage.bt-vault-standalone-head .bt-lab-sub {
+  color: var(--kraft-ink, #24160C) !important;
+  text-shadow: none !important;
+}
+
+.bt-hero-stage.bt-coffees-hero .bt-kicker,
+.bt-hero-stage.bt-coffees-hero .bt-hero-kicker,
+.bt-hero-stage.bt-palate-hero .bt-kicker,
+.bt-hero-stage.bt-palate-hero .bt-hero-kicker,
+.bt-hero-stage.bt-vault-standalone-head .bt-kicker,
+.bt-hero-stage.bt-vault-standalone-head .bt-hero-kicker {
+  color: var(--terracotta-deep, #8E2511) !important;
+}
+
+.bt-hero-stage.bt-coffees-hero .bt-espresso-plaque {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4B2C14 0%, #361F0D 100%) !important;
+  border: 1.5px solid #C89B54 !important;
+  color: #FAF2E4 !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bt-hero-stage.bt-palate-hero .bt-lab-btn:not(.is-primary),
+.bt-hero-stage.bt-palate-hero .bt-field-help-btn,
+.bt-hero-stage.bt-vault-standalone-head .bt-lab-btn:not(.is-primary),
+.bt-hero-stage.bt-vault-standalone-head .bt-field-help-btn,
+.bt-hero-stage.bt-coffees-hero .bt-lab-btn:not(.is-primary),
+.bt-hero-stage.bt-coffees-hero .bt-field-help-btn {
+  background: rgba(255, 250, 240, 0.78) !important;
+  border-color: rgba(90, 62, 38, 0.44) !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout {
+  background: linear-gradient(180deg, #4B2C14 0%, #361F0D 100%) !important;
+  border: 1.5px solid #C89B54 !important;
+  border-left: 4px solid #F3A258 !important;
+  border-radius: 16px !important;
+  color: #FFF8EE !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.42), 0 5px 12px rgba(18, 10, 4, 0.24) !important;
+}
+
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout .bt-overview-title,
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout strong {
+  color: #FFF8EE !important;
+}
+
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout .bt-overview-sub,
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout span {
+  color: #EADBC8 !important;
+}
+
+.bt-hero-stage .bt-overview-plaque.bt-witty-callout .bt-tactile-btn:not([class*="--"]) {
+  background: rgba(255, 248, 238, 0.16) !important;
+  border-color: rgba(243, 162, 88, 0.48) !important;
+  color: #FFF8EE !important;
+}
+
+.bt-studio-readout-banner {
+  background: #EFE4CE !important;
+  border: 1.5px dashed rgba(90, 62, 38, 0.36) !important;
+  border-left: 4px solid var(--terracotta-deep, #942F1B) !important;
+  border-radius: 14px !important;
+  color: var(--kraft-ink, #24160C) !important;
+  box-shadow: inset 0 1px 3px rgba(42, 26, 12, 0.09) !important;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+  --ink-muted: #543C2B;
+  --accent: #80320A;
+}
+
+.bt-lab-subcard,
+.bt-studio-subcard,
+.bt-tc-well,
+.bt-lab-kpi,
+.bt-lab-details,
+.bt-stepper-pair,
+.bt-pk-sched-item,
+.bt-wt-bottle-card,
+.bt-water-impact-meter,
+.bt-lesson-quiz-box,
+.bt-gym-mini-kpi,
+.bt-salami-glass,
+.bt-glossary-item,
+.bt-drill-cup-card,
+.bt-pref-summary-tile,
+.bt-pref-target-group,
+.bt-pref-target-card,
+.bt-bean-scorecard-row,
+.bt-rating-dist-row,
+.bt-cva-pill,
+.bt-sca-attr-pill,
+.bt-aroma-vial-btn,
+.bt-triangle-cup-btn,
+.bt-silo-card,
+.bt-milk-verdict,
+.bt-how-step,
+.bt-r2-guide-card,
+.bt-cupping-trait-row,
+.bt-cupping-step-card,
+.bt-passport-tile,
+.bt-journey-tile,
+.bt-salami-pct,
+.bt-tc-guide-step,
+.bt-tc-seg-bar,
+.bt-drill-drawer,
+.bt-drill-panel,
+.bt-ble-machine-subbox,
+.bt-pk-daily-schedule-pill,
+.bt-r2-readiness-bar,
+.bt-sca-quick-wrap,
+.bt-chart-pin-legend,
+.bt-wave-legend-bar,
+.bt-flavor-forecast-badge,
+.bt-pk-safesip-hero,
+.bt-caf-budget-pill,
+.bt-caf-schedule-strip,
+.bt-buyer-card,
+.bt-chrono-gym-deck {
+  background: var(--kraft-deep, #E6D8C0) !important;
+  background-image: none !important;
+  border: 1.5px dashed var(--kraft-stitch, rgba(94, 62, 34, 0.32)) !important;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 3px rgba(42, 26, 12, 0.09) !important;
+  color: var(--kraft-ink, #24160C) !important;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-primary: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+  --ink-muted: #543C2B;
+  --muted: #543C2B;
+  --accent: #80320A;
+  --accent-soft: rgba(154, 66, 18, 0.13);
+  --accent-border: rgba(154, 66, 18, 0.36);
+  --primary: #1B4D38;
+  --primary-soft: rgba(27, 77, 56, 0.13);
+  --good: #16563D;
+  --good-bg: rgba(22, 86, 61, 0.13);
+  --science: #16556E;
+  --science-bg: rgba(22, 85, 110, 0.12);
+  --warn: #7A4704;
+  --warn-bg: #F9ECCE;
+  --bad: #8E1F1B;
+  --bad-bg: rgba(161, 35, 31, 0.13);
+  --surface: #F3EAD9;
+  --surface-2: #E6D8C0;
+  --bg-subtle: #E6D8C0;
+  --well: #DFD1B7;
+  --line: rgba(78, 50, 26, 0.32);
+  --line-strong: rgba(78, 50, 26, 0.46);
+  --card: #F3EAD9;
+  --track: rgba(78, 50, 26, 0.16);
+  --edge: rgba(78, 50, 26, 0.38);
+}
+
+.bt-chrono-gym-deck .bt-chrono,
+html[data-theme="dark"] .bt-chrono-gym-deck .bt-chrono,
+[data-theme="dark"] .bt-chrono-gym-deck .bt-chrono {
+  background: var(--kraft-bg, #F3EAD9) !important;
+  border-color: rgba(78, 50, 26, 0.32) !important;
+  color: var(--kraft-ink, #24160C) !important;
+  --card: #F3EAD9;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+}
+
+.bt-chrono-gym-deck .bt-chrono-legend,
+html[data-theme="dark"] .bt-chrono-gym-deck .bt-chrono-legend,
+[data-theme="dark"] .bt-chrono-gym-deck .bt-chrono-legend {
+  color: var(--kraft-ink-sec, #4F3928) !important;
+}
+
+/* Tactile Buttons, Pills & Stamps on Kraft Surfaces */
+.bt-studio-nav-pill,
+[data-theme="dark"] .bt-studio-nav-pill:not(.is-active),
+html[data-theme="dark"] .bt-studio-nav-pill:not(.is-active),
+.bt-lab-chip,
+.bt-lab-btn,
+.bt-vernier-pill,
+.bt-rating-tier-btn,
+.bt-drill-close-btn,
+.bt-drill-action-pill,
+.bt-pref-target-chip,
+.bt-back-escape-btn,
+.bt-radar-scope-clear,
+.bt-tc-back-pill,
+.bt-tc-pill,
+.bt-tc-pill.is-soft,
+[data-theme="dark"] .bt-tc-pill.is-soft,
+html[data-theme="dark"] .bt-tc-pill.is-soft,
+#bt-tab-cellar-journal .bt-field-help-btn,
+#bt-tab-shop .bt-field-help-btn,
+.bt-tab-page .bt-field-help-btn,
+.bt-shop-drink-tile,
+.bt-shop-star-btn,
+.bt-hw-sim-pill,
+.bt-tc-seg-btn,
+.bt-unit-seg-btn {
+  background: #FAF2E4 !important;
+  border: 1.5px solid rgba(78, 50, 26, 0.42) !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+.bt-studio-nav-pill.is-active,
+.bt-lab-chip.is-active,
+.bt-lab-btn.is-primary,
+.bt-rating-tier-btn.is-active,
+.bt-drill-action-pill.is-primary,
+.bt-pref-target-chip.is-active,
+.bt-tc-pill.is-active,
+.bt-tc-pill[aria-pressed="true"],
+.bt-tc-seg-btn.is-active,
+.bt-tc-seg-btn[aria-selected="true"],
+.bt-unit-seg-btn.is-active,
+.bt-unit-seg-btn[aria-pressed="true"],
+.bt-unit-seg-btn[aria-selected="true"],
+.bt-shop-drink-tile.is-active,
+.bt-shop-star-btn.is-active,
+.bt-hw-connect-btn {
+  background: #1B4D38 !important;
+  border-color: #143A2A !important;
+  color: #FFFDF9 !important;
+}
+
+.bt-lab-btn.is-accent,
+.bt-tc-pill.is-copper,
+.bt-tc-pill.is-copper[aria-pressed="true"],
+.bt-tc-pill.is-copper.is-active,
+.bt-tc-btn.is-primary,
+.bt-tactile-btn--copper,
+.bt-mob-cafe-station .copper-paddle {
+  background: linear-gradient(180deg, #BA3F25 0%, #A4341D 55%, #842613 100%) !important;
+  border-color: #4A170C !important;
+  color: #FFFDF9 !important;
+}
+
+.bt-tc-pill.is-copper *,
+.bt-last-cup-btn .bt-last-cup-name,
+.bt-last-cup-btn .bt-last-cup-meta {
+  color: #FFFDF9 !important;
+}
+
+.bt-shop-card {
+  --copper: #80320A;
+}
+
+.bt-shop-card .bt-hero-kicker {
+  color: #80320A !important;
+}
+
+.bt-tc-stage .bt-tactile-btn--jade,
+.bt-tab-page .bt-tactile-btn--jade,
+.bt-mob-cafe-station .bt-tactile-btn--jade {
+  background: linear-gradient(180deg, #1B4D38 0%, #143A2A 100%) !important;
+  border-color: #0E291E !important;
+  color: #FFFDF9 !important;
+  box-shadow: inset 0 1px 0 rgba(214, 255, 238, 0.28), 0 4px 0 #0E291E, 0 8px 18px rgba(14, 41, 30, 0.28) !important;
+}
+
+.bt-tc-count-pill {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--kraft-bg, #F3EAD9) !important;
+  border: 1.5px solid rgba(78, 50, 26, 0.36) !important;
+  color: var(--kraft-ink, #24160C) !important;
+  font-weight: 700 !important;
+}
+
+.bt-tc-badge.is-gold {
+  background: #F4E4C4 !important;
+  border: 1px solid rgba(110, 60, 4, 0.38) !important;
+  color: #5E3002 !important;
+}
+
+.bt-tc-badge.is-sci {
+  background: #DFECF2 !important;
+  border: 1px solid rgba(14, 61, 82, 0.36) !important;
+  color: #0E3D52 !important;
+}
+
+.bt-cellar-bag-card .bt-tc-badge.is-warn,
+.bt-cellar-bag-card .bt-tc-badge.is-warn.bt-low-bag-pill,
+.bt-tc-badge.is-warn.bt-low-bag-pill {
+  background: #F9ECCE !important;
+  border: 1px solid rgba(122, 71, 4, 0.38) !important;
+  color: #7A4704 !important;
+}
+
+.bt-data-plaque-cell.is-colhead {
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+.bt-compare-diff-tag {
+  background: #F6DFD7 !important;
+  border: 1px solid rgba(128, 50, 10, 0.36) !important;
+  color: #6B2404 !important;
+  align-self: flex-start;
+  margin-left: 0 !important;
+  margin-top: 3px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* M3 Kraft Card Glow Pills (--copper / --jade / --citrus / --berry) */
+.bt-card-sculpted .bt-glow-pill--copper,
+.bt-tc-card .bt-glow-pill--copper,
+.bt-studio-card .bt-glow-pill--copper,
+.bt-lab-subcard .bt-glow-pill--copper,
+.bt-studio-subcard .bt-glow-pill--copper,
+:root[data-theme="light"] .bt-card-sculpted .bt-glow-pill--copper,
+:root[data-theme="light"] .bt-tc-card .bt-glow-pill--copper,
+:root[data-theme="light"] .bt-studio-card .bt-glow-pill--copper,
+:root[data-theme="light"] .bt-lab-subcard .bt-glow-pill--copper,
+:root[data-theme="light"] .bt-studio-subcard .bt-glow-pill--copper,
+html[data-theme="dark"] .bt-card-sculpted .bt-glow-pill--copper,
+html[data-theme="dark"] .bt-tc-card .bt-glow-pill--copper,
+html[data-theme="dark"] .bt-studio-card .bt-glow-pill--copper,
+html[data-theme="dark"] .bt-lab-subcard .bt-glow-pill--copper,
+html[data-theme="dark"] .bt-studio-subcard .bt-glow-pill--copper {
+  background: #F6DFD7 !important;
+  border-color: rgba(128, 50, 10, 0.42) !important;
+  color: #6B2404 !important;
+  box-shadow: none !important;
+}
+
+.bt-card-sculpted .bt-glow-pill--jade,
+.bt-tc-card .bt-glow-pill--jade,
+.bt-studio-card .bt-glow-pill--jade,
+.bt-lab-subcard .bt-glow-pill--jade,
+.bt-studio-subcard .bt-glow-pill--jade,
+:root[data-theme="light"] .bt-card-sculpted .bt-glow-pill--jade,
+:root[data-theme="light"] .bt-tc-card .bt-glow-pill--jade,
+:root[data-theme="light"] .bt-studio-card .bt-glow-pill--jade,
+:root[data-theme="light"] .bt-lab-subcard .bt-glow-pill--jade,
+:root[data-theme="light"] .bt-studio-subcard .bt-glow-pill--jade,
+html[data-theme="dark"] .bt-card-sculpted .bt-glow-pill--jade,
+html[data-theme="dark"] .bt-tc-card .bt-glow-pill--jade,
+html[data-theme="dark"] .bt-studio-card .bt-glow-pill--jade,
+html[data-theme="dark"] .bt-lab-subcard .bt-glow-pill--jade,
+html[data-theme="dark"] .bt-studio-subcard .bt-glow-pill--jade {
+  background: #DFECE2 !important;
+  border-color: rgba(14, 66, 45, 0.40) !important;
+  color: #0E422D !important;
+  box-shadow: none !important;
+}
+
+.bt-card-sculpted .bt-glow-pill--citrus,
+.bt-tc-card .bt-glow-pill--citrus,
+.bt-studio-card .bt-glow-pill--citrus,
+.bt-lab-subcard .bt-glow-pill--citrus,
+.bt-studio-subcard .bt-glow-pill--citrus,
+:root[data-theme="light"] .bt-card-sculpted .bt-glow-pill--citrus,
+:root[data-theme="light"] .bt-tc-card .bt-glow-pill--citrus,
+:root[data-theme="light"] .bt-studio-card .bt-glow-pill--citrus,
+:root[data-theme="light"] .bt-lab-subcard .bt-glow-pill--citrus,
+:root[data-theme="light"] .bt-studio-subcard .bt-glow-pill--citrus,
+html[data-theme="dark"] .bt-card-sculpted .bt-glow-pill--citrus,
+html[data-theme="dark"] .bt-tc-card .bt-glow-pill--citrus,
+html[data-theme="dark"] .bt-studio-card .bt-glow-pill--citrus,
+html[data-theme="dark"] .bt-lab-subcard .bt-glow-pill--citrus,
+html[data-theme="dark"] .bt-studio-subcard .bt-glow-pill--citrus {
+  background: #F4E4C4 !important;
+  border-color: rgba(94, 48, 2, 0.40) !important;
+  color: #5E3002 !important;
+  box-shadow: none !important;
+}
+
+.bt-card-sculpted .bt-glow-pill--berry,
+.bt-tc-card .bt-glow-pill--berry,
+.bt-studio-card .bt-glow-pill--berry,
+.bt-lab-subcard .bt-glow-pill--berry,
+.bt-studio-subcard .bt-glow-pill--berry,
+:root[data-theme="light"] .bt-card-sculpted .bt-glow-pill--berry,
+:root[data-theme="light"] .bt-tc-card .bt-glow-pill--berry,
+:root[data-theme="light"] .bt-studio-card .bt-glow-pill--berry,
+:root[data-theme="light"] .bt-lab-subcard .bt-glow-pill--berry,
+:root[data-theme="light"] .bt-studio-subcard .bt-glow-pill--berry,
+html[data-theme="dark"] .bt-card-sculpted .bt-glow-pill--berry,
+html[data-theme="dark"] .bt-tc-card .bt-glow-pill--berry,
+html[data-theme="dark"] .bt-studio-card .bt-glow-pill--berry,
+html[data-theme="dark"] .bt-lab-subcard .bt-glow-pill--berry,
+html[data-theme="dark"] .bt-studio-subcard .bt-glow-pill--berry {
+  background: #F8E2EA !important;
+  border-color: rgba(110, 24, 54, 0.40) !important;
+  color: #6E1836 !important;
+  box-shadow: none !important;
+}
+
+.bt-data-plaque-cell.is-winner,
+.bt-cupping-compare-plaque .bt-data-plaque-cell.is-winner {
+  background: #DFECE2 !important;
+  color: #0E422D !important;
+}
+
+.bt-cupping-compare-plaque .mono.is-pos,
+#bt-journal-cupping-compare .mono.is-pos {
+  color: #0E422D !important;
+}
+
+.bt-cupping-compare-plaque .mono.is-neg,
+#bt-journal-cupping-compare .mono.is-neg {
+  color: #7A1714 !important;
+}
+
+.bt-cupping-compare-plaque .is-tie,
+.bt-cupping-compare-plaque .mono.is-tie,
+#bt-journal-cupping-compare .mono.is-tie {
+  color: #543C2B !important;
+}
+
+/* Warm Recessed Kraft Inputs (Never White SaaS Boxes) */
+.bt-lab-text-in,
+.bt-lab-textarea,
+.bt-lab-num-in,
+.bt-tc-textarea,
+.bt-tc-spotlight,
+.bt-stepper-pair .bt-stepper-input {
+  background: #E2D3B8 !important;
+  border: 1.5px dashed rgba(90, 62, 38, 0.42) !important;
+  color: var(--kraft-ink, #24160C) !important;
+  box-shadow: inset 0 1px 3px rgba(42, 26, 12, 0.10) !important;
+}
+
+.bt-tc-spotlight input {
+  color: var(--kraft-ink, #24160C) !important;
+  background: transparent !important;
+}
+
+/* Shift Legacy Info Boxes to Warm Gouache Kraft / Stitched Botanical Washes */
+.bt-lab-what-box,
+.bt-lab-takeaway,
+.bt-lab-takeaway.is-info,
+.bt-lab-takeaway.is-sci,
+.bt-r2-reconcile-card,
+.bt-how-panel,
+.bt-chem-pill,
+.bt-lab-ref-band {
+  background: linear-gradient(180deg, var(--kraft-bg, #F3EAD9) 0%, var(--kraft-deep, #E6D8C0) 100%) !important;
+  border: 1.5px dashed rgba(94, 62, 34, 0.36) !important;
+  border-radius: 15px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 244, 0.65), 0 4px 12px rgba(22, 14, 6, 0.14) !important;
+  color: var(--kraft-ink, #24160C) !important;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-primary: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+  --ink-muted: #543C2B;
+  --accent: #80320A;
+  --science: #16556E;
+  --good: #16563D;
+  --warn: #7A4204;
+  --bad: #8E1F1B;
+}
+
+.bt-lab-what-box,
+.bt-lab-takeaway.is-info,
+.bt-lab-takeaway.is-sci,
+.bt-r2-reconcile-card {
+  border-left: 4px solid #16556E !important;
+}
+
+.bt-lab-takeaway.is-good {
+  background: linear-gradient(180deg, #E7EFE3 0%, #D7E5D1 100%) !important;
+  border-left: 4px solid #16563D !important;
+}
+
+.bt-lab-takeaway.is-warn {
+  background: linear-gradient(180deg, #F5E6C4 0%, #EAD5A6 100%) !important;
+  border-left: 4px solid #80320A !important;
+}
+
+.bt-lab-takeaway.is-alert,
+.bt-lab-takeaway.is-bad {
+  background: linear-gradient(180deg, #F5E1DC 0%, #EACBC4 100%) !important;
+  border-left: 4px solid #8E1F1B !important;
+}
+
+.bt-epistemic-pill.is-research {
+  background: linear-gradient(180deg, #ABBAA6 0%, #96A892 100%) !important;
+  border: 1.5px solid rgba(58, 42, 24, 0.36) !important;
+  color: #24160C !important;
+}
+
+.bt-epistemic-pill.is-verified,
+.bt-tc-badge.is-good {
+  background: #DFECE2 !important;
+  border: 1px solid rgba(20, 83, 57, 0.38) !important;
+  color: #0E422D !important;
+}
+
+.bt-epistemic-pill.is-craft {
+  background: #F4E4C4 !important;
+  border: 1px solid rgba(110, 60, 4, 0.38) !important;
+  color: #5E3002 !important;
+}
+
+.bt-epistemic-pill.is-myth {
+  background: #F7DFDA !important;
+  border: 1px solid rgba(122, 23, 20, 0.38) !important;
+  color: #7A1714 !important;
+}
+
+.bt-vault-status {
+  color: #0E422D !important;
+}
+
+.bt-lab-what-box .bt-lab-abbr,
+.bt-lab-abbr {
+  text-decoration: none !important;
+  border-bottom: none !important;
+  font-weight: 700;
+}
+
+.bt-ble-banner-main strong,
+.bt-ble-banner-main p {
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+/* Isolate Chart Stages & Recessed OLED Readouts so Evening Mode Stays Crisp */
+.bt-chart-stage {
+  background: #EFE6DA !important;
+  border: 1.5px solid rgba(78, 50, 26, 0.28) !important;
+  --ink: #2B1B10;
+  --ink-secondary: #5A4230;
+  --ink-muted: #7D634E;
+  --accent: #9A4212;
+  --good: #16563D;
+  --science: #16556E;
+  --warn: #7A4204;
+  --bad: #8E1F1B;
+  --surface: #EFE6DA;
+  color: #2B1B10;
+}
+
+:root:not([data-theme="light"]) .bt-chart-stage,
+html[data-theme="dark"] .bt-chart-stage {
+  background: #140D09 !important;
+  border-color: rgba(201, 134, 71, 0.28) !important;
+  --ink: #F6EDE3;
+  --ink-secondary: #EADBC8;
+  --ink-muted: #C7B29B;
+  --accent: #F2A365;
+  --good: #7CE0B0;
+  --science: #77C6E2;
+  --warn: #F7BE6D;
+  --bad: #FF8F8A;
+  --surface: #21150F;
+  --line-strong: rgba(201, 134, 71, 0.48);
+  color: #F6EDE3;
+}
+
+:root:not([data-theme="light"]) .bt-chart-stage .bt-pk-cup-token.is-selected .bt-pk-token-txt,
+html[data-theme="dark"] .bt-chart-stage .bt-pk-cup-token.is-selected .bt-pk-token-txt {
+  fill: #1A100A !important;
+}
+
+.bt-chart-stage .bt-chart-zone-lbl.is-good {
+  fill: #0E422D;
+}
+
+:root:not([data-theme="light"]) .bt-chart-stage .bt-chart-zone-lbl.is-good,
+html[data-theme="dark"] .bt-chart-stage .bt-chart-zone-lbl.is-good {
+  fill: var(--good, #7CE0B0);
+}
+
+.bt-ble-slot-readout {
+  background: #14110F !important;
+  color: #F6EFE6 !important;
+  border: 1px solid #352921 !important;
+}
+
+/* Override Dark-Theme Light-Text Rules Inside Light Kraft Cards in Evening Mode */
+:root:not([data-theme="light"]) .bt-studio-card,
+:root:not([data-theme="light"]) .bt-ble-slot-card,
+:root:not([data-theme="light"]) .bt-lab-subcard,
+:root:not([data-theme="light"]) .bt-studio-subcard,
+:root:not([data-theme="light"]) .bt-glossary-item,
+:root:not([data-theme="light"]) .bt-pref-summary-tile,
+:root:not([data-theme="light"]) .bt-water-impact-meter,
+:root:not([data-theme="light"]) .bt-origin-passport-card,
+:root:not([data-theme="light"]) .bt-drill-cup-card,
+:root:not([data-theme="light"]) .bt-cupping-history-card,
+:root:not([data-theme="light"]) .bt-saved-palate-banner,
+:root:not([data-theme="light"]) .bt-gym-coach-banner,
+:root:not([data-theme="light"]) .bt-tc-card,
+:root:not([data-theme="light"]) .bt-card-sculpted,
+:root:not([data-theme="light"]) .bt-shop-saved-banner {
+  color: var(--kraft-ink, #24160C) !important;
+  --ink: var(--kraft-ink, #24160C);
+  --ink-primary: var(--kraft-ink, #24160C);
+  --ink-secondary: var(--kraft-ink-sec, #4F3928);
+  --ink-muted: #543C2B;
+  --muted: #543C2B;
+  --accent: #80320A;
+  --primary: #1B4D38;
+  --good: #16563D;
+  --science: #16556E;
+}
+
+[data-theme="dark"] .bt-pref-tile-lbl,
+[data-theme="dark"] .bt-passport-lbl {
+  color: #543C2B !important;
+}
+
+[data-theme="dark"] .bt-pref-tile-val,
+[data-theme="dark"] .bt-saved-palate-title,
+[data-theme="dark"] .bt-saved-palate-meta,
+[data-theme="dark"] .bt-forecast-main,
+[data-theme="dark"] .bt-pk-safesip-clock {
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+[data-theme="dark"] .bt-pref-tile-sub,
+[data-theme="dark"] .bt-saved-palate-kicker {
+  color: #16563D !important;
+}
+
+[data-theme="dark"] .bt-saved-palate-tweak,
+[data-theme="dark"] .bt-prefs-hygiene-note,
+[data-theme="dark"] .bt-passport-terroir,
+[data-theme="dark"] .bt-passport-note,
+[data-theme="dark"] .bt-cupping-step-card p,
+[data-theme="dark"] .bt-sca-scale-hint,
+[data-theme="dark"] .bt-cva-attr-desc,
+[data-theme="dark"] .bt-gym-coach-copy p,
+[data-theme="dark"] .bt-wim-axis-lbls,
+[data-theme="dark"] .bt-wim-explain,
+[data-theme="dark"] .bt-pk-safesip-sub,
+[data-theme="dark"] .bt-chart-pin-legend,
+[data-theme="dark"] .bt-wave-legend-bar {
+  color: var(--kraft-ink-sec, #4F3928) !important;
+}
+
+[data-theme="dark"] .bt-prefs-hygiene-note {
+  background: rgba(27, 77, 56, 0.10) !important;
+  border-color: rgba(27, 77, 56, 0.34) !important;
+}
+
+[data-theme="dark"] .bt-saved-palate-dismiss {
+  background: rgba(36, 22, 12, 0.08) !important;
+  border-color: rgba(78, 50, 26, 0.35) !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+[data-theme="dark"] .bt-cupping-step-time,
+[data-theme="dark"] .bt-forecast-kicker,
+.bt-drill-cue {
+  color: #80320A !important;
+}
+
+.bt-lab-step-badge {
+  background: var(--kraft-bg, #F3EAD9) !important;
+  border: 1.5px solid rgba(78, 50, 26, 0.44) !important;
+  color: #24160C !important;
+  box-shadow: 0 2px 6px rgba(22, 14, 6, 0.16);
+}
+
+.bt-lab-step-badge.is-sci {
+  background: var(--kraft-bg, #F3EAD9) !important;
+  border: 1.5px solid rgba(22, 85, 110, 0.44) !important;
+  color: #16556E !important;
+}
+
+.bt-lab-step-badge.is-good {
+  background: #DFECE2 !important;
+  border: 1.5px solid rgba(14, 66, 45, 0.42) !important;
+  color: #0E422D !important;
+}
+
+html[data-theme="dark"] .bt-how-pill,
+[data-theme="dark"] .bt-back-escape-btn,
+[data-theme="dark"] .bt-lab-chip.bt-dontknow-pill {
+  background: rgba(255, 250, 240, 0.78) !important;
+  border-color: rgba(90, 62, 38, 0.44) !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+html[data-theme="dark"] .bt-how-pill:hover,
+html[data-theme="dark"] .bt-how-pill[aria-expanded="true"] {
+  background: #D5E2D2 !important;
+  border-color: #16556E !important;
+  color: #16556E !important;
+}
+
+html[data-theme="dark"] .bt-how-kicker {
+  color: #16556E !important;
+}
+
+[data-theme="dark"] .bt-lab-chip.bt-dontknow-pill.is-active {
+  background: #80320A !important;
+  border-color: #4A170C !important;
+  color: #FFFDF9 !important;
+}
+
+[data-theme="dark"] .bt-cupping-step-card.is-active-phase {
+  background: #D5E2D2 !important;
+  border-color: #1B4D38 !important;
+}
+
+.bt-wim-scale-pill,
+.bt-wim-scale-pill.is-good,
+[data-theme="dark"] .bt-wim-scale-pill,
+[data-theme="dark"] .bt-wim-scale-pill.is-good,
+html[data-theme="dark"] .bt-r2-temp-badge.is-ideal,
+.bt-r2-temp-badge.is-ideal {
+  background: #DFECE2 !important;
+  border: 1px solid rgba(14, 66, 45, 0.36) !important;
+  color: #0E422D !important;
+}
+
+.bt-wim-scale-pill.is-warn,
+[data-theme="dark"] .bt-wim-scale-pill.is-warn,
+html[data-theme="dark"] .bt-r2-temp-badge.is-warm,
+.bt-r2-temp-badge.is-warm {
+  background: #F4E4C4 !important;
+  border: 1px solid rgba(94, 48, 2, 0.38) !important;
+  color: #5E3002 !important;
+}
+
+.bt-wim-scale-pill.is-severe,
+.bt-wim-scale-pill.is-bad,
+[data-theme="dark"] .bt-wim-scale-pill.is-severe,
+[data-theme="dark"] .bt-wim-scale-pill.is-bad {
+  background: #F7DFDA !important;
+  border: 1px solid rgba(122, 23, 20, 0.38) !important;
+  color: #7A1714 !important;
+}
+
+.bt-wim-scale-pill.is-cool,
+[data-theme="dark"] .bt-wim-scale-pill.is-cool,
+.bt-r2-temp-badge.is-cool,
+html[data-theme="dark"] .bt-r2-temp-badge.is-cool {
+  background: #DFECF2 !important;
+  border: 1px solid rgba(14, 61, 82, 0.36) !important;
+  color: #0E3D52 !important;
+}
+
+.bt-tab-page .bt-drawer-trigger-badge,
+.bt-drawer-picker .bt-drawer-trigger-badge,
+[data-theme="dark"] .bt-tab-page .bt-drawer-trigger-badge,
+[data-theme="dark"] .bt-drawer-picker .bt-drawer-trigger-badge {
+  background: #DFECE2 !important;
+  border: 1px solid rgba(14, 66, 45, 0.36) !important;
+  color: #0E422D !important;
+}
+
+[data-theme="dark"] .bt-quiz-opt.is-correct,
+[data-theme="dark"] .bt-lab-chip.is-correct {
+  background: #1B4D38 !important;
+  border-color: #143A2A !important;
+  color: #FFFDF9 !important;
+}
+
+[data-theme="dark"] .bt-quiz-opt.is-wrong,
+[data-theme="dark"] .bt-lab-chip.is-wrong {
+  background: #8E1F1B !important;
+  border-color: #661411 !important;
+  color: #FFFDF9 !important;
+}
+
+:root:not([data-theme="light"]) .bt-lab-text-in {
+  background: #DFD1B7 !important;
+  color: var(--kraft-ink, #24160C) !important;
+}
+
+/* ---- 390px Horizontal Overflow Fixes ---- */
+.bt-drawer-picker.bt-map-origin-select {
+  max-width: 100%;
+  width: 100%;
+}
+
+.bt-cva-attr-row {
+  grid-template-columns: 88px minmax(0, 1fr) 56px;
+}
+
+@media (max-width: 520px) {
+  .bt-expect-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bt-trait-row {
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+  }
+  .bt-studio-pill-nav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 4px 2px 6px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .bt-studio-nav-pill {
+    flex: 0 1 auto;
+    white-space: normal;
+    text-align: center;
+  }
+  .bt-saved-palate-actions .bt-lab-btn,
+  .bt-epistemic-pill,
+  .bt-hw-connect-btn,
+  .bt-hw-sim-pill {
+    white-space: normal;
+    max-width: 100%;
+    text-align: center;
+  }
 }
 
 

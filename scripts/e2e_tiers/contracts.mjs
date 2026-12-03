@@ -160,8 +160,17 @@ export const FLAGSHIP_GRINDERS_7 = [
 export const GRINDERS_55 = [...GRINDERS_48, ...FLAGSHIP_GRINDERS_7];
 export const PREGROUND_3 = ['preground-grocery-drip', 'preground-grocery-espresso', 'preground-cafe'];
 
+export const STATIONS_6 = [
+  { key: 'bar', labels: ['Bar'] },
+  { key: 'beans', labels: ['Beans'] },
+  { key: 'gear', labels: ['Gear'] },
+  { key: 'recipe', labels: ['Pour', 'Recipe'] },
+  { key: 'timer', labels: ['Timer'] },
+  { key: 'review', labels: ['Taste', 'Review'] }
+];
+
 export const V8_TABS_5 = [
-  { key: 'brew', labels: ['Brew'] },
+  { key: 'brew', labels: ['Beans', 'Brew'] },
   { key: 'coffees', labels: ['My Coffees', 'Coffees'] },
   { key: 'shop', labels: ['Shop'] },
   { key: 'tools', labels: ['Tools'] },

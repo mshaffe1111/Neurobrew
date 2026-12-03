@@ -489,7 +489,7 @@
     center: 'Flavor',
     fams: [
       {
-        name: 'Fruity', short: 'Fruity', color: '#D94F4F',
+        name: 'Fruity', short: 'Fruity', color: '#9E2626',
         groups: [
           { name: 'Berry', words: ['Blueberry', 'Blackcurrant', 'Raspberry', 'Strawberry', 'Blackberry', 'Cranberry'] },
           { name: 'Stone Fruit', words: ['White Peach', 'Apricot', 'Cherry', 'Plum', 'Nectarine'] },
@@ -498,49 +498,49 @@
         ]
       },
       {
-        name: 'Floral', short: 'Floral', color: '#C85A8E',
+        name: 'Floral', short: 'Floral', color: '#882755',
         groups: [
           { name: 'Blossom', words: ['Jasmine', 'Rose', 'Orange Blossom', 'Hibiscus', 'Honeysuckle', 'Lavender'] },
           { name: 'Tea-Like', words: ['Earl Grey', 'Black Tea', 'Oolong', 'Green Tea', 'Chamomile'] }
         ]
       },
       {
-        name: 'Sweet', short: 'Sweet', color: '#D8832B',
+        name: 'Sweet', short: 'Sweet', color: '#82420B',
         groups: [
           { name: 'Caramelized', words: ['Caramel', 'Brown Sugar', 'Maple Syrup', 'Butterscotch', 'Toffee', 'Molasses', 'Panela'] },
           { name: 'Honey & Vanilla', words: ['Honey', 'Vanilla', 'Custard', 'Cream', 'Marshmallow'] }
         ]
       },
       {
-        name: 'Nutty & Cocoa', short: 'Cocoa/Nut', color: '#8A5029',
+        name: 'Nutty & Cocoa', short: 'Cocoa/Nut', color: '#6E3E1E',
         groups: [
           { name: 'Chocolate', words: ['Milk Chocolate', 'Dark Chocolate', 'Cacao Nib', 'Cocoa Powder', 'Fudge'] },
           { name: 'Nutty', words: ['Hazelnut', 'Toasted Almond', 'Praline', 'Walnut', 'Pecan', 'Peanut'] }
         ]
       },
       {
-        name: 'Spiced', short: 'Spiced', color: '#B5482A',
+        name: 'Spiced', short: 'Spiced', color: '#963418',
         groups: [
           { name: 'Warm Spice', words: ['Cinnamon', 'Cardamom', 'Clove', 'Nutmeg', 'Star Anise'] },
           { name: 'Peppery', words: ['Pink Pepper', 'Black Pepper', 'Ginger', 'Coriander'] }
         ]
       },
       {
-        name: 'Fermented', short: 'Winey/Funk', color: '#7D4282',
+        name: 'Fermented', short: 'Winey/Funk', color: '#69346E',
         groups: [
           { name: 'Winey', words: ['Red Wine', 'Sangria', 'Port', 'Rum Raisin'] },
           { name: 'Tropical Funk', words: ['Cider', 'Kombucha', 'Cacao Pulp'] }
         ]
       },
       {
-        name: 'Green & Earthy', short: 'Herbal', color: '#4A7C59',
+        name: 'Green & Earthy', short: 'Herbal', color: '#346142',
         groups: [
           { name: 'Herbal', words: ['Lemongrass', 'Mint', 'Sage', 'Green Pea'] },
           { name: 'Woody', words: ['Cedar', 'Forest Floor', 'Leather'] }
         ]
       },
       {
-        name: 'Roasted & Grain', short: 'Roasted', color: '#593A27',
+        name: 'Roasted & Grain', short: 'Roasted', color: '#4D3120',
         groups: [
           { name: 'Cereal & Malt', words: ['Malt', 'Graham Cracker', 'Toasted Bread', 'Biscuit'] },
           { name: 'Deep Roast', words: ['Fresh Roast', 'Smoky', 'Pipe Tobacco', 'Roasted Coffee'] }
@@ -2923,29 +2923,34 @@
       }, meta.name);
     });
 
-    const all52Select = domH('select', {
-      class: 'bt-lab-select bt-map-origin-select',
-      'aria-label': 'Jump to any of the 52 coffee-producing countries',
-      onchange: function () {
-        const val = all52Select.value;
-        if (!val) {
-          palateState.selectedOriginKey = '';
-          palateState.drillPath = [];
-          CK.haptic('tick');
-          rerenderPalateTab();
-          return;
-        }
-        const picked = atlas.find(function (o) { return o.key === val; });
-        selectOriginPin(picked, byOriginScore.get(val));
-      }
-    },
-      domH('option', { value: '', text: 'All ' + atlas.length + ' Countries A\u2013Z...' }),
-      atlas.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (o) {
-        const opt = domH('option', { value: o.key, text: o.name });
-        if (palateState.selectedOriginKey === o.key) opt.selected = true;
-        return opt;
-      })
-    );
+    const sortedAtlasOpts52 = atlas.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (o) {
+      const scObj = byOriginScore.get(o.key);
+      const badgeTxt = (scObj && scObj.avgStars > 0) ? (scObj.avgStars.toFixed(1) + '/5') : '';
+      return { value: o.key, label: o.name, badge: badgeTxt };
+    });
+    const tactileApiPal = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    const all52Select = (tactileApiPal && typeof tactileApiPal.renderDrawerPicker === 'function')
+      ? tactileApiPal.renderDrawerPicker({
+          className: 'bt-map-origin-select',
+          inline: true,
+          searchable: true,
+          value: palateState.selectedOriginKey || '',
+          ariaLabel: 'Jump to any of the 52 coffee-producing countries',
+          title: 'All ' + atlas.length + ' Coffee Origins',
+          options: [{ value: '', label: 'All ' + atlas.length + ' Countries A\u2013Z...' }].concat(sortedAtlasOpts52),
+          onChange: function (val) {
+            if (!val) {
+              palateState.selectedOriginKey = '';
+              palateState.drillPath = [];
+              CK.haptic('tick');
+              rerenderPalateTab();
+              return;
+            }
+            const picked = atlas.find(function (o) { return o.key === val; });
+            selectOriginPin(picked, byOriginScore.get(val));
+          }
+        })
+      : domH('div', { class: 'bt-map-origin-select' });
 
     const showResetZoomBtn = palateState.mapZoom !== 'world';
 
@@ -4024,25 +4029,28 @@
       scannerBodyHost.textContent = '';
       const matchOut = computeBagMatchScoreFor(sc, bayes, atlas);
 
-      /* Full 52-Origin Dropdown synced with chips & Map Passport handoff */
-      const originSelect52 = domH('select', {
-        id: 'bt-scanner-origin-select',
-        class: 'bt-lab-select bt-map-origin-select',
-        'aria-label': 'Choose any of the 52 coffee origins',
-        onchange: function () {
-          sc.origin = originSelect52.value || 'unknown';
-          CK.haptic('tick');
-          paintScannerBody();
-        }
-      },
-        domH('option', { value: 'unknown', text: 'Don\'t Know / Blend' }),
-        atlas.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (o) {
-          const opt = domH('option', { value: o.key, text: o.name });
-          if (sc.origin === o.key) opt.selected = true;
-          return opt;
-        })
-      );
-      if (sc.origin === 'unknown') originSelect52.value = 'unknown';
+      /* Full 52-Origin Picker synced with chips & Map Passport handoff */
+      const sortedScanOrigins = atlas.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (o) {
+        return { value: o.key, label: o.name };
+      });
+      const tactileApiScan = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+      const originSelect52 = (tactileApiScan && typeof tactileApiScan.renderDrawerPicker === 'function')
+        ? tactileApiScan.renderDrawerPicker({
+            id: 'bt-scanner-origin-select',
+            className: 'bt-map-origin-select',
+            inline: true,
+            searchable: true,
+            value: sc.origin || 'unknown',
+            ariaLabel: 'Choose any of the 52 coffee origins',
+            title: 'Select Bag Origin',
+            options: [{ value: 'unknown', label: 'Don\'t Know / Blend' }].concat(sortedScanOrigins),
+            onChange: function (val) {
+              sc.origin = val || 'unknown';
+              CK.haptic('tick');
+              paintScannerBody();
+            }
+          })
+        : domH('div', { id: 'bt-scanner-origin-select', class: 'bt-map-origin-select' });
 
       /* 1. Origin + Full 52-Origin Selector + Don't Know */
       scannerBodyHost.appendChild(domH('div', { class: 'bt-scanner-group' },
@@ -4365,16 +4373,32 @@
                 answered: 'yes'
               };
               a.attempt = 0;
-              a.recipeLocked = false;
-              a.dialNote = null;
               a.cupBrew = null;
+              a.recipeLocked = false;
+              a.lockedMethod = '';
+              a.dialNote = null;
               if (a.brew && typeof a.brew === 'object') {
-                delete a.brew.dialAdaptation;
+                delete a.brew._preDeducted;
                 delete a.brew.pendingNextRecipe;
-                a.brew._savedDialedMethod = '';
                 a.brew.actualSecs = null;
                 a.brew.actualFromTimer = false;
+                a.brew.yieldOut = null;
+                a.brew.measuredBeverageG = null;
+                a.brew.dialAdaptation = null;
+                a.brew._savedDialedMethod = '';
+                a.brew._manualDialMethod = '';
+                a.brew._manualDialVariant = '';
               }
+              try {
+                if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
+                  window.BTBrewStudio.resetTimerSession();
+                }
+              } catch (_) {}
+              try {
+                if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
+                  window.BTTasteStep.resetSession();
+                }
+              } catch (_) {}
               if (window.BTStorage && typeof window.BTStorage.upsertCoffeeVaultRecord === 'function') {
                 try { window.BTStorage.upsertCoffeeVaultRecord(a.coffee, null, { allowClear: true, allowUnlock: true }); } catch (_) {}
               }
@@ -4602,7 +4626,7 @@
         const isFocused = ws.focusFam === fi;
 
         fRef.pFam.setAttribute('d', sectorPath(42, 92, a0 + 0.5, a1 - 0.5));
-        fRef.pFam.setAttribute('fill-opacity', isFocused ? '0.96' : '0.78');
+        fRef.pFam.setAttribute('fill-opacity', isFocused ? '0.96' : '0.90');
 
         const famMid = (a0 + a1) * 0.5;
         const famR = isFocused ? 71 : 71;
@@ -4661,7 +4685,7 @@
           bCursor = b1;
 
           gRef.pGr.setAttribute('d', sectorPath(94, 148, b0 + 0.4, b1 - 0.4));
-          gRef.pGr.setAttribute('fill-opacity', isFocused ? '0.76' : '0.52');
+          gRef.pGr.setAttribute('fill-opacity', isFocused ? '0.90' : '0.72');
 
           if (gSpan >= gMinSpan) {
             const gMid = (b0 + b1) * 0.5;
@@ -4687,7 +4711,7 @@
             const onWord = ws.selectedWord === wStr || !!ws.pickedWords[wStr];
 
             wRef.pW.setAttribute('d', sectorPath(150, 212, c0 + 0.25, c1 - 0.25));
-            wRef.pW.setAttribute('fill-opacity', onWord ? '1.0' : (isFocused ? '0.62' : '0.34'));
+            wRef.pW.setAttribute('fill-opacity', onWord ? '1.0' : (isFocused ? '0.86' : '0.50'));
             wRef.pW.setAttribute('class', 'bt-wheel-wedge' + (onWord ? ' is-picked' : ''));
             wRef.pW.setAttribute('tabindex', isFocused ? '0' : '-1');
 
@@ -5534,10 +5558,6 @@
     }
 
     const shApi = sh();
-    const ovPal = (shApi && typeof shApi.buildScreenOverviewCard === 'function')
-      ? shApi.buildScreenOverviewCard('palate', { compact: true, inlineMascot: true })
-      : null;
-
     const palateHelpBtn = (shApi && typeof shApi.buildFieldHelpButton === 'function')
       ? shApi.buildFieldHelpButton('palate', { label: 'Help' })
       : null;
@@ -5553,15 +5573,14 @@
         }),
         domH('h1', {
           class: 'bt-palate-hero-title',
-          style: 'margin:2px 0 0;font-family:var(--font-display);font-size:1.35rem;line-height:1.22;color:#FFF8EE',
+          style: 'margin:2px 0 0;font-family:var(--font-display);font-size:1.35rem;line-height:1.22',
           text: 'What Coffee Do I Like?'
         })
       ),
       palateHelpBtn
     );
     page.appendChild(domH('section', { class: 'bt-hero-stage bt-palate-hero' },
-      palateHeadRow,
-      ovPal
+      palateHeadRow
     ));
 
     const segNav = domH('nav', { class: 'bt-studio-pill-nav no-print', 'aria-label': 'My Taste & Bag Guide Views' },

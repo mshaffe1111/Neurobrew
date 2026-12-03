@@ -536,6 +536,78 @@
   --medallion-rim: rgba(232, 121, 49, 0.44);
 }
 
+/* ==================== TACTILE MILLWORK & LAMP TOKENS (SUNLIT / EVENING) ==================== */
+:root,
+:root[data-lamp="sunlit"] {
+  --studio-mat: #E2DDD2;
+  --wall-top: #C3D2BC;
+  --wall-bot: #D7E0CF;
+  --wainscot: #677B6B;
+  --wainscot-dark: #4D5E51;
+  --wainscot-groove: rgba(34, 46, 37, 0.28);
+  --oak-light: #DFAC71;
+  --oak-mid: #C58A4B;
+  --oak-bevel: #975929;
+  --oak-shadow: #633715;
+  --kraft-bg: #F3EAD9;
+  --kraft-deep: #E6D8C0;
+  --kraft-stitch: rgba(94, 62, 34, 0.30);
+  --kraft-ink: #2B1B10;
+  --kraft-ink-sec: #5A4230;
+  --kraft-ink-muted: #7D634E;
+  --terracotta: #C84B31;
+  --terracotta-deep: #942F1B;
+  --ochre: #B87A1E;
+  --jade-wash: rgba(31, 110, 80, 0.13);
+  --stage-filter: none;
+  --lamp-overlay: radial-gradient(circle at 22% 18%, rgba(255, 248, 222, 0.34), transparent 62%);
+  --font-roaster: "Sitka Banner", "Sitka Display", "Fraunces", Georgia, serif;
+}
+
+:root[data-lamp="evening"] {
+  --studio-mat: #1A1815;
+  --wall-top: #2C332B;
+  --wall-bot: #394036;
+  --wainscot: #2A332C;
+  --wainscot-dark: #1C231E;
+  --wainscot-groove: rgba(0, 0, 0, 0.42);
+  --oak-light: #9E6B3B;
+  --oak-mid: #7D5027;
+  --oak-bevel: #593516;
+  --oak-shadow: #331C0A;
+  --kraft-bg: #E9DEC8;
+  --kraft-deep: #DACAA9;
+  --kraft-stitch: rgba(74, 48, 24, 0.34);
+  --kraft-ink: #24160C;
+  --kraft-ink-sec: #4F3928;
+  --kraft-ink-muted: #6E543F;
+  --terracotta: #C94A2F;
+  --terracotta-deep: #8D2B16;
+  --ochre: #A66B14;
+  --jade-wash: rgba(27, 99, 71, 0.15);
+  --stage-filter: brightness(0.80) contrast(1.06) saturate(1.12) sepia(0.14);
+  --lamp-overlay: radial-gradient(circle at 50% 42%, rgba(255, 198, 105, 0.28), rgba(20, 18, 14, 0.36) 78%);
+  --font-roaster: "Sitka Banner", "Sitka Display", "Fraunces", Georgia, serif;
+}
+
+/* Scope dark kraft ink locally onto tactile paper/linen surfaces even when data-theme="dark" */
+.kraft-tag,
+.coaster-plaque,
+.sage-plaque,
+#studio-top-bar,
+.bt-stamp-selector,
+.bt-drawer-picker,
+.bt-drawer-inline-panel,
+.bt-drawer-sheet-wrap,
+.bt-data-plaque {
+  --ink: var(--kraft-ink);
+  --ink-primary: var(--kraft-ink);
+  --ink-secondary: var(--kraft-ink-sec);
+  --ink-muted: var(--kraft-ink-muted);
+  --muted: var(--kraft-ink-muted);
+  color: var(--kraft-ink);
+}
+
 /* ==================== BASE RESET & ACCESSIBLE TYPOGRAPHY ==================== */
 *,
 *::before,
@@ -559,10 +631,8 @@ body {
   padding: 0;
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: var(--bg);
-  background-image: var(--bg-stage-radial);
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+  background-color: var(--studio-mat, var(--bg));
+  background-image: none;
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--text-base);
@@ -668,21 +738,36 @@ button:disabled,
 :root[data-science-lens="surface"] [data-lens="hybrid"],
 :root[data-lens="starter"] .bt-xray-only,
 :root[data-lens="starter"] .bt-scientist-only,
-:root[data-lens="starter"] .bt-comfy-up {
+:root[data-lens="starter"] .bt-comfy-up,
+:root[data-lens="simple"] .bt-xray-only,
+:root[data-lens="simple"] .bt-scientist-only,
+:root[data-lens="simple"] .bt-comfy-up {
   display: none !important;
 }
 
 :root[data-science-lens="hybrid"] .bt-xray-only,
 :root[data-science-lens="hybrid"] [data-lens="xray"],
 :root[data-lens="comfy"] .bt-xray-only,
-:root[data-lens="comfy"] .bt-scientist-only {
+:root[data-lens="comfy"] .bt-scientist-only,
+:root[data-lens="barista"] .bt-xray-only,
+:root[data-lens="barista"] .bt-scientist-only {
   display: none !important;
 }
 
 :root[data-science-lens="xray"] .bt-surface-only,
 :root[data-science-lens="xray"] [data-lens="surface-only"],
-:root[data-lens="scientist"] .bt-starter-only {
+:root[data-lens="scientist"] .bt-starter-only,
+:root[data-lens="lab"] .bt-starter-only {
   display: none !important;
+}
+
+.lens-lab {
+  display: none;
+}
+:root[data-lens="lab"] .lens-lab,
+:root[data-lens="scientist"] .lens-lab,
+:root[data-science-lens="xray"] .lens-lab {
+  display: block;
 }
 
 .bt-lens-wrap {

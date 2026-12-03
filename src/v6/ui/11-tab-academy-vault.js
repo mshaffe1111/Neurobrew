@@ -1446,7 +1446,7 @@
     const bjAnim = (typeof BTBeanjaminAnim !== 'undefined' && BTBeanjaminAnim) ? BTBeanjaminAnim : window.BTBeanjaminAnim;
     if (bjAnim && typeof bjAnim.el === 'function') {
       const poseMap = { celebrating: 'celebrate', eureka: 'celebrate', curious: 'detective', sympathetic: 'wince', greet: 'greet' };
-      avatarHost.appendChild(bjAnim.el(poseMap[coach.mood] || 'greet', { size: 54, medallion: true, label: 'Beanjamin Palate Coach' }));
+      avatarHost.appendChild(bjAnim.el(poseMap[coach.mood] || 'greet', { size: 54, medallion: true, label: 'BeanTelligence Palate Coach' }));
     }
 
     return domH('section', { class: 'bt-studio-card bt-gym-coach-banner', id: 'bt-gym-beanjamin-banner' },
@@ -1454,7 +1454,7 @@
         avatarHost,
         domH('div', { class: 'bt-gym-coach-copy' },
           domH('div', { class: 'bt-gym-coach-kicker-row' },
-            domH('span', { class: 'bt-forecast-kicker', text: 'BEANJAMIN PALATE COACH' }),
+            domH('span', { class: 'bt-forecast-kicker', text: 'BEANTELLIGENCE PALATE COACH' }),
             domH('span', { class: 'bt-gym-rank-badge', text: rankTitle })
           ),
           domH('strong', { text: coach.title }),
@@ -2899,6 +2899,24 @@
             || decoded.rxGrindSetting
             || rx.grind_setting
             || '';
+          a.freshCoffeeMode = false;
+          a.attempt = 0;
+          a.recipeLocked = false;
+          a.lockedMethod = '';
+          a.dialNote = null;
+          a.cupBrew = null;
+          delete a.brew._preDeducted;
+          delete a.brew.pendingNextRecipe;
+          a.brew.actualSecs = null;
+          a.brew.actualFromTimer = false;
+          a.brew.yieldOut = null;
+          a.brew.measuredBeverageG = null;
+          a.brew.dialAdaptation = null;
+          a.brew._savedDialedMethod = '';
+          a.brew._manualDialMethod = '';
+          a.brew._manualDialVariant = '';
+          a.brew.grindStep = 0;
+          a.brew.grindClicks = 0;
           a.brew.method = mKey;
           a.brew.style = rx.style || decoded.style || 'standard';
           a.brew.dose = doseVal;
@@ -2912,8 +2930,15 @@
           }
           if (grindSetTxt) a.brew.grind_setting = grindSetTxt;
           a.brew.grinderKey = rx.grinderKey || rxGrinder;
-          a.brew._savedDialedMethod = mKey;
           a.brew.customizedNote = decoded.spanNote || rx.boilCapNote || rx.waterNote || 'Imported Brew Passport';
+          try {
+            if (window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
+              window.BTBrewStudio.resetTimerSession();
+            }
+            if (window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
+              window.BTTasteStep.resetSession();
+            }
+          } catch (_) {}
           if (typeof st.upsertCoffeeVaultRecord === 'function') {
             try { st.upsertCoffeeVaultRecord(a.coffee, a.brew, { allowClear: true }); } catch (_) {}
           }
@@ -3261,7 +3286,7 @@
 
     const mascotBox = domH('div', { class: 'bt-tour-mascot' });
     if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.el === 'function') {
-      mascotBox.appendChild(window.BTBeanjaminAnim.el('greet', { size: 72, medallion: true, label: 'Beanjamin' }));
+      mascotBox.appendChild(window.BTBeanjaminAnim.el('greet', { size: 72, medallion: true, label: 'BeanTelligence' }));
     } else if (window.Beanjamin && typeof window.Beanjamin.svg === 'function') {
       mascotBox.innerHTML = window.Beanjamin.svg('welcome', { view: 'full' });
     }
@@ -3369,9 +3394,6 @@
     const shApi = sh();
 
     if (isVaultStandalone) {
-      const ovVault = (shApi && typeof shApi.buildScreenOverviewCard === 'function')
-        ? shApi.buildScreenOverviewCard('backup', { compact: true, inlineMascot: true })
-        : null;
       page.appendChild(domH('section', { class: 'bt-hero-stage bt-vault-standalone-head' },
         domH('div', { class: 'bt-lab-card-head' },
           domH('div', { class: 'bt-lab-title-group' },
@@ -3386,8 +3408,7 @@
             class: 'bt-lab-btn is-sm',
             onclick: function () { jumpToAcademy('curriculum'); }
           }, 'Go to Learn \u2192')
-        ),
-        ovVault
+        )
       ));
       page.appendChild(renderDataVaultSheet(null));
       if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {
@@ -3398,11 +3419,6 @@
         mountEl.appendChild(page);
       }
       return page;
-    }
-
-    if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
-      const ovLearn = shApi.buildScreenOverviewCard('learn', { compact: true, inlineMascot: true });
-      if (ovLearn) page.appendChild(ovLearn);
     }
 
     const glCount = getGlossaryEntries().length;

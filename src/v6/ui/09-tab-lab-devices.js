@@ -52,6 +52,30 @@
     return el;
   }
 
+  function syncInlinePickerState(pickerEl) {
+    if (!pickerEl || typeof pickerEl.querySelector !== 'function') return;
+    const trig = pickerEl.querySelector('.bt-drawer-trigger');
+    const panel = pickerEl.querySelector('.bt-drawer-inline-panel');
+    const lblEl = trig ? trig.querySelector('.bt-drawer-trigger-lbl') : null;
+    const activeLbl = lblEl ? String(lblEl.textContent || '').trim() : '';
+    if (panel && !panel.hidden) {
+      if (trig && trig.getAttribute('aria-expanded') === 'true') {
+        try { trig.click(); } catch (_) {}
+      }
+      panel.hidden = true;
+    }
+    if (trig) trig.setAttribute('aria-expanded', 'false');
+    const optRows = pickerEl.querySelectorAll('.bt-drawer-option-row, .bt-drawer-opt');
+    for (let i = 0; i < optRows.length; i++) {
+      const row = optRows[i];
+      const titleEl = row.querySelector('.bt-drawer-option-title');
+      const rowTxt = String(titleEl ? titleEl.textContent : row.textContent || '').trim();
+      const isMatch = !!(activeLbl && rowTxt === activeLbl);
+      row.classList.toggle('is-active', isMatch);
+      row.setAttribute('aria-selected', String(isMatch));
+    }
+  }
+
   function ic(name, opts) {
     if (window.BTIcons && typeof window.BTIcons.el === 'function') {
       return window.BTIcons.el(name, opts);
@@ -2739,21 +2763,23 @@
       { key: 'hiroia', lbl: 'Hiroia Jimmy' },
       { key: 'sig', lbl: 'Standard BLE Weight Scale (0x181D)' }
     ];
-    const scaleBrandSel = domH('select', {
-      class: 'bt-lab-select',
-      'data-ble-select': 'scale-brand',
-      'aria-label': 'Smart scale family filter',
-      style: 'width:100%;max-width:100%;font-size:16px;',
-      onchange: function () {
-        labState.bleBench.scaleBrand = scaleBrandSel.value || 'auto';
-      }
-    });
-    scaleFamilies.forEach(function (sf) {
-      const opt = domH('option', { value: sf.key, text: sf.lbl });
-      if (sf.key === (labState.bleBench.scaleBrand || 'auto')) opt.selected = true;
-      scaleBrandSel.appendChild(opt);
-    });
-    const scaleSelectWrap = domH('label', { class: 'bt-lab-field-lbl', style: 'min-width:0;max-width:100%;' },
+    const tactileApi = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    const scaleBrandSel = (tactileApi && typeof tactileApi.renderDrawerPicker === 'function')
+      ? tactileApi.renderDrawerPicker({
+          className: 'bt-lab-picker',
+          inline: true,
+          searchable: true,
+          value: labState.bleBench.scaleBrand || 'auto',
+          ariaLabel: 'Smart scale family filter',
+          title: 'Scale Family Filter',
+          options: scaleFamilies.map(function (sf) { return { value: sf.key, label: sf.lbl }; }),
+          onChange: function (val) {
+            labState.bleBench.scaleBrand = val || 'auto';
+          }
+        })
+      : domH('div', { class: 'bt-lab-picker' });
+    scaleBrandSel.setAttribute('data-ble-select', 'scale-brand');
+    const scaleSelectWrap = domH('div', { class: 'bt-lab-field-lbl', style: 'min-width:0;max-width:100%;' },
       domH('span', { text: 'Scale Family Filter' }),
       scaleBrandSel
     );
@@ -3399,14 +3425,16 @@
       domH('p', { class: 'bt-lab-sub', style: 'margin:0;font-size:0.78rem;', text: 'Pushes your active recipe target water temp to Fellow Stagg EKG+ or sends the full pour profile to xBloom.' }),
       machineReadout.el,
       domH('div', {
-        style: 'display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg-subtle, #F2EAE0);min-width:0;max-width:100%;box-sizing:border-box;'
+        class: 'bt-ble-machine-subbox',
+        style: 'display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;min-width:0;max-width:100%;box-sizing:border-box;'
       },
         kettleStatusLine,
         kettleUnpairedRow,
         kettleConnectedRow
       ),
       domH('div', {
-        style: 'display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg-subtle, #F2EAE0);min-width:0;max-width:100%;box-sizing:border-box;'
+        class: 'bt-ble-machine-subbox',
+        style: 'display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;min-width:0;max-width:100%;box-sizing:border-box;'
       },
         xbloomStatusLine,
         domH('div', { class: 'bt-lab-chip-row' }, xbloomSafetyChip),
@@ -3756,8 +3784,11 @@
       scaleSelectWrap.hidden = scOn;
       scaleUnpairedRow.hidden = scOn;
       scaleConnectedRow.hidden = !scOn;
-      if (scaleBrandSel.value !== (labState.bleBench.scaleBrand || 'auto') && (typeof document === 'undefined' || document.activeElement !== scaleBrandSel)) {
-        scaleBrandSel.value = labState.bleBench.scaleBrand || 'auto';
+      const curBrand = typeof scaleBrandSel.getValue === 'function' ? scaleBrandSel.getValue() : '';
+      const nextBrand = labState.bleBench.scaleBrand || 'auto';
+      if (curBrand !== nextBrand && (typeof document === 'undefined' || !scaleBrandSel.contains(document.activeElement))) {
+        if (typeof scaleBrandSel.setValue === 'function') scaleBrandSel.setValue(nextBrand, true);
+        syncInlinePickerState(scaleBrandSel);
       }
       const wG = Number((scObj.weightG != null ? scObj.weightG : cur.weightG) || 0).toFixed(1);
       const fGs = Number((scObj.flowGs != null ? scObj.flowGs : cur.flowRateGs) || 0).toFixed(1);
@@ -6293,7 +6324,7 @@
           x: '34', y: (coffeeTop - bypassH).toFixed(1), width: '70', height: bypassH.toFixed(1), rx: '4', class: 'bt-mug-bypass-band'
         }));
       }
-      const mugLbl = CK.svgEl('text', { x: '69', y: '104', 'text-anchor': 'middle', class: 'bt-vs-col-txt num-tab' });
+      const mugLbl = CK.svgEl('text', { x: '69', y: '104', 'text-anchor': 'middle', class: 'bt-vs-col-txt bt-vs-mug-txt num-tab' });
       mugLbl.textContent = Math.round(res.mugG) + 'g cup';
       mugG.appendChild(mugLbl);
 
@@ -6473,7 +6504,7 @@
         id: 'bt-pk-daily-schedule-pill',
         role: 'region',
         'aria-label': 'Daily Coffee Budget and Cutoff Schedule',
-        style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;padding:10px 12px;border-radius:14px;background:var(--bg-subtle, #F2EAE0);border:1px solid var(--line, #DCCDBE);box-sizing:border-box;min-width:0;max-width:100%;'
+        style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;padding:10px 12px;border-radius:14px;box-sizing:border-box;min-width:0;max-width:100%;'
       });
     const inspectorRow = domH('div', { class: 'bt-pk-cup-inspector' });
 
@@ -6885,7 +6916,7 @@
       scheduleSummaryPill.textContent = '';
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
-        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
+        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;min-width:0;'
       },
         domH('div', { style: 'display:flex;align-items:center;gap:5px' },
           ic('time-morning', { size: 16 }),
@@ -6895,7 +6926,7 @@
       ));
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
-        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
+        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;min-width:0;'
       },
         domH('div', { style: 'display:flex;align-items:center;gap:5px' },
           ic('time-afternoon', { size: 16 }),
@@ -6905,7 +6936,7 @@
       ));
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
-        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
+        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;min-width:0;'
       },
         domH('div', { style: 'display:flex;align-items:center;gap:5px' },
           ic('time-afternoon', { size: 16 }),
@@ -6918,7 +6949,7 @@
       ));
       scheduleSummaryPill.appendChild(domH('div', {
         class: 'bt-pk-sched-item',
-        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;background:var(--surface, #FFFFFF);border:1px solid var(--line-hairline, rgba(28,19,14,0.09));min-width:0;'
+        style: 'display:flex;flex-direction:column;gap:2px;padding:6px 9px;border-radius:10px;min-width:0;'
       },
         domH('div', { style: 'display:flex;align-items:center;gap:5px' },
           ic('time-night', { size: 16 }),
@@ -7199,20 +7230,24 @@
     const cc = labState.cafCup;
     const cafCupCard = domH('div', { class: 'bt-lab-subcard', id: 'bt-sub-cafcup' });
     const cafCupOut = domH('div', { class: 'bt-cafcup-readout' });
-    const drinkSel = domH('select', {
-      class: 'bt-lab-select',
-      style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
-      'aria-label': 'Select cafe or home coffee drink',
-      onchange: function () {
-        cc.drinkKey = drinkSel.value;
-        paintCafCup();
-      }
-    });
-    CAF_SHOP_DRINKS.forEach(function (d) {
-      const opt = domH('option', { value: d.key, text: d.label + ' (~' + d.mg + ' mg)' });
-      if (d.key === cc.drinkKey) opt.selected = true;
-      drinkSel.appendChild(opt);
-    });
+    const tactileApiCaf = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    const drinkSel = (tactileApiCaf && typeof tactileApiCaf.renderDrawerPicker === 'function')
+      ? tactileApiCaf.renderDrawerPicker({
+          className: 'bt-lab-picker',
+          inline: true,
+          searchable: true,
+          value: cc.drinkKey,
+          ariaLabel: 'Select cafe or home coffee drink',
+          title: 'Drink Selection',
+          options: CAF_SHOP_DRINKS.map(function (d) {
+            return { value: d.key, label: d.label, badge: '~' + d.mg + ' mg' };
+          }),
+          onChange: function (val) {
+            cc.drinkKey = val;
+            paintCafCup();
+          }
+        })
+      : domH('div', { class: 'bt-lab-picker' });
 
     const scoopToggle = domH('button', {
       type: 'button',
@@ -7447,7 +7482,9 @@
         width: (mapX(40) - mapX(15)).toFixed(1), height: (mapY(45) - mapY(100)).toFixed(1),
         rx: '8', class: 'bt-wt-zone-nordic'
       }));
-      zonesG.appendChild(CK.svgZoneLabel(mapX(15) + 4, mapY(100) + 12, 'Nordic 45\u2013100 GH \u00B7 15\u201340 KH', { cls: 'is-good' }));
+      const nordicCenterX = (mapX(15) + mapX(40)) * 0.5;
+      zonesG.appendChild(CK.svgZoneLabel(nordicCenterX, mapY(100) + 13, 'Nordic', { anchor: 'middle', cls: 'is-good' }));
+      zonesG.appendChild(CK.svgZoneLabel(nordicCenterX, mapY(100) + 27, '15\u201340 KH', { anchor: 'middle', cls: 'is-good' }));
       /* 3. SCA 102-2024 Sweet Spot (KH 40-75, GH 50-175) */
       zonesG.appendChild(CK.svgEl('rect', {
         x: mapX(40).toFixed(1), y: mapY(175).toFixed(1),
@@ -7901,45 +7938,48 @@
     const everydayOut = domH('div', { class: 'bt-everyday-water-out' });
     let useWaterBtnSpan = domH('span', { text: 'Use This Water in My Brew \u2192' });
 
-    const bottleSel = domH('select', {
-      class: 'bt-lab-select',
-      style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
-      'aria-label': 'Choose supermarket bottled water or city tap profile',
-      onchange: function () {
-        wt.everydayKey = bottleSel.value;
-        const pickedW = EVERYDAY_WATERS.find(function (x) { return x.key === wt.everydayKey; }) || EVERYDAY_WATERS[1];
-        wt.activeWaterLabel = pickedW.name;
-        wt.activeProfileKey = NAMED_18_CANONICAL_MAP[pickedW.key] || (pickedW.group === 'bottled' ? 'bottled_spring' : (pickedW.key === 'distilled' ? 'distilled-ro' : 'tap_regular'));
-        wt.activeWaterType = pickedW.key === 'distilled' ? 'ro' : (pickedW.group === 'bottled' ? 'bottled' : 'tap');
-        if (pickedW.kh > 80 || pickedW.gh > 150) {
-          wt.tapBlendOn = true;
-          wt.ghTap = pickedW.gh;
-          wt.khTap = pickedW.kh;
-          wt.gh = 70;
-          wt.kh = 35;
-        } else {
-          wt.tapBlendOn = false;
-          /* CRITICAL 0 ppm fix: allow 0 GH / 0 KH for Distilled / RO / ZeroWater! */
-          wt.gh = pickedW.gh != null ? +pickedW.gh : 68;
-          wt.kh = pickedW.kh != null ? +pickedW.kh : 36;
-        }
-        wt.isDiyRecipe = false;
-        syncWaterControlPills();
-        syncWaterStateToAppLive();
-        CK.haptic('tick');
-        paintEverydayWater();
-        redrawWater();
-        paint4WayAndImpact();
+    function selectEverydayBottleKey(key) {
+      wt.everydayKey = key;
+      const pickedW = EVERYDAY_WATERS.find(function (x) { return x.key === wt.everydayKey; }) || EVERYDAY_WATERS[1];
+      wt.activeWaterLabel = pickedW.name;
+      wt.activeProfileKey = NAMED_18_CANONICAL_MAP[pickedW.key] || (pickedW.group === 'bottled' ? 'bottled_spring' : (pickedW.key === 'distilled' ? 'distilled-ro' : 'tap_regular'));
+      wt.activeWaterType = pickedW.key === 'distilled' ? 'ro' : (pickedW.group === 'bottled' ? 'bottled' : 'tap');
+      if (pickedW.kh > 80 || pickedW.gh > 150) {
+        wt.tapBlendOn = true;
+        wt.ghTap = pickedW.gh;
+        wt.khTap = pickedW.kh;
+        wt.gh = 70;
+        wt.kh = 35;
+      } else {
+        wt.tapBlendOn = false;
+        /* CRITICAL 0 ppm fix: allow 0 GH / 0 KH for Distilled / RO / ZeroWater! */
+        wt.gh = pickedW.gh != null ? +pickedW.gh : 68;
+        wt.kh = pickedW.kh != null ? +pickedW.kh : 36;
       }
-    });
-    EVERYDAY_WATERS.forEach(function (bw) {
-      const opt = domH('option', {
-        value: bw.key,
-        text: bw.name + ' (Hardness ' + bw.gh + ' GH / Buffer ' + bw.kh + ' KH)'
-      });
-      if (bw.key === wt.everydayKey) opt.selected = true;
-      bottleSel.appendChild(opt);
-    });
+      wt.isDiyRecipe = false;
+      syncWaterControlPills();
+      syncWaterStateToAppLive();
+      CK.haptic('tick');
+      paintEverydayWater();
+      redrawWater();
+      paint4WayAndImpact();
+    }
+
+    const tactileApiWt = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    const bottleSel = (tactileApiWt && typeof tactileApiWt.renderDrawerPicker === 'function')
+      ? tactileApiWt.renderDrawerPicker({
+          className: 'bt-lab-picker',
+          inline: true,
+          searchable: true,
+          value: wt.everydayKey,
+          ariaLabel: 'Choose supermarket bottled water or city tap profile',
+          title: 'Bottled Water & Tap Profiles',
+          options: EVERYDAY_WATERS.map(function (bw) {
+            return { value: bw.key, label: bw.name, sub: 'Hardness ' + bw.gh + ' GH / Buffer ' + bw.kh + ' KH' };
+          }),
+          onChange: selectEverydayBottleKey
+        })
+      : domH('div', { class: 'bt-lab-picker' });
 
     function apply4WaySubOption(modeKey, opt) {
       wt.sourceMode = modeKey;
@@ -8178,8 +8218,9 @@
           onclick: function () {
             wt.sourceMode = 'named_18';
             wt.everydayKey = qb.key;
-            bottleSel.value = qb.key;
-            bottleSel.dispatchEvent(new Event('change'));
+            if (typeof bottleSel.setValue === 'function') bottleSel.setValue(qb.key, true);
+            syncInlinePickerState(bottleSel);
+            selectEverydayBottleKey(qb.key);
           }
         }, qb.label);
       })
@@ -9918,19 +9959,20 @@
         paintCmp();
       }
     });
-    const aUnitSel = domH('select', {
-      class: 'bt-lab-select',
-      'aria-label': 'Bag A unit',
-      onchange: function () {
-        bc.aUnit = aUnitSel.value;
-        bc.aGrams = (Number.isFinite(bc.aDispVal) && bc.aDispVal > 0) ? unitToGrams(bc.aDispVal, bc.aUnit) : 0;
-        paintCmp();
-      }
-    }, ['g', 'oz', 'lb'].map(function (u) {
-      const opt = domH('option', { value: u, text: u });
-      if (bc.aUnit === u) opt.selected = true;
-      return opt;
-    }));
+    const tactileApiCmp = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    const aUnitSel = (tactileApiCmp && typeof tactileApiCmp.renderUnitPill === 'function')
+      ? tactileApiCmp.renderUnitPill({
+          mode: 'segment',
+          options: ['g', 'oz', 'lb'],
+          value: bc.aUnit,
+          ariaLabel: 'Bag A unit',
+          onChange: function (v) {
+            bc.aUnit = v;
+            bc.aGrams = (Number.isFinite(bc.aDispVal) && bc.aDispVal > 0) ? unitToGrams(bc.aDispVal, bc.aUnit) : 0;
+            paintCmp();
+          }
+        })
+      : domH('div');
     const aGramsIn = domH('input', {
       type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: 'any', value: bc.aDispVal != null ? String(bc.aDispVal) : '', 'aria-label': 'Bag A bag size',
       oninput: function () {
@@ -9952,19 +9994,19 @@
         paintCmp();
       }
     });
-    const bUnitSel = domH('select', {
-      class: 'bt-lab-select',
-      'aria-label': 'Bag B unit',
-      onchange: function () {
-        bc.bUnit = bUnitSel.value;
-        bc.bGrams = (Number.isFinite(bc.bDispVal) && bc.bDispVal > 0) ? unitToGrams(bc.bDispVal, bc.bUnit) : 0;
-        paintCmp();
-      }
-    }, ['g', 'oz', 'lb'].map(function (u) {
-      const opt = domH('option', { value: u, text: u });
-      if (bc.bUnit === u) opt.selected = true;
-      return opt;
-    }));
+    const bUnitSel = (tactileApiCmp && typeof tactileApiCmp.renderUnitPill === 'function')
+      ? tactileApiCmp.renderUnitPill({
+          mode: 'segment',
+          options: ['g', 'oz', 'lb'],
+          value: bc.bUnit,
+          ariaLabel: 'Bag B unit',
+          onChange: function (v) {
+            bc.bUnit = v;
+            bc.bGrams = (Number.isFinite(bc.bDispVal) && bc.bDispVal > 0) ? unitToGrams(bc.bDispVal, bc.bUnit) : 0;
+            paintCmp();
+          }
+        })
+      : domH('div');
     const bGramsIn = domH('input', {
       type: 'number', inputmode: 'decimal', class: 'bt-lab-text-in bt-lab-num-in', step: 'any', value: bc.bDispVal != null ? String(bc.bDispVal) : '', 'aria-label': 'Bag B bag size',
       oninput: function () {
@@ -10075,7 +10117,7 @@
         domH('div', { class: 'bt-lab-inline-inputs' },
           domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag A Price ($)' }), aPriceIn),
           domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag A Size' }), aGramsIn),
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), aUnitSel)
+          domH('div', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), aUnitSel)
         )
       ),
       domH('div', { class: 'bt-lab-subcard' },
@@ -10084,7 +10126,7 @@
         domH('div', { class: 'bt-lab-inline-inputs' },
           domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag B Price ($)' }), bPriceIn),
           domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Bag B Size' }), bGramsIn),
-          domH('label', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), bUnitSel)
+          domH('div', { class: 'bt-lab-field-lbl' }, domH('span', { text: 'Unit' }), bUnitSel)
         )
       )
     ));
@@ -10294,41 +10336,41 @@
     if (!gList.some(function (g) { return g.key === gl.fromKey; })) gl.fromKey = gList[0].key;
     if (!gList.some(function (g) { return g.key === gl.toKey; })) gl.toKey = (gList[5] || gList[1] || gList[0]).key;
 
-    const fromSel = domH('select', {
-      id: 'bt-grinder-from-sel',
-      class: 'bt-lab-select',
-      style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
-      'aria-label': 'Source grinder'
-    });
-    const toSel = domH('select', {
-      id: 'bt-grinder-to-sel',
-      class: 'bt-lab-select',
-      style: 'min-width:0;width:100%;max-width:100%;box-sizing:border-box;',
-      'aria-label': 'Target grinder',
-      onchange: function () { gl.toKey = toSel.value; paintGrinder(); }
-    });
     const realGrinders = gList.filter(function (g) { return !g.isPreground; });
     const pgGrinders = gList.filter(function (g) { return g.isPreground; });
-    function populateGrinderSelect(selEl, selectedKey) {
-      const grpMain = domH('optgroup', { label: 'Grinders (' + realGrinders.length + ')' });
-      realGrinders.forEach(function (g) {
-        const o = domH('option', { value: g.key, text: g.name });
-        if (g.key === selectedKey) o.selected = true;
-        grpMain.appendChild(o);
-      });
-      selEl.appendChild(grpMain);
-      if (pgGrinders.length) {
-        const grpPg = domH('optgroup', { label: 'Preground Profiles (' + pgGrinders.length + ')' });
-        pgGrinders.forEach(function (g) {
-          const o = domH('option', { value: g.key, text: g.name });
-          if (g.key === selectedKey) o.selected = true;
-          grpPg.appendChild(o);
-        });
-        selEl.appendChild(grpPg);
-      }
-    }
-    populateGrinderSelect(fromSel, gl.fromKey);
-    populateGrinderSelect(toSel, gl.toKey);
+    const grinderOpts = realGrinders.map(function (g) {
+      return { value: g.key, label: g.name, group: 'Grinders (' + realGrinders.length + ')' };
+    }).concat(pgGrinders.map(function (g) {
+      return { value: g.key, label: g.name, group: 'Preground Profiles (' + pgGrinders.length + ')' };
+    }));
+    const tactileApiGr = (typeof window !== 'undefined' && window.BTTactile) || sh().BTTactile;
+    let onFromGrinderChanged = function () {};
+    const fromSel = (tactileApiGr && typeof tactileApiGr.renderDrawerPicker === 'function')
+      ? tactileApiGr.renderDrawerPicker({
+          id: 'bt-grinder-from-sel',
+          className: 'bt-lab-picker',
+          inline: true,
+          searchable: true,
+          value: gl.fromKey,
+          ariaLabel: 'Source grinder',
+          title: 'From Grinder',
+          options: grinderOpts,
+          onChange: function (val) { onFromGrinderChanged(val); }
+        })
+      : domH('div', { id: 'bt-grinder-from-sel', class: 'bt-lab-picker' });
+    const toSel = (tactileApiGr && typeof tactileApiGr.renderDrawerPicker === 'function')
+      ? tactileApiGr.renderDrawerPicker({
+          id: 'bt-grinder-to-sel',
+          className: 'bt-lab-picker',
+          inline: true,
+          searchable: true,
+          value: gl.toKey,
+          ariaLabel: 'Target grinder',
+          title: 'Translate To',
+          options: grinderOpts,
+          onChange: function (val) { gl.toKey = val; paintGrinder(); }
+        })
+      : domH('div', { id: 'bt-grinder-to-sel', class: 'bt-lab-picker' });
 
     const gInitFrom = gList.find(function (x) { return x.key === gl.fromKey; }) || gList[0];
     const fromSetIn = domH('input', {
@@ -10675,8 +10717,8 @@
       return true;
     }
 
-    fromSel.addEventListener('change', function () {
-      gl.fromKey = fromSel.value;
+    onFromGrinderChanged = function (val) {
+      gl.fromKey = val;
       _omniOverrideUm = 0;
       gl.useOmniOverride = false;
       const gCur = gList.find(function (x) { return x.key === gl.fromKey; }) || gList[0];
@@ -10687,7 +10729,7 @@
         fromSetIn.value = String(gl.fromSetting);
       }
       paintGrinder();
-    });
+    };
     fromSetIn.addEventListener('input', function () {
       _omniOverrideUm = 0;
       gl.useOmniOverride = false;
@@ -10730,8 +10772,10 @@
         const tmpKey = gl.fromKey;
         gl.fromKey = gl.toKey;
         gl.toKey = tmpKey;
-        fromSel.value = gl.fromKey;
-        toSel.value = gl.toKey;
+        if (typeof fromSel.setValue === 'function') fromSel.setValue(gl.fromKey, true);
+        if (typeof toSel.setValue === 'function') toSel.setValue(gl.toKey, true);
+        syncInlinePickerState(fromSel);
+        syncInlinePickerState(toSel);
         const nextFrom = gList.find(function (x) { return x.key === gl.fromKey; }) || gList[0];
         fromSetIn.min = String(nextFrom.min);
         fromSetIn.max = String(nextFrom.max);
@@ -10908,7 +10952,6 @@
       style: 'grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end;'
     },
       makeToolFieldBlock('From Grinder', fromSel, 'grinder', {
-        forId: 'bt-grinder-from-sel',
         title: 'The grinder that your recipe or current click number came from'
       }),
       makeToolFieldBlock('Setting', fromSetIn, 'grind', {
@@ -10916,7 +10959,6 @@
       }),
       domH('div', { class: 'bt-lab-field-lbl', title: 'Flip source and target grinders while preserving particle size' }, domH('span', { text: 'Direction' }), swapGrindersBtn),
       makeToolFieldBlock('Translate To', toSel, 'grinder', {
-        forId: 'bt-grinder-to-sel',
         title: 'The grinder on your counter that you want the equivalent setting for'
       })
     ));
@@ -11669,11 +11711,6 @@
       pruneDetachedLabResources(true);
 
       if (labState.activeStudio === 'hub') {
-        if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
-          const ovTools = shApi.buildScreenOverviewCard('tools', { compact: true, inlineMascot: true });
-          if (ovTools) hubStage.appendChild(ovTools);
-        }
-
         const cats = [
           { key: 'calculators', title: 'Calculators', cls: 'bt-tools-calc-grid' },
           { key: 'tasting', title: 'Tasting & Brew Helpers', cls: 'bt-tools-helper-grid' },
@@ -11682,7 +11719,9 @@
         cats.forEach(function (cat) {
           const items = TOOL_CATALOG.filter(function (t) { return t.category === cat.key; });
           hubStage.appendChild(domH('section', { class: 'bt-tools-cat-section' },
-            domH('h3', { class: 'bt-tools-cat-title', text: cat.title }),
+            domH('div', { class: 'kraft-tag bt-tools-cat-plaque' },
+              domH('h3', { class: 'bt-tools-cat-title', text: cat.title })
+            ),
             domH('div', { class: cat.cls }, items.map(makeToolCardButton))
           ));
         });
@@ -11742,11 +11781,24 @@
       class: 'bt-tab-page bt-hardware-page',
       style: 'min-width:0;max-width:100%;box-sizing:border-box;'
     });
-    if (shApi && typeof shApi.buildScreenOverviewCard === 'function') {
-      const ovHw = shApi.buildScreenOverviewCard('hardware', { compact: true, inlineMascot: true });
-      if (ovHw) page.appendChild(ovHw);
-    }
     page.appendChild(renderHardwareBench(true, 'page'));
+    if (window.BTBrewStudio && typeof window.BTBrewStudio.buildXBloomConsoleCard === 'function') {
+      try {
+        var curAppHw = (shApi && typeof shApi.getApp === 'function') ? shApi.getApp() : {};
+        var curRecHw = typeof window.BTBrewStudio.currentRecipe === 'function' ? window.BTBrewStudio.currentRecipe() : null;
+        if (!curRecHw || !curRecHw.method || curRecHw.method.key !== 'xbloom') {
+          var tmpXbApp = Object.assign({}, curAppHw, {
+            brew: Object.assign({}, (curAppHw && curAppHw.brew) || {}, { method: 'xbloom', grinderKey: 'xbloom-studio' })
+          });
+          if (typeof window.BTBrewStudio.runCurrentSynthesis === 'function') {
+            curRecHw = window.BTBrewStudio.runCurrentSynthesis(tmpXbApp);
+          }
+          page.appendChild(window.BTBrewStudio.buildXBloomConsoleCard(tmpXbApp, curRecHw, function () { renderHardwareTab(mountEl); }));
+        } else {
+          page.appendChild(window.BTBrewStudio.buildXBloomConsoleCard(curAppHw, curRecHw, function () { renderHardwareTab(mountEl); }));
+        }
+      } catch (_) {}
+    }
     page.appendChild(buildOmniAgtronMeterCard());
 
     if (window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.enforceSinglePerViewport === 'function') {

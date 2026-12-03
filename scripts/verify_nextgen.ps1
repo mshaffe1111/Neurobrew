@@ -855,8 +855,8 @@ window.addEventListener('load', async () => {
       window.BTShell.go(st);
       auditCurrentScreen('light:step:' + st);
     }
-    const tabs5 = ['brew', 'coffees', 'shop', 'tools', 'menu'];
-    for (const tb of tabs5) {
+    const tabs6 = ['bar', 'brew', 'coffees', 'shop', 'tools', 'menu'];
+    for (const tb of tabs6) {
       window.BTShell.switchTab(tb);
       auditCurrentScreen('light:tab:' + tb);
     }
@@ -888,7 +888,7 @@ window.addEventListener('load', async () => {
     if (darkBtn) {
       if (document.documentElement.getAttribute('data-theme') !== 'dark') darkBtn.click();
       check(document.documentElement.getAttribute('data-theme') === 'dark', 'Dark theme did not activate');
-      for (const tb of tabs5) { window.BTShell.switchTab(tb); auditCurrentScreen('dark:tab:' + tb); }
+      for (const tb of tabs6) { window.BTShell.switchTab(tb); auditCurrentScreen('dark:tab:' + tb); }
       for (const st of guidedSteps) { window.BTShell.go(st); auditCurrentScreen('dark:step:' + st); }
       for (const rk of ['history', 'compare', 'water', 'caffeine', 'agtron', 'wheels', 'sca', 'glossary']) {
         window.BTShell.go(rk);
@@ -1346,8 +1346,10 @@ $vaultText
       $srvJob = $null
       $srvOutTmp = Join-Path $env:TEMP ('bt_srv_out_' + [guid]::NewGuid().ToString('N') + '.txt')
       $srvErrTmp = Join-Path $env:TEMP ('bt_srv_err_' + [guid]::NewGuid().ToString('N') + '.txt')
+      $hasHeroVideo = Test-Path -LiteralPath (Join-Path $root 'video\beantelligence_cafe_loop.mp4')
+      $expectedReqs = if ($hasHeroVideo) { 5 } else { 4 }
       try {
-        $srvJob = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$srvScript,'-Port',$srvPort,'-MaxRequests','1') -RedirectStandardOutput $srvOutTmp -RedirectStandardError $srvErrTmp -PassThru -WindowStyle Hidden
+        $srvJob = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',$srvScript,'-Port',$srvPort,'-MaxRequests',"$expectedReqs") -RedirectStandardOutput $srvOutTmp -RedirectStandardError $srvErrTmp -PassThru -WindowStyle Hidden
         $listening = $false
         $srvErrText = ''
         for ($poll = 0; $poll -lt 60; $poll++) {
@@ -1371,15 +1373,38 @@ $vaultText
         } elseif (-not $listening) {
           Assert-Check $false "serve_preview.ps1 HTTP 200 probe" ("Server did not begin listening within 12s (exited=$($srvJob.HasExited)): $srvErrText")
         } else {
-          $tcp = New-Object System.Net.Sockets.TcpClient
-          $tcp.Connect('127.0.0.1', $srvPort)
-          $ns = $tcp.GetStream()
-          $reqBytes = [System.Text.Encoding]::ASCII.GetBytes("HEAD /manifest.webmanifest HTTP/1.1`r`nHost: localhost:$srvPort`r`nConnection: close`r`n`r`n")
-          $ns.Write($reqBytes, 0, $reqBytes.Length)
-          $sr = New-Object System.IO.StreamReader($ns, [System.Text.Encoding]::ASCII)
-          $statusLine = $sr.ReadLine()
-          $tcp.Close()
-          Assert-Check ($statusLine -match 'HTTP/1\.1 200 OK') "serve_preview.ps1 serves live HTTP 200 OK ($statusLine)"
+          $probeReq = {
+            param([string]$rawReq)
+            $tcp = New-Object System.Net.Sockets.TcpClient
+            try {
+              $tcp.Connect('127.0.0.1', $srvPort)
+              $ns = $tcp.GetStream()
+              $reqBytes = [System.Text.Encoding]::ASCII.GetBytes($rawReq)
+              $ns.Write($reqBytes, 0, $reqBytes.Length)
+              $sr = New-Object System.IO.StreamReader($ns, [System.Text.Encoding]::ASCII)
+              $hdrLines = New-Object System.Collections.Generic.List[string]
+              while ($true) {
+                $ln = $sr.ReadLine()
+                if ($null -eq $ln -or $ln -eq '') { break }
+                $hdrLines.Add($ln)
+              }
+              return ($hdrLines -join "`n")
+            } finally {
+              $tcp.Close()
+            }
+          }
+          $hManifest = & $probeReq "HEAD /manifest.webmanifest HTTP/1.1`r`nHost: localhost:$srvPort`r`nConnection: close`r`n`r`n"
+          Assert-Check ($hManifest -match 'HTTP/1\.1 200 OK') "serve_preview.ps1 serves HEAD /manifest.webmanifest -> 200 OK" $hManifest
+          $hVer = & $probeReq "GET /version.json HTTP/1.1`r`nHost: localhost:$srvPort`r`nConnection: close`r`n`r`n"
+          Assert-Check ($hVer -match 'HTTP/1\.1 200 OK') "serve_preview.ps1 serves GET /version.json -> 200 OK" $hVer
+          $hAudioMan = & $probeReq "GET /audio/beanjamin/manifest.json HTTP/1.1`r`nHost: localhost:$srvPort`r`nConnection: close`r`n`r`n"
+          Assert-Check ($hAudioMan -match 'HTTP/1\.1 200 OK') "serve_preview.ps1 serves GET /audio/beanjamin/manifest.json -> 200 OK" $hAudioMan
+          $hRangeWav = & $probeReq "GET /audio/beanjamin/menu.wav HTTP/1.1`r`nHost: localhost:$srvPort`r`nRange: bytes=0-43`r`nConnection: close`r`n`r`n"
+          Assert-Check ($hRangeWav -match 'HTTP/1\.1 206 Partial Content' -and $hRangeWav -match 'Content-Range:\s*bytes 0-43/') "serve_preview.ps1 serves Range: bytes=0-43 on /audio/beanjamin/menu.wav -> 206 Partial Content" $hRangeWav
+          if ($hasHeroVideo) {
+            $hRangeVid = & $probeReq "GET /video/beantelligence_cafe_loop.mp4 HTTP/1.1`r`nHost: localhost:$srvPort`r`nRange: bytes=0-43`r`nConnection: close`r`n`r`n"
+            Assert-Check ($hRangeVid -match 'HTTP/1\.1 206 Partial Content' -and $hRangeVid -match 'Content-Range:\s*bytes 0-43/') "serve_preview.ps1 serves Range: bytes=0-43 on /video/beantelligence_cafe_loop.mp4 -> 206 Partial Content" $hRangeVid
+          }
         }
       } catch {
         $msg = $_.Exception.Message

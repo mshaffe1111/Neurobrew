@@ -363,6 +363,16 @@
     showAllBags: false,
     showAllTrails: false,
     trailsVisibleLimit: 12,
+    cafeDrinkKey: 'cortado',
+    cafeMilk: 'Oat',
+    cafeTab: 'order', /* 'order' | 'passport' | 'vault' */
+    cafeDrawerOpen: false,
+    cafeExtraDrink: null,
+    cafeCloneMeta: null,
+    cafeShowFullLogger: false,
+    cafePassShop: 'Sey Coffee',
+    cafePassCity: 'Bushwick, NY',
+    cafeSelectedVial: 'Sey Worka Sakaro',
     priceDraft: {
       coffee: '',
       roaster: '',
@@ -1346,10 +1356,10 @@
       : 'Saved Next-Brew Recommendation (Toward Golden Recipe)';
     return S.h('div', {
       class: 'bt-tc-well bt-journal-next-rec',
-      style: 'border-left:3px solid var(--accent-copper, #B86B35);padding:' + (compact ? '8px 10px' : '10px 12px') + ';gap:4px'
+      style: 'border-left:3px solid var(--accent, #80320A);padding:' + (compact ? '8px 10px' : '10px 12px') + ';gap:4px'
     },
       S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
-        S.h('span', { class: 'bt-tc-kicker', style: 'color:var(--accent-copper, #B86B35)', text: headerLbl }),
+        S.h('span', { class: 'bt-tc-kicker', style: 'color:var(--accent, #80320A)', text: headerLbl }),
         symTxt ? S.h('span', { class: 'bt-tc-badge is-copper', text: symTxt }) : null
       ),
       info.dialChange ? S.h('div', { style: 'font-size:0.875rem;font-weight:700;color:var(--ink)', text: info.dialChange }) : null,
@@ -2118,6 +2128,7 @@
     var isExplicitGoldLock = !!(anchor && (anchor.dial_locked === 'yes' || anchor.dial_locked === '1'));
     var exactOldMode = !!(opts && opts.exactOld);
     a.recipeLocked = isExplicitGoldLock;
+    if (!isExplicitGoldLock) a.lockedMethod = '';
 
     if (exactOldMode) {
       if (anchor || savedBrew) {
@@ -2282,9 +2293,13 @@
       }
     }
     if (a.brew) {
+      delete a.brew._preDeducted;
       a.brew.actualSecs = null;
       a.brew.actualFromTimer = false;
+      a.brew.yieldOut = null;
+      a.brew.measuredBeverageG = null;
     }
+    resetStudioAndTasteSessions();
     S.saveDraftSafe();
   }
 
@@ -2766,9 +2781,12 @@
     a.brew.grind_um = a.brew.grindUm;
     if (cloneRx.grindDisplay) a.brew.grind_setting = cloneRx.grindDisplay;
     a.brew.pourNotes = cloneRx.stepsLine || '';
+    delete a.brew._preDeducted;
     a.brew.dialAdaptation = null;
     a.brew.actualSecs = null;
     a.brew.actualFromTimer = false;
+    a.brew.yieldOut = null;
+    a.brew.measuredBeverageG = null;
     a.brew._savedDialedMethod = a.brew.method;
     resetStudioAndTasteSessions();
     S.toastSafe('Loaded ' + drinkTitle + ' Home Clone into Step 3!');
@@ -3104,26 +3122,28 @@
       registerBagKeys(openCidSet, openNrSet, openNameSet, vr.coffee_id || vr.id, vr.name, vr.roaster);
     });
 
-    wrap.appendChild(S.h('div', { class: 'bt-tc-row-between' },
-      S.h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
-        S.h('div', null,
-          S.h('div', { class: 'bt-tc-kicker', text: 'Open Bags & Freezer Reserve' }),
-          S.h('b', { style: 'font-size:1.02rem', text: openBags.length ? (openBags.length + ' Open Bag' + (openBags.length === 1 ? '' : 's') + ' on Your Shelf') : 'Your Coffee Shelf Is Ready' })
+    wrap.appendChild(S.h('div', { class: 'kraft-tag bt-tc-section-plaque' },
+      S.h('div', { class: 'bt-tc-row-between' },
+        S.h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+          S.h('div', null,
+            S.h('div', { class: 'bt-tc-kicker', text: 'Open Bags & Freezer Reserve' }),
+            S.h('b', { style: 'font-size:1.02rem', text: openBags.length ? (openBags.length + ' Open Bag' + (openBags.length === 1 ? '' : 's') + ' on Your Shelf') : 'Your Coffee Shelf Is Ready' })
+          ),
+          fieldHelpBtn('shelf_freshness', 'Freshness?'),
+          fieldHelpBtn('shelf_freezer', 'Freezer?')
         ),
-        fieldHelpBtn('shelf_freshness', 'Freshness?'),
-        fieldHelpBtn('shelf_freezer', 'Freezer?')
-      ),
-      S.h('div', { class: 'bt-tc-pill-wrap' },
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact is-copper',
-          onclick: function () {
-            ui.seg = 'prices';
-            if (a.tabSegments) a.tabSegments.cellar = 'prices';
-            ui.priceAddOpen = true;
-            repaint();
-          }
-        }, icon3d('fresh-bag', { size: 16 }), S.h('span', { text: '+ Add Bag' }))
+        S.h('div', { class: 'bt-tc-pill-wrap' },
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-pill is-compact is-copper',
+            onclick: function () {
+              ui.seg = 'prices';
+              if (a.tabSegments) a.tabSegments.cellar = 'prices';
+              ui.priceAddOpen = true;
+              repaint();
+            }
+          }, icon3d('fresh-bag', { size: 16 }), S.h('span', { text: '+ Add Bag' }))
+        )
       )
     ));
 
@@ -3214,7 +3234,7 @@
       return list;
     }
 
-    var shelfCountEl = S.h('span', { class: 'bt-tc-sub', style: 'margin:0', 'aria-live': 'polite' });
+    var shelfCountEl = S.h('span', { class: 'bt-tc-sub bt-tc-count-pill', style: 'margin:0', 'aria-live': 'polite' });
     var shelfListHost = S.h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
 
     function paintShelfList() {
@@ -4325,68 +4345,85 @@
           );
 
           if (ui.cuppingCompareOpen) {
-            var mkRoundSelect = function (curIdx, labelTxt, onPick) {
-              var sel = S.h('select', {
-                class: 'bt-tc-input',
-                'aria-label': labelTxt,
-                style: 'min-height:40px;flex:1 1 140px;min-width:0',
-                onchange: function (e) { onPick(parseInt(e.target.value, 10) || 0); }
-              },
-                cmpOptsList.map(function (it, ci) {
-                  var lbl = (unneutCellar(it.r.coffee_name || '') || 'Sample') + (it.r.total_score ? (' (' + (+it.r.total_score).toFixed(1) + ')') : '');
-                  var opt = S.h('option', { value: String(ci), text: lbl });
-                  if (ci === curIdx) opt.selected = true;
-                  return opt;
-                })
-              );
-              return sel;
+            var tactileCmp = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+            var cmpPickerOpts = cmpOptsList.map(function (it, ci) {
+              var lbl = (unneutCellar(it.r.coffee_name || '') || 'Sample') + (it.r.total_score ? (' (' + (+it.r.total_score).toFixed(1) + ')') : '');
+              return { value: String(ci), label: lbl };
+            });
+            var mkRoundSelect = function (idStr, curIdx, labelTxt, onPick) {
+              if (tactileCmp && typeof tactileCmp.renderDrawerPicker === 'function') {
+                return tactileCmp.renderDrawerPicker({
+                  id: idStr,
+                  className: 'bt-cupping-round-picker',
+                  inline: true,
+                  searchable: cmpPickerOpts.length >= 9,
+                  value: String(curIdx),
+                  ariaLabel: labelTxt,
+                  title: labelTxt,
+                  options: cmpPickerOpts,
+                  onChange: function (val) { onPick(parseInt(val, 10) || 0); }
+                });
+              }
+              return S.h('div', { id: idStr, text: labelTxt });
             };
 
             cmpWrap.appendChild(S.h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' },
-              mkRoundSelect(idxA, 'Select Cupping Round A', function (v) { ui.cuppingCmpA = v; repaint(); }),
+              S.h('div', { style: 'flex:1 1 140px;min-width:0' }, mkRoundSelect('bt-cupping-cmp-a', idxA, 'Select Cupping Round A', function (v) { ui.cuppingCmpA = v; repaint(); })),
               S.h('span', { class: 'bt-tc-kicker', text: 'vs' }),
-              mkRoundSelect(idxB, 'Select Cupping Round B', function (v) { ui.cuppingCmpB = v; repaint(); })
+              S.h('div', { style: 'flex:1 1 140px;min-width:0' }, mkRoundSelect('bt-cupping-cmp-b', idxB, 'Select Cupping Round B', function (v) { ui.cuppingCmpB = v; repaint(); }))
             ));
 
-            var cmpBody = S.h('tbody');
-            CVA_8_TRAITS.forEach(function (tr) {
+            var cmpRowsData = CVA_8_TRAITS.map(function (tr) {
               var vA = parseFloat(rowA[tr.key] != null && rowA[tr.key] !== '' ? rowA[tr.key] : (tr.altKey ? rowA[tr.altKey] : ''));
               var vB = parseFloat(rowB[tr.key] != null && rowB[tr.key] !== '' ? rowB[tr.key] : (tr.altKey ? rowB[tr.altKey] : ''));
               var okA = isFinite(vA) && vA > 0;
               var okB = isFinite(vB) && vB > 0;
               var diff = (okA && okB) ? +(vA - vB).toFixed(2) : null;
               var diffTxt = diff == null ? '\u2014' : (Math.abs(diff) < 0.01 ? '0.0' : ((diff > 0 ? '+' : '') + diff.toFixed(1).replace(/\.0$/, '')));
-              var diffCls = 'mono' + (diff != null && diff > 0.05 ? ' is-pos' : (diff != null && diff < -0.05 ? ' is-neg' : ''));
-              cmpBody.appendChild(S.h('tr', { class: diff != null && Math.abs(diff) >= 0.25 ? 'is-diff' : '' },
-                S.h('td', null, S.h('b', { text: tr.label })),
-                S.h('td', { class: 'mono' + (diff != null && diff > 0.05 ? ' bt-compare-winner-col' : ''), text: okA ? vA.toFixed(1).replace(/\.0$/, '') : '\u2014' }),
-                S.h('td', { class: 'mono' + (diff != null && diff < -0.05 ? ' bt-compare-winner-col' : ''), text: okB ? vB.toFixed(1).replace(/\.0$/, '') : '\u2014' }),
-                S.h('td', { class: diffCls, text: diffTxt })
-              ));
+              var diffCls = 'mono' + (diff != null && diff > 0.05 ? ' is-pos' : (diff != null && diff < -0.05 ? ' is-neg' : ' is-tie'));
+              var winnerIdx = diff != null && diff > 0.05 ? 0 : (diff != null && diff < -0.05 ? 1 : -1);
+              return {
+                label: tr.label,
+                active: diff != null && Math.abs(diff) >= 0.25,
+                winnerIdx: winnerIdx,
+                cells: [
+                  okA ? vA.toFixed(1).replace(/\.0$/, '') : '\u2014',
+                  okB ? vB.toFixed(1).replace(/\.0$/, '') : '\u2014',
+                  S.h('span', { class: diffCls, text: diffTxt })
+                ]
+              };
             });
             var scaA = parseFloat(rowA.total_score) || 0;
             var scaB = parseFloat(rowB.total_score) || 0;
             var scaDiff = (scaA > 0 && scaB > 0) ? +(scaA - scaB).toFixed(2) : null;
-            cmpBody.appendChild(S.h('tr', { class: 'is-total-row' },
-              S.h('td', null, S.h('b', { text: 'Total SCA' })),
-              S.h('td', { class: 'mono' + (scaDiff > 0 ? ' bt-compare-winner-col' : ''), text: scaA > 0 ? scaA.toFixed(2) : '\u2014' }),
-              S.h('td', { class: 'mono' + (scaDiff < 0 ? ' bt-compare-winner-col' : ''), text: scaB > 0 ? scaB.toFixed(2) : '\u2014' }),
-              S.h('td', { class: 'mono', text: scaDiff == null ? '\u2014' : ((scaDiff > 0 ? '+' : '') + scaDiff.toFixed(2)) })
-            ));
+            cmpRowsData.push({
+              label: 'Total SCA',
+              active: true,
+              winnerIdx: scaDiff != null && scaDiff > 0 ? 0 : (scaDiff != null && scaDiff < 0 ? 1 : -1),
+              cells: [
+                scaA > 0 ? scaA.toFixed(2) : '\u2014',
+                scaB > 0 ? scaB.toFixed(2) : '\u2014',
+                S.h('span', {
+                  class: 'mono' + (scaDiff != null && scaDiff > 0 ? ' is-pos' : (scaDiff != null && scaDiff < 0 ? ' is-neg' : ' is-tie')),
+                  text: scaDiff == null ? '\u2014' : ((scaDiff > 0 ? '+' : '') + scaDiff.toFixed(2))
+                })
+              ]
+            });
 
-            cmpWrap.appendChild(S.h('div', { class: 'bt-compare-scroll' },
-              S.h('table', { class: 'bt-cupping-compare-table' },
-                S.h('thead', null,
-                  S.h('tr', null,
-                    S.h('th', { text: 'Trait' }),
-                    S.h('th', { text: 'A: ' + nameA }),
-                    S.h('th', { text: 'B: ' + nameB }),
-                    S.h('th', { text: 'Delta' })
-                  )
-                ),
-                cmpBody
-              )
-            ));
+            if (tactileCmp && typeof tactileCmp.renderDataPlaque === 'function') {
+              cmpWrap.appendChild(S.h('div', { class: 'bt-compare-scroll' },
+                tactileCmp.renderDataPlaque({
+                  id: 'bt-cupping-compare-plaque',
+                  className: 'bt-cupping-compare-plaque',
+                  columns: [
+                    { label: 'A: ' + nameA, align: 'right' },
+                    { label: 'B: ' + nameB, align: 'right' },
+                    { label: 'Delta', align: 'right' }
+                  ],
+                  rows: cmpRowsData
+                })
+              ));
+            }
           }
           drawer.appendChild(cmpWrap);
         }
@@ -4434,22 +4471,37 @@
                 };
               }
             }
+            var normPassportRaw = raw
+              .replace(/(?:^|[#?&])bp1=/i, 'bt1:')
+              .replace(/\bbp1:/i, 'bt1:')
+              .replace(/(?:^|[#?&])bt1=/i, 'bt1:')
+              .replace(/\bbt1:/i, 'bt1:');
             if (!res && bs && typeof bs.decodeAnySharedBrew === 'function') {
               try {
-                var bt6Res = bs.decodeAnySharedBrew(raw);
+                var bt6Res = bs.decodeAnySharedBrew(normPassportRaw);
                 if (bt6Res && bt6Res.ok && (bt6Res.coffee || bt6Res.brew)) res = bt6Res;
               } catch (_) {}
             }
             if (!res) {
               res = (inn && typeof inn.decodeAndLocalizePassport === 'function')
-                ? inn.decodeAndLocalizePassport(raw, a.prefs)
-                : (typeof shareRead === 'function' ? shareRead(raw) : null);
+                ? inn.decodeAndLocalizePassport(normPassportRaw, a.prefs)
+                : (typeof shareRead === 'function' ? shareRead(normPassportRaw) : null);
             }
             if (res && (res.ok || res.coffee || res.bean)) {
               if (res.bean || res.coffee) {
                 a.coffee = sanitizeImportedPassportCoffee(res.bean || res.coffee);
               }
-              var locRx = sanitizeImportedPassportBrew(res.localizedRecipe || res.brew || {});
+              var locRx = sanitizeImportedPassportBrew(
+                res.localizedRecipe || res.brew || (res.methodKey ? {
+                  methodKey: res.methodKey,
+                  doseG: res.doseG,
+                  waterG: res.waterG,
+                  ratio: res.ratio,
+                  grindUm: res.localizedUm,
+                  grindSetting: res.rxGrindSetting,
+                  tempC: res.tempC
+                } : {})
+              );
               if (a.brew) {
                 if (locRx.method) a.brew.method = locRx.method;
                 if (locRx.dose != null) a.brew.dose = locRx.dose;
@@ -4465,12 +4517,16 @@
                 a.brew.dialAdaptation = null;
                 a.brew.actualSecs = null;
                 a.brew.actualFromTimer = false;
+                a.brew.yieldOut = null;
+                a.brew.measuredBeverageG = null;
+                delete a.brew._preDeducted;
               }
               a.recipeLocked = false;
               a.lockedMethod = '';
               a.dialNote = null;
               a.cupBrew = null;
               a.attempt = 0;
+              resetStudioAndTasteSessions();
               ui.passportImportedOk = true;
               ui.passportMsg = 'Matched "' + ((a.coffee && a.coffee.name) || 'Shared Recipe') + '" to your grinder & loaded into Brew Studio!';
               S.saveDraftSafe();
@@ -4497,7 +4553,7 @@
 
     /* P0-18: Persistent Search Input + Clear Button (repaints ONLY journalListHost on debounced oninput!) */
     var journalSearchTimer = null;
-    var journalCountEl = S.h('span', { class: 'bt-tc-sub', style: 'margin:0', 'aria-live': 'polite' });
+    var journalCountEl = S.h('span', { class: 'bt-tc-sub bt-tc-count-pill', style: 'margin:0', 'aria-live': 'polite' });
     var journalListHost = S.h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
 
     var journalInput = S.h('input', {
@@ -4705,10 +4761,17 @@
         var allTied = cupScores.every(function (s) { return Math.abs(s - cupScores[0]) < 0.005; });
         var isWinnerCol = function (cIdx) { return bestScore > 0 && !allTied && Math.abs(cupScores[cIdx] - bestScore) < 0.005; };
 
-        var theadTr = S.h('tr', null, S.h('th', { text: 'Parameter' }));
+        var cmpIs2Col = cmpRows.length <= 2;
+        var cmpGridCols = cmpIs2Col
+          ? ('minmax(76px, 0.95fr) repeat(' + cmpRows.length + ', minmax(0, 1fr))')
+          : ('minmax(86px, 1.05fr) repeat(' + cmpRows.length + ', minmax(92px, 1fr))');
+        var plaqueHead = S.h('div', {
+          class: 'bt-data-plaque-row is-header bt-compare-plaque-row',
+          style: 'grid-template-columns:' + cmpGridCols
+        }, S.h('div', { class: 'bt-data-plaque-cell is-label is-colhead', text: 'Parameter' }));
         cmpRows.forEach(function (item, cIdx) {
           var win = isWinnerCol(cIdx);
-          theadTr.appendChild(S.h('th', { class: win ? 'bt-compare-winner-col' : '' },
+          plaqueHead.appendChild(S.h('div', { class: 'bt-data-plaque-cell is-colhead' + (win ? ' bt-compare-winner-col' : '') },
             win ? S.h('span', { class: 'bt-tc-badge is-gold', style: 'display:inline-flex;align-items:center;gap:4px;margin-bottom:4px' }, icon3d('bean-star', { size: 13 }), S.h('span', { text: 'Best Cup' })) : null,
             S.h('div', { text: 'Cup ' + String.fromCharCode(65 + cIdx) + (item.r.cupping_date ? ' (' + item.r.cupping_date + ')' : '') }),
             S.h('button', {
@@ -4726,7 +4789,7 @@
         });
 
         var anyCmpTempProf = cmpRows.some(function (c) { return !!extractRowV74Meta(c.r).tempProfileLabel; });
-        var tbody = S.h('tbody');
+        var plaqueBody = S.h('div', { class: 'kraft-stitched bt-data-plaque-body' }, plaqueHead);
         specRows.forEach(function (sr) {
           var vals = cmpRows.map(function (c) { return sr.fn(c.r); });
           var cmpVals = cmpRows.map(function (c, i) { return sr.cmpFn ? sr.cmpFn(c.r) : vals[i]; });
@@ -4745,17 +4808,22 @@
             }
           });
 
-          var tr = S.h('tr', { class: varied ? 'is-diff' : '' }, S.h('td', null,
-            S.h('b', { text: sr.lbl }),
-            varied ? S.h('span', { class: 'bt-compare-diff-tag', style: 'margin-left:6px', text: 'Changed' }) : null
-          ));
+          var rowEl = S.h('div', {
+            class: 'bt-data-plaque-row bt-compare-plaque-row' + (varied ? ' is-diff' : ''),
+            style: 'grid-template-columns:' + cmpGridCols
+          },
+            S.h('div', { class: 'bt-data-plaque-cell is-label' },
+              S.h('b', { text: sr.lbl }),
+              varied ? S.h('span', { class: 'bt-compare-diff-tag', text: 'Changed' }) : null
+            )
+          );
           vals.forEach(function (v, vIdx) {
             var cv = cmpVals[vIdx];
             var isCellDiff = varied && (maxCount >= 2 ? (cv !== modeVal) : true);
-            var cls = 'mono' + (isCellDiff ? ' is-diff-cell' : '') + (isWinnerCol(vIdx) ? ' bt-compare-winner-col' : '');
-            tr.appendChild(S.h('td', { class: cls, text: v }));
+            var cls = 'bt-data-plaque-cell mono' + (isCellDiff ? ' is-diff-cell' : '') + (isWinnerCol(vIdx) ? ' bt-compare-winner-col' : '');
+            rowEl.appendChild(S.h('div', { class: cls, text: v }));
           });
-          tbody.appendChild(tr);
+          plaqueBody.appendChild(rowEl);
         });
 
         journalListHost.appendChild(S.h('section', { class: 'bt-card-sculpted', id: 'bt-screen-compare' },
@@ -4798,7 +4866,7 @@
             })
           ) : null,
           S.h('div', { class: 'bt-compare-scroll' },
-            S.h('table', { class: 'bt-compare-table' }, S.h('thead', null, theadTr), tbody)
+            S.h('div', { class: 'kraft-tag bt-data-plaque bt-compare-plaque' + (cmpIs2Col ? ' is-2col' : '') }, plaqueBody)
           )
         ));
       }
@@ -5233,7 +5301,7 @@
         ? 'Whoa, $7 for warm ashtray milk? Good thing we logged this so you skip it next time!'
         : (d === 'expert'
           ? 'Under-extracted sourness meets scorched milk for $7 \u2014 file this under defensive telemetry.'
-          : '$7 for warm ashtray milk \u2014 Beanjamin is filing a restraining order.');
+          : '$7 for warm ashtray milk \u2014 BeanTelligence is filing a restraining order.');
       return { pose: 'wince', quip: winceQuip, tone: 'berry' };
     }
     if (b >= 4.5) {
@@ -5350,26 +5418,32 @@
             })
           )
         ),
-        S.h('label', { class: 'bt-shop-field-label' },
+        S.h('div', { class: 'bt-shop-field-label' },
           S.h('span', { text: 'Drink Category' }),
-          S.h('div', { class: 'bt-tc-spotlight' },
-            S.h('select', {
-              'aria-label': 'Drink Category',
-              onchange: function (e) {
-                ed.kind = e.target.value;
-                if (isNonCoffeeShopKind(ed.kind)) ed.shots = 0;
-                paintEditSheet();
-              }
-            },
-              CAFE_CATEGORIES_4.map(function (cat) {
-                return S.h('optgroup', { label: cat.label },
-                  cat.items.map(function (it) {
-                    return S.h('option', { value: it.v, selected: ed.kind === it.v, text: it.label });
-                  })
-                );
-              })
-            )
-          )
+          (function () {
+            var tac = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+            var catOpts = [];
+            CAFE_CATEGORIES_4.forEach(function (cat) {
+              cat.items.forEach(function (it) {
+                catOpts.push({ value: it.v, label: it.label, group: cat.label });
+              });
+            });
+            return (tac && typeof tac.renderDrawerPicker === 'function')
+              ? tac.renderDrawerPicker({
+                  inline: isInline,
+                  searchable: true,
+                  value: ed.kind,
+                  ariaLabel: 'Drink Category',
+                  title: 'Drink Category',
+                  options: catOpts,
+                  onChange: function (val) {
+                    ed.kind = val;
+                    if (isNonCoffeeShopKind(ed.kind)) ed.shots = 0;
+                    paintEditSheet();
+                  }
+                })
+              : S.h('div');
+          })()
         )
       ));
 
@@ -5390,22 +5464,27 @@
             })
           )
         ),
-        S.h('label', { class: 'bt-shop-field-label' },
+        S.h('div', { class: 'bt-shop-field-label' },
           S.h('span', { text: 'Milk' }),
-          S.h('div', { class: 'bt-tc-spotlight' },
-            S.h('select', {
-              'aria-label': 'Milk',
-              onchange: function (e) { ed.milk = e.target.value; }
-            },
-              [{ v: '', label: 'Select milk' }].concat(typeof SHOP_MILKS !== 'undefined' ? SHOP_MILKS : [
-                { v: 'none', label: 'No milk' }, { v: 'whole', label: 'Whole' }, { v: 'twopct', label: '2 percent' },
-                { v: 'skim', label: 'Skim' }, { v: 'oat', label: 'Oat' }, { v: 'almond', label: 'Almond' },
-                { v: 'soy', label: 'Soy' }, { v: 'coconut', label: 'Coconut' }, { v: 'half', label: 'Half and half' }
-              ]).map(function (mk) {
-                return S.h('option', { value: mk.v, selected: ed.milk === mk.v, text: mk.label });
-              })
-            )
-          )
+          (function () {
+            var tac = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+            var milkOpts = [{ value: '', label: 'Select milk' }].concat((typeof SHOP_MILKS !== 'undefined' ? SHOP_MILKS : [
+              { v: 'none', label: 'No milk' }, { v: 'whole', label: 'Whole' }, { v: 'twopct', label: '2 percent' },
+              { v: 'skim', label: 'Skim' }, { v: 'oat', label: 'Oat' }, { v: 'almond', label: 'Almond' },
+              { v: 'soy', label: 'Soy' }, { v: 'coconut', label: 'Coconut' }, { v: 'half', label: 'Half and half' }
+            ]).map(function (mk) { return { value: mk.v, label: mk.label }; }));
+            return (tac && typeof tac.renderDrawerPicker === 'function')
+              ? tac.renderDrawerPicker({
+                  inline: isInline,
+                  searchable: false,
+                  value: ed.milk || '',
+                  ariaLabel: 'Milk',
+                  title: 'Milk Choice',
+                  options: milkOpts,
+                  onChange: function (val) { ed.milk = val; }
+                })
+              : S.h('div');
+          })()
         )
       ));
 
@@ -5621,7 +5700,7 @@
       }
 
       if (ui.shopJustSavedInfo) {
-        wrap.appendChild(S.h('div', { class: 'bt-shop-saved-banner bt-shop-top-notice' },
+        wrap.appendChild(S.h('div', { class: 'bt-card-sculpted bt-shop-saved-banner bt-shop-top-notice' },
           S.h('div', null,
             S.h('b', { text: 'Logged ' + ui.shopJustSavedInfo.menu + ' at ' + ui.shopJustSavedInfo.shop }),
             S.h('div', { class: 'bt-tc-sub', style: 'margin:2px 0 0', text: 'Ready for another drink, or open Saved to edit and Clone at Home.' })
@@ -5639,11 +5718,11 @@
         ));
       }
 
-      /* Card 1: The Drink (Menu Name right at top + Category <select> + 16 3D Sprites + Conditional Shots) */
+      /* Card 1: The Drink (Menu Name right at top + Category picker + 16 3D Sprites + Conditional Shots) */
       var drinkCard = S.h('section', { class: 'bt-card-sculpted bt-shop-card' },
         S.h('div', { class: 'bt-tc-row-between' },
           S.h('div', { class: 'bt-shop-card-head-copy' },
-            S.h('div', { class: 'bt-hero-kicker', style: 'color:var(--copper)', text: '1. The Drink' }),
+            S.h('div', { class: 'bt-hero-kicker', text: '1. The Drink' }),
             S.h('b', { style: 'font-size:1.02rem', text: 'Menu Name, Drink Style & Build' })
           ),
           d.kind ? S.h('span', { class: 'bt-glow-pill bt-glow-pill--copper', text: findDrinkMeta(d.kind).label }) : null
@@ -5671,36 +5750,41 @@
         )
       ));
 
-      /* Visible <select> Drink Category synced bidirectionally with 3D tile grid */
-      var kindSelectEl = S.h('select', {
-        id: 'bt-shop-kind-select',
-        'aria-label': 'Drink Category',
-        onchange: function (e) {
-          d.kind = e.target.value;
-          var meta = findDrinkMeta(d.kind);
-          if (d.kind) d.temp = meta.hot ? 'hot' : 'iced';
-          if (isNonCoffeeShopKind(d.kind)) d.shots = 0;
-          persistShopDraftSafe(d);
-          repaint();
-        }
-      },
-        [S.h('option', { value: '', selected: !d.kind, text: 'Choose drink' })].concat(
-          CAFE_CATEGORIES_4.map(function (cat) {
-            return S.h('optgroup', { label: cat.label },
-              cat.items.map(function (it) {
-                return S.h('option', { value: it.v, selected: d.kind === it.v, text: it.label });
-              })
-            );
+      /* Tactile Drink Category picker synced bidirectionally with 3D tile grid */
+      var tacShop = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+      var kindOptsShop = [{ value: '', label: 'Choose drink' }];
+      CAFE_CATEGORIES_4.forEach(function (cat) {
+        cat.items.forEach(function (it) {
+          kindOptsShop.push({ value: it.v, label: it.label, group: cat.label });
+        });
+      });
+      var kindSelectEl = (tacShop && typeof tacShop.renderDrawerPicker === 'function')
+        ? tacShop.renderDrawerPicker({
+            id: 'bt-shop-kind-select',
+            inline: true,
+            searchable: true,
+            value: d.kind || '',
+            placeholder: 'Choose drink',
+            ariaLabel: 'Drink Category',
+            title: 'Drink Category',
+            options: kindOptsShop,
+            onChange: function (val) {
+              d.kind = val;
+              var meta = findDrinkMeta(d.kind);
+              if (d.kind) d.temp = meta.hot ? 'hot' : 'iced';
+              if (isNonCoffeeShopKind(d.kind)) d.shots = 0;
+              persistShopDraftSafe(d);
+              repaint();
+            }
           })
-        )
-      );
+        : S.h('div', { id: 'bt-shop-kind-select' });
 
       drinkCard.appendChild(S.h('div', { class: 'bt-shop-field-block' },
         S.h('div', { class: 'bt-tc-row-between' },
-          S.h('label', { for: 'bt-shop-kind-select', class: 'bt-shop-field-lbl', text: 'Drink Category' }),
+          S.h('span', { class: 'bt-shop-field-lbl', text: 'Drink Category' }),
           fieldHelpBtn('shop_drink_kind', 'Categories?')
         ),
-        S.h('div', { class: 'bt-tc-spotlight' }, kindSelectEl)
+        kindSelectEl
       ));
 
       /* 16 Sheet #7 3D Drink Visual Tiles */
@@ -5760,7 +5844,7 @@
       ));
 
       drinkCard.appendChild(S.h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px' },
-        S.h('label', { class: 'bt-shop-field-label' },
+        S.h('div', { class: 'bt-shop-field-label' },
           S.h('span', { text: 'Exact Cup Volume (Optional)' }),
           S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
             S.h('input', {
@@ -5777,15 +5861,15 @@
                 persistShopDraftSafe(d);
               }
             }),
-            S.h('select', {
-              style: 'max-width:68px;font-weight:700',
-              'aria-label': 'Drink volume unit',
-              onchange: function (e) { d.unit = e.target.value || 'oz'; persistShopDraftSafe(d); }
-            },
-              ['oz', 'ml'].map(function (uOpt) {
-                return S.h('option', { value: uOpt, selected: (d.unit || 'oz') === uOpt, text: uOpt });
-              })
-            )
+            (tacShop && typeof tacShop.renderUnitPill === 'function')
+              ? tacShop.renderUnitPill({
+                  mode: 'segment',
+                  options: ['oz', 'ml'],
+                  value: d.unit || 'oz',
+                  ariaLabel: 'Drink volume unit',
+                  onChange: function (u) { d.unit = u || 'oz'; persistShopDraftSafe(d); }
+                })
+              : null
           )
         )
       ));
@@ -5843,35 +5927,36 @@
 
       /* All 7 Flavors + All 4 How Ordered */
       drinkCard.appendChild(S.h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px' },
-        S.h('label', { class: 'bt-shop-field-label' },
+        S.h('div', { class: 'bt-shop-field-label' },
           S.h('span', { text: 'Flavor / Syrup' }),
-          S.h('div', { class: 'bt-tc-spotlight' },
-            S.h('select', {
-              'aria-label': 'Flavor or syrup',
-              onchange: function (e) { d.flavor = e.target.value; persistShopDraftSafe(d); }
-            },
-              [S.h('option', { value: '', selected: !d.flavor, text: 'Optional flavor' })].concat(
-                flavorsList.map(function (fl) {
-                  return S.h('option', { value: fl.v, selected: d.flavor === fl.v, text: fl.label });
-                })
-              )
-            )
-          )
+          (tacShop && typeof tacShop.renderDrawerPicker === 'function')
+            ? tacShop.renderDrawerPicker({
+                inline: true,
+                searchable: false,
+                value: d.flavor || '',
+                placeholder: 'Optional flavor',
+                ariaLabel: 'Flavor or syrup',
+                title: 'Flavor or Syrup',
+                options: [{ value: '', label: 'Optional flavor' }].concat(flavorsList.map(function (fl) {
+                  return { value: fl.v, label: fl.label };
+                })),
+                onChange: function (val) { d.flavor = val; persistShopDraftSafe(d); }
+              })
+            : S.h('div')
         ),
-        S.h('label', { class: 'bt-shop-field-label' },
+        S.h('div', { class: 'bt-shop-field-label' },
           S.h('span', { text: 'How Ordered' }),
-          S.h('div', { class: 'bt-tc-spotlight' },
-            S.h('select', {
-              'aria-label': 'How ordered',
-              onchange: function (e) { d.how = e.target.value; persistShopDraftSafe(d); }
-            },
-              [S.h('option', { value: '', selected: !d.how, text: 'Optional order style' })].concat(
-                ordersList.map(function (ord) {
-                  return S.h('option', { value: ord.v, selected: d.how === ord.v, text: ord.label });
-                })
-              )
-            )
-          )
+          (tacShop && typeof tacShop.renderStampSelector === 'function')
+            ? tacShop.renderStampSelector({
+                columns: 2,
+                allowEmpty: true,
+                emptyLabel: 'Any Style',
+                value: d.how || '',
+                ariaLabel: 'How ordered',
+                options: ordersList.map(function (ord) { return { value: ord.v, label: ord.label }; }),
+                onChange: function (val) { d.how = val; persistShopDraftSafe(d); }
+              })
+            : S.h('div')
         )
       ));
       wrap.appendChild(drinkCard);
@@ -5879,7 +5964,7 @@
       /* Card 2: The Cafe */
       var cafeCard = S.h('section', { class: 'bt-card-sculpted bt-shop-card' },
         S.h('div', { class: 'bt-shop-card-head-copy' },
-          S.h('div', { class: 'bt-hero-kicker', style: 'color:var(--copper)', text: '2. The Cafe' }),
+          S.h('div', { class: 'bt-hero-kicker', text: '2. The Cafe' }),
           S.h('b', { style: 'font-size:1.02rem', text: 'Coffee Shop Name & Location' })
         )
       );
@@ -5976,7 +6061,7 @@
       var rateCard = S.h('section', { class: 'bt-card-sculpted bt-shop-card' },
         S.h('div', { class: 'bt-tc-row-between' },
           S.h('div', { class: 'bt-shop-card-head-copy' },
-            S.h('div', { class: 'bt-hero-kicker', style: 'color:var(--copper)', text: '3. Price, Rating & Verdict' }),
+            S.h('div', { class: 'bt-hero-kicker', text: '3. Price, Rating & Verdict' }),
             S.h('b', { style: 'font-size:1.02rem', text: 'How Much & How Was It?' })
           ),
           fieldHelpBtn('shop_rating', 'Rating?')
@@ -5984,18 +6069,17 @@
       );
 
       rateCard.appendChild(S.h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end' },
-        S.h('label', { class: 'bt-shop-field-label', style: 'flex:1 1 170px' },
+        S.h('div', { class: 'bt-shop-field-label', style: 'flex:1 1 170px' },
           S.h('span', { text: 'Price (Blank OK)' }),
           S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:46px' },
-            S.h('select', {
-              style: 'max-width:58px;font-weight:700',
-              'aria-label': 'Currency',
-              onchange: function (e) { d.sym = e.target.value; persistShopDraftSafe(d); }
-            },
-              ['$', '\u20AC', '\u00A3', 'CA$', 'A$'].map(function (sy) {
-                return S.h('option', { value: sy, selected: (d.sym || '$') === sy, text: sy });
-              })
-            ),
+            (tacShop && typeof tacShop.renderUnitPill === 'function')
+              ? tacShop.renderUnitPill({
+                  options: ['$', '\u20AC', '\u00A3', 'CA$', 'A$'],
+                  value: d.sym || '$',
+                  ariaLabel: 'Currency',
+                  onChange: function (sy) { d.sym = sy; persistShopDraftSafe(d); }
+                })
+              : null,
             S.h('input', {
               type: 'number',
               id: 'bt-shop-price-input',
@@ -6244,7 +6328,7 @@
               S.h('div', { class: 'bt-tc-sub', style: 'margin:2px 0 0', text: 'Brewing a home clone saves ~' + mainSym + savePer + ' per cup.' })
             )
           ),
-          fieldHelpBtn('shop_clone', 'Clone?', 'Ask Beanjamin: Home Savings & Recipe Guide')
+          fieldHelpBtn('shop_clone', 'Clone?', 'BeanTelligence: Home Savings & Recipe Guide')
         ));
       }
 
@@ -6428,7 +6512,7 @@
                   applyClonedDrinkToBrewAndGo(dr, cloneRx);
                 }
               }, icon3d('clone-home', { size: 18 }), S.h('span', { text: 'Clone This Drink at Home \u2192' })),
-              fieldHelpBtn('shop_clone', 'Clone?', 'Ask Beanjamin: Home Recipe Guide'),
+              fieldHelpBtn('shop_clone', 'Clone?', 'BeanTelligence: Home Recipe Guide'),
               S.h('button', {
                 type: 'button',
                 class: 'bt-tc-pill is-compact is-soft',
@@ -6541,33 +6625,35 @@
 
     var wrap = S.h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
 
-    wrap.appendChild(S.h('div', { class: 'bt-tc-row-between' },
-      S.h('div', null,
-        S.h('div', { class: 'bt-tc-kicker', text: 'Coffee Bag Price & Value Tracker' }),
-        S.h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
-          S.h('b', { style: 'font-size:1.02rem', text: 'Bag Prices, $/100g & 12-oz Value Comparison' }),
-          fieldHelpBtn('prices_ledger', 'Prices?')
+    wrap.appendChild(S.h('div', { class: 'kraft-tag bt-tc-section-plaque' },
+      S.h('div', { class: 'bt-tc-row-between' },
+        S.h('div', null,
+          S.h('div', { class: 'bt-tc-kicker', text: 'Coffee Bag Price & Value Tracker' }),
+          S.h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
+            S.h('b', { style: 'font-size:1.02rem', text: 'Bag Prices, $/100g & 12-oz Value Comparison' }),
+            fieldHelpBtn('prices_ledger', 'Prices?')
+          )
+        ),
+        S.h('div', { class: 'bt-tc-pill-wrap' },
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-pill is-compact is-copper',
+            text: ui.priceAddOpen ? 'Close Form' : '+ Log Bag Purchase',
+            onclick: function () {
+              if (ui.priceAddOpen) { ui.priceAddOpen = false; resetPriceDraft(); }
+              else { resetPriceDraft(); ui.priceAddOpen = true; }
+              repaint();
+            }
+          }),
+          list.length ? S.h('button', {
+            type: 'button',
+            class: 'bt-tc-pill is-compact is-soft',
+            text: 'Export CSV',
+            onclick: function () {
+              if (storage && typeof storage.exportPricesCsv === 'function') storage.exportPricesCsv();
+            }
+          }) : null
         )
-      ),
-      S.h('div', { class: 'bt-tc-pill-wrap' },
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact is-copper',
-          text: ui.priceAddOpen ? 'Close Form' : '+ Log Bag Purchase',
-          onclick: function () {
-            if (ui.priceAddOpen) { ui.priceAddOpen = false; resetPriceDraft(); }
-            else { resetPriceDraft(); ui.priceAddOpen = true; }
-            repaint();
-          }
-        }),
-        list.length ? S.h('button', {
-          type: 'button',
-          class: 'bt-tc-pill is-compact is-soft',
-          text: 'Export CSV',
-          onclick: function () {
-            if (storage && typeof storage.exportPricesCsv === 'function') storage.exportPricesCsv();
-          }
-        }) : null
       )
     ));
 
@@ -6637,55 +6723,59 @@
           })
         ),
         S.h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px' },
-          S.h('label', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
-            S.h('span', { text: 'Bag Price' }),
-            S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
-              S.h('select', {
-                style: 'max-width:54px;font-weight:700',
-                'aria-label': 'Bag currency',
-                onchange: function (e) { pd.currency = e.target.value; }
-              },
-                ['$', '\u20AC', '\u00A3', 'CA$', 'A$'].map(function (sy) {
-                  return S.h('option', { value: sy, selected: pd.currency === sy, text: sy });
-                })
-              ),
-              S.h('input', {
-                type: 'number',
-                inputmode: 'decimal',
-                step: '0.50',
-                value: String(pd.price),
-                'aria-label': 'Bag price',
-                oninput: function (e) { var v = parseFloat(e.target.value); if (isFinite(v) && v > 0) pd.price = v; },
-                onchange: function (e) { pd.price = +e.target.value || 20; }
-              })
-            )
-          ),
-          S.h('label', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
-            weightLabelEl,
-            S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
-              S.h('input', {
-                type: 'number',
-                inputmode: 'decimal',
-                step: 'any',
-                value: String(pd.size),
-                'aria-label': curUnit === 'pods' ? 'Bag pod count' : ('Bag weight (' + curUnit + ')'),
-                oninput: function (e) { var v = parseFloat(e.target.value); if (isFinite(v) && v > 0) pd.size = v; },
-                onchange: function (e) { pd.size = +e.target.value || (pd.unit === 'pods' ? 10 : 250); }
-              }),
-              S.h('select', {
-                style: 'max-width:68px;font-weight:700',
-                'aria-label': 'Bag weight unit',
-                onchange: function (e) {
-                  pd.unit = e.target.value || 'g';
-                  weightLabelEl.textContent = pd.unit === 'pods' ? 'Count (pods)' : ('Weight (' + pd.unit + ')');
-                }
-              },
-                ['g', 'oz', 'lb', 'kg', 'pods'].map(function (unOpt) {
-                  return S.h('option', { value: unOpt, selected: curUnit === unOpt, text: unOpt });
+          (function () {
+            var tacPr = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+            return S.h('div', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
+              S.h('span', { text: 'Bag Price' }),
+              S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
+                (tacPr && typeof tacPr.renderUnitPill === 'function')
+                  ? tacPr.renderUnitPill({
+                      options: ['$', '\u20AC', '\u00A3', 'CA$', 'A$'],
+                      value: pd.currency || '$',
+                      ariaLabel: 'Bag currency',
+                      onChange: function (sy) { pd.currency = sy; }
+                    })
+                  : null,
+                S.h('input', {
+                  type: 'number',
+                  inputmode: 'decimal',
+                  step: '0.50',
+                  value: String(pd.price),
+                  'aria-label': 'Bag price',
+                  oninput: function (e) { var v = parseFloat(e.target.value); if (isFinite(v) && v > 0) pd.price = v; },
+                  onchange: function (e) { pd.price = +e.target.value || 20; }
                 })
               )
-            )
-          ),
+            );
+          })(),
+          (function () {
+            var tacPr2 = (typeof window !== 'undefined' && window.BTTactile) || (S.getShell && S.getShell().BTTactile);
+            return S.h('div', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
+              weightLabelEl,
+              S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
+                S.h('input', {
+                  type: 'number',
+                  inputmode: 'decimal',
+                  step: 'any',
+                  value: String(pd.size),
+                  'aria-label': curUnit === 'pods' ? 'Bag pod count' : ('Bag weight (' + curUnit + ')'),
+                  oninput: function (e) { var v = parseFloat(e.target.value); if (isFinite(v) && v > 0) pd.size = v; },
+                  onchange: function (e) { pd.size = +e.target.value || (pd.unit === 'pods' ? 10 : 250); }
+                }),
+                (tacPr2 && typeof tacPr2.renderUnitPill === 'function')
+                  ? tacPr2.renderUnitPill({
+                      options: ['g', 'oz', 'lb', 'kg', 'pods'],
+                      value: curUnit,
+                      ariaLabel: 'Bag weight unit',
+                      onChange: function (u) {
+                        pd.unit = u || 'g';
+                        weightLabelEl.textContent = pd.unit === 'pods' ? 'Count (pods)' : ('Weight (' + pd.unit + ')');
+                      }
+                    })
+                  : null
+              )
+            );
+          })(),
           S.h('label', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
             S.h('span', { text: 'Roast Date' }),
             S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
@@ -6804,7 +6894,7 @@
     }
 
     var priceSearchTimer = null;
-    var pricesCountEl = S.h('span', { class: 'bt-tc-sub', style: 'margin:0', 'aria-live': 'polite' });
+    var pricesCountEl = S.h('span', { class: 'bt-tc-sub bt-tc-count-pill', style: 'margin:0', 'aria-live': 'polite' });
     var pricesListHost = S.h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
 
     var priceInput = S.h('input', {
@@ -7398,6 +7488,7 @@
           class: 'bt-tc-pill is-active',
           text: detailNextRec.hasRec ? 'Apply Fix & Brew Next \u2192' : 'Brew This Recipe \u2192',
           onclick: function () {
+            resetStudioAndTasteSessions();
             hydrateBrewFromRowOrBag(r, null, null);
             S.closeSheetSafe();
             navigateToHomeRecipe();
@@ -7408,6 +7499,7 @@
           class: 'bt-tc-pill is-soft',
           text: 'Re-brew Exact Old Settings',
           onclick: function () {
+            resetStudioAndTasteSessions();
             hydrateBrewFromRowOrBag(r, null, null, { exactOld: true });
             S.closeSheetSafe();
             navigateToHomeRecipe();
@@ -8106,6 +8198,647 @@
   });
 
   /* ========================================================================
+     STATION 6: OUT AT A CAFÉ, PASSPORT & -18°C CELLAR (#mob-cafe)
+     ======================================================================== */
+  var STATION6_DRINKS = {
+    cortado: {
+      key: 'cortado',
+      title: '6 oz Oat Cortado',
+      nutri: '95 kcal \u00B7 140mg caf',
+      script: '\u201CCould I get a 6 oz Oat Cortado \u2014 with your fruitier single-origin espresso if one\u2019s dialed in?\u201D',
+      why: '1:1 espresso-to-milk keeps juicy stone-fruit notes alive instead of drowning them in 12 oz of steamed milk.',
+      dose: 18,
+      ratio: 2.2,
+      iced: false,
+      kind: 'cortado',
+      price: 5.50
+    },
+    icedlatte: {
+      key: 'icedlatte',
+      title: 'Iced Swirled Oat Latte',
+      nutri: '145 kcal \u00B7 140mg caf',
+      script: '\u201C12 oz Iced Oat Latte, light ice, unflavored \u2014 double shot on top if you do layered pours!\u201D',
+      why: 'Light ice + barista oat frames chocolate and berry notes without watery dilution.',
+      dose: 18,
+      ratio: 2.5,
+      iced: true,
+      kind: 'icedlatte',
+      price: 6.75
+    },
+    flash: {
+      key: 'flash',
+      title: 'Japanese Flash-Iced Carafe',
+      nutri: '5 kcal \u00B7 165mg caf',
+      script: '\u201CDo you offer a Flash-Iced single-origin pour-over? Washed Ethiopia or Kenya if available!\u201D',
+      why: 'Brewing hot directly onto carafe ice traps volatile jasmine & peach aromatics before they evaporate.',
+      dose: 15,
+      ratio: 16.5,
+      iced: true,
+      kind: 'pour',
+      price: 6.50
+    },
+    shaken: {
+      key: 'shaken',
+      title: 'Iced Shaken Espresso',
+      nutri: '75 kcal \u00B7 185mg caf',
+      script: '\u201CDouble Iced Shaken Espresso, half-pump raw cane, splash of oat on top!\u201D',
+      why: 'Hard cocktail shaking aerates espresso lipids into a thick golden crema head.',
+      dose: 18,
+      ratio: 3.0,
+      iced: true,
+      kind: 'espresso',
+      price: 6.25
+    }
+  };
+
+  var STATION6_EXTRA_DRINKS = [
+    { label: 'Flat White', title: '8 oz Flat White', script: '\u201C8 oz Flat White, microfoam, double ristretto\u201D', nutri: '120 kcal \u00B7 150mg caf', why: 'Silky microfoam over a sweet double ristretto balances velvet body with clarity.', dose: 18, ratio: 2.2, iced: false, kind: 'flatwhite' },
+    { label: 'Espresso Tonic', title: 'Espresso Tonic', script: '\u201CDouble light-roast espresso over tonic & orange peel\u201D', nutri: '65 kcal \u00B7 145mg caf', why: 'Quinine bitterness + citrus zest lift floral washed-Ethiopia espresso like a botanical spritz.', dose: 18, ratio: 15.0, iced: true, kind: 'special' },
+    { label: 'Cappuccino', title: '6 oz Cappuccino', script: '\u201CTraditional 6 oz dry-foam cappuccino\u201D', nutri: '90 kcal \u00B7 140mg caf', why: 'Airy foam cap concentrates warm caramel aromatics in every sip.', dose: 18, ratio: 2.2, iced: false, kind: 'cappuccino' },
+    { label: 'Pour-Over', title: 'Hand Pour-Over', script: '\u201CSingle-origin Washed Ethiopia or Gesha pour-over\u201D', nutri: '5 kcal \u00B7 165mg caf', why: 'Paper filtration preserves tea-like florals and terroir sparkle.', dose: 15, ratio: 16.5, iced: false, kind: 'pour' },
+    { label: 'Nitro Cold', title: 'Nitro Cold Brew', script: '\u201C12 oz unsweetened Nitro Cold Brew\u201D', nutri: '10 kcal \u00B7 215mg caf', why: 'Nitrogen micro-bubbles create natural perceived sweetness with zero added sugar.', dose: 22, ratio: 12.0, iced: true, kind: 'nitro' },
+    { label: 'Affogato', title: 'Affogato', script: '\u201CDouble espresso poured hot over vanilla gelato\u201D', nutri: '190 kcal \u00B7 140mg caf', why: 'Hot syrupy crema melting sweet cream hits dessert perfection in 2 minutes.', dose: 18, ratio: 2.0, iced: true, kind: 'affogato' },
+    { label: 'Latte', title: '10 oz House Latte', script: '\u201C10 oz unflavored Latte, double shot\u201D', nutri: '140 kcal \u00B7 140mg caf', why: 'Steamed milk rounds bright roast edges into toasted biscuit warmth.', dose: 18, ratio: 2.2, iced: false, kind: 'latte' },
+    { label: 'Americano', title: '8 oz Long Black / Americano', script: '\u201C8 oz Americano, double shot over hot water\u201D', nutri: '5 kcal \u00B7 145mg caf', why: 'Pouring espresso onto water preserves rich golden crema.', dose: 18, ratio: 14.0, iced: false, kind: 'americano' },
+    { label: 'Mocha', title: '10 oz Dark Cocoa Mocha', script: '\u201C10 oz bittersweet dark chocolate Mocha, single pump\u201D', nutri: '195 kcal \u00B7 140mg caf', why: 'High-cacao ganache pairs with nutty espresso without syrupy cloying sweetness.', dose: 18, ratio: 2.2, iced: false, kind: 'mocha' },
+    { label: 'Macchiato', title: '3 oz Traditional Macchiato', script: '\u201CDouble Espresso Macchiato, just a mark of foam\u201D', nutri: '25 kcal \u00B7 140mg caf', why: 'A spoonful of microfoam softens espresso acidity without muting origin character.', dose: 18, ratio: 2.0, iced: false, kind: 'macchiato' },
+    { label: 'Matcha Latte', title: '8 oz Ceremonial Matcha Latte', script: '\u201C8 oz Ceremonial Uji Matcha, unsweetened oat milk\u201D', nutri: '110 kcal \u00B7 70mg caf', why: 'First-harvest shade-grown tencha brings umami sweetness and calm L-theanine focus.', dose: 3, ratio: 20.0, iced: false, kind: 'matcha' },
+    { label: 'Chai Latte', title: '10 oz Fresh-Brewed Chai', script: '\u201C10 oz unsweetened brewed masala chai, light honey\u201D', nutri: '130 kcal \u00B7 50mg caf', why: 'Whole crushed cardamom and ginger deliver aromatic warmth without bottled concentrate.', dose: 10, ratio: 16.0, iced: false, kind: 'chai' },
+    { label: 'Hot Cocoa', title: '8 oz Craft Drinking Chocolate', script: '\u201C8 oz melted single-origin 70% drinking chocolate\u201D', nutri: '210 kcal \u00B7 18mg caf', why: 'Real cocoa butter gives velvety mouthfeel without corn syrup.', dose: 20, ratio: 12.0, iced: false, kind: 'hotchoc' },
+    { label: 'Loose Tea', title: '12 oz Single-Estate Tea', script: '\u201C12 oz loose-leaf Oolong or Earl Grey, 4-minute steep\u201D', nutri: '0 kcal \u00B7 45mg caf', why: 'Whole leaf infusion unlocks floral aromatics cleanly.', dose: 6, ratio: 20.0, iced: false, kind: 'tea' }
+  ];
+
+  var STATION6_VIALS = [
+    { lot: 'Sey Worka Sakaro', shortLabel: 'Sey Worka Sakaro', tubes: '5 \u00D7 15g', step: 40, c1: '#8E4B21', c2: '#6E3918', c3: '#A25A28' },
+    { lot: 'Panama Esmeralda Gesha', shortLabel: 'Esmeralda Gesha', tubes: '4 \u00D7 15g', step: 43, c1: '#A25A28', c2: '#8E4B21', c3: '#B56B31' },
+    { lot: 'Dak Milky Cake', shortLabel: 'Dak Milky Cake', tubes: '5 \u00D7 15g', step: 44, c1: '#793D1B', c2: '#8E4B21', c3: '#643016' }
+  ];
+
+  function speakStation6Cue(text, clipId) {
+    try {
+      var aud = (typeof window !== 'undefined' && (window.BTAudio || window.BTTimerAudio)) || null;
+      if (aud && typeof aud.speakCue === 'function') {
+        aud.speakCue(text, { clipId: clipId || 'shop', skipChime: true });
+      } else if (aud && typeof aud.hearBeanjamin === 'function') {
+        aud.hearBeanjamin(text, { clipId: clipId || 'shop' });
+      }
+    } catch (_) {}
+  }
+
+  function buildVialSvg(c1, c2, c3) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '28');
+    svg.setAttribute('height', '44');
+    svg.setAttribute('viewBox', '0 0 28 44');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.display = 'block';
+    svg.style.margin = '0 auto 2px';
+    var mk = function (tag, attrs) {
+      var el = document.createElementNS(ns, tag);
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+      return el;
+    };
+    svg.appendChild(mk('rect', { x: '9', y: '2', width: '10', height: '6', rx: '2', fill: '#B98047', stroke: '#2B1B10', 'stroke-width': '1.5' }));
+    svg.appendChild(mk('rect', { x: '7', y: '7', width: '14', height: '34', rx: '7', fill: '#E3F1F4', stroke: '#2B1B10', 'stroke-width': '1.6' }));
+    svg.appendChild(mk('ellipse', { cx: '12', cy: '24', rx: '3', ry: '4', fill: c1 }));
+    svg.appendChild(mk('ellipse', { cx: '16', cy: '29', rx: '3', ry: '4', fill: c2 }));
+    svg.appendChild(mk('ellipse', { cx: '12', cy: '34', rx: '3', ry: '4', fill: c3 }));
+    return svg;
+  }
+
+  function buildSavingsBarSvg() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 280 28');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('aria-label', 'Home $1.21 vs Cafe $6.75 cost comparison bar chart');
+    svg.style.display = 'block';
+    var mk = function (tag, attrs, txt) {
+      var el = document.createElementNS(ns, tag);
+      Object.keys(attrs).forEach(function (k) { el.setAttribute(k, attrs[k]); });
+      if (txt != null) el.textContent = txt;
+      return el;
+    };
+    svg.appendChild(mk('rect', { x: '0', y: '2', width: '52', height: '10', rx: '5', fill: '#1F6E50' }));
+    svg.appendChild(mk('text', { x: '58', y: '10.5', fill: '#16563D', 'font-size': '10', 'font-weight': '700' }, 'Home Specialty ($1.21)'));
+    svg.appendChild(mk('rect', { x: '0', y: '16', width: '210', height: '10', rx: '5', fill: '#C84B31' }));
+    svg.appendChild(mk('text', { x: '216', y: '24.5', fill: '#942F1B', 'font-size': '10', 'font-weight': '700' }, 'Caf\u00E9 ($6.75)'));
+    return svg;
+  }
+
+  function buildPlus13BadgeSvg() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '44');
+    svg.setAttribute('height', '56');
+    svg.setAttribute('viewBox', '0 0 52 62');
+    svg.setAttribute('aria-hidden', 'true');
+    var rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', '6'); rect.setAttribute('y', '12'); rect.setAttribute('width', '40'); rect.setAttribute('height', '42');
+    rect.setAttribute('rx', '10'); rect.setAttribute('fill', '#F3EAD9'); rect.setAttribute('stroke', '#3A2210'); rect.setAttribute('stroke-width', '2.3');
+    var txt = document.createElementNS(ns, 'text');
+    txt.setAttribute('x', '26'); txt.setAttribute('y', '38'); txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('fill', '#942F1B'); txt.setAttribute('font-size', '14'); txt.setAttribute('font-weight', '700');
+    txt.textContent = '+13';
+    svg.appendChild(rect);
+    svg.appendChild(txt);
+    return svg;
+  }
+
+  function buildStation6CafeView(repaint) {
+    var gApi = (typeof window !== 'undefined' && window.BTGouache) ? window.BTGouache : null;
+    var storage = (typeof window !== 'undefined' && window.BTStorage) ? window.BTStorage : null;
+    var activeKey = ui.cafeDrinkKey || 'cortado';
+    var activeDrink = ui.cafeExtraDrink || STATION6_DRINKS[activeKey] || STATION6_DRINKS.cortado;
+    var activeMilk = ui.cafeMilk || 'Oat';
+    var activeTab = ui.cafeTab || 'order';
+
+    function formatOrderScript(drk, milk, halfSweet) {
+      if (ui.cafeExtraDrink) return drk.script;
+      var base = drk.script;
+      if (milk === 'Whole') base = base.replace(/Oat/gi, 'Whole Milk');
+      else if (milk === 'Black') base = base.replace(/Oat Cortado/gi, 'Straight Double Espresso').replace(/Oat Latte/gi, 'Iced Americano').replace(/splash of oat/gi, 'black, no milk');
+      if (halfSweet || milk === 'Half-Sweet') base = base + ' (Half-Sweet syrup)';
+      return base;
+    }
+
+    var sec = S.h('section', { id: 'mob-cafe', class: 'bt-mob-cafe-station', 'aria-label': 'Out at a Caf\u00E9 & -18\u00B0C Cellar' });
+
+    /* 1. Floating Honey-Oak Café Tray (4 Gouache Drinks + +13 Menu) */
+    var drawerEl = S.h('div', { id: 'all-drinks-drawer', hidden: !ui.cafeDrawerOpen });
+    var trayItems = [
+      { key: 'cortado', gKey: 'drkCortado', alt: 'Cortado', lbl: 'Cortado', w: 52, h: 64 },
+      { key: 'icedlatte', gKey: 'drkIcedLatte', alt: 'Iced Oat Latte', lbl: 'Iced Oat', w: 50, h: 64 },
+      { key: 'flash', gKey: 'drkFlash', alt: 'Flash-Iced Carafe', lbl: 'Flash-Ice', w: 54, h: 64 },
+      { key: 'shaken', gKey: 'drkShaken', alt: 'Shaken Espresso', lbl: 'Shaken', w: 50, h: 64 }
+    ];
+
+    var titleEl = S.h('strong', { class: 'font-roaster bt-cafe-drink-title', id: 'cafe-drink-title', text: activeDrink.title });
+    var nutriEl = S.h('span', { class: 'tnum bt-cafe-drink-nutri', id: 'cafe-drink-nutri', text: activeDrink.nutri });
+    var scriptEl = S.h('div', { class: 'font-roaster bt-cafe-order-script', id: 'cafe-order-script', text: formatOrderScript(activeDrink, activeMilk, !!ui.cafeHalfSweet) });
+    var whyEl = S.h('div', { class: 'bt-cafe-why-txt', id: 'cafe-why-txt' },
+      S.h('strong', { text: 'Why it wins: ' }),
+      S.h('span', { text: activeDrink.why || 'Balanced extraction and milk ratio preserves natural origin sweetness.' })
+    );
+
+    var trayButtons = [];
+    function syncActiveDrinkUi() {
+      var drk = ui.cafeExtraDrink || STATION6_DRINKS[ui.cafeDrinkKey] || STATION6_DRINKS.cortado;
+      titleEl.textContent = drk.title;
+      nutriEl.textContent = drk.nutri;
+      scriptEl.textContent = formatOrderScript(drk, ui.cafeMilk || 'Oat', !!ui.cafeHalfSweet);
+      whyEl.textContent = '';
+      whyEl.appendChild(S.h('strong', { text: 'Why it wins: ' }));
+      whyEl.appendChild(S.h('span', { text: drk.why || 'Balanced extraction and milk ratio preserves natural origin sweetness.' }));
+      trayButtons.forEach(function (tb) {
+        var k = tb.getAttribute('data-cdrk');
+        var sel = k === 'all17' ? !!ui.cafeDrawerOpen : (!ui.cafeExtraDrink && k === ui.cafeDrinkKey);
+        tb.setAttribute('aria-selected', String(sel));
+      });
+    }
+
+    var trayGrid = S.h('div', { class: 'bt-cafe-tray-grid' },
+      trayItems.map(function (it) {
+        var isSel = !ui.cafeExtraDrink && activeKey === it.key;
+        var imgEl = gApi && typeof gApi.el === 'function'
+          ? gApi.el(it.gKey, { alt: it.alt, width: it.w, height: it.h })
+          : S.iconEl('drink-cortado', { size: 48 });
+        var btn = S.h('button', {
+          type: 'button',
+          class: 'shelf-bag bt-cafe-tray-btn',
+          'data-cdrk': it.key,
+          'aria-selected': String(isSel),
+          onclick: function () {
+            ui.cafeDrinkKey = it.key;
+            ui.cafeExtraDrink = null;
+            ui.cafeDrawerOpen = false;
+            drawerEl.hidden = true;
+            syncActiveDrinkUi();
+            var picked = STATION6_DRINKS[it.key];
+            if (picked) {
+              speakStation6Cue('Loaded ' + picked.title + '! Read the walnut card at the counter, or tap Clone to brew it at home.', 'shop_drink_kind');
+            }
+            S.haptic('tick');
+          }
+        }, imgEl, S.h('span', { class: 'bt-cafe-tray-lbl', text: it.lbl }));
+        trayButtons.push(btn);
+        return btn;
+      })
+    );
+
+    var menuTrayBtn = S.h('button', {
+      type: 'button',
+      class: 'shelf-bag bt-cafe-tray-btn',
+      'data-cdrk': 'all17',
+      'aria-selected': String(!!ui.cafeDrawerOpen),
+      onclick: function () {
+        ui.cafeDrawerOpen = !ui.cafeDrawerOpen;
+        drawerEl.hidden = !ui.cafeDrawerOpen;
+        menuTrayBtn.setAttribute('aria-selected', String(ui.cafeDrawerOpen));
+        S.haptic('tick');
+      }
+    }, buildPlus13BadgeSvg(), S.h('span', { class: 'bt-cafe-tray-lbl', text: 'Menu' }));
+    trayButtons.push(menuTrayBtn);
+    trayGrid.appendChild(menuTrayBtn);
+
+    sec.appendChild(S.h('div', { class: 'bt-cafe-tray-wall' }, trayGrid));
+    sec.appendChild(S.h('div', { class: 'oak-ledge bt-cafe-oak-ledge' }));
+
+    /* 2. Expandable All-17 Café Drinks Stamp Drawer */
+    var drawerGrid = S.h('div', { class: 'bt-cafe-drawer-grid' },
+      STATION6_EXTRA_DRINKS.map(function (ex) {
+        return S.h('button', {
+          type: 'button',
+          class: 'ink-stamp bt-cafe-extra-btn',
+          text: ex.label,
+          onclick: function () {
+            ui.cafeExtraDrink = ex;
+            ui.cafeDrawerOpen = false;
+            drawerEl.hidden = true;
+            syncActiveDrinkUi();
+            speakStation6Cue(ex.title + ' ready to order!', 'shop_menu_name');
+            S.haptic('tick');
+          }
+        });
+      })
+    );
+    drawerEl.appendChild(S.h('div', { class: 'kraft-tag bt-cafe-drawer-card' }, drawerGrid));
+    sec.appendChild(drawerEl);
+
+    /* 3. 3 Die-Cut Tabs + Kraft Card */
+    var paneOrder = S.h('div', { id: 'ctab-pane-order', hidden: activeTab !== 'order' });
+    var panePassport = S.h('div', { id: 'ctab-pane-passport', hidden: activeTab !== 'passport' });
+    var paneVault = S.h('div', { id: 'ctab-pane-vault', hidden: activeTab !== 'vault' });
+
+    var tabBtns = [];
+    function switchCafeTab(tabKey) {
+      ui.cafeTab = tabKey;
+      paneOrder.hidden = (tabKey !== 'order');
+      panePassport.hidden = (tabKey !== 'passport');
+      paneVault.hidden = (tabKey !== 'vault');
+      tabBtns.forEach(function (tb) {
+        tb.setAttribute('aria-selected', String(tb.getAttribute('data-ctab') === tabKey));
+      });
+      S.haptic('tick');
+    }
+
+    var tabsRow = S.h('div', { class: 'bt-cafe-tabs-row', role: 'tablist', 'aria-label': 'Caf\u00E9 Counter Tabs' },
+      [
+        { key: 'order', label: '5-Sec Order' },
+        { key: 'passport', label: 'Passport & $' },
+        { key: 'vault', label: '-18\u00B0C Cellar' }
+      ].map(function (tb) {
+        var btn = S.h('button', {
+          type: 'button',
+          role: 'tab',
+          class: 'diecut-tab',
+          'data-ctab': tb.key,
+          'aria-selected': String(activeTab === tb.key),
+          text: tb.label,
+          onclick: function () { switchCafeTab(tb.key); }
+        });
+        tabBtns.push(btn);
+        return btn;
+      })
+    );
+
+    /* ---- TAB 1: 5-Sec Order + Home Carafe Cloner ---- */
+    var milkButtons = [];
+    var milkStampsRow = S.h('div', { class: 'bt-cafe-milk-grid' },
+      [
+        { key: 'Oat', label: 'Oat' },
+        { key: 'Whole', label: 'Whole' },
+        { key: 'Black', label: 'Black' },
+        { key: 'Half-Sweet', label: '\u00BD Sweet' }
+      ].map(function (mk) {
+        var isHalfBtn = mk.key === 'Half-Sweet';
+        var btn = S.h('button', {
+          type: 'button',
+          class: 'ink-stamp',
+          'data-milk': mk.key,
+          'aria-selected': String(isHalfBtn ? !!ui.cafeHalfSweet : (activeMilk === mk.key)),
+          text: mk.label,
+          onclick: function () {
+            if (isHalfBtn) {
+              ui.cafeHalfSweet = !ui.cafeHalfSweet;
+            } else {
+              ui.cafeMilk = mk.key;
+            }
+            milkButtons.forEach(function (mb) {
+              var k = mb.getAttribute('data-milk');
+              mb.setAttribute('aria-selected', String(k === 'Half-Sweet' ? !!ui.cafeHalfSweet : (ui.cafeMilk === k)));
+            });
+            syncActiveDrinkUi();
+            S.haptic('tick');
+          }
+        });
+        milkButtons.push(btn);
+        return btn;
+      })
+    );
+
+    paneOrder.appendChild(S.h('div', { class: 'bt-cafe-order-head' }, titleEl, nutriEl));
+    paneOrder.appendChild(S.h('div', { class: 'walnut-deck bt-cafe-callout-deck' },
+      S.h('div', { class: 'bt-cafe-callout-kicker', text: 'Exact Barista Callout:' }),
+      scriptEl
+    ));
+    paneOrder.appendChild(S.h('div', { class: 'bt-cafe-sub-lbl', text: 'Milk & Sweetness Stamp' }));
+    paneOrder.appendChild(milkStampsRow);
+    paneOrder.appendChild(whyEl);
+    paneOrder.appendChild(S.h('button', {
+      type: 'button',
+      class: 'copper-paddle bt-cafe-clone-btn',
+      text: 'Clone Drink Into My Home Carafe \u2192',
+      onclick: function () {
+        var drk = ui.cafeExtraDrink || STATION6_DRINKS[ui.cafeDrinkKey] || STATION6_DRINKS.cortado;
+        var a = S.getApp();
+        var sh = S.getShell();
+        var freshC = (sh && typeof sh.newCoffee === 'function') ? sh.newCoffee() : {};
+        var cloneRatio = (+drk.ratio >= 5) ? +drk.ratio : 15.0;
+        var cloneDose = +drk.dose > 0 ? +drk.dose : 16;
+        var cloneWater = Math.round(cloneDose * cloneRatio);
+        var isIced = !!drk.iced;
+        a.coffee = Object.assign({}, freshC, {
+          id: 'clone_' + Date.now().toString(36),
+          name: drk.title + ' (Home Clone)',
+          roaster: 'Caf\u00E9 Clone',
+          roast: 'medium',
+          process: 'washed',
+          bag_notes: drk.why || '',
+          answered: 'yes'
+        });
+        a.attempt = 0;
+        a.cupBrew = null;
+        a.recipeLocked = false;
+        a.lockedMethod = '';
+        a.dialNote = null;
+        a.brew = a.brew || {};
+        delete a.brew._preDeducted;
+        a.brew.method = 'v60';
+        a.brew.dose = cloneDose;
+        a.brew.ratio = cloneRatio;
+        a.brew.water = cloneWater;
+        a.brew.iced = isIced;
+        a.brew.style = isIced ? 'iced' : 'balanced';
+        a.brew.technique = isIced ? 'flash' : 'standard';
+        a.brew.tempC = isIced ? 94 : 93;
+        a.brew.tempF = isIced ? 201 : 200;
+        a.brew.pourNotes = 'Cloned from ' + drk.title + ' (' + (ui.cafeMilk || 'Oat') + ')';
+        a.brew.actualSecs = null;
+        a.brew.actualFromTimer = false;
+        a.brew.yieldOut = null;
+        a.brew.measuredBeverageG = null;
+        a.brew.dialAdaptation = null;
+        a.brew._savedDialedMethod = '';
+        a.brew._manualDialMethod = '';
+        a.brew._manualDialVariant = '';
+        resetStudioAndTasteSessions();
+
+        /* Null-guard optional Station 3/2 DOM nodes when M2 is mounted or pending */
+        var icedBtn = document.getElementById('iced-toggle-btn');
+        if (icedBtn) icedBtn.textContent = isIced ? 'Flash-Iced' : 'Hot Brew';
+        var ratioLbl = document.getElementById('drum-ratio-lbl');
+        if (ratioLbl) ratioLbl.textContent = '1:' + cloneRatio.toFixed(1).replace(/\.0$/, '');
+
+        S.saveDraftSafe();
+        S.toastSafe('Cloned ' + drk.title + ' into your home glass carafe!');
+        speakStation6Cue('Cloned ' + drk.title + ' into your home glass carafe! Ready to brew.', 'shop_clone');
+        S.navGo('recipe');
+      }
+    }));
+
+    /* ---- TAB 2: Stitched Café Passport & Home vs Café Savings ---- */
+    var passShopIn = S.h('input', {
+      type: 'text',
+      class: 'dotted-ink-input',
+      id: 'pass-shop',
+      value: ui.cafePassShop != null ? ui.cafePassShop : 'Sey Coffee',
+      placeholder: 'Indie Roaster',
+      'aria-label': 'Coffee Shop',
+      oninput: function (e) { ui.cafePassShop = e.target.value; }
+    });
+    var passCityIn = S.h('input', {
+      type: 'text',
+      class: 'dotted-ink-input',
+      id: 'pass-city',
+      value: ui.cafePassCity != null ? ui.cafePassCity : 'Bushwick, NY',
+      placeholder: 'Neighborhood',
+      'aria-label': 'Neighborhood',
+      oninput: function (e) { ui.cafePassCity = e.target.value; }
+    });
+
+    var passportListEl = S.h('div', { id: 'passport-log-list', class: 'bt-cafe-passport-list' });
+    function makePassportRowEl(shopTxt, drinkTxt, ratingTxt) {
+      var row = S.h('div', { class: 'passport-row' },
+        S.h('span', { class: 'passport-row-copy' },
+          S.h('strong', { text: String(shopTxt || 'Indie Roaster') }),
+          S.h('span', { text: ' \u00B7 ' + String(drinkTxt || '6 oz Cortado') })
+        ),
+        S.h('span', { class: 'passport-row-badge', style: 'display:inline-flex;align-items:center;gap:4px' },
+          icon3d('bean-star', { size: 13 }),
+          S.h('span', { text: String(ratingTxt || '4.9 / 5') })
+        )
+      );
+      return row;
+    }
+
+    function hydratePassportRows() {
+      passportListEl.textContent = '';
+      var shRes = storage && typeof storage.getShops === 'function' ? storage.getShops() : null;
+      var savedDrinks = (shRes && shRes.store && Array.isArray(shRes.store.drinks)) ? shRes.store.drinks : [];
+      var rev = savedDrinks.slice().reverse();
+      rev.forEach(function (dr) {
+        var rBadge = dr.beans ? (Number(dr.beans).toFixed(1) + ' / 5') : 'Stamped!';
+        var dName = dr.name || findDrinkMeta(dr.kind).label || 'Specialty Coffee';
+        passportListEl.appendChild(makePassportRowEl(dr.shop, dName, rBadge));
+      });
+      if (rev.length === 0) {
+        passportListEl.appendChild(makePassportRowEl('Sey Coffee', '6 oz Cortado', '4.9 / 5'));
+        passportListEl.appendChild(makePassportRowEl('La Cabra', 'Hand V60 Gesha', '5.0 / 5'));
+      }
+    }
+    hydratePassportRows();
+
+    panePassport.appendChild(S.h('div', { class: 'bt-cafe-passport-inputs' },
+      S.h('div', { style: 'min-width:0' },
+        S.h('div', { class: 'bt-cafe-input-lbl', text: 'Coffee Shop' }),
+        passShopIn
+      ),
+      S.h('div', { style: 'min-width:0' },
+        S.h('div', { class: 'bt-cafe-input-lbl', text: 'Neighborhood' }),
+        passCityIn
+      )
+    ));
+    panePassport.appendChild(S.h('button', {
+      type: 'button',
+      class: 'brass-pill bt-cafe-stamp-btn',
+      style: 'display:inline-flex;align-items:center;justify-content:center;gap:6px',
+      onclick: function () {
+        var cleanShop = String(passShopIn.value || '').trim() || 'Indie Roaster';
+        var cleanCity = String(passCityIn.value || '').trim();
+        var drk = ui.cafeExtraDrink || STATION6_DRINKS[ui.cafeDrinkKey] || STATION6_DRINKS.cortado;
+        var milkMap = { 'Oat': 'oat', 'Whole': 'whole', 'Black': 'none', 'Half-Sweet': 'oat' };
+        var shopRes = null;
+        if (storage && typeof storage.shopAddDrink === 'function') {
+          shopRes = storage.shopAddDrink({
+            date: S.isoDaysAgo(0),
+            shop: cleanShop,
+            city: cleanCity,
+            kind: drk.kind || 'cortado',
+            name: drk.title,
+            temp: drk.iced ? 'iced' : 'hot',
+            milk: milkMap[ui.cafeMilk || 'Oat'] || 'oat',
+            price: drk.price || 6.75,
+            sym: '$',
+            beans: 4.9,
+            face: 'good',
+            again: 'yes',
+            worth: 'worth',
+            notes: 'Stamped via Roastery Passport (' + (ui.cafeMilk || 'Oat') + ')'
+          });
+        }
+        hydratePassportRows();
+        if (!shopRes || !shopRes.added) {
+          passportListEl.prepend(makePassportRowEl(cleanShop, drk.title, 'Stamped!'));
+        }
+        speakStation6Cue('Stamped ' + cleanShop + ' into your specialty passport!', 'shop_rating');
+        S.toastSafe('Stamped ' + cleanShop + ' into Roastery Passport!');
+        S.haptic('celebrate');
+      }
+    }, icon3d('bean-star', { size: 15 }), S.h('span', { text: 'Stamp Visit Into Roastery Passport' })));
+    panePassport.appendChild(passportListEl);
+    panePassport.appendChild(S.h('div', { class: 'tnum bt-cafe-savings-box' },
+      S.h('div', { class: 'bt-cafe-savings-head' },
+        S.h('span', { text: 'Home $1.21 vs. Caf\u00E9 $6.75' }),
+        S.h('span', { text: '+$133 Saved / Mo' })
+      ),
+      buildSavingsBarSvg()
+    ));
+
+    /* Full Detailed Cafe Logger, Saved Drinks (shops-v1), Leaderboard & CSV Export */
+    var fullLoggerHost = S.h('div', { class: 'bt-cafe-full-logger-host', hidden: !ui.cafeShowFullLogger });
+    if (ui.cafeShowFullLogger) {
+      fullLoggerHost.appendChild(buildCafesSegment(repaint));
+    }
+    var fullLogToggleBtn = S.h('button', {
+      type: 'button',
+      class: 'ink-stamp bt-cafe-full-log-toggle',
+      'aria-expanded': String(!!ui.cafeShowFullLogger),
+      text: ui.cafeShowFullLogger ? 'Hide Detailed Cafe Logger & Saved Drinks \u25B2' : 'Open Detailed Cafe Logger, Saved Drinks & CSV Export \u25BC',
+      onclick: function () {
+        ui.cafeShowFullLogger = !ui.cafeShowFullLogger;
+        fullLoggerHost.hidden = !ui.cafeShowFullLogger;
+        fullLogToggleBtn.setAttribute('aria-expanded', String(ui.cafeShowFullLogger));
+        fullLogToggleBtn.textContent = ui.cafeShowFullLogger
+          ? 'Hide Detailed Cafe Logger & Saved Drinks \u25B2'
+          : 'Open Detailed Cafe Logger, Saved Drinks & CSV Export \u25BC';
+        if (ui.cafeShowFullLogger && !fullLoggerHost.children.length) {
+          fullLoggerHost.appendChild(buildCafesSegment(repaint));
+        }
+        S.haptic('tick');
+      }
+    });
+    panePassport.appendChild(fullLogToggleBtn);
+    panePassport.appendChild(fullLoggerHost);
+
+    /* ---- TAB 3: -18°C Borosilicate Freezer Vault & Science Myth-Busters ---- */
+    var userFrozenCount = S.getNormalizedPrices().filter(function (b) { return b && !b.finished && b.is_frozen === 'yes'; }).length;
+    var tubeCountLbl = (14 + userFrozenCount) + ' Frozen 15g Tubes' + (userFrozenCount ? (' (+' + userFrozenCount + ' Shelf Bag' + (userFrozenCount === 1 ? '' : 's') + ')') : '');
+
+    paneVault.appendChild(S.h('div', { class: 'tnum bt-cafe-vault-head' },
+      S.h('span', { text: '-18\u00B0C Single-Dose Glass Vault' }),
+      S.h('span', { id: 'vault-tube-lbl', class: 'bt-cafe-vault-lbl', text: tubeCountLbl })
+    ));
+
+    var vialButtons = [];
+    paneVault.appendChild(S.h('div', { class: 'bt-cafe-vials-grid' },
+      STATION6_VIALS.map(function (v) {
+        var btn = S.h('button', {
+          type: 'button',
+          class: 'ink-stamp bt-cafe-vial-btn',
+          'aria-selected': String((ui.cafeSelectedVial || 'Sey Worka Sakaro') === v.lot),
+          onclick: function () {
+            ui.cafeSelectedVial = v.lot;
+            vialButtons.forEach(function (vb, i) {
+              vb.setAttribute('aria-selected', String(STATION6_VIALS[i].lot === v.lot));
+            });
+            var a = S.getApp();
+            a.coffee = a.coffee || {};
+            a.coffee.name = v.lot + ' (-18\u00B0C)';
+            a.coffee.is_frozen = 'yes';
+            a.coffee.frozen_date = S.isoDaysAgo(14);
+            a.brew = a.brew || {};
+            a.brew.grindStep = v.step;
+            a.brew.grindUm = Math.round(140 + v.step * 10.5);
+            a.brew.grind_um = a.brew.grindUm;
+            a.brew.grindClicks = v.step;
+            a.brew.grind_setting = 'Step ' + v.step;
+            if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = v.step;
+            var tagCoffeeEl = document.getElementById('tag-coffee');
+            if (tagCoffeeEl) {
+              if ('value' in tagCoffeeEl) tagCoffeeEl.value = a.coffee.name;
+              else tagCoffeeEl.textContent = a.coffee.name;
+            }
+            var dialValEl = document.getElementById('dial-main-val');
+            if (dialValEl) dialValEl.textContent = String(v.step);
+            S.saveDraftSafe();
+            S.toastSafe('Pulled 15g -18\u00B0C tube of ' + v.lot + ' (Step ' + v.step + ')');
+            speakStation6Cue('Pulled a 15g minus 18 Celsius tube of ' + v.lot + '! Set dial to Step ' + v.step + ' — grind straight from frozen.', 'shelf_freezer');
+            S.navGo('gear');
+          }
+        },
+          buildVialSvg(v.c1, v.c2, v.c3),
+          S.h('div', { class: 'bt-cafe-vial-name', text: v.shortLabel }),
+          S.h('div', { class: 'tnum bt-cafe-vial-dose', text: v.tubes })
+        );
+        vialButtons.push(btn);
+        return btn;
+      })
+    ));
+
+    paneVault.appendChild(S.h('div', { class: 'bt-cafe-sub-lbl', text: 'Bean\u2019s Science Myth-Busters (Tap to hear):' }));
+    paneVault.appendChild(S.h('div', { class: 'bt-cafe-myths-col' },
+      S.h('button', {
+        type: 'button',
+        class: 'ink-stamp bt-cafe-myth-btn',
+        onclick: function () {
+          speakStation6Cue('True! Brittle minus 18 Celsius beans shatter into tighter unimodal particles with about 18 percent fewer bitter fines — never thaw before grinding!', 'shelf_freezer');
+          S.haptic('tick');
+        }
+      }, S.h('strong', { text: 'Myth #1 \u00B7 Grind Straight From Frozen?' }), S.h('span', { text: ' \u00B7 Cuts fines ~18%; never thaw first!' })),
+      S.h('button', {
+        type: 'button',
+        class: 'ink-stamp bt-cafe-myth-btn',
+        onclick: function () {
+          speakStation6Cue('Boiling 212 Fahrenheit water cannot burn beans roasted at 410 Fahrenheit, though dropping late pours to 199 Fahrenheit blocks dry wood tannins!', 'temp');
+          S.haptic('tick');
+        }
+      }, S.h('strong', { text: 'Myth #2 \u00B7 Does Boiling Water \u201CBurn\u201D Coffee?' }), S.h('span', { text: ' \u00B7 Beans saw 410\u00B0F; late-temp drop tames tannins.' }))
+    ));
+
+    paneVault.appendChild(S.h('button', {
+      type: 'button',
+      class: 'ink-stamp bt-cafe-shelf-link-btn',
+      text: 'Open My Coffees Shelf & Freezer Bags (' + userFrozenCount + ' frozen) \u2192',
+      onclick: function () { S.navGo('coffees'); }
+    }));
+
+    sec.appendChild(S.h('div', { class: 'bt-cafe-tabs-wrap' },
+      tabsRow,
+      S.h('div', { class: 'kraft-tag bt-cafe-main-card' },
+        S.h('div', { class: 'kraft-stitched bt-cafe-stitched-body' },
+          paneOrder,
+          panePassport,
+          paneVault
+        )
+      )
+    ));
+
+    return sec;
+  }
+
+  /* ========================================================================
      MAIN TAB 2 (`cellar`) RENDERER & ROUTE REGISTRATIONS
      ======================================================================== */
   function renderCellarTab(host, payload) {
@@ -8140,41 +8873,10 @@
       root.textContent = '';
 
       if (isShopMode) {
-        var shopCtx = getShopStoreAndDraft();
-        var shopCount = (shopCtx.store && Array.isArray(shopCtx.store.drinks)) ? shopCtx.store.drinks.length : 0;
-        var bjReact = getShopBeanjaminReaction(shopCtx.draft && shopCtx.draft.beans);
-        var bjEl = (typeof window !== 'undefined' && window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.el === 'function')
-          ? window.BTBeanjaminAnim.el(bjReact.pose, { size: 68, medallion: true })
-          : null;
-
-        var shopOverview = (typeof window !== 'undefined' && window.BTShell && typeof window.BTShell.buildScreenOverviewCard === 'function')
-          ? window.BTShell.buildScreenOverviewCard('shop', { compact: true, inlineMascot: false })
-          : null;
-
-        root.appendChild(S.h('header', { class: 'bt-hero-stage bt-shop-hero' },
-          S.h('div', { class: 'bt-shop-hero-row' },
-            S.h('div', { class: 'bt-shop-hero-copy' },
-              S.h('div', { class: 'bt-hero-kicker', text: 'Coffee Shop Bar' }),
-              S.h('h1', { class: 'bt-tc-title', text: 'Coffee Shop' }),
-              S.h('div', { class: 'bt-shop-hero-meta' },
-                S.h('span', { class: 'bt-espresso-plaque', text: shopCount + ' Drink' + (shopCount === 1 ? '' : 's') + ' Logged' })
-              )
-            ),
-            bjEl ? S.h('div', { class: 'bt-shop-hero-mascot' }, bjEl) : null
-          ),
-          bjReact.quip ? S.h('div', { class: 'bt-shop-bj-quip bt-glow-pill' + (bjReact.tone ? (' bt-glow-pill--' + bjReact.tone) : ''), role: 'status' },
-            S.h('span', { text: bjReact.quip })
-          ) : null,
-          shopOverview
-        ));
-
-        root.appendChild(buildCafesSegment(repaint));
+        root.appendChild(buildStation6CafeView(repaint));
       } else {
         var openBagCount = S.getNormalizedPrices().filter(function (b) { return b && !b.finished; }).length;
         var histCount = S.getHistoryObjs().length;
-        var coffeesOverview = (typeof window !== 'undefined' && window.BTShell && typeof window.BTShell.buildScreenOverviewCard === 'function')
-          ? window.BTShell.buildScreenOverviewCard('coffees', { compact: true, inlineMascot: true })
-          : null;
         root.appendChild(S.h('header', { class: 'bt-hero-stage bt-coffees-hero' },
           S.h('div', { class: 'bt-coffees-hero-row' },
             S.iconEl ? S.h('div', { class: 'bt-coffees-hero-badge' }, icon3d('beans', { size: 28 })) : null,
@@ -8184,9 +8886,9 @@
               S.h('div', { class: 'bt-coffees-hero-meta' },
                 S.h('span', { class: 'bt-espresso-plaque', text: openBagCount + ' Open Bag' + (openBagCount === 1 ? '' : 's') + ' \u00B7 ' + histCount + ' Brew' + (histCount === 1 ? '' : 's') })
               )
-            )
-          ),
-          coffeesOverview
+            ),
+            fieldHelpBtn('coffees', 'Help', 'BeanTelligence: My Coffees Cellar & Journal Guide')
+          )
         ));
 
         var segs = [
@@ -8333,7 +9035,7 @@
 
   S.registerRouteSafe('shops', function () {
     var a = S.getApp(); a.activeTab = 'shop'; if (a.tabSegments) a.tabSegments.cellar = 'cafes';
-    ui.seg = 'cafes'; ui.shopSubTab = 'saved'; S.rerenderSafe();
+    ui.seg = 'cafes'; ui.shopSubTab = 'saved'; ui.cafeTab = 'passport'; ui.cafeShowFullLogger = true; S.rerenderSafe();
   });
 
   ['shop', 'sdrink', 'staste', 'sperfect'].forEach(function (stepKey) {
@@ -8343,6 +9045,13 @@
       if (a.tabSegments) a.tabSegments.cellar = 'cafes';
       ui.seg = 'cafes';
       ui.shopSubTab = 'log';
+      if (stepKey === 'shop') {
+        ui.cafeTab = 'order';
+        ui.cafeDrawerOpen = false;
+      } else {
+        ui.cafeTab = 'passport';
+        ui.cafeShowFullLogger = true;
+      }
       var ctx = getShopStoreAndDraft();
       ctx.draft.step = stepKey;
       persistShopDraftSafe(ctx.draft);

@@ -31,9 +31,14 @@ const MIME_MAP = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8'
 };
@@ -114,11 +119,11 @@ function isAllowedStaticPath(normRel, serveWww) {
     return normRel === 'index.html' || normRel === 'styles.css' ||
       normRel === 'bt-core.js' || normRel === 'bt-platform.js' || normRel === 'bt-ui.js' ||
       normRel === 'manifest.webmanifest' || normRel === 'sw.js' || normRel === 'version.json' ||
-      normRel.startsWith('icons/') || normRel.startsWith('assets/') || normRel.startsWith('audio/');
+      normRel.startsWith('icons/') || normRel.startsWith('assets/') || normRel.startsWith('audio/') || normRel.startsWith('video/');
   }
   return normRel === 'index.html' || normRel === 'version.json' ||
     normRel === 'manifest.webmanifest' || normRel === 'sw.js' ||
-    normRel.startsWith('icons/') || normRel.startsWith('mobile/www/') || normRel.startsWith('audio/');
+    normRel.startsWith('icons/') || normRel.startsWith('mobile/www/') || normRel.startsWith('audio/') || normRel.startsWith('video/');
 }
 
 function startStaticServer({ rootDir, serveWww }) {

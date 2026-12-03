@@ -237,6 +237,23 @@ public static class BtJsSyntaxChecker {
 '@
 }
 
+$buildMutex = $null
+$buildMutexHeld = $false
+try {
+  try {
+    $buildMutex = New-Object System.Threading.Mutex($false, 'Global\BeanTelligenceBuildLock')
+  } catch {
+    $buildMutex = New-Object System.Threading.Mutex($false, 'Local\BeanTelligenceBuildLock')
+  }
+  try {
+    $buildMutexHeld = $buildMutex.WaitOne([TimeSpan]::FromSeconds(120))
+  } catch [System.Threading.AbandonedMutexException] {
+    $buildMutexHeld = $true
+  }
+  if (-not $buildMutexHeld) {
+    throw "Timed out waiting for BeanTelligenceBuildLock mutex"
+  }
+
 $modules = @($manifest.modules | Sort-Object { [int]$_.order })
 if ($modules.Count -eq 0) { throw "Manifest contains zero modules: $ManifestPath" }
 
@@ -373,7 +390,10 @@ $versionJsonObj = [ordered]@{
 $versionJsonText = ($versionJsonObj | ConvertTo-Json -Depth 4) + "`n"
 $defaultIndexFull = [System.IO.Path]::GetFullPath((Join-Path $root 'index.html'))
 if ($outFull -eq $defaultIndexFull) {
-  [System.IO.File]::WriteAllText((Join-Path $root 'version.json'), $versionJsonText, $utf8NoBom)
+  $verDest = Join-Path $root 'version.json'
+  $verTmp = "$verDest.building"
+  [System.IO.File]::WriteAllText($verTmp, $versionJsonText, $utf8NoBom)
+  Move-Item -LiteralPath $verTmp -Destination $verDest -Force
 }
 
 if ($EmitCapacitorWww) {
@@ -383,7 +403,10 @@ if ($EmitCapacitorWww) {
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-core.js'), $bundleMap['core'].ToString(), $utf8NoBom)
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-platform.js'), $bundleMap['platform'].ToString(), $utf8NoBom)
   [System.IO.File]::WriteAllText((Join-Path $wwwFull 'bt-ui.js'), $bundleMap['ui'].ToString().Replace('__BT_BUILD_ID__', $buildId), $utf8NoBom)
-  [System.IO.File]::WriteAllText((Join-Path $wwwFull 'version.json'), $versionJsonText, $utf8NoBom)
+  $wwwVerDest = Join-Path $wwwFull 'version.json'
+  $wwwVerTmp = "$wwwVerDest.building"
+  [System.IO.File]::WriteAllText($wwwVerTmp, $versionJsonText, $utf8NoBom)
+  Move-Item -LiteralPath $wwwVerTmp -Destination $wwwVerDest -Force
 
   $wwwHead = $bundleMap['headHtml'].Replace('__BT_BUILD_ID__', $buildId) -replace '<style>\s*$', "<link rel=`"stylesheet`" href=`"./styles.css`">`n"
   $wwwShell = $bundleMap['shellHtml'] -replace '^\s*</style>', ''
@@ -397,7 +420,18 @@ if ($EmitCapacitorWww) {
       if ($asset -eq 'sw.js') {
         $swRaw = [System.IO.File]::ReadAllText($srcAsset, [System.Text.Encoding]::UTF8)
         if ($swRaw -notmatch 'bt-core\.js') {
-          $swRaw = $swRaw -replace "'./manifest\.webmanifest',", "'./manifest.webmanifest',`n  './styles.css',`n  './bt-core.js',`n  './bt-platform.js',`n  './bt-ui.js',"
+          $swRaw = [regex]::Replace(
+            $swRaw,
+            '(PRECACHE_URLS\s*=\s*\[\s*)',
+            "`$1'./styles.css',`n  './bt-core.js',`n  './bt-platform.js',`n  './bt-ui.js',`n  ",
+            1
+          )
+        }
+        if (-not $SkipSyntaxCheck) {
+          $swBal = [BtJsSyntaxChecker]::CheckBalance($swRaw)
+          if ($swBal -ne 'OK') {
+            throw "Capacitor mobile/www/sw.js syntax/balance error: $swBal"
+          }
         }
         [System.IO.File]::WriteAllText($dstAsset, $swRaw, $utf8NoBom)
       } else {
@@ -408,8 +442,15 @@ if ($EmitCapacitorWww) {
   $iconsSrc = Join-Path $root 'icons'
   if (Test-Path -LiteralPath $iconsSrc) {
     $iconsDst = Join-Path $wwwFull 'icons'
+    $staleV8 = Join-Path $iconsDst 'v8'
+    if (Test-Path -LiteralPath $staleV8) {
+      Remove-Item -LiteralPath $staleV8 -Recurse -Force -ErrorAction SilentlyContinue
+    }
     if (-not (Test-Path -LiteralPath $iconsDst)) { New-Item -ItemType Directory -Path $iconsDst -Force | Out-Null }
-    Copy-Item -Path (Join-Path $iconsSrc '*') -Destination $iconsDst -Recurse -Force
+    foreach ($icItem in Get-ChildItem -LiteralPath $iconsSrc) {
+      if ($icItem.Name -ieq 'v8') { continue }
+      Copy-Item -LiteralPath $icItem.FullName -Destination $iconsDst -Recurse -Force
+    }
   }
   $audioSrc = Join-Path $root 'audio'
   if (Test-Path -LiteralPath $audioSrc) {
@@ -417,8 +458,22 @@ if ($EmitCapacitorWww) {
     if (-not (Test-Path -LiteralPath $audioDst)) { New-Item -ItemType Directory -Path $audioDst -Force | Out-Null }
     Copy-Item -Path (Join-Path $audioSrc '*') -Destination $audioDst -Recurse -Force
   }
+  $videoSrc = Join-Path $root 'video'
+  if (Test-Path -LiteralPath $videoSrc) {
+    $videoDst = Join-Path $wwwFull 'video'
+    if (-not (Test-Path -LiteralPath $videoDst)) { New-Item -ItemType Directory -Path $videoDst -Force | Out-Null }
+    Copy-Item -Path (Join-Path $videoSrc '*') -Destination $videoDst -Recurse -Force
+  }
   Write-Output "Emitted Capacitor www bundle at $wwwFull"
 }
 
 $sw.Stop()
 Write-Output ("Built " + $outFull + " from " + $modules.Count + " modules in " + [Math]::Round($sw.Elapsed.TotalMilliseconds, 1) + " ms (" + $byteLen + " bytes, SHA256 " + $sha256 + ", rev " + $shortHash + ")")
+} finally {
+  if ($buildMutexHeld -and $buildMutex) {
+    try { $buildMutex.ReleaseMutex() } catch {}
+  }
+  if ($buildMutex) {
+    try { $buildMutex.Dispose() } catch {}
+  }
+}

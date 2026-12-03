@@ -1473,10 +1473,9 @@ function BTChronoDial(cfg) {
     text: '0.0 g/s'
   });
 
-  /* 7. Mechanical 60s Sweep Second Hand */
+  /* 7. Mechanical 60s Sweep Second Hand (outer bezel sweep only, zero overlap with center readout) */
   const sweepSecHand = h('g', { transform: 'rotate(0 ' + CX + ' ' + CY + ')', opacity: '0.55' },
-    h('line', { x1: CX, y1: CY + 14, x2: CX, y2: CY - 137, stroke: tickMajor, 'stroke-width': 1.1, 'stroke-linecap': 'round' }),
-    h('circle', { cx: CX, cy: CY, r: 2.8, fill: tickMajor })
+    h('line', { x1: CX, y1: CY - 84, x2: CX, y2: CY - 137, stroke: tickMajor, 'stroke-width': 1.3, 'stroke-linecap': 'round' })
   );
 
   /* 8. Center Chronograph Typography Register (00:00.0 — Enlarged High-Contrast Readout) */
@@ -2387,6 +2386,441 @@ const BTLivingPrismCockpit = BTChronoDial;
 BTChronoDial.create = function(c) { const el = BTChronoDial(c); return { el: el, update: el.update, getState: el.getState }; };
 BTExtractionWavesLive.create = function(c) { const el = BTExtractionWavesLive(c); return { el: el, update: el.update, getState: el.getState }; };
 
+/* ==================== 7. M1 TACTILE SELECT / TABLE REPLACEMENT PRIMITIVES ==================== */
+function _btNormOpt(o) {
+  if (o && typeof o === 'object') {
+    return {
+      value: o.value != null ? String(o.value) : String(o.key != null ? o.key : (o.label || '')),
+      label: String(o.label != null ? o.label : (o.name != null ? o.name : (o.value != null ? o.value : ''))),
+      sub: o.sub != null ? String(o.sub) : '',
+      group: o.group != null ? String(o.group) : '',
+      badge: o.badge != null ? String(o.badge) : '',
+      disabled: !!o.disabled,
+      raw: o
+    };
+  }
+  const s = String(o == null ? '' : o);
+  return { value: s, label: s, sub: '', group: '', badge: '', disabled: false, raw: o };
+}
+
+function renderStampSelector(cfg) {
+  cfg = cfg || {};
+  const opts = (Array.isArray(cfg.options) ? cfg.options : []).map(_btNormOpt);
+  if (cfg.allowEmpty) {
+    opts.unshift({ value: '', label: cfg.emptyLabel || 'Any', sub: '', group: '', badge: '', disabled: false, raw: null });
+  }
+  let curVal = cfg.value != null ? String(cfg.value) : (opts[0] ? opts[0].value : '');
+  const cols = Math.max(1, Math.min(6, Math.round(Number(cfg.columns) || (opts.length <= 2 ? 2 : (opts.length === 4 ? 2 : 3)))));
+
+  const root = h('div', {
+    id: cfg.id || false,
+    class: 'bt-stamp-selector' + (cfg.className ? ' ' + cfg.className : ''),
+    role: 'group',
+    'aria-label': cfg.ariaLabel || 'Options',
+    style: 'display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:6px'
+  });
+
+  const btnNodes = [];
+  function syncActive() {
+    for (let i = 0; i < btnNodes.length; i++) {
+      const b = btnNodes[i];
+      const on = b.getAttribute('data-stamp-val') === curVal;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-selected', String(on));
+      b.classList.toggle('is-active', on);
+    }
+  }
+
+  opts.forEach(function(opt) {
+    const on = opt.value === curVal;
+    const btn = h('button', {
+      type: 'button',
+      class: 'ink-stamp bt-stamp-opt' + (on ? ' is-active' : ''),
+      'data-stamp-val': opt.value,
+      'aria-pressed': String(on),
+      'aria-selected': String(on),
+      disabled: opt.disabled ? true : false,
+      style: 'min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center',
+      onclick: function() {
+        if (opt.disabled) return;
+        curVal = opt.value;
+        syncActive();
+        try { if (typeof BTAudio !== 'undefined' && BTAudio && BTAudio.playUiClick) BTAudio.playUiClick(); } catch (e) {}
+        _hapticTick();
+        if (typeof cfg.onChange === 'function') cfg.onChange(opt.value, opt.raw || opt);
+      }
+    },
+      h('span', { class: 'bt-stamp-opt-lbl', text: opt.label }),
+      opt.sub ? h('span', { class: 'bt-stamp-opt-sub', text: opt.sub }) : null
+    );
+    btnNodes.push(btn);
+    root.appendChild(btn);
+  });
+
+  root.getValue = function() { return curVal; };
+  root.setValue = function(v, quiet) {
+    curVal = v != null ? String(v) : '';
+    syncActive();
+    if (!quiet && typeof cfg.onChange === 'function') {
+      const found = opts.find(function(o) { return o.value === curVal; });
+      cfg.onChange(curVal, found ? (found.raw || found) : null);
+    }
+    return curVal;
+  };
+  return root;
+}
+
+function renderDrawerPicker(cfg) {
+  cfg = cfg || {};
+  const opts = (Array.isArray(cfg.options) ? cfg.options : []).map(_btNormOpt);
+  let curVal = cfg.value != null ? String(cfg.value) : '';
+  let inlineOpen = false;
+
+  const root = h('div', {
+    id: cfg.id || false,
+    class: 'bt-drawer-picker' + (cfg.className ? ' ' + cfg.className : '')
+  });
+
+  const labelEl = h('span', { class: 'bt-drawer-trigger-lbl' });
+  const badgeEl = h('span', { class: 'bt-drawer-trigger-badge', hidden: true });
+  const chevEl = BTIcons && typeof BTIcons.el === 'function'
+    ? BTIcons.el('chevron-down', { size: 16 })
+    : h('span', { 'aria-hidden': 'true', text: 'v' });
+
+  const triggerBtn = h('button', {
+    type: 'button',
+    class: 'kraft-tag bt-drawer-trigger',
+    'aria-label': cfg.ariaLabel || cfg.title || 'Choose option',
+    'aria-expanded': 'false',
+    style: 'width:100%;min-height:44px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;border-radius:14px'
+  },
+    h('span', { style: 'min-width:0;flex:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+      labelEl,
+      badgeEl
+    ),
+    chevEl
+  );
+
+  const inlinePanel = h('div', {
+    class: 'kraft-tag bt-drawer-inline-panel',
+    hidden: true
+  });
+
+  function syncTrigger() {
+    const found = opts.find(function(o) { return o.value === curVal; });
+    labelEl.textContent = found ? found.label : (cfg.placeholder || 'Choose...');
+    if (found && found.badge) {
+      badgeEl.hidden = false;
+      badgeEl.textContent = found.badge;
+    } else {
+      badgeEl.hidden = true;
+      badgeEl.textContent = '';
+    }
+  }
+  syncTrigger();
+
+  function buildPickerList(hostEl, closeFn) {
+    hostEl.textContent = '';
+    const showSearch = cfg.searchable != null ? !!cfg.searchable : opts.length >= 9;
+    let query = '';
+    const listWrap = h('div', {
+      class: 'bt-drawer-options-list',
+      role: 'listbox',
+      'aria-label': cfg.ariaLabel || cfg.title || 'Options',
+      style: cfg.maxHeight ? ('max-height:' + cfg.maxHeight + ';overflow-y:auto') : ''
+    });
+
+    function paintRows() {
+      listWrap.textContent = '';
+      const q = query.trim().toLowerCase();
+      const filtered = q
+        ? opts.filter(function(o) {
+            return o.label.toLowerCase().indexOf(q) >= 0 ||
+              o.sub.toLowerCase().indexOf(q) >= 0 ||
+              o.group.toLowerCase().indexOf(q) >= 0;
+          })
+        : opts;
+      if (!filtered.length) {
+        listWrap.appendChild(h('div', {
+          class: 'bt-drawer-empty',
+          text: 'No matching options'
+        }));
+        return;
+      }
+      let lastGroup = null;
+      filtered.forEach(function(opt) {
+        if (opt.group && opt.group !== lastGroup) {
+          lastGroup = opt.group;
+          listWrap.appendChild(h('div', { class: 'bt-drawer-group-hdr', text: opt.group }));
+        }
+        const selected = opt.value === curVal;
+        const rowBtn = h('button', {
+          type: 'button',
+          role: 'option',
+          class: 'ink-stamp bt-drawer-option-row' + (selected ? ' is-active' : ''),
+          'aria-selected': String(selected),
+          disabled: opt.disabled ? true : false,
+          onclick: function() {
+            if (opt.disabled) return;
+            curVal = opt.value;
+            syncTrigger();
+            try { if (typeof BTAudio !== 'undefined' && BTAudio && BTAudio.playUiClick) BTAudio.playUiClick(); } catch (e) {}
+            _hapticTick();
+            if (typeof closeFn === 'function') closeFn();
+            if (typeof cfg.onChange === 'function') cfg.onChange(opt.value, opt.raw || opt);
+          }
+        },
+          h('span', { class: 'bt-drawer-option-copy' },
+            h('span', { class: 'bt-drawer-option-title', text: opt.label }),
+            opt.sub ? h('span', { class: 'bt-drawer-option-sub', text: opt.sub }) : null
+          ),
+          opt.badge ? h('span', { class: 'bt-drawer-option-badge', text: opt.badge }) : null
+        );
+        listWrap.appendChild(rowBtn);
+      });
+    }
+
+    if (showSearch) {
+      const searchInput = h('input', {
+        type: 'search',
+        class: 'dotted-ink-input bt-drawer-search',
+        placeholder: 'Search...',
+        'aria-label': 'Filter ' + (cfg.ariaLabel || cfg.title || 'options'),
+        oninput: function(e) {
+          query = String(e.target.value || '');
+          paintRows();
+        }
+      });
+      hostEl.appendChild(h('div', { class: 'bt-drawer-search-wrap' }, searchInput));
+    }
+    paintRows();
+    hostEl.appendChild(listWrap);
+  }
+
+  function closeInline() {
+    inlineOpen = false;
+    inlinePanel.hidden = true;
+    triggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  triggerBtn.addEventListener('click', function() {
+    const insideSheet = !!(triggerBtn.closest && triggerBtn.closest('#sheet'));
+    const useInline = !!(cfg.inline || insideSheet || typeof BTSheet === 'undefined' || !BTSheet || typeof BTSheet.open !== 'function');
+    if (useInline) {
+      inlineOpen = !inlineOpen;
+      triggerBtn.setAttribute('aria-expanded', String(inlineOpen));
+      if (inlineOpen) {
+        buildPickerList(inlinePanel, closeInline);
+        inlinePanel.hidden = false;
+      } else {
+        inlinePanel.hidden = true;
+      }
+      return;
+    }
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    BTSheet.open({
+      title: cfg.title || cfg.ariaLabel || 'Choose Option',
+      detent: 'half',
+      render: function(bodyEl) {
+        const sheetBox = h('div', { class: 'kraft-tag bt-drawer-sheet-wrap', style: 'padding:12px' });
+        buildPickerList(sheetBox, function() {
+          triggerBtn.setAttribute('aria-expanded', 'false');
+          BTSheet.close();
+        });
+        bodyEl.appendChild(sheetBox);
+        return function() { triggerBtn.setAttribute('aria-expanded', 'false'); };
+      }
+    });
+  });
+
+  root.append(triggerBtn, inlinePanel);
+  root.getValue = function() { return curVal; };
+  root.setValue = function(v, quiet) {
+    curVal = v != null ? String(v) : '';
+    syncTrigger();
+    if (!quiet && typeof cfg.onChange === 'function') {
+      const found = opts.find(function(o) { return o.value === curVal; });
+      cfg.onChange(curVal, found ? (found.raw || found) : null);
+    }
+    return curVal;
+  };
+  return root;
+}
+
+function renderUnitPill(cfg) {
+  cfg = cfg || {};
+  const opts = (Array.isArray(cfg.options) && cfg.options.length ? cfg.options : ['g', 'oz']).map(_btNormOpt);
+  let curVal = cfg.value != null ? String(cfg.value) : opts[0].value;
+
+  if (cfg.mode === 'segment') {
+    const seg = h('div', {
+      id: cfg.id || false,
+      class: 'bt-unit-pill-seg' + (cfg.className ? ' ' + cfg.className : ''),
+      role: 'group',
+      'aria-label': cfg.ariaLabel || 'Unit'
+    });
+    const btns = [];
+    function syncSeg() {
+      for (let i = 0; i < btns.length; i++) {
+        const on = btns[i].getAttribute('data-unit-val') === curVal;
+        btns[i].setAttribute('aria-pressed', String(on));
+        btns[i].classList.toggle('is-active', on);
+      }
+    }
+    opts.forEach(function(opt) {
+      const on = opt.value === curVal;
+      const b = h('button', {
+        type: 'button',
+        class: 'ink-stamp bt-unit-seg-btn' + (on ? ' is-active' : ''),
+        'data-unit-val': opt.value,
+        'aria-pressed': String(on),
+        style: 'min-height:44px;min-width:44px;padding:6px 10px',
+        text: opt.label,
+        onclick: function() {
+          curVal = opt.value;
+          syncSeg();
+          try { if (typeof BTAudio !== 'undefined' && BTAudio && BTAudio.playUiClick) BTAudio.playUiClick(); } catch (e) {}
+          _hapticTick();
+          if (typeof cfg.onChange === 'function') cfg.onChange(opt.value, opt.raw || opt);
+        }
+      });
+      btns.push(b);
+      seg.appendChild(b);
+    });
+    seg.getValue = function() { return curVal; };
+    seg.setValue = function(v, quiet) {
+      curVal = v != null ? String(v) : opts[0].value;
+      syncSeg();
+      if (!quiet && typeof cfg.onChange === 'function') {
+        const found = opts.find(function(o) { return o.value === curVal; });
+        cfg.onChange(curVal, found ? (found.raw || found) : null);
+      }
+      return curVal;
+    };
+    return seg;
+  }
+
+  const btn = h('button', {
+    type: 'button',
+    id: cfg.id || false,
+    class: 'brass-pill bt-unit-pill' + (cfg.className ? ' ' + cfg.className : ''),
+    'aria-label': cfg.ariaLabel || 'Cycle unit',
+    style: 'min-height:44px;min-width:44px;border-radius:999px;padding:6px 12px;display:inline-flex;align-items:center;justify-content:center;gap:5px'
+  });
+  const txtEl = h('span', { class: 'tnum bt-unit-pill-val' });
+  const rotEl = h('span', { 'aria-hidden': 'true', style: 'font-size:11px;opacity:0.75', text: '\u21BB' });
+  btn.append(txtEl, rotEl);
+
+  function syncCycle() {
+    const found = opts.find(function(o) { return o.value === curVal; }) || opts[0];
+    txtEl.textContent = found ? found.label : curVal;
+    btn.setAttribute('data-unit-val', found ? found.value : curVal);
+  }
+  syncCycle();
+
+  btn.addEventListener('click', function() {
+    const idx = opts.findIndex(function(o) { return o.value === curVal; });
+    const next = opts[(idx + 1) % opts.length];
+    curVal = next.value;
+    syncCycle();
+    try { if (typeof BTAudio !== 'undefined' && BTAudio && BTAudio.playUiClick) BTAudio.playUiClick(); } catch (e) {}
+    _hapticTick();
+    if (typeof cfg.onChange === 'function') cfg.onChange(next.value, next.raw || next);
+  });
+
+  btn.getValue = function() { return curVal; };
+  btn.setValue = function(v, quiet) {
+    curVal = v != null ? String(v) : opts[0].value;
+    syncCycle();
+    if (!quiet && typeof cfg.onChange === 'function') {
+      const found = opts.find(function(o) { return o.value === curVal; });
+      cfg.onChange(curVal, found ? (found.raw || found) : null);
+    }
+    return curVal;
+  };
+  return btn;
+}
+
+function renderDataPlaque(cfg) {
+  cfg = cfg || {};
+  const cols = Array.isArray(cfg.columns) ? cfg.columns : [];
+  const rows = Array.isArray(cfg.rows) ? cfg.rows : [];
+  const gridCols = cols.length
+    ? ('minmax(84px,1.25fr) ' + cols.map(function() { return 'minmax(0,1fr)'; }).join(' '))
+    : '1fr';
+
+  const card = h('section', {
+    id: cfg.id || false,
+    class: 'kraft-tag bt-data-plaque' + (cfg.className ? ' ' + cfg.className : '')
+  });
+
+  if (cfg.title || cfg.subtitle || cfg.badge) {
+    card.appendChild(h('div', { class: 'bt-data-plaque-head' },
+      h('div', { style: 'min-width:0' },
+        cfg.title ? h('h3', { class: 'font-roaster bt-data-plaque-title', text: cfg.title }) : null,
+        cfg.subtitle ? h('div', { class: 'bt-data-plaque-sub', text: cfg.subtitle }) : null
+      ),
+      cfg.badge ? h('span', { class: 'brass-pill bt-data-plaque-badge', text: cfg.badge }) : null
+    ));
+  }
+
+  const stitched = h('div', { class: 'kraft-stitched bt-data-plaque-body' });
+
+  if (cols.length) {
+    const hdr = h('div', {
+      class: 'bt-data-plaque-row is-header',
+      style: 'grid-template-columns:' + gridCols
+    },
+      h('div', { class: 'bt-data-plaque-cell is-label', text: '' }),
+      cols.map(function(c) {
+        const align = c && c.align ? ('text-align:' + c.align) : 'text-align:right';
+        return h('div', { class: 'bt-data-plaque-cell is-colhead', style: align, text: String((c && c.label) || '') });
+      })
+    );
+    stitched.appendChild(hdr);
+  }
+
+  rows.forEach(function(row) {
+    if (!row) return;
+    const isClickable = typeof row.onClick === 'function';
+    const rowEl = h(isClickable ? 'button' : 'div', {
+      type: isClickable ? 'button' : false,
+      class: 'bt-data-plaque-row' + (row.active ? ' is-active' : '') + (isClickable ? ' is-clickable' : ''),
+      style: 'grid-template-columns:' + gridCols,
+      onclick: isClickable ? row.onClick : false
+    });
+    const lblCell = h('div', { class: 'bt-data-plaque-cell is-label' },
+      h('span', { text: String(row.label || '') }),
+      row.delta ? h('span', { class: 'bt-data-plaque-delta tnum', text: String(row.delta) }) : null
+    );
+    rowEl.appendChild(lblCell);
+
+    const cells = Array.isArray(row.cells) ? row.cells : [];
+    cells.forEach(function(cellVal, cIdx) {
+      const colMeta = cols[cIdx] || {};
+      const align = colMeta.align ? ('text-align:' + colMeta.align) : 'text-align:right';
+      const isWinner = row.winnerIdx === cIdx;
+      const cellEl = h('div', {
+        class: 'bt-data-plaque-cell tnum' + (isWinner ? ' is-winner' : ''),
+        style: align
+      });
+      if (cellVal && cellVal.nodeType) cellEl.appendChild(cellVal);
+      else cellEl.textContent = cellVal != null ? String(cellVal) : '';
+      rowEl.appendChild(cellEl);
+    });
+    stitched.appendChild(rowEl);
+  });
+
+  card.appendChild(stitched);
+  if (cfg.footer) {
+    const footEl = h('div', { class: 'bt-data-plaque-footer' });
+    if (cfg.footer.nodeType) footEl.appendChild(cfg.footer);
+    else footEl.textContent = String(cfg.footer);
+    card.appendChild(footEl);
+  }
+  return card;
+}
+
 const BTTactile = {
   BTNumberStepper: BTNumberStepper,
   BTPrecisionKeypad: BTPrecisionKeypad,
@@ -2398,6 +2832,10 @@ const BTTactile = {
   explainerPill: BTExplainerPill,
   BTR2ReadinessBadge: BTR2ReadinessBadge,
   r2ReadinessBadge: BTR2ReadinessBadge,
+  renderStampSelector: renderStampSelector,
+  renderDrawerPicker: renderDrawerPicker,
+  renderUnitPill: renderUnitPill,
+  renderDataPlaque: renderDataPlaque,
   bindHoldPeek: BTScienceLens.bindHoldPeek,
   BTBeanjaminVoice: typeof BTBeanjaminVoice !== 'undefined' ? BTBeanjaminVoice : undefined,
   BTBeanjaminCatalog: typeof BTBeanjaminCatalog !== 'undefined' ? BTBeanjaminCatalog : undefined,
@@ -2414,6 +2852,11 @@ if (typeof BTShell !== 'undefined' && BTShell) {
   BTShell.BTChronoDial = BTChronoDial;
   BTShell.BTLivingPrismCockpit = BTChronoDial;
   BTShell.BTExtractionWavesLive = BTExtractionWavesLive;
+  BTShell.renderStampSelector = renderStampSelector;
+  BTShell.renderDrawerPicker = renderDrawerPicker;
+  BTShell.renderUnitPill = renderUnitPill;
+  BTShell.renderDataPlaque = renderDataPlaque;
+  BTShell.BTTactile = BTTactile;
 }
 
 if (typeof window !== 'undefined') {

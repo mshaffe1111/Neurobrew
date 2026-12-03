@@ -573,7 +573,27 @@ function _applySharedBrewAtBoot(rawUrlPart) {
   else if (Array.isArray(extra.fl)) app.coffee.flavors = extra.fl.slice();
   if (typeof syncCoffeeAliases === 'function') syncCoffeeAliases(app.coffee);
 
+  app.freshCoffeeMode = false;
+  app.attempt = 0;
+  app.recipeLocked = false;
+  app.lockedMethod = '';
+  app.dialNote = null;
+  app.cupBrew = null;
+  app.timerSave = null;
+
   app.brew = app.brew || {};
+  delete app.brew._preDeducted;
+  delete app.brew.pendingNextRecipe;
+  app.brew.actualSecs = null;
+  app.brew.actualFromTimer = false;
+  app.brew.yieldOut = null;
+  app.brew.measuredBeverageG = null;
+  app.brew.dialAdaptation = null;
+  app.brew._savedDialedMethod = '';
+  app.brew._manualDialMethod = '';
+  app.brew._manualDialVariant = '';
+  app.brew.grindStep = 0;
+  app.brew.grindClicks = 0;
   app.brew.method = dec.methodKey || 'v60';
   app.brew.style = dec.style || 'standard';
   app.brew.dose = +dec.doseG || 15;
@@ -585,10 +605,22 @@ function _applySharedBrewAtBoot(rawUrlPart) {
   app.brew.grind_um = app.brew.grindUm;
   app.brew.grind_setting = dec.rxGrindSetting || (app.brew.grindUm + ' \u00B5m');
   app.brew.customizedNote = 'Shared Brew (' + app.brew.grind_setting + ')';
-  app.brew._savedDialedMethod = app.brew.method;
-  app.brew.dialAdaptation = null;
+
+  try {
+    if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
+      window.BTBrewStudio.resetTimerSession();
+    }
+    if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
+      window.BTTasteStep.resetSession();
+    }
+  } catch (e) {}
 
   scheduleDraft();
+  if (typeof flushDraft === 'function') {
+    flushDraft();
+  } else if (typeof window !== 'undefined' && window.BTShell && typeof window.BTShell.flushDraft === 'function') {
+    window.BTShell.flushDraft();
+  }
   toast('Loaded shared recipe: ' + (app.coffee.name || 'Coffee') + ' (' + app.brew.grind_setting + ')', { duration: 4200 });
   return true;
 }
@@ -683,7 +715,7 @@ function BTBoot() {
     }
   } else if (hashKey && (ROUTE_MAP[hashKey] || TAB_DEFS[hashKey])) {
     go(hashKey);
-  } else if (app.screen && app.screen !== 'door' && app.screen !== 'beans' && ROUTE_MAP[app.screen] && !ROUTE_MAP[app.screen].sheet) {
+  } else if (app.timerSave && app.timerSave.running && app.screen && app.screen !== 'door' && app.screen !== 'beans' && ROUTE_MAP[app.screen] && !ROUTE_MAP[app.screen].sheet) {
     const mapped = ROUTE_MAP[app.screen];
     app.activeTab = mapped.tab;
     if (mapped.segment) app.tabSegments[mapped.tab] = mapped.segment;

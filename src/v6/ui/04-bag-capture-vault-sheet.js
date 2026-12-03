@@ -1406,6 +1406,195 @@ var BTBrewCellarShared = (function () {
     };
   }
 
+  function sayStudio(txt, opts) {
+    opts = opts || {};
+    var clean = String(txt == null ? '' : txt).trim();
+    if (!clean) return;
+    if (typeof document !== 'undefined') {
+      var vt = document.getElementById('studio-voice-txt');
+      if (vt) vt.textContent = '\u201C' + clean.replace(/^[\u201C"]|[\u201D"]$/g, '') + '\u201D';
+    }
+    if (opts.click) haptic('tick');
+    if (opts.speak === true) {
+      var btA = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
+      if (btA) {
+        try {
+          if (opts.clipId && typeof btA.speakCue === 'function') btA.speakCue(opts.clipId, Object.assign({ text: clean }, opts));
+          else if (typeof btA.speak === 'function') btA.speak(clean, opts);
+        } catch (_) {}
+      }
+    }
+  }
+
+  function hasBottomDock() {
+    if (typeof document === 'undefined') return false;
+    var dock = document.getElementById('bottom-dock');
+    if (!dock || dock.hidden) return false;
+    var cs = (typeof window !== 'undefined' && window.getComputedStyle) ? window.getComputedStyle(dock) : null;
+    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+    return dock.getClientRects().length > 0;
+  }
+
+  function svgEl(tag, attrs, kids) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v == null || v === false) return;
+        if (k === 'text') el.textContent = String(v);
+        else el.setAttribute(k, String(v));
+      });
+    }
+    if (Array.isArray(kids)) {
+      kids.forEach(function (kid) {
+        if (kid && kid.nodeType) el.appendChild(kid);
+      });
+    }
+    return el;
+  }
+
+  var _scrubRegistry = [];
+  var _scrubDocBound = false;
+  var _activeDocScrub = null;
+  var _didDocScrubSuppressClick = false;
+  var _lastDirectScrubTs = 0;
+
+  function ensureDocScrubEdgeListeners() {
+    if (_scrubDocBound || typeof document === 'undefined') return;
+    _scrubDocBound = true;
+    function findEdgeScrubEntry(ev) {
+      if (!ev || !ev.target || typeof ev.target.closest !== 'function') return null;
+      if (ev.target.closest('button, a, input, textarea, select, [role="button"], [data-bt-scrub]')) return null;
+      var best = null;
+      var bestDist = Infinity;
+      var keep = [];
+      for (var i = 0; i < _scrubRegistry.length; i++) {
+        var entry = _scrubRegistry[i];
+        if (!entry || !entry.el) continue;
+        if (entry.el.isConnected) {
+          entry.wasConnected = true;
+          keep.push(entry);
+        } else if (!entry.wasConnected) {
+          keep.push(entry);
+          continue;
+        } else {
+          continue;
+        }
+        if (entry.el.closest && entry.el.closest('[hidden]')) continue;
+        try {
+          var cs = getComputedStyle(entry.el);
+          if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+        } catch (_) {}
+        var r = entry.el.getBoundingClientRect();
+        if (!r || r.width <= 0 || r.height <= 0) continue;
+        var cardSel = '.kraft-stitched, .bt-card-sculpted, .bt-tc-well, .bt-studio-card';
+        var tgtCard = ev.target.closest ? ev.target.closest(cardSel) : null;
+        var entryCard = entry.el.closest ? entry.el.closest(cardSel) : null;
+        var sameCard = !!(tgtCard && entryCard && tgtCard === entryCard);
+        if (!ev.target.contains(entry.el) && !sameCard) continue;
+        if (ev.clientX < r.left - 3 || ev.clientX > r.right + 3 || ev.clientY < r.top - 3 || ev.clientY > r.bottom + 3) continue;
+        var dx = ev.clientX < r.left ? (r.left - ev.clientX) : (ev.clientX > r.right ? (ev.clientX - r.right) : 0);
+        var dy = ev.clientY < r.top ? (r.top - ev.clientY) : (ev.clientY > r.bottom ? (ev.clientY - r.bottom) : 0);
+        var dist = dx + dy;
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = entry;
+        }
+      }
+      _scrubRegistry = keep;
+      return best;
+    }
+    document.addEventListener('pointerdown', function (ev) {
+      if (_activeDocScrub) return;
+      if (ev.button != null && ev.button !== 0 && ev.pointerType === 'mouse') return;
+      var hit = findEdgeScrubEntry(ev);
+      if (!hit) return;
+      var pid = ev.pointerId != null ? ev.pointerId : 'mouse';
+      _activeDocScrub = { entry: hit, pid: pid };
+      _didDocScrubSuppressClick = true;
+      var pt = hit.calcNorm(ev);
+      hit.onMove(pt.nx, pt.ny, ev, true);
+    });
+    document.addEventListener('pointermove', function (ev) {
+      if (!_activeDocScrub) return;
+      if (ev.pointerId != null && _activeDocScrub.pid !== 'mouse' && ev.pointerId !== _activeDocScrub.pid) return;
+      var pt = _activeDocScrub.entry.calcNorm(ev);
+      _activeDocScrub.entry.onMove(pt.nx, pt.ny, ev, false);
+    });
+    function finishDocScrub(ev) {
+      if (!_activeDocScrub) return;
+      if (ev && ev.pointerId != null && _activeDocScrub.pid !== 'mouse' && ev.pointerId !== _activeDocScrub.pid) return;
+      var cur = _activeDocScrub;
+      _activeDocScrub = null;
+      var pt = ev ? cur.entry.calcNorm(ev) : null;
+      if (typeof cur.entry.onEnd === 'function') {
+        cur.entry.onEnd(pt ? pt.nx : 0, pt ? pt.ny : 0, ev);
+      }
+    }
+    document.addEventListener('pointerup', finishDocScrub);
+    document.addEventListener('pointercancel', finishDocScrub);
+    document.addEventListener('click', function (ev) {
+      if (_didDocScrubSuppressClick) { _didDocScrubSuppressClick = false; return; }
+      if (Date.now() - _lastDirectScrubTs < 50) return;
+      var hit = findEdgeScrubEntry(ev);
+      if (!hit) return;
+      var pt = hit.calcNorm(ev);
+      hit.onMove(pt.nx, pt.ny, ev, true);
+      if (typeof hit.onEnd === 'function') hit.onEnd(pt.nx, pt.ny, ev);
+    });
+  }
+
+  function bindPointerScrub(svgElNode, onMove, onEnd) {
+    if (!svgElNode || typeof onMove !== 'function') return svgElNode;
+    try { svgElNode.style.touchAction = 'none'; } catch (_) {}
+    try { svgElNode.setAttribute('data-bt-scrub', '1'); } catch (_) {}
+    ensureDocScrubEdgeListeners();
+    var activePid = null;
+    var didPointerScrub = false;
+    function calcNorm(ev) {
+      var r = svgElNode.getBoundingClientRect();
+      var w = Math.max(1, r.width);
+      var h = Math.max(1, r.height);
+      var nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / w));
+      var ny = Math.max(0, Math.min(1, (ev.clientY - r.top) / h));
+      return { nx: nx, ny: ny, rect: r };
+    }
+    _scrubRegistry.push({ el: svgElNode, onMove: onMove, onEnd: onEnd, calcNorm: calcNorm, wasConnected: !!svgElNode.isConnected });
+    svgElNode.addEventListener('pointerdown', function (ev) {
+      if (ev.button != null && ev.button !== 0 && ev.pointerType === 'mouse') return;
+      activePid = ev.pointerId != null ? ev.pointerId : 'mouse';
+      didPointerScrub = true;
+      _lastDirectScrubTs = Date.now();
+      try { if (svgElNode.setPointerCapture && ev.pointerId != null) svgElNode.setPointerCapture(ev.pointerId); } catch (_) {}
+      var pt = calcNorm(ev);
+      onMove(pt.nx, pt.ny, ev, true);
+    });
+    svgElNode.addEventListener('pointermove', function (ev) {
+      if (activePid == null) return;
+      if (ev.pointerId != null && activePid !== 'mouse' && ev.pointerId !== activePid) return;
+      var pt = calcNorm(ev);
+      onMove(pt.nx, pt.ny, ev, false);
+    });
+    function finishPtr(ev) {
+      if (activePid == null) return;
+      if (ev && ev.pointerId != null && activePid !== 'mouse' && ev.pointerId !== activePid) return;
+      _lastDirectScrubTs = Date.now();
+      var pt = ev ? calcNorm(ev) : null;
+      try { if (ev && svgElNode.releasePointerCapture && ev.pointerId != null) svgElNode.releasePointerCapture(ev.pointerId); } catch (_) {}
+      activePid = null;
+      if (typeof onEnd === 'function') onEnd(pt ? pt.nx : 0, pt ? pt.ny : 0, ev);
+    }
+    svgElNode.addEventListener('pointerup', finishPtr);
+    svgElNode.addEventListener('pointercancel', finishPtr);
+    svgElNode.addEventListener('click', function (ev) {
+      if (didPointerScrub) { didPointerScrub = false; return; }
+      var pt = calcNorm(ev);
+      onMove(pt.nx, pt.ny, ev, true);
+      if (typeof onEnd === 'function') onEnd(pt.nx, pt.ny, ev);
+    });
+    return svgElNode;
+  }
+
   return {
     ROAST_STOPS: ROAST_STOPS,
     CANON_METHODS_23: CANON_METHODS_23,
@@ -1414,6 +1603,10 @@ var BTBrewCellarShared = (function () {
     esc: safeEsc,
     stripEmojis: stripEmojis,
     haptic: haptic,
+    sayStudio: sayStudio,
+    hasBottomDock: hasBottomDock,
+    svgEl: svgEl,
+    bindPointerScrub: bindPointerScrub,
     iconEl: iconEl,
     brewerIconEl: brewerIconEl,
     getShell: getShell,
@@ -2679,7 +2872,7 @@ if (typeof window !== 'undefined') {
     if (opts.preview) {
       var parts = [];
       if (locked) parts.push('Gold Locked');
-      if (isFinite(stars) && stars > 0) parts.push((Math.round(stars * 10) / 10).toFixed(1) + '\u2605');
+      if (isFinite(stars) && stars > 0) parts.push((Math.round(stars * 10) / 10).toFixed(1) + '/5');
       else if (isFinite(total) && total > 0) parts.push(Math.round(total) + ' pt');
       parts.push(mName);
       return parts.join(' \u00B7 ');
@@ -3171,8 +3364,11 @@ if (typeof window !== 'undefined') {
     a.freshCoffeeMode = false;
     a.cupBrew = null;
     if (a.brew) {
+      delete a.brew._preDeducted;
       a.brew.actualSecs = null;
       a.brew.actualFromTimer = false;
+      a.brew.measuredBeverageG = null;
+      a.brew.yieldOut = null;
     }
     try {
       if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
@@ -3556,8 +3752,11 @@ if (typeof window !== 'undefined') {
       a.cupBrew = null;
       a.freshCoffeeMode = false;
       if (a.brew) {
+        delete a.brew._preDeducted;
         a.brew.actualSecs = null;
         a.brew.actualFromTimer = false;
+        a.brew.yieldOut = null;
+        a.brew.measuredBeverageG = null;
       }
       try {
         if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
@@ -5743,54 +5942,114 @@ if (typeof window !== 'undefined') {
     return !comp || !(comp.name || comp.roaster || comp.roast || comp.process || comp.coffeeId);
   }
 
+  /* Shared N-bag split allocation helper keeping ratioPct sum === 100 and weightG sum === _r1(dose) */
+  function applyBlendSplitToComps(comps, changedIdx, rawVal, a) {
+    comps = Array.isArray(comps) ? comps : [];
+    var n = comps.length;
+    if (n < 2) return comps;
+    var idx = Math.max(0, Math.min(n - 1, Math.round(+changedIdx || 0)));
+    var maxAllowed = 100 - (n - 1);
+    var nextVal = Math.max(1, Math.min(maxAllowed, Math.round(+rawVal || Math.floor(100 / n))));
+    var rem = 100 - nextVal;
+    if (n === 2) {
+      comps[idx].ratioPct = nextVal;
+      comps[1 - idx].ratioPct = rem;
+    } else {
+      var otherIndices = [];
+      var otherSum = 0;
+      for (var oi = 0; oi < n; oi++) {
+        if (oi === idx) continue;
+        otherIndices.push(oi);
+        otherSum += (+comps[oi].ratioPct > 0 ? +comps[oi].ratioPct : 1);
+      }
+      comps[idx].ratioPct = nextVal;
+      var distributed = 0;
+      for (var k = 0; k < otherIndices.length; k++) {
+        var targetI = otherIndices[k];
+        if (k === otherIndices.length - 1) {
+          comps[targetI].ratioPct = Math.max(1, rem - distributed);
+        } else {
+          var share = Math.max(1, Math.round((rem * (+comps[targetI].ratioPct > 0 ? +comps[targetI].ratioPct : 1)) / Math.max(1, otherSum)));
+          var maxSafe = rem - distributed - (otherIndices.length - 1 - k);
+          share = Math.min(share, maxSafe);
+          comps[targetI].ratioPct = share;
+          distributed += share;
+        }
+      }
+    }
+    var dose = Math.round(blendDoseTotal(a) * 10) / 10;
+    var minEach = dose >= n * 0.1 ? 0.1 : 0;
+    var sumW = 0;
+    for (var wIdx = 0; wIdx < n; wIdx++) {
+      if (wIdx === n - 1) {
+        comps[wIdx].weightG = Math.max(minEach, Math.round((dose - sumW) * 10) / 10);
+      } else {
+        var maxSafeW = Math.max(minEach, Math.round((dose - sumW - (n - 1 - wIdx) * minEach) * 10) / 10);
+        var wVal = Math.max(minEach, Math.round(dose * (comps[wIdx].ratioPct / 100) * 10) / 10);
+        wVal = Math.min(wVal, maxSafeW);
+        comps[wIdx].weightG = wVal;
+        sumW = Math.round((sumW + wVal) * 10) / 10;
+      }
+    }
+    return comps;
+  }
+
   /* N-bag blend normalization supporting 2–3+ coffees summing to exact 100% and brew dose */
   function normalizeBlendWeights(comps, a) {
     comps = Array.isArray(comps) ? comps : [];
     var n = comps.length;
     if (n < 2) return comps;
-    var dose = blendDoseTotal(a);
+    var dose = Math.round(blendDoseTotal(a) * 10) / 10;
+    var hasPcts = comps.every(function (x) { return +x.ratioPct > 0; });
     var hasWeights = comps.every(function (x) { return +x.weightG > 0; });
     var pcts = [];
-    if (hasWeights) {
-      var totW = comps.reduce(function (s, x) { return s + (+x.weightG || 0); }, 0);
+    if (hasPcts) {
+      var totP = comps.reduce(function (s, x) { return s + (+x.ratioPct || 0); }, 0);
       var accP = 0;
-      for (var i = 0; i < n; i++) {
-        var p = i === n - 1 ? Math.max(1, 100 - accP) : Math.max(1, Math.round(((+comps[i].weightG || 0) / totW) * 100));
-        accP += p;
-        pcts.push(p);
-      }
-    } else {
-      var hasPcts = comps.every(function (x) { return +x.ratioPct > 0; });
-      if (hasPcts) {
-        var totP = comps.reduce(function (s, x) { return s + (+x.ratioPct || 0); }, 0);
-        var accP2 = 0;
-        for (var j = 0; j < n; j++) {
-          var p2 = j === n - 1 ? Math.max(1, 100 - accP2) : Math.max(1, Math.round(((+comps[j].ratioPct || 0) / totP) * 100));
-          accP2 += p2;
+      for (var j = 0; j < n; j++) {
+        if (j === n - 1) {
+          pcts.push(Math.max(1, 100 - accP));
+        } else {
+          var rawP = Math.max(1, Math.round(((+comps[j].ratioPct || 0) / Math.max(1, totP)) * 100));
+          var maxSafeP = 100 - accP - (n - 1 - j);
+          var p2 = Math.min(rawP, maxSafeP);
+          accP += p2;
           pcts.push(p2);
         }
-      } else {
-        var baseP = Math.floor(100 / n);
-        var remP = 100 - baseP * n;
-        for (var k = 0; k < n; k++) {
-          pcts.push(baseP + (k === 0 ? remP : 0));
+      }
+    } else if (hasWeights) {
+      var totW = comps.reduce(function (s, x) { return s + (+x.weightG || 0); }, 0);
+      var accPW = 0;
+      for (var i = 0; i < n; i++) {
+        if (i === n - 1) {
+          pcts.push(Math.max(1, 100 - accPW));
+        } else {
+          var rawPW = Math.max(1, Math.round(((+comps[i].weightG || 0) / Math.max(0.1, totW)) * 100));
+          var maxSafePW = 100 - accPW - (n - 1 - i);
+          var p = Math.min(rawPW, maxSafePW);
+          accPW += p;
+          pcts.push(p);
         }
       }
+    } else {
+      var baseP = Math.floor(100 / n);
+      var remP = 100 - baseP * n;
+      for (var k = 0; k < n; k++) {
+        pcts.push(baseP + (k === 0 ? remP : 0));
+      }
     }
-    /* Fix rounding drift so sum(pcts) === 100 strictly */
-    var diff100 = 100 - pcts.reduce(function (s, v) { return s + v; }, 0);
-    if (diff100 !== 0) {
-      pcts[n - 1] = Math.max(1, pcts[n - 1] + diff100);
-    }
+    var minEach = dose >= n * 0.1 ? 0.1 : 0;
     var sumW = 0;
     for (var idx = 0; idx < n; idx++) {
       comps[idx].ratioPct = pcts[idx];
       if (idx === n - 1) {
-        comps[idx].weightG = Math.max(0.1, Math.round((dose - sumW) * 10) / 10);
+        comps[idx].weightG = Math.max(minEach, Math.round((dose - sumW) * 10) / 10);
       } else {
-        var w = Math.max(0.1, Math.round(dose * (pcts[idx] / 100) * 10) / 10);
+        var maxSafeW = Math.max(minEach, Math.round((dose - sumW - (n - 1 - idx) * minEach) * 10) / 10);
+        var w = Math.max(minEach, Math.round(dose * (pcts[idx] / 100) * 10) / 10);
+        w = Math.min(w, maxSafeW);
         comps[idx].weightG = w;
-        sumW += w;
+        sumW = Math.round((sumW + w) * 10) / 10;
       }
     }
     return comps;
@@ -5800,6 +6059,7 @@ if (typeof window !== 'undefined') {
   function isBlendSummaryState(c) {
     if (!c) return false;
     if (c._blendSummaryOn) return true;
+    if (c._blendSummaryOn === false) return false;
     var comps = Array.isArray(c.blendComponents) ? c.blendComponents : [];
     if (!comps[0] || !comps[0].name) return false;
     return String(c.id || '').indexOf('blend_') === 0 || c.blend === 'blend' || / \+ .+ Blend$/.test(String(c.name || ''));
@@ -5813,19 +6073,38 @@ if (typeof window !== 'undefined') {
   }
 
   function ensureBlendComponents(c, a) {
-    var comps = Array.isArray(c.blendComponents) ? c.blendComponents : [];
+    var comps = Array.isArray(c.blendComponents) ? c.blendComponents : null;
     var A = getBlendA(c);
-    var out = [Object.assign({}, A)];
-    for (var i = 1; i < comps.length; i++) {
-      if (comps[i] && typeof comps[i] === 'object') {
-        out.push(Object.assign({}, comps[i]));
+    var out;
+    if (comps && comps.length >= 2 && comps.every(function (x) { return x && typeof x === 'object'; })) {
+      comps[0] = Object.assign({}, A);
+      out = comps;
+    } else {
+      out = [Object.assign({}, A)];
+      if (comps) {
+        for (var i = 1; i < comps.length; i++) {
+          if (comps[i] && typeof comps[i] === 'object') {
+            out.push(Object.assign({}, comps[i]));
+          }
+        }
       }
+      if (out.length < 2) {
+        out.push(blendComponentFromCoffee({}, {}));
+      }
+      c.blendComponents = out;
     }
-    if (out.length < 2) {
-      out.push(blendComponentFromCoffee({}, {}));
+    var sumPct = out.reduce(function (s, x) { return s + (+x.ratioPct || 0); }, 0);
+    var hasValidPcts = out.every(function (x) { return +x.ratioPct > 0; }) && Math.abs(sumPct - 100) <= 0.5;
+    var dose = blendDoseTotal(a);
+    var sumW = out.reduce(function (s, x) { return s + (+x.weightG || 0); }, 0);
+    var hasValidWeights = out.every(function (x) { return +x.weightG > 0; }) && Math.abs(sumW - dose) <= 0.06;
+    if (hasValidPcts && hasValidWeights) {
+      return out;
+    }
+    if (hasValidPcts) {
+      out.forEach(function (x) { x.weightG = 0; });
     }
     normalizeBlendWeights(out, a);
-    c.blendComponents = out;
     return out;
   }
 
@@ -5837,7 +6116,7 @@ if (typeof window !== 'undefined') {
       var src = idx === 0 ? A : (comp || {});
       return {
         index: idx,
-        name: src.name || ('Bag ' + (idx + 1)),
+        name: src.name || ('Bag ' + String.fromCharCode(65 + idx)),
         pct: +src.ratioPct || Math.round(100 / Math.max(2, comps.length)),
         grams: +src.weightG > 0 ? +src.weightG : 0
       };
@@ -5847,8 +6126,8 @@ if (typeof window !== 'undefined') {
     var pctA = parts[0] ? parts[0].pct : ((wA + wB) > 0 ? Math.round((wA / (wA + wB)) * 100) : (+A.ratioPct || 50));
     var pctB = parts[1] ? parts[1].pct : (100 - pctA);
     return {
-      nameA: A.name || 'Bag 1',
-      nameB: B.name || 'Bag 2',
+      nameA: A.name || 'Bag A',
+      nameB: B.name || 'Bag B',
       gramsA: wA, gramsB: wB,
       pctA: pctA, pctB: pctB,
       parts: parts
@@ -5884,7 +6163,7 @@ if (typeof window !== 'undefined') {
       var el = +comp.elevation_m;
       if (isFinite(el) && el > 0) { elSum += f * el; elW += f; }
       if (comp.origin && origList.indexOf(comp.origin) < 0) origList.push(comp.origin);
-      nameParts.push(comp.name || ('Bag ' + (idx + 1)));
+      nameParts.push(comp.name || ('Bag ' + String.fromCharCode(65 + idx)));
     });
 
     var roastKey = rWeight > 0 ? BLEND_ROAST_ORDER[Math.max(0, Math.min(BLEND_ROAST_ORDER.length - 1, Math.round(rSum / rWeight)))] : '';
@@ -5971,7 +6250,7 @@ if (typeof window !== 'undefined') {
     var comps = ensureBlendComponents(c, a);
     comps.forEach(function (comp, idx) {
       if (idx > 0 && blendIsEmptyComp(comp)) {
-        comp.name = comp.name || ('Bag ' + (idx + 1));
+        comp.name = comp.name || ('Bag ' + String.fromCharCode(65 + idx));
         if (!comp.roast) comp.roast = comps[0].roast || '';
         if (!comp.process) comp.process = comps[0].process || '';
       }
@@ -6057,54 +6336,16 @@ if (typeof window !== 'undefined') {
     var splitPreview = S.h('div', { class: 'bt-ce-zone-cue', id: 'bt-step1-blend-split-preview' });
     var pctInputs = [];
     var pctReadouts = [];
+    var tabBtns = [];
+    var splitLbls = [];
+    var presetBtns = [];
 
     function applyBagSplitPct(changedIdx, rawVal) {
       var curComps = ensureBlendComponents(c, a);
-      var n = curComps.length;
-      var maxAllowed = 100 - (n - 1);
-      var nextVal = Math.max(1, Math.min(maxAllowed, Math.round(+rawVal || Math.floor(100 / n))));
-      var rem = 100 - nextVal;
-      if (n === 2) {
-        curComps[changedIdx].ratioPct = nextVal;
-        curComps[1 - changedIdx].ratioPct = rem;
-      } else {
-        var otherIndices = [];
-        var otherSum = 0;
-        for (var oi = 0; oi < n; oi++) {
-          if (oi === changedIdx) continue;
-          otherIndices.push(oi);
-          otherSum += (+curComps[oi].ratioPct || 1);
-        }
-        curComps[changedIdx].ratioPct = nextVal;
-        var distributed = 0;
-        for (var k = 0; k < otherIndices.length; k++) {
-          var targetI = otherIndices[k];
-          if (k === otherIndices.length - 1) {
-            curComps[targetI].ratioPct = Math.max(1, rem - distributed);
-          } else {
-            var share = Math.max(1, Math.round((rem * (+curComps[targetI].ratioPct || 1)) / Math.max(1, otherSum)));
-            var maxSafe = rem - distributed - (otherIndices.length - 1 - k);
-            share = Math.min(share, maxSafe);
-            curComps[targetI].ratioPct = share;
-            distributed += share;
-          }
-        }
-      }
-      var dose = blendDoseTotal(a);
-      var sumW = 0;
-      for (var wIdx = 0; wIdx < n; wIdx++) {
-        if (wIdx === n - 1) {
-          curComps[wIdx].weightG = Math.max(0.1, Math.round((dose - sumW) * 10) / 10);
-        } else {
-          var wVal = Math.max(0.1, Math.round(dose * (curComps[wIdx].ratioPct / 100) * 10) / 10);
-          curComps[wIdx].weightG = wVal;
-          sumW += wVal;
-        }
-      }
+      applyBlendSplitToComps(curComps, changedIdx, rawVal, a);
       c.blendComponents = curComps;
-      syncSummary();
       if (typeof syncLiveSummariesOnly === 'function') syncLiveSummariesOnly();
-      else { S.saveDraftSafe(); S.notifyChromeSafe(); }
+      else { syncSummary(); S.saveDraftSafe(); S.notifyChromeSafe(); }
     }
 
     function syncSummary() {
@@ -6117,7 +6358,8 @@ if (typeof window !== 'undefined') {
         return p.pct + '% (' + (Math.round(p.grams * 10) / 10) + 'g)';
       }).join(' + ') + ' = 100%';
       pctInputs.forEach(function (inp, i) {
-        if (parts[i] && String(inp.value) !== String(parts[i].pct)) {
+        if (!parts[i]) return;
+        if (inp !== document.activeElement && String(inp.value) !== String(parts[i].pct)) {
           inp.value = String(parts[i].pct);
         }
       });
@@ -6126,6 +6368,24 @@ if (typeof window !== 'undefined') {
           el.textContent = parts[i].pct + '% \u00B7 ' + (Math.round(parts[i].grams * 10) / 10) + ' g';
         }
       });
+      var compsLive = Array.isArray(c.blendComponents) ? c.blendComponents : [];
+      var src0 = (c && !isBlendSummaryState(c)) ? c : (compsLive[0] || {});
+      tabBtns.forEach(function (btn, i) {
+        var rawNm = i === 0 ? blendCleanStr(src0.name) : blendCleanStr(compsLive[i] && compsLive[i].name);
+        btn.textContent = 'Bag ' + (i + 1) + (rawNm ? (' \u00B7 ' + rawNm.slice(0, 16)) : '');
+      });
+      splitLbls.forEach(function (el, i) {
+        var rawNm = i === 0 ? (blendCleanStr(src0.name) || 'Bag 1') : (blendCleanStr(compsLive[i] && compsLive[i].name) || ('Bag ' + (i + 1)));
+        el.textContent = 'Bag ' + (i + 1) + ': ' + rawNm;
+      });
+      if (presetBtns.length && parts[0]) {
+        presetBtns.forEach(function (btn) {
+          var targetPct = parseInt(btn.getAttribute('data-pct-a'), 10);
+          var isOn = parts[0].pct === targetPct;
+          btn.classList.toggle('is-active', isOn);
+          btn.setAttribute('aria-pressed', String(isOn));
+        });
+      }
     }
 
     if (Array.isArray(liveCardSyncFns)) {
@@ -6137,7 +6397,7 @@ if (typeof window !== 'undefined') {
       comps.map(function (comp, idx) {
         var lblName = idx === 0 ? (blendCleanStr(c.name) || comp.name || 'Bag 1') : (comp.name || ('Bag ' + (idx + 1)));
         var shortTitle = 'Bag ' + (idx + 1) + (lblName && lblName !== ('Bag ' + (idx + 1)) ? (' \u00B7 ' + lblName.slice(0, 16)) : '');
-        return S.h('button', {
+        var tabBtn = S.h('button', {
           type: 'button',
           role: 'tab',
           class: 'bt-ce-chip is-compact' + (activeIdx === idx ? ' is-active' : ''),
@@ -6152,6 +6412,8 @@ if (typeof window !== 'undefined') {
             repaintAll();
           }
         });
+        tabBtns.push(tabBtn);
+        return tabBtn;
       }),
       S.h('button', {
         type: 'button',
@@ -6202,14 +6464,23 @@ if (typeof window !== 'undefined') {
           },
           onchange: function (e) {
             var v = parseInt(e.target.value, 10);
-            applyBagSplitPct(idx, isFinite(v) && v > 0 ? v : pVal);
+            var curCompsNow = (c && Array.isArray(c.blendComponents)) ? c.blendComponents : [];
+            var fallbackPct = +(curCompsNow[idx] && curCompsNow[idx].ratioPct) || pVal;
+            var targetV = (isFinite(v) && v > 0) ? v : fallbackPct;
+            applyBagSplitPct(idx, targetV);
+            var livePct = +(c.blendComponents && c.blendComponents[idx] && c.blendComponents[idx].ratioPct) || targetV;
+            if (String(e.target.value) !== String(livePct)) {
+              e.target.value = String(livePct);
+            }
           }
         });
         var readEl = S.h('span', { class: 'mono bt-mix-pct-readout', text: pVal + '% \u00B7 ' + gVal + ' g' });
+        var splitLblEl = S.h('span', { class: 'bt-mix-split-lbl', text: 'Bag ' + (idx + 1) + ': ' + bagTitle });
         pctInputs.push(pctInp);
         pctReadouts.push(readEl);
+        splitLbls.push(splitLblEl);
         return S.h('div', { class: 'bt-mix-split-row' },
-          S.h('span', { class: 'bt-mix-split-lbl', text: 'Bag ' + (idx + 1) + ': ' + bagTitle }),
+          splitLblEl,
           S.h('div', { class: 'bt-mix-split-ctrls' },
             pctInp,
             S.h('span', { class: 'bt-mix-pct-sym', text: '%' }),
@@ -6223,7 +6494,7 @@ if (typeof window !== 'undefined') {
       ? S.h('div', { class: 'bt-ce-chips', role: 'group', 'aria-label': 'Quick blend split presets' },
           [[50, '50 / 50'], [60, '60 / 40'], [70, '70 / 30'], [80, '80 / 20']].map(function (sp) {
             var on = (+comps[0].ratioPct === sp[0]);
-            return S.h('button', {
+            var pBtn = S.h('button', {
               type: 'button',
               class: 'bt-ce-chip is-compact' + (on ? ' is-active' : ''),
               'data-pct-a': String(sp[0]),
@@ -6231,6 +6502,8 @@ if (typeof window !== 'undefined') {
               text: sp[1],
               onclick: function () { S.haptic('tick'); applyBagSplitPct(0, sp[0]); repaintAll(); }
             });
+            presetBtns.push(pBtn);
+            return pBtn;
           })
         )
       : S.h('div', { class: 'bt-ce-chips' },
@@ -6265,25 +6538,31 @@ if (typeof window !== 'undefined') {
       }
 
       var recsArr = Array.isArray(unifiedRecs) ? unifiedRecs : S.buildUnifiedCoffeesSafe();
-      var bagNSavedSel = recsArr.length ? S.h('select', {
-        id: 'bt-step1-mix-bag-saved-select',
-        class: 'bt-ce-select',
-        'aria-label': 'Pick saved coffee for Bag ' + (activeIdx + 1),
-        onchange: function (e) {
-          var v = parseInt(e.target.value, 10);
-          if (!isFinite(v) || !recsArr[v]) return;
-          setBlendCoffeeBFromRec(recsArr[v], activeIdx);
-          repaintAll();
-        }
-      },
-        S.h('option', { value: '', text: 'Load saved bag into Bag ' + (activeIdx + 1) + '...' }),
-        recsArr.map(function (r, rIdx) {
-          return S.h('option', { value: String(rIdx), text: [r.roaster, r.name].filter(Boolean).join(' — ') || 'Saved Coffee' });
-        })
+      var tacBlend = (typeof window !== 'undefined' && window.BTTactile) ? window.BTTactile : null;
+      var bagNSavedSel = recsArr.length ? (
+        tacBlend && typeof tacBlend.renderDrawerPicker === 'function'
+          ? tacBlend.renderDrawerPicker({
+              id: 'bt-step1-mix-bag-saved-picker',
+              title: 'Pick Bag ' + (activeIdx + 1) + ' from Saved Coffees',
+              placeholder: 'Load saved bag into Bag ' + (activeIdx + 1) + '...',
+              searchable: recsArr.length >= 6,
+              value: '',
+              options: recsArr.map(function (r, rIdx) {
+                return { value: String(rIdx), label: [r.roaster, r.name].filter(Boolean).join(' \u2014 ') || 'Saved Coffee', sub: [r.origin, r.process].filter(Boolean).join(' \u00B7 ') };
+              }),
+              onChange: function (val) {
+                var v = parseInt(val, 10);
+                if (!isFinite(v) || !recsArr[v]) return;
+                setBlendCoffeeBFromRec(recsArr[v], activeIdx);
+                repaintAll();
+              }
+            })
+          : null
       ) : null;
 
       var nameInp = S.h('input', {
         type: 'text',
+        class: 'dotted-ink-input',
         id: activeIdx === 1 ? 'bt-step1-coffee-b-name' : ('bt-step1-mix-bag-name-' + activeIdx),
         value: B.name || '',
         placeholder: 'Bag ' + (activeIdx + 1) + ' coffee name',
@@ -6292,28 +6571,49 @@ if (typeof window !== 'undefined') {
         oninput: function (e) { B.name = String(e.target.value || '').slice(0, 120); touchBagN(); }
       });
 
-      var roastSel = S.h('select', {
-        id: activeIdx === 1 ? 'bt-step1-coffee-b-roast' : ('bt-step1-mix-bag-roast-' + activeIdx),
-        'aria-label': 'Bag ' + (activeIdx + 1) + ' roast level',
-        style: 'font-size:16px;min-height:44px;width:100%;box-sizing:border-box',
-        onchange: function (e) { B.roast = e.target.value; touchBagN(); }
-      },
-        S.h('option', { value: '', selected: !B.roast, text: 'Roast (optional)' }),
-        S.ROAST_STOPS.map(function (rs) {
-          return S.h('option', { value: rs.key, selected: B.roast === rs.key, text: rs.label });
-        })
-      );
+      var roastSel = (tacBlend && typeof tacBlend.renderStampSelector === 'function')
+        ? tacBlend.renderStampSelector({
+            id: activeIdx === 1 ? 'bt-step1-coffee-b-roast' : ('bt-step1-mix-bag-roast-' + activeIdx),
+            ariaLabel: 'Bag ' + (activeIdx + 1) + ' roast level',
+            value: B.roast || '',
+            allowEmpty: true,
+            emptyLabel: 'Any Roast',
+            columns: 3,
+            options: S.ROAST_STOPS.map(function (rs) { return { value: rs.key, label: rs.label }; }),
+            onChange: function (val) { B.roast = val; touchBagN(); }
+          })
+        : S.h('div', { id: activeIdx === 1 ? 'bt-step1-coffee-b-roast' : ('bt-step1-mix-bag-roast-' + activeIdx), class: 'bt-m2-stamp-grid-3' },
+            S.ROAST_STOPS.map(function (rs) {
+              return S.h('button', {
+                type: 'button',
+                class: 'ink-stamp',
+                'aria-pressed': String(B.roast === rs.key),
+                text: rs.label,
+                onclick: function () { B.roast = rs.key; touchBagN(); repaintAll(); }
+              });
+            })
+          );
 
-      var procSel = S.h('select', {
-        id: activeIdx === 1 ? 'bt-step1-coffee-b-process' : ('bt-step1-mix-bag-process-' + activeIdx),
-        'aria-label': 'Bag ' + (activeIdx + 1) + ' process',
-        style: 'font-size:16px;min-height:44px;width:100%;box-sizing:border-box',
-        onchange: function (e) { B.process = e.target.value; touchBagN(); }
-      },
-        BLEND_PROCESS_OPTS.map(function (po) {
-          return S.h('option', { value: po[0], selected: (B.process || '') === po[0], text: po[1] });
-        })
-      );
+      var procSel = (tacBlend && typeof tacBlend.renderStampSelector === 'function')
+        ? tacBlend.renderStampSelector({
+            id: activeIdx === 1 ? 'bt-step1-coffee-b-process' : ('bt-step1-mix-bag-process-' + activeIdx),
+            ariaLabel: 'Bag ' + (activeIdx + 1) + ' process',
+            value: B.process || '',
+            columns: 3,
+            options: BLEND_PROCESS_OPTS.map(function (po) { return { value: po[0], label: po[0] ? po[1] : 'Any Process' }; }),
+            onChange: function (val) { B.process = val; touchBagN(); }
+          })
+        : S.h('div', { id: activeIdx === 1 ? 'bt-step1-coffee-b-process' : ('bt-step1-mix-bag-process-' + activeIdx), class: 'bt-m2-stamp-grid-3' },
+            BLEND_PROCESS_OPTS.map(function (po) {
+              return S.h('button', {
+                type: 'button',
+                class: 'ink-stamp',
+                'aria-pressed': String((B.process || '') === po[0]),
+                text: po[0] ? po[1] : 'Any',
+                onclick: function () { B.process = po[0]; touchBagN(); repaintAll(); }
+              });
+            })
+          );
 
       var decafBtn = S.h('button', {
         type: 'button',
@@ -6515,8 +6815,10 @@ if (typeof window !== 'undefined') {
       a.cupBrew = null;
       a.freshCoffeeMode = true;
       if (a.brew) {
+        delete a.brew._preDeducted;
         a.brew.actualSecs = null;
         a.brew.actualFromTimer = false;
+        a.brew.yieldOut = null;
         a.brew.measuredBeverageG = null;
         delete a.brew.dose;
         delete a.brew.water;
@@ -6532,6 +6834,8 @@ if (typeof window !== 'undefined') {
         delete a.brew.customizedNote;
         delete a.brew.dialAdaptation;
         delete a.brew._savedDialedMethod;
+        delete a.brew._manualDialMethod;
+        delete a.brew._manualDialVariant;
         delete a.brew.pullCarafeAtSec;
         delete a.brew.aidenCustom;
         delete a.brew.xbloomProfile;
@@ -6642,6 +6946,8 @@ if (typeof window !== 'undefined') {
         if (a.brew) {
           a.brew.dialAdaptation = null;
           a.brew._savedDialedMethod = '';
+          a.brew._manualDialMethod = '';
+          a.brew._manualDialVariant = '';
         }
       }
       c._loadedCoffeeSig = nextCoffeeSig;
@@ -6656,8 +6962,10 @@ if (typeof window !== 'undefined') {
       a.freshCoffeeMode = false;
       a.cupBrew = null;
       if (a.brew) {
+        delete a.brew._preDeducted;
         a.brew.actualSecs = null;
         a.brew.actualFromTimer = false;
+        a.brew.yieldOut = null;
         a.brew.measuredBeverageG = null;
       }
       var keepAdaptedClosedLoop = sameIdentity && !a.recipeLocked && !!(
@@ -6764,8 +7072,11 @@ if (typeof window !== 'undefined') {
       a.cupBrew = null;
       a.freshCoffeeMode = false;
       if (a.brew) {
+        delete a.brew._preDeducted;
         a.brew.actualSecs = null;
         a.brew.actualFromTimer = false;
+        a.brew.measuredBeverageG = null;
+        a.brew.yieldOut = null;
         delete a.brew.dialAdaptation;
         delete a.brew.aidenCustom;
         delete a.brew.xbloomProfile;
@@ -6789,24 +7100,21 @@ if (typeof window !== 'undefined') {
       a.coffee = a.coffee || {};
       c = a.coffee;
       root.textContent = '';
+      root.className = 'bt-ce-root bt-m2-beans-shell';
       liveCardSyncFns = [];
       var unifiedRecs = S.buildUnifiedCoffeesSafe();
       var openAndRecent = unifiedRecs.filter(function (r) { return !!r.openBag; })
         .concat(unifiedRecs.filter(function (r) { return !r.openBag; }))
-        .slice(0, 8);
-      var hasFilledCoffee = !!(
-        String(c.name || '').trim() ||
-        String(c.roaster || '').trim() ||
-        (c.roast && c.roast !== 'unknown') ||
-        (c.process && c.process !== 'unknown') ||
-        c.roast_date ||
-        String(c.bag_notes || '').trim() ||
-        String(c.origin || '').trim() ||
-        String(c.varietal || '').trim()
-      );
+        .slice(0, 6);
+      var tac = (typeof window !== 'undefined' && window.BTTactile) ? window.BTTactile : null;
+      var gouache = (typeof window !== 'undefined' && window.BTGouache) ? window.BTGouache : null;
+      var isBlendOn = c.isBlend === true;
+      var agMode = getAgtronToolMode();
+      var omniStNow = getOmniBleStateSafe();
+      var omniConnectedNow = !!(omniStNow.omniConnected || (omniStNow.slots && omniStNow.slots.omni && omniStNow.slots.omni.connected) || omniStNow.simulatorActive);
 
-      /* Optional Brew Trail Bar ONLY if standalone and not already rendered by 05-tab-brew-studio.js */
-      if (!inSheet && typeof document !== 'undefined' && !document.querySelector('.bt-trail-bar')) {
+      /* Deduplicate legacy .bt-trail-bar when M1 #bottom-dock is active */
+      if (!inSheet && !S.hasBottomDock() && typeof document !== 'undefined' && !document.querySelector('.bt-trail-bar')) {
         var sh = S.getShell();
         if (sh && typeof sh.buildBrewTrailBar === 'function') {
           try {
@@ -6816,267 +7124,314 @@ if (typeof window !== 'undefined') {
         }
       }
 
-      /* ==================== AAA HERO HEADER & BEANJAMIN COACH ==================== */
-      var activePalateBiasTxt = resolveActivePalateBiasText(a);
-      var shHero = S.getShell();
-      var heroCard = (shHero && typeof shHero.buildScreenOverviewCard === 'function')
-        ? shHero.buildScreenOverviewCard('beans', { compact: true, inlineMascot: true })
-        : null;
-      if (!heroCard && typeof window !== 'undefined' && window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.el === 'function') {
-        heroCard = S.h('div', { class: 'bt-hero-stage-row' },
-          window.BTBeanjaminAnim.el('greet', { size: 56, medallion: true, label: 'Beanjamin Coffee Guide' }),
-          S.h('div', { style: 'min-width:0;flex:1' },
-            S.h('div', { class: 'bt-ce-eyebrow', text: 'Step 1 · Coffee Bag' }),
-            S.h('p', { class: 'bt-ce-sub', text: 'Pick a saved bag, look up specs online, or fill in what is printed on the label.' })
-          )
-        );
-      }
-      root.appendChild(S.h('section', { class: 'bt-hero-stage bt-step1-hero', 'aria-label': 'Beans Hero Header' },
-        S.h('div', { class: 'bt-ce-head' },
-          S.h('div', { style: 'min-width:0;flex:1' },
-            S.h('h1', { class: 'bt-ce-title', text: 'What are we brewing?' })
-          ),
-          S.h('div', { class: 'bt-ce-head-actions' },
-            hasFilledCoffee ? S.h('button', {
-              type: 'button',
-              id: 'bt-step1-new-blank-btn',
-              class: 'bt-ce-vault-pill',
-              'aria-label': 'Clear fields and start a new coffee bag',
-              title: 'Clear fields and start a new coffee',
-              onclick: function () { resetToFreshBlankCoffee(); }
-            },
-              S.iconEl('fresh-bag', { size: 14 }),
-              S.h('span', { text: 'New Bag' })
-            ) : null
-          )
-        ),
-        heroCard
-      ));
+      /* 11-bean Roast Spectrum Arch stops mapped bi-directionally to canonical S.ROAST_STOPS */
+      var ARCH_STOPS_11 = [
+        { name: 'Cinnamon',     key: 'ultra-light', ag: 95, tempF: 208, step: 38, fill: '#D9A75C' },
+        { name: 'Nordic',       key: 'ultra-light', ag: 89, tempF: 206, step: 40, fill: '#CE9248' },
+        { name: 'Ultra-Light',  key: 'ultra-light', ag: 85, tempF: 205, step: 41, fill: '#C27E3B' },
+        { name: 'Light',        key: 'light',       ag: 82, tempF: 203, step: 42, fill: '#B56B31' },
+        { name: 'Light-Med',    key: 'medium-light',ag: 74, tempF: 201, step: 44, fill: '#A25A28' },
+        { name: 'Medium-Light', key: 'medium-light',ag: 68, tempF: 199, step: 46, fill: '#8E4B21' },
+        { name: 'Medium',       key: 'medium',      ag: 60, tempF: 197, step: 48, fill: '#793D1B' },
+        { name: 'Med-Dark',     key: 'medium-dark', ag: 52, tempF: 193, step: 51, fill: '#643016' },
+        { name: 'Full City',    key: 'medium-dark', ag: 45, tempF: 190, step: 53, fill: '#502511' },
+        { name: 'Dark',         key: 'dark',        ag: 38, tempF: 186, step: 56, fill: '#3E1C0D' },
+        { name: 'Espresso',     key: 'dark',        ag: 32, tempF: 183, step: 58, fill: '#2B1208' }
+      ];
 
-      if (activePalateBiasTxt) {
-        root.appendChild(S.h('button', {
-          type: 'button',
-          id: 'bt-step1-palate-bias-pill',
-          class: 'bt-step1-pref-pill',
-          'aria-label': 'Active Palate Bias: ' + activePalateBiasTxt + '. Tap to edit in Preferences.',
-          onclick: function () {
-            flushPendingStep1Drafts(c);
-            if (a && a.tabSegments) a.tabSegments.palate = 'dna';
-            S.navGo('palate');
+      function resolveArchIdx() {
+        var curAg = +(c.ground_agtron || c.bean_agtron || c.agtron || 0);
+        if (curAg > 0 && isFinite(curAg)) {
+          var bestI = 3, bestD = 999;
+          ARCH_STOPS_11.forEach(function (st, i) {
+            var d = Math.abs(st.ag - curAg);
+            if (d < bestD) { bestD = d; bestI = i; }
+          });
+          return bestI;
+        }
+        var rk = String(c.roast || '').toLowerCase();
+        if (rk === 'ultra-light') return 2;
+        if (rk === 'light') return 3;
+        if (rk === 'medium-light') return 5;
+        if (rk === 'medium') return 6;
+        if (rk === 'medium-dark') return 7;
+        if (rk === 'dark') return 9;
+        return 3;
+      }
+
+      var curArchIdx = resolveArchIdx();
+      if (!ceUi._kraftTab) ceUi._kraftTab = 'notes';
+
+      /* ==================== ZONE 1: 5-SLOT HONEY-OAK SHELF ==================== */
+      var curShelfKey = isBlendOn ? 'blend' : (ceUi.aiLookupOpen ? 'scan' : (ceUi._shelfBagKey || 'onyx'));
+      if (!isBlendOn && !ceUi.aiLookupOpen) {
+        var lowName = String(c.name || '').toLowerCase();
+        var lowRoast = String(c.roaster || '').toLowerCase();
+        if (c.is_frozen === 'yes' || lowRoast.indexOf('sey') >= 0) curShelfKey = 'sey';
+        else if (lowRoast.indexOf('dak') >= 0 || lowName.indexOf('milky') >= 0) curShelfKey = 'dak';
+        else if (lowRoast.indexOf('onyx') >= 0 || lowName.indexOf('tropical') >= 0 || !lowName) curShelfKey = 'onyx';
+      }
+
+      function makeShelfSlotImg(gKey, alt) {
+        if (gouache && typeof gouache.el === 'function') {
+          return gouache.el(gKey, { alt: alt, width: 52, height: 64, eager: true, style: 'width:52px;height:64px;object-fit:contain;' });
+        }
+        return S.iconEl('fresh-bag', { size: 46 });
+      }
+
+      var blendSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
+        S.svgEl('rect', { x: '13', y: '8', width: '28', height: '7', rx: '3', fill: '#C89B54', stroke: '#3A2210', 'stroke-width': '2.2' }),
+        S.svgEl('rect', { x: '9', y: '15', width: '36', height: '43', rx: '9', fill: '#F6EFE0', stroke: '#3A2210', 'stroke-width': '2.4' }),
+        S.svgEl('path', { d: 'M11 38 Q27 33 43 38 L43 55 Q27 57 11 55 Z', fill: '#C86D51' }),
+        S.svgEl('path', { d: 'M11 47 L43 47 L43 56 Q27 58 11 56 Z', fill: '#D59B42' })
+      ]);
+
+      var scanSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
+        S.svgEl('circle', { cx: '25', cy: '28', r: '15', fill: '#E4F2EC', stroke: '#3A2210', 'stroke-width': '3' }),
+        S.svgEl('circle', { cx: '25', cy: '28', r: '11', fill: 'none', stroke: '#C89B54', 'stroke-width': '2.2' }),
+        S.svgEl('path', { d: 'M 36 39 L 46 51', stroke: '#7A4820', 'stroke-width': '5', 'stroke-linecap': 'round' })
+      ]);
+
+      function applyShelfPreset(key) {
+        flushPendingStep1Drafts(c);
+        ceUi._shelfBagKey = key;
+        if (key === 'blend') {
+          ceUi.aiLookupOpen = false;
+          var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
+          ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
+          setBlendMode(!isBlendOn);
+          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'beans_blend' });
+          repaintAll();
+          return;
+        }
+        if (key === 'scan') {
+          ceUi.aiLookupOpen = !ceUi.aiLookupOpen;
+          S.haptic('tick');
+          S.sayStudio('Paste or scan any roaster label and I will stamp every tag field for you.', { speak: true, clipId: 'beans_scan' });
+          repaintAll();
+          return;
+        }
+        if (isBlendOn) setBlendMode(false, { silent: true });
+        ceUi.aiLookupOpen = false;
+        var presetMap = {
+          onyx: { roaster: 'Onyx Coffee Lab', name: 'Tropical Weather', roast: 'light', agtron: 82, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2050, elevText: '2050 masl', density: 'very-high', bag_notes: 'White Peach, Jasmine, Bergamot', roast_date: S.isoDaysAgo(11), is_frozen: '', bag_weight_g: 284, price: '23', msg: 'Pulled Onyx Tropical Weather off the shelf! Peak Day 11 white-peach clarity.' },
+          dak:  { roaster: 'Dak Roasters', name: 'Milky Cake', roast: 'medium-light', agtron: 74, process: 'anaerobic', origin: 'Colombia', varietal: 'Pink Bourbon', elevation_m: 1850, elevText: '1850 masl', density: 'high', bag_notes: 'Cardamom, Vanilla, Raw Honey', roast_date: S.isoDaysAgo(16), is_frozen: '', bag_weight_g: 250, price: '24', msg: 'Dak Milky Cake loaded! Thermal-shock cardamom and vanilla notes.' },
+          sey:  { roaster: 'Sey Coffee', name: 'Worka Sakaro (-18C)', roast: 'ultra-light', agtron: 89, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2150, elevText: '2150 masl', density: 'very-high', bag_notes: 'Jasmine, Bergamot, White Peach', roast_date: S.isoDaysAgo(10), is_frozen: 'yes', frozen_date: S.isoDaysAgo(3), bag_weight_g: 250, price: '25', msg: 'Pulled a frozen 15g glass tube of Sey Worka Sakaro! Grinding frozen cuts bitter fines.' }
+        };
+        var p = presetMap[key];
+        if (p) {
+          var prevCid = String(c.id || '').trim();
+          var sameBagAsBefore = (String(c.name || '').trim() === p.name && String(c.roaster || '').trim() === p.roaster);
+          var targetSig = S.normCoffeeIdentity ? S.normCoffeeIdentity(p.roaster, p.name) : (p.roaster + '|' + p.name).toLowerCase();
+          var matchedVaultRec = (unifiedRecs || []).find(function (r) {
+            if (!r) return false;
+            var rSig = S.normCoffeeIdentity ? S.normCoffeeIdentity(r.roaster, r.name) : ((r.roaster || '') + '|' + (r.name || '')).toLowerCase();
+            return rSig === targetSig;
+          });
+          var matchedId = matchedVaultRec ? String(matchedVaultRec.coffee_id || matchedVaultRec.id || '').trim() : '';
+          if (matchedId && (matchedId !== prevCid || sameBagAsBefore)) {
+            c.id = matchedId;
+          } else if (!sameBagAsBefore || !prevCid) {
+            c.id = 'cf_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
           }
-        },
-          S.iconEl('palate', { size: 14 }),
-          S.h('span', { style: 'min-width:0;overflow-wrap:anywhere', text: 'Palate Bias: ' + activePalateBiasTxt }),
-          S.h('span', { style: 'font-weight:700;white-space:nowrap;flex:none', text: 'Edit \u2192' })
-        ));
-      }
+          c.coffee_id = c.id;
+          if (matchedVaultRec && matchedVaultRec.openBag) {
+            c.openBag = Object.assign({}, matchedVaultRec.openBag);
+          } else {
+            delete c.openBag;
+          }
+          c._v64Touched = 'yes';
+          c.answered = 'yes';
+          c.roaster = p.roaster;
+          c.name = p.name;
+          c.roast = p.roast;
+          c.agtron = p.agtron;
+          c.ground_agtron = p.agtron;
+          c.process = p.process;
+          c.origin = p.origin;
+          c.varietal = p.varietal;
+          c.elevation_m = p.elevation_m;
+          c.elevText = p.elevText;
+          c.density = p.density;
+          c.bag_notes = p.bag_notes;
+          c.notes = p.bag_notes;
+          c.roast_date = p.roast_date;
+          c.is_frozen = p.is_frozen;
+          c.frozen_date = p.frozen_date || '';
+          c.bag_weight_g = p.bag_weight_g;
+          c.bagWeightG = p.bag_weight_g;
+          c.remaining_g = (matchedVaultRec && matchedVaultRec.remaining_g != null && matchedVaultRec.remaining_g !== '' && isFinite(+matchedVaultRec.remaining_g))
+            ? +matchedVaultRec.remaining_g
+            : p.bag_weight_g;
+          c.price = p.price;
+          c.pendingNextRecipe = null;
+          c.roasterGuide = null;
+          c._loadedCoffeeSig = targetSig;
+          initialCoffeeSig = targetSig;
+          ceUi.moreDetailsCoffeeId = String(c.id || '');
+          c.roastUnsure = ''; c.processUnsure = ''; c.originUnsure = ''; c.elevUnsure = ''; c.notesUnsure = ''; c.dateUnsure = '';
 
-      /* ==================== TOP ACTION CARD: PREVIOUSLY BREWED + AI WEB LOOKUP + MIX ==================== */
-      var isBlendOn = c.isBlend === true;
-      var savedSelectRow = null;
-      if (unifiedRecs.length) {
-        var curMatchedIdx = unifiedRecs.findIndex(function (r) {
-          return !!(c.name && r.name && c.name === r.name && (c.roaster || '') === (r.roaster || ''));
-        });
-        var pickBagBtn = S.h('button', {
-          type: 'button',
-          id: 'bt-step1-pick-bag-btn',
-          class: 'bt-step1-vault-header-btn bt-tactile-btn',
-          onclick: function () {
-            flushPendingStep1Drafts(c);
-            if (c.isBlend === true) {
-              S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
-            } else {
-              openMyCoffeesSheet();
+          a.attempt = 0;
+          a.recipeLocked = false;
+          a.lockedMethod = '';
+          a.dialNote = null;
+          a.cupBrew = null;
+          a.freshCoffeeMode = false;
+          if (a.brew) {
+            delete a.brew._preDeducted;
+            a.brew.actualSecs = null;
+            a.brew.actualFromTimer = false;
+            a.brew.measuredBeverageG = null;
+            a.brew.yieldOut = null;
+            a.brew.dialAdaptation = null;
+            a.brew._savedDialedMethod = '';
+            a.brew._manualDialMethod = '';
+            a.brew._manualDialVariant = '';
+            delete a.brew.customizedNote;
+            delete a.brew.aidenCustom;
+            delete a.brew.xbloomProfile;
+          }
+          try {
+            if (typeof window !== 'undefined' && window.BTBrewStudio) {
+              if (typeof window.BTBrewStudio.resetTimerSession === 'function') {
+                window.BTBrewStudio.resetTimerSession();
+              }
+              if (typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+                window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'v60', { force: true });
+              }
             }
-          }
-        },
-          S.iconEl('cellar', { size: 17 }),
-          S.h('span', { text: (isBlendOn ? 'Vault Bag 1' : 'Browse Vault') + ' (' + unifiedRecs.length + ')' })
-        );
-        var savedHitsHost = S.h('div', { class: 'bt-step1-saved-hits', id: 'bt-step1-saved-hits' });
-        function paintSavedHits() {
-          savedHitsHost.textContent = '';
-          var q = String(ceUi.savedSearch || '').trim().toLowerCase();
-          if (!q) {
-            savedHitsHost.hidden = true;
-            return;
-          }
-          savedHitsHost.hidden = false;
-          var matches = unifiedRecs.filter(function (r) {
-            var hay = [r.roaster, r.name, r.origin, r.process, r.roast].filter(Boolean).join(' ').toLowerCase();
-            return hay.indexOf(q) >= 0;
-          }).slice(0, 8);
-          if (!matches.length) {
-            savedHitsHost.appendChild(S.h('span', { class: 'bt-step1-saved-empty', text: 'No saved bags match "' + ceUi.savedSearch.trim() + '".' }));
-            return;
-          }
-          matches.forEach(function (recHit) {
-            var hitLabel = [recHit.roaster, recHit.name].filter(Boolean).join(' \u2014 ') || 'Saved Coffee';
-            var provHit = formatProvenanceBadge(recHit.lockedBrew || recHit.bestBrew || recHit.latestBrew, { preview: true });
-            savedHitsHost.appendChild(S.h('button', {
-              type: 'button',
-              class: 'bt-ce-chip bt-step1-saved-hit-chip',
-              onclick: function () {
+            if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
+              window.BTTasteStep.resetSession();
+            }
+          } catch (_) {}
+
+          S.haptic('snap');
+          S.saveDraftSafe();
+          S.notifyChromeSafe();
+          S.sayStudio(p.msg, { speak: true, clipId: 'beans_' + key });
+          repaintAll();
+        }
+      }
+
+      var curMatchedIdx = unifiedRecs.findIndex(function (r) {
+        return !!(c.name && r.name && c.name === r.name && (c.roaster || '') === (r.roaster || ''));
+      });
+      var pickBagBtn = S.h('button', {
+        type: 'button',
+        id: 'bt-step1-pick-bag-btn',
+        class: 'brass-pill',
+        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
+        onclick: function () {
+          flushPendingStep1Drafts(c);
+          if (c.isBlend === true) S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
+          else openMyCoffeesSheet();
+        }
+      }, S.h('span', { text: (isBlendOn ? 'Vault Bag 1' : 'Vault') + ' (' + unifiedRecs.length + ')' }));
+
+      var factsBtn = S.h('button', {
+        type: 'button',
+        id: 'bt-step1-facts-btn',
+        class: 'ink-stamp',
+        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
+        onclick: function () { openCoffeeFactsSheet(); }
+      }, S.h('span', { text: 'Bag X-Ray' }));
+
+      var newBagBtn = S.h('button', {
+        type: 'button',
+        id: 'bt-step1-new-blank-btn',
+        class: 'ink-stamp',
+        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
+        onclick: function () { resetToFreshBlankCoffee(); }
+      }, S.h('span', { text: 'New Bag' }));
+
+      var shelfStage = S.h('div', { class: 'bt-m2-shelf-stage' },
+        S.h('div', { class: 'bt-m2-shelf-util-row' },
+          S.h('div', { style: 'display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center' },
+            pickBagBtn,
+            factsBtn,
+            newBagBtn
+          ),
+          agMode !== 'off' ? buildStep1OmniControls(repaintAll, c) : null
+        ),
+        S.h('div', { class: 'bt-m2-shelf-grid', role: 'tablist', 'aria-label': 'Coffee Bag Shelf' },
+          S.h('button', {
+            type: 'button', class: 'shelf-bag', 'data-sbag': 'onyx',
+            'aria-selected': String(curShelfKey === 'onyx'),
+            onclick: function () { applyShelfPreset('onyx'); }
+          }, makeShelfSlotImg('bagCoral', 'Onyx Tropical Weather'), S.h('span', { text: 'Onyx' })),
+          S.h('button', {
+            type: 'button', class: 'shelf-bag', 'data-sbag': 'dak',
+            'aria-selected': String(curShelfKey === 'dak'),
+            onclick: function () { applyShelfPreset('dak'); }
+          }, makeShelfSlotImg('bagGold', 'Dak Milky Cake'), S.h('span', { text: 'Dak' })),
+          S.h('button', {
+            type: 'button', class: 'shelf-bag', 'data-sbag': 'sey',
+            'aria-selected': String(curShelfKey === 'sey'),
+            onclick: function () { applyShelfPreset('sey'); }
+          }, makeShelfSlotImg('bagTeal', 'Sey Frozen Tube'), S.h('span', { text: 'Frozen' })),
+          S.h('button', {
+            type: 'button', class: 'shelf-bag', id: 'bt-step1-mix-toggle-btn', 'data-sbag': 'blend',
+            'aria-selected': String(isBlendOn), 'aria-pressed': String(isBlendOn),
+            onclick: function () { applyShelfPreset('blend'); }
+          }, blendSvg, S.h('span', { text: 'Blend' })),
+          S.h('button', {
+            type: 'button', class: 'shelf-bag', id: 'bt-step1-scan-bag-btn', 'data-sbag': 'scan',
+            'aria-selected': String(!!ceUi.aiLookupOpen), 'aria-expanded': String(!!ceUi.aiLookupOpen),
+            onclick: function () { applyShelfPreset('scan'); }
+          }, scanSvg, S.h('span', { text: 'Scan' }))
+        )
+      );
+      root.appendChild(shelfStage);
+      root.appendChild(S.h('div', { class: 'oak-ledge bt-m2-oak-ledge' }));
+
+      /* Vault Drawer Picker (zero <select>) + Quick Saved Bag Chips */
+      if (unifiedRecs.length) {
+        var savedPicker = (tac && typeof tac.renderDrawerPicker === 'function')
+          ? tac.renderDrawerPicker({
+              id: 'bt-step1-saved-picker',
+              title: 'Previously Brewed Coffees (' + unifiedRecs.length + ')',
+              ariaLabel: 'Previously Brewed Coffee',
+              placeholder: 'Previously Brewed Coffee (' + unifiedRecs.length + ' saved)...',
+              searchable: true,
+              value: curMatchedIdx >= 0 ? String(curMatchedIdx) : '',
+              options: unifiedRecs.map(function (r, idx) {
+                var prov = formatProvenanceBadge(r.lockedBrew || r.bestBrew || r.latestBrew, { preview: true });
+                return {
+                  value: String(idx),
+                  label: [r.roaster, r.name].filter(Boolean).join(' \u2014 ') || 'Saved Coffee',
+                  sub: [r.origin, r.process, prov].filter(Boolean).join(' \u00B7 ')
+                };
+              }),
+              onChange: function (val) {
+                var idx = parseInt(val, 10);
+                if (!isFinite(idx) || !unifiedRecs[idx]) return;
                 flushPendingStep1Drafts(c);
                 ceUi.savedSearch = '';
                 ceUi.freshPromptOpen = true;
-                if (c.isBlend === true && ceUi.activeBagIdx >= 1 && !recHit.isBlend) {
-                  setBlendCoffeeBFromRec(recHit, ceUi.activeBagIdx);
+                if (c.isBlend === true && ceUi.activeBagIdx >= 1 && !unifiedRecs[idx].isBlend) {
+                  setBlendCoffeeBFromRec(unifiedRecs[idx], ceUi.activeBagIdx);
                   repaintAll();
                 } else {
-                  applySavedCoffeeSelection(recHit, { stayOnCoffee: true });
+                  applySavedCoffeeSelection(unifiedRecs[idx], { stayOnCoffee: true });
                 }
               }
-            },
-              S.h('span', { text: hitLabel + (provHit ? (' \u00B7 ' + provHit) : '') })
-            ));
-          });
-        }
-        var savedSearchIn = S.h('input', {
-          type: 'search',
-          id: 'bt-step1-saved-search',
-          class: 'bt-step1-saved-search',
-          value: ceUi.savedSearch || '',
-          placeholder: 'Search saved coffees by name, roaster, or origin...',
-          'aria-label': 'Search saved coffees',
-          oninput: function (e) {
-            ceUi.savedSearch = String(e.target.value || '');
-            paintSavedHits();
-          }
-        });
-        paintSavedHits();
-        var savedSel = S.h('select', {
-          id: 'bt-step1-saved-select',
-          class: 'bt-ce-select bt-step1-saved-select',
-          'aria-label': 'Previously Brewed Coffee',
-          onchange: function (e) {
-            var idx = parseInt(e.target.value, 10);
-            if (!isFinite(idx) || !unifiedRecs[idx]) return;
-            flushPendingStep1Drafts(c);
-            ceUi.savedSearch = '';
-            ceUi.freshPromptOpen = true;
-            if (c.isBlend === true && ceUi.activeBagIdx >= 1 && !unifiedRecs[idx].isBlend) {
-              setBlendCoffeeBFromRec(unifiedRecs[idx], ceUi.activeBagIdx);
-              repaintAll();
-            } else {
-              applySavedCoffeeSelection(unifiedRecs[idx], { stayOnCoffee: true });
-            }
-          }
-        },
-          S.h('option', { value: '', text: 'Previously Brewed Coffee (' + unifiedRecs.length + ' saved)...' }),
-          unifiedRecs.map(function (r, idx) {
-            var prov = formatProvenanceBadge(r.lockedBrew || r.bestBrew || r.latestBrew, { preview: true });
-            var lbl = [r.roaster, r.name].filter(Boolean).join(' — ') || 'Saved Coffee';
-            if (prov) lbl += ' · ' + prov;
-            return S.h('option', { value: String(idx), selected: curMatchedIdx === idx, text: lbl });
-          })
-        );
-        savedSelectRow = S.h('div', { class: 'bt-step1-saved-wrap' },
-          S.h('div', { class: 'bt-step1-saved-head' },
-            S.h('label', { for: 'bt-step1-saved-select', class: 'bt-ce-detail-lbl', text: 'Previously Brewed Coffee' }),
-            pickBagBtn
-          ),
-          savedSearchIn,
-          savedHitsHost,
-          savedSel,
-          (ceUi.freshPromptOpen && curMatchedIdx >= 0) ? S.h('div', { class: 'bt-fresh-rollover-prompt', id: 'bt-step1-fresh-bag-prompt' },
-            S.h('span', { class: 'bt-fresh-prompt-txt', text: 'Fresh Bag / New Roast Date?' }),
-            S.h('button', {
-              type: 'button',
-              class: 'bt-ce-chip is-compact',
-              text: 'Roasted Today',
-              onclick: function () {
-                applyFreshBagRollover(unifiedRecs[curMatchedIdx], S.isoDaysAgo(0), false, null, true);
-                ceUi.freshPromptOpen = false;
-              }
-            }),
-            S.h('button', {
-              type: 'button',
-              class: 'bt-ce-chip is-compact',
-              text: 'Pick Date',
-              onclick: function () {
-                ceUi.showDatePicker = true;
-                ceUi.freshPromptOpen = false;
-                repaintAll();
-                try { document.getElementById('bt-field-date').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
-              }
-            }),
-            S.h('button', {
-              type: 'button',
-              class: 'bt-ce-link-btn',
-              text: 'Same Bag',
-              onclick: function () { ceUi.freshPromptOpen = false; repaintAll(); }
             })
-          ) : null
-        );
+          : null;
+        if (savedPicker) root.appendChild(savedPicker);
       }
 
-      var blendCompsForAi = Array.isArray(c.blendComponents) ? c.blendComponents : [];
-      var activeAiTargetBag = (isBlendOn && ceUi.activeBagIdx >= 1 && blendCompsForAi[ceUi.activeBagIdx]) ? blendCompsForAi[ceUi.activeBagIdx] : c;
-
-      var sourceStrip = S.h('section', { class: 'bt-ce-source-strip bt-card-sculpted', 'aria-label': 'Bag Source Actions' },
-        savedSelectRow,
-        S.h('div', { class: 'bt-ce-source-actions' },
-          S.h('button', {
-            type: 'button',
-            id: 'bt-step1-scan-bag-btn',
-            class: 'bt-ce-source-btn is-primary bt-tactile-btn bt-tactile-btn--copper',
-            'aria-expanded': String(!!ceUi.aiLookupOpen),
-            onclick: function () {
-              flushPendingStep1Drafts(c);
-              S.haptic('tick');
-              ceUi.aiLookupOpen = !ceUi.aiLookupOpen;
-              repaintAll();
-            }
-          },
-            (typeof window !== 'undefined' && window.BTIcons && window.BTIcons.el) ? window.BTIcons.el('bag-help', { size: 18 }) : S.iconEl('spark-star', { size: 18 }),
-            S.h('span', { text: 'AI Web Lookup' })
-          ),
-          S.h('button', {
-            type: 'button',
-            id: 'bt-step1-mix-toggle-btn',
-            class: 'bt-ce-source-btn bt-tactile-btn' + (isBlendOn ? ' is-active bt-tactile-btn--jade' : ''),
-            'aria-pressed': String(isBlendOn),
-            onclick: function () {
-              flushPendingStep1Drafts(c);
-              var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
-              ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
-              setBlendMode(!isBlendOn);
-              repaintAll();
-            }
-          },
-            (typeof window !== 'undefined' && window.BTIcons && window.BTIcons.el) ? window.BTIcons.el('blend-mix', { size: 18 }) : S.iconEl('blend-mix', { size: 18 }),
-            S.h('span', { text: isBlendOn ? 'Single Coffee' : '+ Mix Coffee' })
-          )
-        ),
-        ceUi.aiLookupOpen ? S.h('div', { id: 'bt-step1-inline-ai-panel', class: 'bt-ce-inline-ai-panel' },
-          buildAiPasteSheet({
-            inlineMode: true,
-            prefillQuery: [activeAiTargetBag.roaster, activeAiTargetBag.name].filter(Boolean).join(' — '),
-            targetBagIndex: (isBlendOn && ceUi.activeBagIdx >= 1) ? ceUi.activeBagIdx : null,
-            onCloseInline: function () {
-              ceUi.aiLookupOpen = false;
-              repaintAll();
-            }
-          })
-        ) : null
-      );
-
       if (openAndRecent.length) {
-        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row', role: 'group', 'aria-label': 'Quick Saved Bags' });
+        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row bt-m2-quick-bags-kraft', role: 'group', 'aria-label': 'Quick Saved Bags' });
         var activeDoseG = Math.max(1, +((a && a.brew && a.brew.dose) || 15));
-        var isSingleQuick = openAndRecent.length === 1;
         openAndRecent.forEach(function (rec) {
           var isSelected = !!(c.name && rec.name && c.name === rec.name && (c.roaster || '') === (rec.roaster || ''));
           var rCol = S.roastColorFor(rec.roast || rec.ground_agtron);
           var bag = rec.openBag;
           var ageDays = S.daysSinceIso(rec.roast_date || (bag && (bag.roast || bag.rdate)));
           var suffix = ageDays != null ? (' \u00B7 ' + ageDays + 'd') : '';
-          var cupsMeta = computeCoffeeCupsLeftMeta(rec, activeDoseG);
           quickRow.appendChild(S.h('button', {
             type: 'button',
-            class: 'bt-ce-quick-bag-pill' + (isSingleQuick ? ' is-single-full' : '') + (isSelected ? ' is-active' : ''),
+            class: 'bt-ce-quick-bag-pill' + (isSelected ? ' is-active' : ''),
             'aria-pressed': String(isSelected),
             onclick: function () {
               flushPendingStep1Drafts(c);
@@ -7088,67 +7443,769 @@ if (typeof window !== 'undefined') {
             }
           },
             S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + rCol }),
-            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix }),
-            cupsMeta ? S.h('span', {
-              class: 'bt-low-bag-pill' + ((cupsMeta.isLow || cupsMeta.isEmpty) ? ' is-warn' : ''),
-              text: cupsMeta.shortLabel
-            }) : null
+            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix })
           ));
         });
-        sourceStrip.appendChild(quickRow);
+        root.appendChild(quickRow);
       }
 
-      if (ceUi.showPresets) {
-        sourceStrip.appendChild(S.h('div', { class: 'bt-ce-arch-strip', role: 'group', 'aria-label': 'Sample Coffee Presets' },
-          QUICK_ARCHETYPES_12.map(function (ar) {
-            return S.h('button', {
-              type: 'button',
-              class: 'bt-ce-arch-pill',
-              'aria-pressed': String(ceUi.selectedArchetype === ar.id),
-              onclick: function () { applyArchetypePreset(ar); }
-            },
-              S.h('b', null,
-                S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + ar.roastColor }),
-                S.h('span', { text: ar.title })
-              ),
-              S.h('small', { text: ar.sub })
-            );
-          })
-        ));
+      /* Conditional Blend Drawer (#blend-drawer) with interactive #blend-bar-svg + buildBlendCoffeeBCard */
+      if (isBlendOn) {
+        function getBlendBarState() {
+          var curComps = ensureBlendComponents(c, a);
+          var pctA = Math.max(1, Math.min(99, Math.round(+(curComps[0] && curComps[0].ratioPct) || 70)));
+          var pctB = curComps.length === 2
+            ? (100 - pctA)
+            : Math.max(1, Math.min(99, Math.round(+(curComps[1] && curComps[1].ratioPct) || Math.floor((100 - pctA) / Math.max(1, curComps.length - 1)))));
+          var srcA = !isBlendSummaryState(c) ? c : (curComps[0] || c);
+          var rStrA = blendCleanStr(srcA && srcA.roaster);
+          var nStrA = blendCleanStr(srcA && srcA.name) || 'Bag A';
+          var bagAName = (rStrA ? rStrA.split(/\s+/)[0] + ' ' : '') + nStrA;
+          var bagBName = blendCleanStr(curComps[1] && curComps[1].name) || 'Bag B';
+          return { comps: curComps, pctA: pctA, pctB: pctB, bagAName: bagAName, bagBName: bagBName };
+        }
+        var initBar = getBlendBarState();
+        var blendTxtA = S.h('span', { id: 'blend-txt-a', style: 'color:#14573B', text: initBar.bagAName + ' \u00B7 ' + initBar.pctA + '%' });
+        var blendTxtB = S.h('span', { id: 'blend-txt-b', style: 'color:#8E2812', text: initBar.bagBName + ' \u00B7 ' + initBar.pctB + '%' });
+        var blendFillRect = S.svgEl('rect', { id: 'blend-fill-rect', x: '8', y: '8', width: String(Math.round((initBar.pctA / 100) * 304)), height: '10', rx: '5', fill: '#C85A3B' });
+        var blendKnob = S.svgEl('circle', { id: 'blend-knob', cx: String(8 + Math.round((initBar.pctA / 100) * 304)), cy: '13', r: '9.5', fill: '#F2D28B', stroke: '#4D3118', 'stroke-width': '2.2' });
+        function syncBlendBarUi() {
+          var st = getBlendBarState();
+          var w = Math.round((st.pctA / 100) * 304);
+          blendFillRect.setAttribute('width', String(w));
+          blendKnob.setAttribute('cx', String(8 + w));
+          blendTxtA.textContent = st.bagAName + ' \u00B7 ' + st.pctA + '%';
+          blendTxtB.textContent = st.bagBName + ' \u00B7 ' + st.pctB + '%';
+        }
+        liveCardSyncFns.push(syncBlendBarUi);
+        var blendBarSvg = S.svgEl('svg', { id: 'blend-bar-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 320 26', width: '100%' }, [
+          S.svgEl('rect', { x: '8', y: '8', width: '304', height: '10', rx: '5', fill: '#D59B42', stroke: '#4D3118', 'stroke-width': '1.5' }),
+          blendFillRect,
+          blendKnob
+        ]);
+        S.bindPointerScrub(blendBarSvg, function (nx) {
+          var liveComps = (Array.isArray(c.blendComponents) && c.blendComponents.length >= 2) ? c.blendComponents : ensureBlendComponents(c, a);
+          var nextPct = Math.max(10, Math.min(90, Math.round(nx * 20) * 5));
+          applyBlendSplitToComps(liveComps, 0, nextPct, a);
+          c.blendComponents = liveComps;
+          liveCardSyncFns.forEach(function (fn) { try { fn(); } catch (_) {} });
+        }, function (nx) {
+          var liveComps = (Array.isArray(c.blendComponents) && c.blendComponents.length >= 2) ? c.blendComponents : ensureBlendComponents(c, a);
+          var nextPct = Math.max(10, Math.min(90, Math.round(nx * 20) * 5));
+          applyBlendSplitToComps(liveComps, 0, nextPct, a);
+          c.blendComponents = liveComps;
+          S.haptic('tick');
+          syncLiveSummariesOnly();
+          repaintAll();
+        });
+        var blendDrawer = S.h('div', { id: 'blend-drawer', class: 'bt-m2-drawer-wrap' },
+          S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
+            S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700' }, blendTxtA, blendTxtB),
+            blendBarSvg
+          ),
+          buildBlendCoffeeBCard(c, a, repaintAll, syncLiveSummariesOnly, liveCardSyncFns, unifiedRecs)
+        );
+        root.appendChild(blendDrawer);
       }
 
-      sourceStrip.appendChild(S.h('div', { class: 'bt-ce-source-foot' },
-        S.h('button', {
-          type: 'button',
-          class: 'bt-ce-link-btn',
-          'aria-expanded': String(!!ceUi.showPresets),
-          text: ceUi.showPresets ? 'Hide sample presets' : 'Try a sample coffee preset',
-          onclick: function () { ceUi.showPresets = !ceUi.showPresets; S.haptic('tick'); repaintAll(); }
-        })
+      /* Conditional Scan Drawer (#scan-drawer) with quick stamp + buildAiPasteSheet */
+      if (ceUi.aiLookupOpen) {
+        var blendCompsForAi = Array.isArray(c.blendComponents) ? c.blendComponents : [];
+        var activeAiTargetBag = (isBlendOn && ceUi.activeBagIdx >= 1 && blendCompsForAi[ceUi.activeBagIdx]) ? blendCompsForAi[ceUi.activeBagIdx] : c;
+        var quickScanInp = S.h('input', {
+          type: 'text',
+          class: 'dotted-ink-input',
+          placeholder: 'Paste bag notes or roaster line (e.g. Ethiopia 2050m peach)...',
+          value: [c.roaster, c.name, c.origin, c.elevation_m ? (c.elevation_m + 'm') : '', c.bag_notes].filter(Boolean).join(' '),
+          'aria-label': 'Quick bag label stamp',
+          style: 'font-size:16px;flex:1'
+        });
+        var scanDrawer = S.h('div', { id: 'scan-drawer', class: 'bt-m2-drawer-wrap' },
+          S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
+            S.h('div', { style: 'display:flex;align-items:center;gap:8px' },
+              quickScanInp,
+              S.h('button', {
+                type: 'button',
+                class: 'brass-pill',
+                style: 'border-radius:10px;padding:6px 12px;font-size:12.5px;min-height:38px',
+                text: 'Stamp',
+                onclick: function () {
+                  var parsed = parseScanReplyV6Safe(quickScanInp.value || '');
+                  if (parsed && parsed.ok && parsed.data) {
+                    Object.keys(parsed.data).forEach(function (pk) {
+                      if (parsed.data[pk] != null && parsed.data[pk] !== '') c[pk] = parsed.data[pk];
+                    });
+                  } else {
+                    var txt = String(quickScanInp.value || '').trim();
+                    var mElev = txt.match(/(\d{3,4})\s*m/i);
+                    if (mElev) { c.elevation_m = parseInt(mElev[1], 10); c.elevText = c.elevation_m + ' masl'; }
+                    if (/ethiopia/i.test(txt)) c.origin = 'Ethiopia';
+                    else if (/colombia/i.test(txt)) c.origin = 'Colombia';
+                    else if (/kenya/i.test(txt)) c.origin = 'Kenya';
+                    if (/natural/i.test(txt)) c.process = 'natural';
+                    else if (/washed/i.test(txt)) c.process = 'washed';
+                    else if (/honey/i.test(txt)) c.process = 'honey';
+                  }
+                  c._v64Touched = 'yes';
+                  S.haptic('snap');
+                  S.saveDraftSafe();
+                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true });
+                  repaintAll();
+                }
+              })
+            ),
+            buildAiPasteSheet({
+              inlineMode: true,
+              prefillQuery: [activeAiTargetBag.roaster, activeAiTargetBag.name].filter(Boolean).join(' \u2014 '),
+              targetBagIndex: (isBlendOn && ceUi.activeBagIdx >= 1) ? ceUi.activeBagIdx : null,
+              onCloseInline: function () {
+                ceUi.aiLookupOpen = false;
+                repaintAll();
+              }
+            })
+          )
+        );
+        root.appendChild(scanDrawer);
+      }
+
+      /* ==================== ZONE 2: 11-BEAN ROAST SPECTRUM ARCH ==================== */
+      var curArchStop = ARCH_STOPS_11[curArchIdx];
+      var roastReadoutEl = S.h('span', { class: 'tnum', id: 'roast-arch-readout', style: 'font-size:12.5px;font-weight:700;color:var(--terracotta)', text: curArchStop.name + ' \u00B7 ' + curArchStop.tempF + '\u00B0F Target' });
+      var labAgtronLine = S.h('div', {
+        class: 'lens-lab tnum',
+        id: 'lab-agtron-line',
+        style: 'text-align:center;font-size:12.5px;color:var(--jade);font-weight:700;margin-top:2px',
+        text: 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || curArchStop.ag) + ' Agtron Gourmet \u00B7 Step ' + curArchStop.step
+      });
+
+      var archBeansLayer = S.svgEl('g', { id: 'arch-beans-layer' });
+      var archNeedle = S.svgEl('g', { id: 'arch-needle', transform: 'rotate(-36 170 100)' }, [
+        S.svgEl('polygon', { points: '170,73 165,85 175,85', fill: '#C84B31', stroke: '#3A1D0D', 'stroke-width': '1.4' })
+      ]);
+      var archKnobTxt = S.svgEl('text', { id: 'arch-knob-txt', x: '170', y: '104', 'text-anchor': 'middle', fill: '#2B1B10', 'font-size': '12.5', 'font-weight': '700', class: 'tnum', text: curArchStop.ag + ' Ag' });
+      var roastArchSvg = S.svgEl('svg', { id: 'roast-arch-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 340 128', width: '100%' }, [
+        S.svgEl('defs', {}, [
+          S.svgEl('radialGradient', { id: 'm2BrassKnobGrad', cx: '38%', cy: '32%', r: '68%' }, [
+            S.svgEl('stop', { offset: '0%', 'stop-color': '#FFF2C6' }),
+            S.svgEl('stop', { offset: '52%', 'stop-color': '#D7AA50' }),
+            S.svgEl('stop', { offset: '100%', 'stop-color': '#8C601E' })
+          ])
+        ]),
+        archBeansLayer,
+        S.svgEl('circle', { cx: '170', cy: '100', r: '27', fill: 'url(#m2BrassKnobGrad)', stroke: '#4A2F10', 'stroke-width': '2.5' }),
+        S.svgEl('circle', { cx: '170', cy: '100', r: '20', fill: '#F6EFE0', stroke: '#7A5426', 'stroke-width': '1.5' }),
+        archNeedle,
+        archKnobTxt,
+        S.svgEl('text', { x: '26', y: '123', fill: '#6E523B', 'font-size': '11.5', 'font-weight': '700', text: 'Cinnamon' }),
+        S.svgEl('text', { x: '314', y: '123', 'text-anchor': 'end', fill: '#3A1D0D', 'font-size': '11.5', 'font-weight': '700', text: 'Espresso' })
+      ]);
+
+      function paintArchSvg(idx) {
+        curArchIdx = Math.max(0, Math.min(ARCH_STOPS_11.length - 1, idx));
+        var stNow = ARCH_STOPS_11[curArchIdx];
+        archBeansLayer.textContent = '';
+        var cx = 170, cy = 102, R = 78;
+        ARCH_STOPS_11.forEach(function (st, i) {
+          var deg = -155 + (i / (ARCH_STOPS_11.length - 1)) * 130;
+          var rad = (deg * Math.PI) / 180;
+          var bx = cx + R * Math.cos(rad);
+          var by = cy + R * Math.sin(rad);
+          var active = i === curArchIdx;
+          var sc = active ? 1.24 : 1.0;
+          var gBean = S.svgEl('g', {
+            transform: 'translate(' + bx.toFixed(1) + ',' + by.toFixed(1) + ') rotate(' + (deg + 90) + ') scale(' + sc + ')',
+            style: 'cursor:pointer',
+            'data-roast-stop': String(i)
+          }, [
+            active ? S.svgEl('circle', { cx: '0', cy: '0', r: '14', fill: 'rgba(200,75,49,0.22)' }) : null,
+            S.svgEl('ellipse', { cx: '0', cy: '0', rx: '8.2', ry: '11.2', fill: st.fill, stroke: active ? '#C84B31' : '#2B1B10', 'stroke-width': active ? '2.4' : '1.6' }),
+            S.svgEl('path', { d: 'M 0 -8 Q -2.2 0 0.8 8', fill: 'none', stroke: '#1E0E06', 'stroke-width': '1.5', 'stroke-linecap': 'round' })
+          ]);
+          gBean.addEventListener('click', function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            commitRoastArchIdx(i, false);
+          });
+          archBeansLayer.appendChild(gBean);
+        });
+        var needleDeg = -65 + (curArchIdx / (ARCH_STOPS_11.length - 1)) * 130;
+        archNeedle.setAttribute('transform', 'rotate(' + needleDeg.toFixed(1) + ' 170 100)');
+        archKnobTxt.textContent = stNow.ag + ' Ag';
+        roastReadoutEl.textContent = stNow.name + ' \u00B7 ' + stNow.tempF + '\u00B0F Target';
+        labAgtronLine.textContent = 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || stNow.ag) + ' Agtron Gourmet \u00B7 Step ' + stNow.step;
+      }
+
+      function commitRoastArchIdx(idx, quiet) {
+        var st = ARCH_STOPS_11[Math.max(0, Math.min(ARCH_STOPS_11.length - 1, idx))];
+        c._v64Touched = 'yes';
+        c.roast = st.key;
+        c.agtron = st.ag;
+        c.ground_agtron = st.ag;
+        c.roastUnsure = '';
+        c.roast_unknown = '';
+        var shellApp = (typeof window !== 'undefined' && window.BTShell && window.BTShell.app) ? window.BTShell.app : null;
+        var isLocked = !!((a && a.recipeLocked) || (shellApp && shellApp.recipeLocked));
+        if (!quiet && !isLocked && a && a.brew) {
+          delete a.brew.customPours;
+          delete a.brew.xbloomProfile;
+          if (!a.brew._manualDialMethod) a.brew.grindStep = 0;
+          if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true, preserveBatch: true, ignoreHistory: true });
+          }
+          var curMethod = String((a.brew && a.brew.method) || 'xbloom').toLowerCase();
+          var isNonFilterArchMethod = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethod);
+          if (isNonFilterArchMethod) {
+            delete a.brew._roastArchTempF;
+          } else {
+            var archTempC = Math.round(((st.tempF - 32) * 5 / 9) * 2) / 2;
+            a.brew.tempC = archTempC;
+            a.brew.tempF = st.tempF;
+            a.brew._roastArchTempF = st.tempF;
+            if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && !a.brew.xbloomProfile.customPours) {
+              var xbPoursArch = a.brew.xbloomProfile.pours;
+              for (var pi = 0; pi < xbPoursArch.length; pi++) {
+                if (!xbPoursArch[pi]) continue;
+                if (xbPoursArch[pi].temp === 'RT' || xbPoursArch[pi].temp === 'rt') continue;
+                xbPoursArch[pi].temp = (pi === xbPoursArch.length - 1 && xbPoursArch.length > 1)
+                  ? Math.max(40, Math.round(archTempC - 2))
+                  : Math.round(archTempC);
+              }
+            }
+            if (!a.brew._manualDialMethod) {
+              var archUm = Math.round(140 + st.step * 10.5);
+              a.brew.grindUm = archUm;
+              a.brew.grind_um = archUm;
+              var curGkArch = String(a.brew.grinderKey || a.brew.grinder || '').toLowerCase();
+              if (curGkArch === 'xbloom-studio' || (!curGkArch && curMethod === 'xbloom')) {
+                a.brew.grindStep = st.step;
+                a.brew.grindClicks = st.step;
+                a.brew.grind_setting = 'Step ' + st.step;
+                if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = st.step;
+              } else if (curGkArch && typeof window !== 'undefined' && window.BTCoreV6 && window.BTCoreV6.psd && typeof window.BTCoreV6.psd.mapMicronsToGrinder === 'function') {
+                try {
+                  var calibArch = (a.prefs && (a.prefs.pocketMicronCalib || a.prefs.calib)) || null;
+                  var mappedArch = window.BTCoreV6.psd.mapMicronsToGrinder(archUm, curGkArch, calibArch, curMethod);
+                  if (mappedArch && typeof mappedArch === 'object') {
+                    var shortArch = mappedArch.shortDisplay || mappedArch.display || mappedArch.label || (mappedArch.clicks != null ? (mappedArch.clicks + ' clicks') : '');
+                    if (shortArch) a.brew.grind_setting = shortArch;
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+        }
+        paintArchSvg(idx);
+        syncLiveSummariesOnly();
+        if (!quiet) {
+          S.haptic('tick');
+          var curMethodSay = String((a && a.brew && a.brew.method) || 'xbloom').toLowerCase();
+          var isNonFilterSay = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethodSay);
+          S.sayStudio(isNonFilterSay
+            ? (st.name + ' roast (' + st.ag + ' Agtron): ' + curMethodSay.replace(/_/g, ' ') + ' recipe adapted.')
+            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true });
+          S.saveDraftSafe();
+        }
+      }
+
+      function archStopFromPointer(nx, ny, ev) {
+        if (ev && ev.target && ev.target.closest) {
+          var hitG = ev.target.closest('[data-roast-stop]');
+          if (hitG) {
+            var hi = parseInt(hitG.getAttribute('data-roast-stop'), 10);
+            if (isFinite(hi)) return Math.max(0, Math.min(ARCH_STOPS_11.length - 1, hi));
+          }
+        }
+        var px = nx * 340;
+        var py = ny * 128;
+        var deg = Math.atan2(py - 102, px - 170) * 180 / Math.PI;
+        if (deg > 90) deg -= 360;
+        var frac = (deg + 155) / 130;
+        return Math.max(0, Math.min(ARCH_STOPS_11.length - 1, Math.round(frac * (ARCH_STOPS_11.length - 1))));
+      }
+      paintArchSvg(curArchIdx);
+      S.bindPointerScrub(roastArchSvg, function (nx, ny, ev) {
+        paintArchSvg(archStopFromPointer(nx, ny, ev));
+      }, function (nx, ny, ev) {
+        commitRoastArchIdx(archStopFromPointer(nx, ny, ev), false);
+      });
+
+      root.appendChild(S.h('div', { class: 'kraft-tag', style: 'padding:9px 12px 7px' },
+        S.h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:6px' },
+          S.h('span', { class: 'font-roaster', style: 'font-size:17px;font-weight:700', text: 'Roast Spectrum Arch' }),
+          roastReadoutEl
+        ),
+        roastArchSvg,
+        labAgtronLine
       ));
 
-      root.appendChild(sourceStrip);
+      /* ==================== ZONE 3: 3-TAB STITCHED KRAFT HANG-TAG ==================== */
+      var roasterInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-roaster',
+        value: c.roaster || '',
+        placeholder: 'Onyx Coffee Lab',
+        'aria-label': 'Roaster',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.roaster = e.target.value;
+          if (String(c.roaster || '').trim()) c.roasterUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
+      var coffeeInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-coffee',
+        value: c.nameUnsure === 'yes' ? '' : (c.name || ''),
+        placeholder: 'Tropical Weather',
+        'aria-label': 'Coffee Lot',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.name = e.target.value;
+          if (String(c.name || '').trim()) c.nameUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
 
-      if (isBlendOn) {
-        root.appendChild(buildBlendCoffeeBCard(c, a, repaintAll, syncLiveSummariesOnly, liveCardSyncFns, unifiedRecs));
+      var tabBtns = [];
+      var panes = {};
+      function switchKraftTab(k) {
+        ceUi._kraftTab = k;
+        Object.keys(panes).forEach(function (pk) { panes[pk].hidden = (pk !== k); });
+        tabBtns.forEach(function (tb) { tb.setAttribute('aria-selected', String(tb.getAttribute('data-ktab') === k)); });
+        S.haptic('tick');
       }
 
-      /* ==================== ENTRY CARDS BODY ==================== */
-      mountQuickCardsView(root, c, unifiedRecs, repaintAll, syncLiveSummariesOnly, liveCardSyncFns);
+      var tabBar = S.h('div', { class: 'bt-m2-diecut-tabs', role: 'tablist', 'aria-label': 'Coffee Tag Details' },
+        [
+          ['notes', 'Process & Notes'],
+          ['origin', 'Origin & Ridge'],
+          ['fresh', 'Freshness & $']
+        ].map(function (td) {
+          var b = S.h('button', {
+            type: 'button',
+            role: 'tab',
+            class: 'diecut-tab',
+            'data-ktab': td[0],
+            'aria-selected': String(ceUi._kraftTab === td[0]),
+            text: td[1],
+            onclick: function () { switchKraftTab(td[0]); }
+          });
+          tabBtns.push(b);
+          return b;
+        })
+      );
 
-      /* ==================== BOTTOM-FLOW PRIMARY CTA (`position: relative; bottom: auto;`) ==================== */
-      ctaSubEl.textContent = formatActiveCoffeeSublabel(c);
-      root.appendChild(S.h('div', { class: 'bt-ce-sticky-cta', id: 'bt-ce-sticky-cta' },
+      /* --- Tab 1: Process & Notes --- */
+      var curProc = String(c.process || 'washed').toLowerCase();
+      var procStampDefs = [
+        ['washed', 'Washed', false],
+        ['natural', 'Natural', false],
+        ['honey', 'Honey', false],
+        ['anaerobic', 'Anaerobic', false],
+        ['co-ferment', 'Co-Ferment', false],
+        ['decaf', 'Decaf EA', true]
+      ];
+      var procRow = S.h('div', { class: 'bt-m2-stamp-grid-3', role: 'group', 'aria-label': 'Processing stamp' },
+        procStampDefs.map(function (ps) {
+          var isOn = ps[2] ? (c.decaf === 'yes') : (curProc === ps[0] || (ps[0] === 'honey' && curProc.indexOf('honey') >= 0));
+          return S.h('button', {
+            type: 'button',
+            class: 'ink-stamp',
+            'data-pstamp': ps[1],
+            'aria-selected': String(isOn),
+            'aria-pressed': String(isOn),
+            text: ps[1],
+            onclick: function () {
+              c._v64Touched = 'yes';
+              if (ps[2]) {
+                c.decaf = c.decaf === 'yes' ? '' : 'yes';
+                c.decaf_process = c.decaf === 'yes' ? 'ea-sugarcane' : '';
+              } else {
+                c.process = ps[0];
+                c.processUnsure = '';
+                c.process_unknown = '';
+              }
+              S.haptic('tick');
+              S.saveDraftSafe();
+              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true });
+              repaintAll();
+            }
+          });
+        })
+      );
+
+      var botNotesList = [
+        ['White Peach', '#E05A47'], ['Jasmine', '#2D9B6E'], ['Bergamot', '#D48C1C'],
+        ['Wild Berry', '#B8335E'], ['Raw Honey', '#C77D24'], ['Milk Choc', '#6B3E26'], ['Cardamom', '#4C7A34']
+      ];
+      var curNotesArr = parseBagNotesList(c.bag_notes);
+      var noteWidgetHost = S.h('div', { hidden: !ceUi._showAllNoteWidgets });
+      if (ceUi._showAllNoteWidgets) {
+        noteWidgetHost.appendChild(buildBagFlavorNotesWidget(c, { onSync: function () { syncLiveSummariesOnly(); } }));
+      }
+      var stickersRow = S.h('div', { class: 'bt-m2-stickers-wrap', id: 'bag-note-chips' },
+        botNotesList.map(function (bn) {
+          var on = curNotesArr.some(function (x) { return x.toLowerCase() === bn[0].toLowerCase(); });
+          return S.h('button', {
+            type: 'button',
+            class: 'flavor-sticker',
+            'aria-pressed': String(on),
+            onclick: function () {
+              var arr = parseBagNotesList(c.bag_notes);
+              var idx = arr.findIndex(function (x) { return x.toLowerCase() === bn[0].toLowerCase(); });
+              if (idx >= 0) arr.splice(idx, 1);
+              else arr.push(bn[0]);
+              c.bag_notes = arr.join(', ');
+              c.notes = c.bag_notes;
+              c._v64Touched = 'yes';
+              this.setAttribute('aria-pressed', String(idx < 0));
+              S.haptic('tick');
+              syncLiveSummariesOnly();
+            }
+          }, S.h('span', { style: 'display:inline-block;width:8px;height:8px;border-radius:50%;background:' + bn[1], 'aria-hidden': 'true' }), S.h('span', { text: bn[0] }));
+        }),
         S.h('button', {
           type: 'button',
-          class: 'bt-ce-cta-primary',
+          class: 'ink-stamp',
+          style: 'padding:4px 9px;font-size:11.5px;border-radius:999px',
+          text: ceUi._showAllNoteWidgets ? 'Hide Search' : '+ Search Notes',
+          onclick: function () {
+            ceUi._showAllNoteWidgets = !ceUi._showAllNoteWidgets;
+            repaintAll();
+          }
+        })
+      );
+
+      panes.notes = S.h('div', { id: 'ktab-pane-notes', hidden: ceUi._kraftTab !== 'notes' },
+        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Processing stamp' }),
+        procRow,
+        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin:8px 0 4px', text: 'Botanical tasting notes' }),
+        stickersRow,
+        noteWidgetHost
+      );
+
+      /* --- Tab 2: Origin & Ridge (#ridge-svg 800-2400 MASL) --- */
+      var originPills6 = ['Ethiopia', 'Colombia', 'Kenya', 'Panama', 'Guatemala', 'Brazil'];
+      var curOrigStr = String(c.origin || 'Ethiopia');
+      var all52Origins = getAllOriginNames52();
+      var originPicker = (tac && typeof tac.renderDrawerPicker === 'function')
+        ? tac.renderDrawerPicker({
+            id: 'bt-step1-origin-picker',
+            title: 'All 52 Coffee Origins',
+            ariaLabel: 'Select Coffee Origin Country',
+            placeholder: curOrigStr || 'Choose Origin (52 countries)...',
+            searchable: true,
+            value: curOrigStr,
+            options: all52Origins.map(function (o) { return { value: o, label: o }; }),
+            onChange: function (val) {
+              c._v64Touched = 'yes';
+              c.origin = val;
+              c.originUnsure = '';
+              S.haptic('tick');
+              syncLiveSummariesOnly();
+              repaintAll();
+            }
+          })
+        : null;
+
+      var varietals4 = ['Heirloom', 'Gesha', 'Pink Bourbon', 'SL28'];
+      var curMasl = Math.max(800, Math.min(2400, Math.round(+(c.elevation_m || 2050))));
+      var ridgeRatio = (curMasl - 800) / 1600;
+      var ridgeX = Math.round(Math.max(0.06, Math.min(0.94, ridgeRatio)) * 310);
+      var ridgeY = Math.round(60 - Math.max(0.06, Math.min(0.94, ridgeRatio)) * 44);
+      var ridgeReadout = S.h('span', { id: 'ridge-readout', style: 'color:var(--jade)', text: curMasl.toLocaleString() + ' MASL \u00B7 ' + (curMasl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow') });
+      var ridgeLine = S.svgEl('line', { id: 'ridge-line', x1: String(ridgeX), y1: '8', x2: String(ridgeX), y2: '72', stroke: '#C84B31', 'stroke-width': '2', 'stroke-dasharray': '3 2' });
+      var ridgePin = S.svgEl('circle', { id: 'ridge-pin', cx: String(ridgeX), cy: String(ridgeY), r: '7', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' });
+      var ridgeSvg = S.svgEl('svg', { id: 'ridge-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 72', width: '100%' }, [
+        S.svgEl('rect', { width: '310', height: '72', rx: '10', fill: '#DFEAE2' }),
+        S.svgEl('polygon', { points: '0,72 0,48 58,44 112,50 178,24 246,12 310,36 310,72', fill: '#5D7D69', stroke: '#2D4235', 'stroke-width': '1.8' }),
+        S.svgEl('polygon', { points: '222,23 246,12 267,22 254,26 236,24', fill: '#FAF6EE' }),
+        ridgeLine,
+        ridgePin,
+        S.svgEl('text', { x: '10', y: '66', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '800m Lowland' }),
+        S.svgEl('text', { x: '300', y: '66', 'text-anchor': 'end', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '2,400m Cloud Peak' })
+      ]);
+      function updateMaslFromRatio(nx) {
+        var r = Math.max(0.06, Math.min(0.94, nx));
+        var x = Math.round(r * 310);
+        var masl = Math.round((800 + r * 1600) / 50) * 50;
+        var y = Math.round(60 - r * 44);
+        c.elevation_m = masl;
+        c.elevText = masl + ' masl';
+        c.density = masl >= 1950 ? 'very-high' : masl >= 1600 ? 'high' : masl >= 1200 ? 'mid' : 'low';
+        c.elevUnsure = '';
+        c._v64Touched = 'yes';
+        ridgeLine.setAttribute('x1', String(x));
+        ridgeLine.setAttribute('x2', String(x));
+        ridgePin.setAttribute('cx', String(x));
+        ridgePin.setAttribute('cy', String(y));
+        ridgeReadout.textContent = masl.toLocaleString() + ' MASL \u00B7 ' + (masl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow');
+      }
+      S.bindPointerScrub(ridgeSvg, function (nx) { updateMaslFromRatio(nx); }, function (nx) {
+        updateMaslFromRatio(nx);
+        S.haptic('tick');
+        syncLiveSummariesOnly();
+      });
+
+      panes.origin = S.h('div', { id: 'ktab-pane-origin', hidden: ceUi._kraftTab !== 'origin' },
+        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Origin belt (52 countries)' }),
+        S.h('div', { class: 'bt-m2-stamp-grid-3', style: 'margin-bottom:6px' },
+          originPills6.map(function (o) {
+            var on = curOrigStr.toLowerCase().indexOf(o.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'data-ostamp': o,
+              'aria-selected': String(on),
+              text: o,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.origin = o;
+                c.originUnsure = '';
+                S.haptic('tick');
+                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true });
+                repaintAll();
+              }
+            });
+          })
+        ),
+        originPicker ? S.h('div', { style: 'margin-bottom:7px' }, originPicker) : null,
+        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Varietal lineage' }),
+        S.h('div', { class: 'bt-m2-stickers-wrap', style: 'margin-bottom:8px' },
+          varietals4.map(function (v) {
+            var on = String(c.varietal || '').toLowerCase().indexOf(v.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'flavor-sticker',
+              'data-vstamp': v,
+              'aria-pressed': String(on),
+              text: v,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.varietal = v;
+                c.varietalUnsure = '';
+                S.haptic('tick');
+                S.sayStudio(v + ' varietal selected!', { speak: true });
+                repaintAll();
+              }
+            });
+          })
+        ),
+        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:3px' },
+          S.h('span', { text: 'Drag ridge for farm altitude' }),
+          ridgeReadout
+        ),
+        ridgeSvg
+      );
+
+      /* --- Tab 3: Freshness & $ (#kraft-degas-svg Day 1-42 + Cryo + Bag Size/Price) --- */
+      var curDays = S.daysSinceIso(c.roast_date);
+      if (curDays == null || !isFinite(curDays)) curDays = 11;
+      curDays = Math.max(1, Math.min(42, Math.round(curDays)));
+      var degasLbl = S.h('span', { id: 'degas-lbl', style: 'color:var(--jade)' });
+      var degasSvg = S.svgEl('svg', { id: 'kraft-degas-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 92', width: '100%', style: 'margin-bottom:8px' });
+
+      function paintDegasSvg(dayVal) {
+        var d = Math.max(1, Math.min(42, Math.round(dayVal)));
+        curDays = d;
+        var xOf = function (day) { return 16 + (day / 42) * 278; };
+        var path = 'M 16 74 ';
+        for (var i = 1; i <= 42; i += 2) {
+          var y = 74 - Math.exp(-Math.pow((i - 13) / 10.5, 2)) * 54;
+          path += 'L ' + xOf(i).toFixed(1) + ' ' + y.toFixed(1) + ' ';
+        }
+        var cx = xOf(d);
+        var cy = 74 - Math.exp(-Math.pow((d - 13) / 10.5, 2)) * 54;
+        degasSvg.textContent = '';
+        degasSvg.appendChild(S.svgEl('rect', { width: '310', height: '92', rx: '10', fill: 'rgba(255,252,244,0.68)' }));
+        degasSvg.appendChild(S.svgEl('rect', { x: xOf(7).toFixed(1), y: '10', width: (xOf(24) - xOf(7)).toFixed(1), height: '64', rx: '6', fill: 'rgba(31,110,80,0.14)' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: '16', y1: '74', x2: '294', y2: '74', stroke: 'rgba(78,50,26,0.35)', 'stroke-width': '1.5' }));
+        degasSvg.appendChild(S.svgEl('path', { d: path, fill: 'none', stroke: '#1F6E50', 'stroke-width': '3' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: cx.toFixed(1), y1: '12', x2: cx.toFixed(1), y2: '74', stroke: '#C84B31', 'stroke-width': '1.8', 'stroke-dasharray': '3 2' }));
+        degasSvg.appendChild(S.svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6.5', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '18', y: '87', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 1' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '155', y: '87', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', text: 'Peak (d8-24)' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '292', y: '87', 'text-anchor': 'end', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 42' }));
+        degasLbl.textContent = (c.is_frozen === 'yes' ? 'Frozen -18C \u00B7 ' : '') + 'Day ' + d + ' \u00B7 ' + (d < 6 ? (c.is_frozen === 'yes' ? 'Cryo-Locked (35s bloom)' : 'Fresh CO2 (45s bloom)') : d <= 24 ? 'Peak Floral Window' : 'Rested (grind finer)');
+      }
+      paintDegasSvg(curDays);
+      S.bindPointerScrub(degasSvg, function (nx) {
+        var day = Math.max(1, Math.min(42, Math.round(nx * 42)));
+        c.roast_date = S.isoDaysAgo(day);
+        c.dateUnsure = '';
+        c.date_unknown = '';
+        c._v64Touched = 'yes';
+        if (a && a.brew) {
+          var nextBloomPauseS = (day < 6 && c.is_frozen !== 'yes') ? 45 : 35;
+          a.brew.bloomPauseS = nextBloomPauseS;
+          if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
+            a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
+          }
+          if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
+            a.brew.customPours[0].pauseS = nextBloomPauseS;
+          }
+        }
+        paintDegasSvg(day);
+      }, function () {
+        S.haptic('tick');
+        syncLiveSummariesOnly();
+        S.saveDraftSafe();
+      });
+
+      var curBagG = Math.max(50, Math.round(+(c.bag_weight_g || 284)));
+      var curBagPrice = Math.max(1, +(c.price || 23));
+      var doseForCost = Math.max(5, +((a && a.brew && a.brew.dose) || 15));
+      var sealCostEl = S.h('div', {
+        id: 'seal-cost',
+        style: 'background:var(--jade-wash);border:1.5px solid var(--jade);border-radius:999px;padding:4px 9px;font-size:12px;font-weight:700;color:var(--jade)'
+      });
+      function syncCostSeal() {
+        var brews = Math.max(1, Math.floor(curBagG / doseForCost));
+        var per = (curBagPrice / brews).toFixed(2);
+        sealCostEl.textContent = currencySymbol(c.currency) + per + '/cup \u00B7 ' + brews + ' brews';
+      }
+      syncCostSeal();
+
+      var calHost = S.h('div', { hidden: !ceUi.showDatePicker });
+      if (ceUi.showDatePicker) {
+        calHost.appendChild(buildRoastCalendarControl({
+          coffee: c,
+          uiState: ceUi,
+          showHeaderBadge: false,
+          showQuickChips: true,
+          onSync: function () { syncLiveSummariesOnly(); repaintAll(); }
+        }));
+      }
+
+      panes.fresh = S.h('div', { id: 'ktab-pane-fresh', hidden: ceUi._kraftTab !== 'fresh' },
+        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px' },
+          S.h('span', { text: 'Drag curve for days off roast' }),
+          degasLbl
+        ),
+        degasSvg,
+        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px' },
+          S.h('div', { style: 'display:inline-flex;gap:4px;flex-wrap:wrap' },
+            [
+              [250, 21, '250g \u00B7 $21'],
+              [284, 23, '10oz \u00B7 $23'],
+              [1000, 62, '1kg \u00B7 $62']
+            ].map(function (bp) {
+              var on = Math.abs(curBagG - bp[0]) <= 5;
+              return S.h('button', {
+                type: 'button',
+                class: 'ink-stamp',
+                'aria-selected': String(on),
+                style: 'padding:4px 7px;min-height:36px',
+                text: bp[2],
+                onclick: function () {
+                  curBagG = bp[0]; curBagPrice = bp[1];
+                  c.bag_weight_g = bp[0]; c.price = String(bp[1]);
+                  c._v64Touched = 'yes';
+                  syncCostSeal();
+                  syncLiveSummariesOnly();
+                  repaintAll();
+                }
+              });
+            })
+          ),
+          sealCostEl
+        ),
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
+          S.h('button', {
+            type: 'button',
+            class: 'ink-stamp',
+            'aria-pressed': String(c.is_frozen === 'yes'),
+            style: 'min-height:36px',
+            text: c.is_frozen === 'yes' ? '-18C Cryo Tube: ON' : 'Cryo-Freeze (-18C)',
+            onclick: function () {
+              c.is_frozen = c.is_frozen === 'yes' ? '' : 'yes';
+              if (c.is_frozen === 'yes' && !c.frozen_date) c.frozen_date = S.isoDaysAgo(0);
+              c._v64Touched = 'yes';
+              var useDays = S.daysSinceIso(c.roast_date);
+              var nextBloomPauseS = (useDays != null && isFinite(useDays) && useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
+              if (a && a.brew) {
+                a.brew.bloomPauseS = nextBloomPauseS;
+                if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
+                  a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
+                }
+                if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
+                  a.brew.customPours[0].pauseS = nextBloomPauseS;
+                }
+              }
+              S.saveDraftSafe();
+              S.haptic('tick');
+              repaintAll();
+            }
+          }),
+          S.h('button', {
+            type: 'button',
+            class: 'ink-stamp',
+            style: 'min-height:36px',
+            text: ceUi.showDatePicker ? 'Hide Calendar' : 'Exact Roast Date',
+            onclick: function () {
+              ceUi.showDatePicker = !ceUi.showDatePicker;
+              repaintAll();
+            }
+          })
+        ),
+        calHost
+      );
+
+      var hangTagWrap = S.h('div', { class: 'bt-m2-hangtag-wrap' },
+        tabBar,
+        S.h('div', { class: 'kraft-tag bt-m2-hangtag-card' },
+          S.h('div', { class: 'bt-m2-hangtag-grommet', 'aria-hidden': 'true' }),
+          S.h('div', { class: 'kraft-stitched bt-m2-hangtag-inner' },
+            S.h('div', { class: 'bt-m2-id-grid' },
+              S.h('div', null,
+                S.h('div', { class: 'bt-m2-id-lbl', text: 'Roaster' }),
+                roasterInp
+              ),
+              S.h('div', null,
+                S.h('div', { class: 'bt-m2-id-lbl', text: 'Coffee Lot' }),
+                coffeeInp
+              )
+            ),
+            panes.notes,
+            panes.origin,
+            panes.fresh
+          )
+        )
+      );
+      root.appendChild(hangTagWrap);
+
+      /* ==================== ZONE 4: WALNUT BOTTOM SYNC BAR & PRIMARY CTA ==================== */
+      var syncTitleEl = S.h('strong', { id: 'bottom-sync-title', style: 'display:block;color:#F6DF9E' });
+      var syncSpecEl = S.h('span', { id: 'bottom-sync-spec', style: 'color:#DECBB0' });
+      function updateWalnutSyncText() {
+        var stStop = ARCH_STOPS_11[curArchIdx];
+        var lotTxt = (c.name && c.nameUnsure !== 'yes') ? c.name : 'Active Bag';
+        var procTxt = (c.process || 'Washed');
+        procTxt = procTxt.charAt(0).toUpperCase() + procTxt.slice(1);
+        var liveDays = S.daysSinceIso(c.roast_date);
+        var useDays = (liveDays != null && isFinite(liveDays)) ? Math.max(1, Math.min(42, Math.round(liveDays))) : curDays;
+        curDays = useDays;
+        var bloomS = (useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
+        syncTitleEl.textContent = lotTxt + ' \u00B7 ' + procTxt;
+        syncSpecEl.textContent = stStop.tempF + '\u00B0F \u00B7 ' + bloomS + 's Bloom \u00B7 Step ' + stStop.step;
+      }
+      updateWalnutSyncText();
+      liveCardSyncFns.push(updateWalnutSyncText);
+
+      ctaSubEl.textContent = formatActiveCoffeeSublabel(c);
+      root.appendChild(S.h('div', { class: 'walnut-deck bt-m2-walnut-sync', id: 'bt-ce-sticky-cta' },
+        S.h('div', { class: 'tnum', style: 'font-size:12.5px;min-width:0;flex:1' },
+          syncTitleEl,
+          syncSpecEl
+        ),
+        S.h('button', {
+          type: 'button',
+          class: 'copper-paddle bt-ce-cta-primary',
           onclick: advanceToBrewer
         },
-          S.h('span', { style: 'min-width:0;text-align:left' },
-            S.h('span', { text: inSheet ? 'Save & Pick Brewer & Gear →' : 'Next: Pick Brewer & Gear →' }),
-            ctaSubEl
-          ),
-          S.iconEl('chevron-right', { size: 20 })
+          S.h('span', { text: inSheet ? 'Save & Gear \u2192' : 'Dial Gear \u2192' }),
+          ctaSubEl
         )
       ));
     }
@@ -8836,17 +9893,14 @@ if (typeof window !== 'undefined') {
     var cmpHost = S.h('div');
     if (origEntry && typeof ORIGINS !== 'undefined' && Array.isArray(ORIGINS) && typeof compareOrigins === 'function') {
       var altKey = origEntry.key === 'ethiopia' ? 'colombia' : 'ethiopia';
-      var cmpSel = S.h('select', {
-        style: 'padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px',
-        'aria-label': 'Compare origin with another coffee country'
-      }, ORIGINS.filter(function (o) { return o.key !== origEntry.key && o.key !== 'africa'; }).map(function (o) {
-        return S.h('option', { value: o.key, selected: o.key === altKey, text: o.name });
-      }));
       var cmpBody = S.h('div', { style: 'font-size:12.5px;color:var(--ink-secondary);line-height:1.42;margin-top:6px' });
-      function paintCmp() {
+      var cmpOptions = ORIGINS.filter(function (o) { return o.key !== origEntry.key && o.key !== 'africa'; }).map(function (o) {
+        return { value: o.key, label: o.name };
+      });
+      function paintCmp(selKey) {
         cmpBody.textContent = '';
         try {
-          var cmp = compareOrigins(origEntry.key, cmpSel.value);
+          var cmp = compareOrigins(origEntry.key, selKey || altKey);
           if (cmp && Array.isArray(cmp.rows)) {
             cmp.rows.slice(0, 3).forEach(function (r) {
               cmpBody.appendChild(S.h('div', { style: 'margin-bottom:5px' },
@@ -8857,12 +9911,25 @@ if (typeof window !== 'undefined') {
           }
         } catch (_) {}
       }
-      cmpSel.addEventListener('change', paintCmp);
-      paintCmp();
+      var tacFacts = (typeof window !== 'undefined' && window.BTTactile) ? window.BTTactile : null;
+      var cmpPicker = (tacFacts && typeof tacFacts.renderDrawerPicker === 'function')
+        ? tacFacts.renderDrawerPicker({
+            id: 'bt-facts-compare-picker',
+            ariaLabel: 'Compare origin with another coffee country',
+            title: 'Compare Origin Country',
+            inline: true,
+            value: altKey,
+            options: cmpOptions,
+            onChange: function (val) { paintCmp(val); }
+          })
+        : S.h('div', { class: 'bt-ce-chips' }, cmpOptions.slice(0, 6).map(function (o) {
+            return S.h('button', { type: 'button', class: 'ink-stamp', text: o.label, onclick: function () { paintCmp(o.value); } });
+          }));
+      paintCmp(altKey);
       cmpHost.appendChild(S.h('div', { class: 'bt-ce-subwell' },
         S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
           S.h('span', { class: 'bt-ce-eyebrow', text: 'Compare ' + origEntry.name + ' With:' }),
-          cmpSel
+          cmpPicker
         ),
         cmpBody
       ));

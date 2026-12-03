@@ -598,18 +598,18 @@ export function getTier1Tests(ctx) {
       }))
   );
 
-  // ==================== F08: Clean 5-Tab Mobile Shell & Routing ====================
+  // ==================== F08: Clean 6-Station Tactile Shell & Routing ====================
   cases.push(
-    makeCase('T1-F08-01', 'F08', 'Cold load displays exactly 5 bottom tabs & uncluttered top bar with Difficulty badge', async (runner) =>
+    makeCase('T1-F08-01', 'F08', 'Cold load displays exactly 6 bottom stations & uncluttered tactile shell', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await assertNoRuntimeErrors(page, 'T1-F08-01');
       })
     ),
-    makeCase('T1-F08-02', 'F08', 'Sequential bottom tab routing across Brew, My Coffees, Shop, Tools, Menu', async (runner) =>
+    makeCase('T1-F08-02', 'F08', 'Sequential station & hub routing across Bar, Beans, Gear, Pour, Timer, Taste, Coffees, Shop, Tools, Menu', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
-        for (const tab of ['coffees', 'shop', 'tools', 'menu', 'brew']) {
+        for (const tab of ['bar', 'beans', 'gear', 'recipe', 'timer', 'review', 'coffees', 'shop', 'tools', 'menu', 'brew']) {
           await navigateV8Tab(page, tab);
           await assertZeroOverflow(page, `tab-${tab}`);
         }
@@ -623,9 +623,9 @@ export function getTier1Tests(ctx) {
         await fillStep1Beans(page, { name: 'Back Preserve', roaster: 'Sey' });
         await advanceBrewStep(page, 2);
         await advanceBrewStep(page, 3);
-        await clickByText(page, /Back/i, { rootSelector: '#top-chrome' });
+        await clickByText(page, /Back/i, { rootSelector: '#studio-top-bar' });
         await assertBrewStep(page, 2);
-        await clickByText(page, /Back/i, { rootSelector: '#top-chrome' });
+        await clickByText(page, /Back/i, { rootSelector: '#studio-top-bar' });
         await assertBrewStep(page, 1);
         const vals = await evalFn(page, () => Array.from(document.querySelectorAll('#mount input')).map((i) => i.value).join(' '));
         assert.ok(vals.includes('Back Preserve'), `Step 1 bean state lost on Back navigation: "${vals}"`);
@@ -659,22 +659,22 @@ export function getTier1Tests(ctx) {
         assertNoRuntimeErrors(page, 'T1-F08-04');
       })
     ),
-    makeCase('T1-F08-05', 'F08', 'Desktop 1280x800 renders centered workspace + 5-item left rail with zero aside clutter', async (runner) =>
+    makeCase('T1-F08-05', 'F08', 'Desktop 1280x800 scales tactile shell proportionally with 6-station dock & zero aside clutter', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, desktopVp);
         await assertZeroOverflow(page, 'desktop-1280');
         await assertNoBannedLegacyWidgets(page);
-        const rail = await evalFn(page, () => {
-          const side = document.getElementById('side-nav') || document.querySelector('nav[aria-label*="Primary"]:not(#bottom-dock)');
+        const desk = await evalFn(page, () => {
+          const shell = document.getElementById('app-shell');
           const dock = document.getElementById('bottom-dock');
-          const sideVis = Boolean(side && getComputedStyle(side).display !== 'none' && side.getBoundingClientRect().width > 0);
           const dockVis = Boolean(dock && getComputedStyle(dock).display !== 'none' && dock.getBoundingClientRect().height > 0);
-          const items = side ? Array.from(side.querySelectorAll('button, a')).filter((el) => getComputedStyle(el).display !== 'none').length : 0;
-          return { sideVis, dockVis, items };
+          const items = dock ? Array.from(dock.querySelectorAll('button, a')).filter((el) => getComputedStyle(el).display !== 'none').length : 0;
+          const zoom = shell ? parseFloat(getComputedStyle(shell).zoom || '1') : 1;
+          return { dockVis, items, zoom };
         });
-        assert.equal(rail.sideVis, true, 'Desktop #side-nav / left rail must be visible at 1280x800');
-        assert.equal(rail.items, 5, `Expected 5 nav items in desktop left rail, got ${rail.items}`);
-        assert.equal(rail.dockVis, false, 'Mobile #bottom-dock should be hidden on 1280x800 desktop');
+        assert.equal(desk.dockVis, true, 'Desktop #bottom-dock must remain visible in proportional tactile shell');
+        assert.equal(desk.items, 6, `Expected 6 station items in #bottom-dock, got ${desk.items}`);
+        assert.ok(desk.zoom >= 1, `Expected proportional zoom >= 1 on 1280x800, got ${desk.zoom}`);
         assertNoRuntimeErrors(page, 'T1-F08-05');
       })
     )
@@ -834,19 +834,23 @@ export function getTier1Tests(ctx) {
 
   // ==================== F11: Warm Theme & Pruned Dead Widgets ====================
   cases.push(
-    makeCase('T1-F11-01', 'F11', 'Rich Dark Espresso (#140D09) default toggles cleanly to Light Cream (#FAF6F0) and back', async (runner) =>
+    makeCase('T1-F11-01', 'F11', 'Sunlit Bar light default toggles cleanly to Evening Lamp / Dark Espresso (#140D09) and back', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
+        const lightSnap = await evalFn(page, () => ({
+          theme: document.documentElement.getAttribute('data-theme'),
+          lamp: document.documentElement.getAttribute('data-lamp'),
+          bg: getComputedStyle(document.body).backgroundColor
+        }));
+        const lightRgb = parseCssRgb(lightSnap.bg);
+        assert.ok(lightRgb && lightRgb[0] > 180 && lightRgb[1] > 160, `Default sunlit background ${lightSnap.bg} not warm sunlit cream`);
+        await setTheme(page, /Dark/i);
         const darkBg = await evalFn(page, () => getComputedStyle(document.body).backgroundColor);
         const darkRgb = parseCssRgb(darkBg);
-        assert.ok(darkRgb && darkRgb[0] < 45 && darkRgb[1] < 40 && darkRgb[2] < 35, `Default dark background ${darkBg} not Espresso dark (#140D09)`);
+        assert.ok(darkRgb && darkRgb[0] < 45 && darkRgb[1] < 40 && darkRgb[2] < 35, `Dark background ${darkBg} not Espresso dark (#140D09)`);
         await setTheme(page, /Light/i);
-        const lightBg = await evalFn(page, () => getComputedStyle(document.body).backgroundColor);
-        assert.notEqual(lightBg, darkBg, 'Theme toggle did not change body background color');
-        await setTheme(page, /Dark/i);
-        const darkBg2 = await evalFn(page, () => getComputedStyle(document.body).backgroundColor);
-        const darkRgb2 = parseCssRgb(darkBg2);
-        assert.ok(darkRgb2 && darkRgb2[0] < 45 && darkRgb2[1] < 40 && darkRgb2[2] < 35, `Dark background ${darkBg2} not Espresso dark (#140D09)`);
+        const lightBg2 = await evalFn(page, () => getComputedStyle(document.body).backgroundColor);
+        assert.notEqual(lightBg2, darkBg, 'Theme toggle did not restore light background color');
         assertNoRuntimeErrors(page, 'T1-F11-01');
       })
     ),

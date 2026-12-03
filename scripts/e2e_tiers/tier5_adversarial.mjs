@@ -46,10 +46,10 @@ export function getTier5Tests(ctx) {
         await assertBooted(page);
         await openBrewFlow(page);
 
-        // Part A: Enable + Mix on Bag 1, load Alpha Eth from #bt-step1-saved-select -> must keep isBlend === true
+        // Part A: Enable + Mix on Bag 1, load Alpha Eth from saved picker -> must keep isBlend === true
         await clickSelector(page, '#bt-step1-mix-toggle-btn');
         await clickSelector(page, '[data-bag-tab="0"]');
-        await selectOption(page, '#bt-step1-saved-select', 'Alpha Eth');
+        await selectOption(page, /Previously Brewed|Saved Coffee|bt-step1-saved/i, 'Alpha Eth');
         await sleep(140);
         const afterBag1 = await evalFn(page, () => {
           const c = window.BTShell.app.coffee;
@@ -128,11 +128,11 @@ export function getTier5Tests(ctx) {
         await clickByText(page, /Lock.*Golden/i, { rootSelector: '#mount' });
         await sleep(150);
 
-        // Reload cold and re-select the saved 3-bag blend from #bt-step1-saved-select
+        // Reload cold and re-select the saved 3-bag blend from saved picker
         await page.reload();
         await assertBooted(page);
         await openBrewFlow(page);
-        await selectOption(page, '#bt-step1-saved-select', /TriA \+ TriB \+ TriC Blend/i);
+        await selectOption(page, /Previously Brewed|Saved Coffee|bt-step1-saved/i, /TriA \+ TriB \+ TriC Blend/i);
         await sleep(160);
 
         const reloaded = await evalFn(page, () => {
@@ -206,13 +206,12 @@ export function getTier5Tests(ctx) {
           method: window.BTShell.app.brew.method,
           grinderKey: window.BTShell.app.brew.grinderKey,
           gearGrinderKey: window.BTShell.app.prefs?.gear?.grinderKey || '',
-          selectVal: document.getElementById('bt-step2-grinder-select')?.value || ''
+          mountText: (document.getElementById('mount')?.innerText || '').replace(/\s+/g, ' ')
         }));
         assert.equal(espState.method, 'espresso');
         assert.notEqual(espState.grinderKey, 'xbloom-studio', `Espresso stuck on xbloom-studio: ${JSON.stringify(espState)}`);
         assert.notEqual(espState.grinderKey, 'xbloom-original', `Espresso stuck on xbloom-original: ${JSON.stringify(espState)}`);
         assert.equal(espState.gearGrinderKey, espState.grinderKey, `prefs.gear.grinderKey out of sync: ${JSON.stringify(espState)}`);
-        assert.equal(espState.selectVal, espState.grinderKey, `Grinder <select> UI did not update: ${JSON.stringify(espState)}`);
 
         await advanceBrewStep(page, 3);
         const s3Txt = await readVisibleBodyText(page);
@@ -248,7 +247,7 @@ export function getTier5Tests(ctx) {
       })
     ),
 
-    makeCase('T5-05', 'F12,F22', 'Dead ck.vernierPill removed & cherry-washed / omni-nir resolve to 3D icons/v8/*.png sprites', async (runner) =>
+    makeCase('T5-05', 'F12,F22', 'Dead ck.vernierPill removed, zero icons/v8/*.png & gouache sprites active', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await assertNoBannedLegacyWidgets(page);
@@ -256,38 +255,42 @@ export function getTier5Tests(ctx) {
           const ckHasVernier = !!(window.BTChartKit && typeof window.BTChartKit.vernierPill === 'function');
           const cwEl = window.BTIcons && window.BTIcons.el ? window.BTIcons.el('cherry-washed', { size: 20 }) : null;
           const onEl = window.BTIcons && window.BTIcons.el ? window.BTIcons.el('omni-nir', { size: 20 }) : null;
+          const xbEl = window.BTIcons && window.BTIcons.el ? window.BTIcons.el('xbloom', { size: 36 }) : null;
+          const legacyV8Imgs = Array.from(document.querySelectorAll('img[src*="icons/v8/"]')).length;
           const drum = window.BTBrewCellarShared && typeof window.BTBrewCellarShared.makeVernierOrDrum === 'function'
             ? window.BTBrewCellarShared.makeVernierOrDrum({ label: 'Test', value: 12, min: 1, max: 30, step: 1 })
             : null;
           return {
             ckHasVernier,
             cwTag: cwEl ? cwEl.tagName : '',
-            cwSrc: cwEl ? (cwEl.getAttribute('src') || '') : '',
             onTag: onEl ? onEl.tagName : '',
-            onSrc: onEl ? (onEl.getAttribute('src') || '') : '',
+            xbSrc: xbEl ? (xbEl.getAttribute('src') || '') : '',
+            gouacheStage: window.BTGouache ? window.BTGouache.stage : '',
+            legacyV8Imgs,
             drumTag: drum ? drum.tagName : ''
           };
         });
         assert.equal(spriteCheck.ckHasVernier, false, 'BTChartKit.vernierPill still defined');
-        assert.equal(spriteCheck.cwTag, 'IMG', `cherry-washed did not render <img>: ${JSON.stringify(spriteCheck)}`);
-        assert.match(spriteCheck.cwSrc, /icons\/v8\/icon-proc-washed\.png/i);
-        assert.equal(spriteCheck.onTag, 'IMG', `omni-nir did not render <img>: ${JSON.stringify(spriteCheck)}`);
-        assert.match(spriteCheck.onSrc, /icons\/v8\/icon-hardware-ble\.png/i);
+        assert.ok(spriteCheck.cwTag, `cherry-washed did not render element: ${JSON.stringify(spriteCheck)}`);
+        assert.ok(spriteCheck.onTag, `omni-nir did not render element: ${JSON.stringify(spriteCheck)}`);
+        assert.match(spriteCheck.xbSrc, /icons\/gouache\/brwXbloom\.webp/i);
+        assert.match(spriteCheck.gouacheStage, /icons\/gouache\/stage\.webp/i);
+        assert.equal(spriteCheck.legacyV8Imgs, 0, 'Legacy icons/v8/ <img> found in DOM');
         assert.ok(spriteCheck.drumTag, 'makeVernierOrDrum fallback did not return a DOM node');
 
-        // Open Menu -> Hardware to verify DiFluid Omni renders 3D icon-hardware-ble.png cleanly with zero halos
+        // Open Menu -> Hardware to verify zero legacy icons/v8/ sprites and zero halos
         await openMenuSection(page, /Hardware/i);
         await sleep(180);
-        const omniImgCount = await evalFn(page, () =>
-          document.querySelectorAll('img[src*="icon-hardware-ble.png"]').length
+        const v8Count = await evalFn(page, () =>
+          document.querySelectorAll('img[src*="icons/v8/"]').length
         );
-        assert.ok(omniImgCount >= 1, 'Menu -> Hardware did not render 3D icon-hardware-ble.png for DiFluid Omni');
+        assert.equal(v8Count, 0, 'Menu -> Hardware still rendered legacy icons/v8/ image');
         await assertZeroAlphaHalos(page);
         assertNoRuntimeErrors(page, 'T5-05');
       })
     ),
 
-    makeCase('T5-06', 'F06,F16,F17', 'Step 3 xBloom Cockpit Pour-by-Pour Table decodes BP/RT cleanly and syncs 1:1 with Step 4 Timer', async (runner) =>
+    makeCase('T5-06', 'F06,F16,F17', 'Step 3 xBloom Cockpit Pour Cards decode BP/RT cleanly and sync 1:1 with Step 4 Timer', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await openBrewFlow(page);
@@ -299,7 +302,7 @@ export function getTier5Tests(ctx) {
         // Verify Step 3 Pour 1 decodes 'BP' as 212 °F (or 100 °C), never 199 °F (93 °C)
         const beforeStep = await evalFn(page, () => {
           const xb = window.BTShell.app.brew?.xbloomProfile;
-          const row0 = document.querySelector('#bt-xbloom-pour-table [data-xb-pour-idx="0"]');
+          const row0 = document.querySelector('#bt-xbloom-console [data-xb-pour-idx="0"], [data-xb-pour-idx="0"]');
           return {
             rawTemp0: xb && xb.pours && xb.pours[0] ? xb.pours[0].temp : null,
             row0Text: row0 ? row0.innerText.replace(/\s+/g, ' ').trim() : '',
@@ -324,13 +327,13 @@ export function getTier5Tests(ctx) {
         assert.match(step4SyncBefore.activeStep, /212\s*°?F|100\s*°?C/i, `Step 4 active step did not display 212°F/100°C for BP: ${step4SyncBefore.activeStep.slice(0, 220)}`);
 
         // Return to Step 3 and click '-' on Pour 1 temp -> must step cleanly from 100°C (to 95°C or 99°C, never 92°C)
-        await clickByText(page, /Recipe/i, { rootSelector: '#bt-trail-bar, .bt-trail-bar, nav' });
+        await clickByText(page, /Recipe|Pour/i, { rootSelector: '#bt-trail-bar, .bt-trail-bar, #bottom-dock, nav' });
         await assertBrewStep(page, 3);
         await clickSelector(page, '[data-xb-pour-idx="0"] [aria-label="Decrease pour 1 temp"]');
         await sleep(160);
         const afterMinus = await evalFn(page, () => {
           const xb = window.BTShell.app.brew?.xbloomProfile;
-          const row0 = document.querySelector('#bt-xbloom-pour-table [data-xb-pour-idx="0"]');
+          const row0 = document.querySelector('#bt-xbloom-console [data-xb-pour-idx="0"], [data-xb-pour-idx="0"]');
           return {
             rawTemp0: xb && xb.pours && xb.pours[0] ? xb.pours[0].temp : null,
             brewTempC: window.BTShell.app.brew?.tempC,

@@ -1,0 +1,9 @@
+# Local scratch & promo plates
+scratch/
+promo/
+src/slices/
+scripts/build_index.ps1
+scripts/split_index.ps1
+scripts/verify_phase2.ps1
+.env
+.env.*

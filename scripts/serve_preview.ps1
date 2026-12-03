@@ -139,7 +139,8 @@ public sealed class BtPreviewServerV6 : IDisposable {
 
   public bool ProcessHttpExchange(Stream stream) {
     string hostHeader;
-    string reqLine = ReadRequestHead(stream, out hostHeader);
+    string rangeHeader;
+    string reqLine = ReadRequestHead(stream, out hostHeader, out rangeHeader);
     if (string.IsNullOrEmpty(reqLine)) return false;
 
     string[] parts = reqLine.Split(' ');
@@ -147,7 +148,7 @@ public sealed class BtPreviewServerV6 : IDisposable {
     string rawUrl = parts.Length >= 2 ? parts[1].Trim() : "/";
 
     if (!IsAllowedLocalHost(hostHeader)) {
-      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden: invalid Host"), method == "HEAD", null, null);
+      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden: invalid Host"), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
@@ -163,18 +164,18 @@ public sealed class BtPreviewServerV6 : IDisposable {
     try {
       candidate = Path.GetFullPath(Path.Combine(_rootWithSep, rel));
     } catch {
-      WriteResponse(stream, 400, "Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("400 Bad Request"), method == "HEAD", null, null);
+      WriteResponse(stream, 400, "Bad Request", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("400 Bad Request"), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
     if (!candidate.StartsWith(_rootWithSep, StringComparison.OrdinalIgnoreCase) &&
         !string.Equals(candidate, _rootTrimmed, StringComparison.OrdinalIgnoreCase)) {
-      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden"), method == "HEAD", null, null);
+      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden"), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
     if (method != "GET" && method != "HEAD") {
-      WriteResponse(stream, 405, "Method Not Allowed", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("405 Method Not Allowed"), method == "HEAD", null, null);
+      WriteResponse(stream, 405, "Method Not Allowed", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("405 Method Not Allowed"), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
@@ -183,19 +184,65 @@ public sealed class BtPreviewServerV6 : IDisposable {
     }
 
     if (!IsAllowedPreviewAsset(candidate)) {
-      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden"), method == "HEAD", null, null);
+      WriteResponse(stream, 403, "Forbidden", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("403 Forbidden"), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
     CachedAsset asset = TryReadAsset(candidate);
     if (asset == null || asset.Bytes == null) {
-      WriteResponse(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("404 Not Found: " + cleanPath), method == "HEAD", null, null);
+      WriteResponse(stream, 404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("404 Not Found: " + cleanPath), 0, -1, method == "HEAD", null, null, null);
       return true;
     }
 
     string mime = GetMimeType(Path.GetExtension(candidate));
-    WriteResponse(stream, 200, "OK", mime, asset.Bytes, method == "HEAD", asset.ETag, asset.LastModified);
+    int totalLen = asset.Bytes.Length;
+    if (!string.IsNullOrEmpty(rangeHeader)) {
+      int rStart, rEnd;
+      int parseStatus = TryParseRange(rangeHeader, totalLen, out rStart, out rEnd);
+      if (parseStatus == -1) {
+        WriteResponse(stream, 416, "Range Not Satisfiable", "text/plain; charset=utf-8", null, 0, 0, true, asset.ETag, asset.LastModified, "bytes */" + totalLen);
+        return true;
+      }
+      if (parseStatus == 1) {
+        int sliceLen = rEnd - rStart + 1;
+        string contentRange = "bytes " + rStart + "-" + rEnd + "/" + totalLen;
+        WriteResponse(stream, 206, "Partial Content", mime, asset.Bytes, rStart, sliceLen, method == "HEAD", asset.ETag, asset.LastModified, contentRange);
+        return true;
+      }
+    }
+
+    WriteResponse(stream, 200, "OK", mime, asset.Bytes, 0, totalLen, method == "HEAD", asset.ETag, asset.LastModified, null);
     return true;
+  }
+
+  private static int TryParseRange(string rangeHeader, int totalLen, out int start, out int end) {
+    start = 0;
+    end = totalLen - 1;
+    if (string.IsNullOrWhiteSpace(rangeHeader)) return 0;
+    string rh = rangeHeader.Trim();
+    if (!rh.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase)) return 0;
+    string spec = rh.Substring(6).Trim();
+    if (string.IsNullOrEmpty(spec) || spec.IndexOf(',') >= 0) return -1;
+    int dash = spec.IndexOf('-');
+    if (dash < 0) return -1;
+    if (totalLen <= 0) return -1;
+    string sPart = spec.Substring(0, dash).Trim();
+    string ePart = spec.Substring(dash + 1).Trim();
+    if (sPart.Length == 0) {
+      int suffixLen;
+      if (!int.TryParse(ePart, out suffixLen) || suffixLen <= 0) return -1;
+      start = Math.Max(0, totalLen - suffixLen);
+      end = totalLen - 1;
+      return 1;
+    }
+    if (!int.TryParse(sPart, out start) || start < 0 || start >= totalLen) return -1;
+    if (ePart.Length == 0) {
+      end = totalLen - 1;
+    } else {
+      if (!int.TryParse(ePart, out end) || end < start) return -1;
+      if (end >= totalLen) end = totalLen - 1;
+    }
+    return 1;
   }
 
   private static bool IsAllowedLocalHost(string hostHeader) {
@@ -219,14 +266,15 @@ public sealed class BtPreviewServerV6 : IDisposable {
       if (segs[i].StartsWith(".", StringComparison.Ordinal)) return false;
     }
     string top = segs[0].ToLowerInvariant();
-    if (top == "index.html" || top == "sw.js" || top == "manifest.webmanifest") return segs.Length == 1;
-    if (top == "icons") return true;
+    if (top == "index.html" || top == "sw.js" || top == "manifest.webmanifest" || top == "version.json") return segs.Length == 1;
+    if (top == "icons" || top == "audio" || top == "video") return true;
     if (top == "mobile" && segs.Length >= 2 && string.Equals(segs[1], "www", StringComparison.OrdinalIgnoreCase)) return true;
     return false;
   }
 
-  private static string ReadRequestHead(Stream stream, out string hostHeader) {
+  private static string ReadRequestHead(Stream stream, out string hostHeader, out string rangeHeader) {
     hostHeader = null;
+    rangeHeader = null;
     byte[] buf = new byte[8192];
     int total = 0;
     while (total < buf.Length) {
@@ -243,7 +291,8 @@ public sealed class BtPreviewServerV6 : IDisposable {
       if (string.IsNullOrEmpty(lines[i])) break;
       if (lines[i].StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) {
         hostHeader = lines[i].Substring(5).Trim();
-        break;
+      } else if (lines[i].StartsWith("Range:", StringComparison.OrdinalIgnoreCase)) {
+        rangeHeader = lines[i].Substring(6).Trim();
       }
     }
     return lines[0];
@@ -304,11 +353,13 @@ public sealed class BtPreviewServerV6 : IDisposable {
     return null;
   }
 
-  private static void WriteResponse(Stream stream, int code, string statusText, string mime, byte[] body, bool headOnly, string etag, string lastModified) {
-    int len = body != null ? body.Length : 0;
-    var sb = new StringBuilder(256);
+  private static void WriteResponse(Stream stream, int code, string statusText, string mime, byte[] body, int offset, int sliceLen, bool headOnly, string etag, string lastModified, string contentRange) {
+    int len = (body != null && sliceLen >= 0) ? sliceLen : (body != null ? body.Length : 0);
+    var sb = new StringBuilder(320);
     sb.Append("HTTP/1.1 ").Append(code).Append(' ').Append(statusText).Append("\r\n");
     sb.Append("Content-Type: ").Append(mime).Append("\r\n");
+    sb.Append("Accept-Ranges: bytes\r\n");
+    if (!string.IsNullOrEmpty(contentRange)) sb.Append("Content-Range: ").Append(contentRange).Append("\r\n");
     sb.Append("Content-Length: ").Append(len).Append("\r\n");
     sb.Append("Cache-Control: no-store, no-cache, must-revalidate\r\n");
     if (!string.IsNullOrEmpty(etag)) sb.Append("ETag: ").Append(etag).Append("\r\n");
@@ -317,8 +368,8 @@ public sealed class BtPreviewServerV6 : IDisposable {
     sb.Append("Connection: close\r\n\r\n");
     byte[] hdrBytes = Encoding.ASCII.GetBytes(sb.ToString());
     stream.Write(hdrBytes, 0, hdrBytes.Length);
-    if (!headOnly && len > 0) {
-      stream.Write(body, 0, len);
+    if (!headOnly && body != null && len > 0) {
+      stream.Write(body, offset, len);
     }
     stream.Flush();
   }
@@ -337,6 +388,11 @@ public sealed class BtPreviewServerV6 : IDisposable {
       case ".jpg":
       case ".jpeg":        return "image/jpeg";
       case ".webp":        return "image/webp";
+      case ".mp4":         return "video/mp4";
+      case ".webm":        return "video/webm";
+      case ".wav":         return "audio/wav";
+      case ".mp3":         return "audio/mpeg";
+      case ".ogg":         return "audio/ogg";
       case ".ico":         return "image/x-icon";
       case ".woff2":       return "font/woff2";
       case ".csv":         return "text/csv; charset=utf-8";

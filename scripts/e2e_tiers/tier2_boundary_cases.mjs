@@ -12,7 +12,7 @@ import {
 import {
   assertBooted, assertBrewStep, assertNoCollapsedContainers, assertNoEmojisInDom,
   assertNoRuntimeErrors, assertTypography, assertV8ShellPresent, assertZeroAlphaHalos,
-  assertZeroNaNLeaks, assertZeroOverflow, advanceBrewStep, bootV8, clickByText,
+  assertZeroNaNLeaks, assertZeroOverflow, advanceBrewStep, bootV8, clickByText, clickSelector,
   contrastRatio, evalFn, fillInput, fillStep1Beans, hexToRgb, navigateV8Tab,
   openBrewFlow, openMenuSection, parseCssRgb, readLocalStorage, readVisibleBodyText,
   selectOption, selectStep2Gear, setCuppingOption, setDifficulty, setTheme,
@@ -568,15 +568,56 @@ export function getTier2Tests(ctx) {
         assertNoRuntimeErrors(page, 'T2-F08-02');
       })
     ),
-    makeCase('T2-F08-03', 'F08', 'Contextual <- Back hidden on root Step 1 and visible on Steps 2-6', async (runner) =>
+    makeCase('T2-F08-03', 'F08', 'Counter station hides redundant <- Back (shows <- Counter); deep subview shows functional <- Back', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await openBrewFlow(page);
-        const backOn1 = await evalFn(page, () => Boolean(Array.from(document.querySelectorAll('#top-chrome button')).find((b) => /Back/i.test(b.innerText) && getComputedStyle(b).display !== 'none')));
-        assert.equal(backOn1, false, 'Back button should be hidden on root Step 1');
         await advanceBrewStep(page, 2);
-        const backOn2 = await evalFn(page, () => Boolean(Array.from(document.querySelectorAll('#top-chrome button')).find((b) => /Back/i.test(b.innerText) && getComputedStyle(b).display !== 'none')));
-        assert.equal(backOn2, true, 'Back button should be visible on Step 2');
+        const step2Bar = await evalFn(page, () => {
+          const bar = document.getElementById('studio-top-bar');
+          const counterBtn = document.getElementById('top-counter-btn');
+          const backBtn = document.getElementById('studio-back-btn');
+          const isShown = (el) => {
+            if (!el || el.hidden || el.hasAttribute('hidden')) return false;
+            const st = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+          };
+          return {
+            barVisible: isShown(bar),
+            counterVisible: isShown(counterBtn),
+            counterText: counterBtn ? counterBtn.innerText.trim() : '',
+            backHidden: !backBtn ? null : Boolean(backBtn.hidden || backBtn.hasAttribute('hidden') || getComputedStyle(backBtn).display === 'none')
+          };
+        });
+        assert.equal(step2Bar.barVisible, true, '#studio-top-bar should be visible on Step 2');
+        assert.equal(step2Bar.counterVisible, true, '<- Counter (#top-counter-btn) should be visible on Step 2');
+        assert.match(step2Bar.counterText, /Counter/i, 'Counter button text should mention Counter');
+        assert.equal(step2Bar.backHidden, true, 'Redundant #studio-back-btn should be hidden on counter station Step 2');
+
+        // Navigate into a deep non-station subview (menu -> tools) where #studio-back-btn must appear and navigate back
+        await clickSelector(page, '#studio-menu-btn');
+        await sleep(150);
+        await evalFn(page, () => { window.BTShell.go('tools'); });
+        await sleep(180);
+        const toolsState = await evalFn(page, () => {
+          const backBtn = document.getElementById('studio-back-btn');
+          const st = backBtn ? getComputedStyle(backBtn) : null;
+          const r = backBtn ? backBtn.getBoundingClientRect() : null;
+          return {
+            tab: window.BTShell?.app?.activeTab || '',
+            backHiddenAttr: backBtn ? Boolean(backBtn.hidden || backBtn.hasAttribute('hidden')) : null,
+            backVisible: Boolean(backBtn && !backBtn.hidden && !backBtn.hasAttribute('hidden') && st && st.display !== 'none' && st.visibility !== 'hidden' && r && r.width > 0 && r.height > 0)
+          };
+        });
+        assert.equal(toolsState.tab, 'tools', 'Should navigate into tools subview from menu');
+        assert.equal(toolsState.backHiddenAttr, false, '#studio-back-btn.hidden should be false in deep tools subview');
+        assert.equal(toolsState.backVisible, true, '#studio-back-btn should be visible in deep tools subview');
+
+        await clickSelector(page, '#studio-back-btn');
+        await sleep(180);
+        const backTab = await evalFn(page, () => window.BTShell?.app?.activeTab || '');
+        assert.equal(backTab, 'menu', 'Clicking #studio-back-btn in deep tools subview should return to menu');
         assertNoRuntimeErrors(page, 'T2-F08-03');
       })
     ),
@@ -591,13 +632,13 @@ export function getTier2Tests(ctx) {
         assertNoRuntimeErrors(page, 'T2-F08-04');
       })
     ),
-    makeCase('T2-F08-05', 'F08', 'Narrow 360px top bar with Beginner/Moderate badge has zero overlap/wrap/overflow', async (runner) =>
+    makeCase('T2-F08-05', 'F08', 'Narrow 360px #studio-top-bar with lens pills has zero overlap/wrap/overflow', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, compactVp);
-        await setDifficulty(page, 'Moderate');
+        await openBrewFlow(page);
         await assertZeroOverflow(page, 'T2-F08-05');
         const overlap = await evalFn(page, () => {
-          const items = Array.from(document.querySelectorAll('#top-chrome button, #top-chrome [role="button"]'))
+          const items = Array.from(document.querySelectorAll('#studio-top-bar button, #studio-top-bar [role="button"]'))
             .filter((el) => {
               const st = getComputedStyle(el);
               const r = el.getBoundingClientRect();
@@ -637,8 +678,7 @@ export function getTier2Tests(ctx) {
         await openBrewFlow(page);
         await advanceBrewStep(page, 2);
         await advanceBrewStep(page, 3);
-        await clickByText(page, /Beginner/i, { rootSelector: '#top-chrome' });
-        await clickByText(page, /Expert/i, { rootSelector: '#sheet, #mount' });
+        await clickByText(page, /Lab/i, { rootSelector: '#studio-top-bar' });
         const txt = await readVisibleBodyText(page);
         assert.match(txt, /TDS/i);
         assertNoRuntimeErrors(page, 'T2-F09-02');

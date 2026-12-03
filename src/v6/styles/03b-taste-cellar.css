@@ -198,7 +198,21 @@
 .bt-tc-flow-clue.is-slow {
   background: var(--accent-soft);
   border-color: rgba(154, 66, 18, 0.30);
-  color: var(--accent);
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] .bt-tc-flow-clue,
+html[data-lamp="evening"] .bt-tc-flow-clue {
+  background: #2D1F0D;
+  border-color: rgba(245, 183, 49, 0.42);
+  color: #FFE09E;
+}
+
+:root[data-theme="dark"] .bt-tc-flow-clue.is-slow,
+html[data-lamp="evening"] .bt-tc-flow-clue.is-slow {
+  background: #2C190E;
+  border-color: rgba(232, 121, 49, 0.45);
+  color: #FFD1A8;
 }
 
 /* Scannable "How to Taste This Cup" Guide Strip */
@@ -252,8 +266,13 @@
   display: none;
 }
 
-/* Action button strips inside Journal & Shelf cards wrap cleanly on 375px mobile (zero right-edge clipping) */
+/* Action button strips inside Taste, Journal & Shelf cards wrap cleanly on 360px/390px mobile (zero right-edge clipping) */
 .bt-tc-card > .bt-tc-pill-scroll:not([role]),
+.bt-tc-card .bt-tc-pill-scroll,
+.bt-cva-sheet-well .bt-tc-pill-scroll,
+.bt-tc-cva-row .bt-tc-pill-scroll,
+.bt-m2-taste-shell .bt-tc-pill-scroll,
+.bt-tc-rescue-drawer .bt-tc-pill-scroll,
 .bt-journal-card-actions {
   display: flex;
   align-items: center;
@@ -420,8 +439,20 @@
 
 .bt-tc-badge.is-gold {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
   border: 1px solid rgba(217, 139, 38, 0.42);
+}
+
+:root[data-theme="dark"] .bt-tc-badge.is-gold,
+html[data-lamp="evening"] .bt-tc-badge.is-gold {
+  background: rgba(232, 121, 49, 0.20);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-badge.is-gold,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-badge.is-gold {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-tc-badge.is-sci {
@@ -440,6 +471,25 @@
   background: var(--bad-bg);
   color: var(--bad);
   border: 1px solid rgba(158, 33, 29, 0.30);
+}
+
+.bt-tc-badge.is-copper {
+  background: #FDF0E6;
+  color: #8C360A;
+  border: 1px solid rgba(140, 54, 10, 0.34);
+}
+
+.bt-tc-badge.is-soft {
+  background: var(--well);
+  color: var(--ink-secondary);
+  border: 1px solid var(--line);
+}
+
+:root[data-theme="dark"] .bt-tc-brew-summary .bt-tc-badge.is-copper,
+html[data-lamp="evening"] .bt-tc-brew-summary .bt-tc-badge.is-copper {
+  background: rgba(232, 121, 49, 0.20);
+  color: #FFE0C2;
+  border-color: rgba(255, 224, 194, 0.42);
 }
 
 /* Spotlight Recessed 16px Text Input Pill */
@@ -548,7 +598,7 @@
   border-radius: 13px;
   border: 1px dashed var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.83rem;
   font-weight: 700;
   display: flex;
@@ -556,6 +606,18 @@
   justify-content: space-between;
   gap: 8px;
   text-align: left;
+}
+
+:root[data-theme="dark"] .bt-tc-rescue-trigger,
+html[data-lamp="evening"] .bt-tc-rescue-trigger {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-rescue-trigger,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-rescue-trigger {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-tc-rescue-drawer {
@@ -596,9 +658,21 @@
   border-radius: 999px;
   background: var(--accent-soft);
   border: 1px solid rgba(154, 66, 18, 0.30);
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.8rem;
   font-weight: 800;
+}
+
+:root[data-theme="dark"] .bt-tc-unrated-prompt,
+html[data-lamp="evening"] .bt-tc-unrated-prompt {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-unrated-prompt,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-unrated-prompt {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 /* 4-Way + Center Bullseye Cheat-Sheet */
@@ -1293,7 +1367,7 @@
   border-radius: var(--r-pill, 9999px);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border, rgba(154, 74, 30, 0.30));
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.03em;
@@ -1301,18 +1375,44 @@
   vertical-align: middle;
 }
 
+:root[data-theme="dark"] .bt-compare-diff-tag,
+html[data-lamp="evening"] .bt-compare-diff-tag {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-diff-tag,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-diff-tag {
+  background: #FDF0E6;
+  color: #8C360A;
+}
+
 .bt-compare-table tr.is-diff td.is-diff-cell,
 .bt-compare-table td.is-diff-cell,
 .is-diff-cell {
   font-weight: 800;
-  color: var(--accent);
+  color: #8C360A;
   background: var(--accent-soft);
 }
 
 [data-theme="dark"] .bt-compare-table tr.is-diff td.is-diff-cell,
-[data-theme="dark"] .bt-compare-table td.is-diff-cell {
+[data-theme="dark"] .bt-compare-table td.is-diff-cell,
+html[data-lamp="evening"] .bt-compare-table tr.is-diff td.is-diff-cell,
+html[data-lamp="evening"] .bt-compare-table td.is-diff-cell,
+:root[data-theme="dark"] .is-diff-cell,
+html[data-lamp="evening"] .is-diff-cell {
   background: rgba(224, 138, 84, 0.22);
-  color: var(--accent);
+  color: #FFE0C2;
+}
+
+[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-table tr.is-diff td.is-diff-cell,
+[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-table td.is-diff-cell,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-table tr.is-diff td.is-diff-cell,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-compare-table td.is-diff-cell,
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .is-diff-cell,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .is-diff-cell {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 /* QR Trading Card Passport Preview */
@@ -1417,7 +1517,7 @@
   border-radius: var(--r-md, 16px);
   border: 1.5px solid var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.83rem;
   font-weight: 800;
   display: inline-flex;
@@ -1427,6 +1527,18 @@
   white-space: nowrap;
   flex: 0 0 auto;
   transition: transform 0.14s var(--spring-snappy), background-color 0.14s ease, color 0.14s ease;
+}
+
+:root[data-theme="dark"] .bt-tc-cupping-launch-btn:not(:hover),
+html[data-lamp="evening"] .bt-tc-cupping-launch-btn:not(:hover) {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-cupping-launch-btn:not(:hover),
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-cupping-launch-btn:not(:hover) {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-tc-cupping-launch-btn:hover:not(:disabled) {
@@ -1601,13 +1713,35 @@
 .bt-tc-star-btn.is-filled {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--accent);
+  color: #8C360A;
 }
 
 .bt-tc-star-btn.is-half {
   background: linear-gradient(90deg, var(--accent-soft) 50%, var(--surface) 50%);
   border-color: var(--accent);
-  color: var(--accent);
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] .bt-tc-star-btn.is-filled,
+html[data-lamp="evening"] .bt-tc-star-btn.is-filled {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] .bt-tc-star-btn.is-half,
+html[data-lamp="evening"] .bt-tc-star-btn.is-half {
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-star-btn.is-filled,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-star-btn.is-filled {
+  background: #FDF0E6;
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-star-btn.is-half,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-tc-star-btn.is-half {
+  color: #8C360A;
 }
 
 .bt-tc-finetune-group {
@@ -1776,9 +1910,11 @@
 .bt-tc-flavor-tabs {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
+  overflow-x: visible;
   padding-bottom: 3px;
+  max-width: 100%;
   scrollbar-width: none;
 }
 
@@ -2318,13 +2454,25 @@
   border-radius: var(--r-pill, 9999px);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border, rgba(154, 74, 30, 0.30));
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.75rem;
   font-weight: 800;
   line-height: 1.25;
   white-space: normal;
   overflow-wrap: anywhere;
   box-sizing: border-box;
+}
+
+:root[data-theme="dark"] .bt-step5-coffee-tag,
+html[data-lamp="evening"] .bt-step5-coffee-tag {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-coffee-tag,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-coffee-tag {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-step5-recap-chip {
@@ -2362,7 +2510,19 @@ button.bt-step5-recap-chip {
 button.bt-step5-recap-chip:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] button.bt-step5-recap-chip:hover,
+html[data-lamp="evening"] button.bt-step5-recap-chip:hover {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) button.bt-step5-recap-chip:hover,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) button.bt-step5-recap-chip:hover {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 button.bt-step5-recap-chip:focus-visible {
@@ -2434,7 +2594,19 @@ button.bt-step5-recap-chip:focus-visible {
 .bt-step5-drill-pill:hover {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] .bt-step5-drill-pill:not(.is-primary):hover,
+html[data-lamp="evening"] .bt-step5-drill-pill:not(.is-primary):hover {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-drill-pill:not(.is-primary):hover,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-drill-pill:not(.is-primary):hover {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-step5-drill-pill:active {
@@ -2550,7 +2722,7 @@ button.bt-step5-recap-chip:focus-visible {
   border-radius: var(--r-pill, 9999px);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: #8C360A;
   font-size: 0.75rem;
   font-weight: 800;
   line-height: 1.28;
@@ -2558,6 +2730,18 @@ button.bt-step5-recap-chip:focus-visible {
   white-space: normal;
   overflow-wrap: anywhere;
   box-sizing: border-box;
+}
+
+:root[data-theme="dark"] .bt-journal-blend-badge,
+html[data-lamp="evening"] .bt-journal-blend-badge {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-journal-blend-badge,
+html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-journal-blend-badge {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-journal-blend-split {
@@ -2675,7 +2859,8 @@ button.bt-step5-recap-chip:focus-visible {
 }
 
 .bt-tc-diag-grid.bt-step5-diag-v75 .bt-tc-diag-card.is-featured-sweet.is-active {
-  background: var(--primary);
+  background: linear-gradient(180deg, var(--primary) 0%, var(--primary-hover) 100%);
+  background-color: var(--primary);
   border-color: var(--primary);
   color: var(--primary-ink);
 }
@@ -2863,7 +3048,19 @@ button.bt-step5-recap-chip:focus-visible {
 .bt-step5-drawer[open] > .bt-step5-drawer-summary::after {
   content: "\2212";
   background: var(--accent-soft);
-  color: var(--accent);
+  color: #8C360A;
+}
+
+:root[data-theme="dark"] .bt-step5-drawer:not(.kraft-tag)[open] > .bt-step5-drawer-summary::after,
+html[data-lamp="evening"] .bt-step5-drawer:not(.kraft-tag)[open] > .bt-step5-drawer-summary::after {
+  background: rgba(232, 121, 49, 0.18);
+  color: #FFE0C2;
+}
+
+:root[data-theme="dark"] :is(.bt-m2-taste-shell, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-drawer[open] > .bt-step5-drawer-summary::after,
+html[data-lamp="evening"] :is(.bt-m2-taste-shell, .bt-tc-card, .bt-tc-well, .bt-cellar-bag-card, .bt-card-sculpted, .bt-drill-cup-card, .bt-data-plaque, .sage-plaque, .coaster-plaque, .bt-studio-card, .bt-lab-subcard, .bt-studio-subcard) .bt-step5-drawer[open] > .bt-step5-drawer-summary::after {
+  background: #FDF0E6;
+  color: #8C360A;
 }
 
 .bt-step5-drawer-title {
@@ -3090,6 +3287,13 @@ button.bt-step5-recap-chip:focus-visible {
   display: none;
 }
 
+.bt-flow-conn .bt-flow-svg--v,
+.bt-flow-conn .bt-flow-svg--h {
+  width: 28px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
 .bt-flow-conn .bt-flow-svg--v {
   display: block;
 }
@@ -3113,6 +3317,9 @@ button.bt-step5-recap-chip:focus-visible {
 
   .bt-flow-conn .bt-flow-svg--h {
     display: block;
+    width: 28px;
+    height: 24px;
+    flex-shrink: 0;
   }
 
   .bt-flow-conn.is-23-desktop {
@@ -3640,6 +3847,324 @@ button.bt-step5-recap-chip:focus-visible {
     padding: 14px;
   }
 }
+
+/* ==================== M2 TACTILE GOUACHE STATION 5 (TASTE) ==================== */
+.bt-m2-taste-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: clip;
+  padding-bottom: 10px;
+}
+
+.bt-m2-taste-shell .bt-step5-hero {
+  padding: 10px 12px;
+  gap: 6px;
+}
+
+.bt-m2-taste-shell .bt-tc-star-bar-wrap.bt-step5-star-compact {
+  padding: 0 !important;
+  gap: 6px !important;
+  margin-bottom: 6px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bt-m2-taste-shell .bt-tc-star-desc-pill {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 2px 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #523A28;
+}
+
+.bt-m2-taste-shell .bt-tc-star-desc-pill.is-rated {
+  color: var(--kraft-ink, #24160C);
+  font-weight: 800;
+}
+
+.bt-m2-taste-finetune-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--kraft-stitch, rgba(94, 62, 34, 0.30));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bt-m2-taste-shell .bt-m2-diecut-tabs .diecut-tab {
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 7px 4px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bt-m2-taste-shell .bt-tc-star-row {
+  gap: 4px 6px;
+  flex-wrap: wrap;
+}
+
+.bt-m2-taste-shell .bt-tc-finetune-group {
+  gap: 4px;
+}
+
+.bt-m2-taste-shell .bt-tc-finetune-btn {
+  min-height: 32px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.bt-m2-verdict-5grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.bt-m2-verdict-5grid .ink-stamp {
+  min-width: 0;
+  min-height: 38px;
+  padding: 5px 2px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bt-m2-bean-rating-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.bt-m2-bean-rating-row .bt-tc-star-btn {
+  background: transparent;
+  border: none;
+  padding: 1px;
+  min-width: 24px;
+  min-height: 26px;
+  width: 24px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bt-m2-sage-gauge {
+  padding: 8px 10px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bt-m2-wheel-frame {
+  background: #F6F0E3;
+  border-radius: 14px;
+  padding: 6px;
+  border: 1.5px solid rgba(62, 44, 24, 0.22);
+}
+
+.bt-m2-cva-svg-wrap {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: rgba(255, 252, 244, 0.72);
+  border-radius: 14px;
+  border: 1.5px solid rgba(78, 50, 26, 0.24);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.bt-m2-cva-boost-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.bt-m2-cva-boost-4 .ink-stamp {
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 3px;
+  font-size: 11px;
+}
+
+.bt-m2-taste-shell .bt-tc-cva-row {
+  background: rgba(255, 250, 240, 0.62);
+  border: 1.5px solid rgba(90, 62, 38, 0.28);
+  border-radius: 12px;
+  padding: 8px 9px;
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.bt-m2-taste-shell .bt-cva-num-btn {
+  min-height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 252, 245, 0.72);
+  border: 1.5px solid rgba(90, 62, 38, 0.32);
+  color: var(--kraft-ink, #2B1B10);
+  font-weight: 700;
+}
+
+.bt-m2-taste-shell .bt-cva-num-btn.is-active {
+  background: var(--jade-wash, rgba(31, 110, 80, 0.16));
+  border-color: var(--jade, #1F6E50);
+  color: var(--jade, #1F6E50);
+}
+
+.bt-m2-taste-shell .bt-tc-r2-card,
+.bt-m2-taste-shell .bt-step5-drawer {
+  background: rgba(255, 250, 240, 0.66);
+  border: 1.5px solid rgba(90, 62, 38, 0.30);
+  border-radius: 14px;
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.bt-m2-taste-shell .bt-tc-textarea,
+.bt-m2-taste-shell input[type="number"],
+.bt-m2-taste-shell input[type="text"] {
+  font-size: max(16px, 1rem);
+  color: var(--kraft-ink, #2B1B10);
+}
+
+.kraft-tag {
+  --jade: #114A33;
+  --gold-soft: #F9ECCE;
+}
+
+.bt-m2-taste-shell .bt-tc-card,
+.bt-m2-taste-shell .bt-tc-well,
+.bt-m2-taste-shell .kraft-tag,
+.bt-step6-stage .bt-tc-card,
+.bt-step6-stage .bt-tc-hero-fix,
+.bt-step6-stage .kraft-tag,
+html[data-lamp="evening"] .bt-m2-taste-shell .bt-tc-card,
+html[data-lamp="evening"] .bt-m2-taste-shell .bt-tc-well,
+html[data-lamp="evening"] .bt-m2-taste-shell .kraft-tag,
+html[data-lamp="evening"] .bt-step6-stage .bt-tc-card,
+html[data-lamp="evening"] .bt-step6-stage .bt-tc-hero-fix,
+html[data-lamp="evening"] .bt-step6-stage .kraft-tag,
+:root[data-theme="dark"] .bt-m2-taste-shell .bt-tc-card,
+:root[data-theme="dark"] .bt-m2-taste-shell .bt-tc-well,
+:root[data-theme="dark"] .bt-m2-taste-shell .kraft-tag,
+:root[data-theme="dark"] .bt-step6-stage .bt-tc-card,
+:root[data-theme="dark"] .bt-step6-stage .bt-tc-hero-fix,
+:root[data-theme="dark"] .bt-step6-stage .kraft-tag {
+  background: linear-gradient(180deg, var(--kraft-bg, #E9DEC8) 0%, var(--kraft-deep, #DACAA9) 100%);
+  border: 1.5px solid rgba(78, 50, 26, 0.42);
+  color: var(--kraft-ink, #24160C);
+  --surface-card-grad: linear-gradient(180deg, #FBF5EA 0%, #EFE4CE 100%);
+  --surface: #FBF5EA;
+  --surface-2: #EFE4CE;
+  --card: #F3EAD9;
+  --bg-subtle: #EFE4CE;
+  --well: #F5ECE0;
+  --track: #DDD0B8;
+  --line: rgba(78, 50, 26, 0.34);
+  --line-soft: rgba(78, 50, 26, 0.22);
+  --line-strong: rgba(78, 50, 26, 0.56);
+  --line-hairline: rgba(78, 50, 26, 0.16);
+  --shadow-well-inset: inset 0 2px 5px rgba(78, 50, 26, 0.14), 0 1px 0 rgba(255, 252, 244, 0.65);
+  --ink: #24160C;
+  --ink-primary: #24160C;
+  --ink-secondary: #4F3928;
+  --ink-muted: #5D4533;
+  --jade: #114A33;
+  --primary: #186A48;
+  --primary-hover: #145D3F;
+  --primary-ink: #FFFDF8;
+  --accent: #8C360A;
+  --accent-hover: #742C07;
+  --accent-ink: #FFFDF8;
+  --accent-soft: #F6DFC6;
+  --good: #145D3F;
+  --good-bg: #DFF0E6;
+  --good-ink: #FFFDF8;
+  --warn: #7A4704;
+  --warn-bg: #F9ECCE;
+  --gold-soft: #F9ECCE;
+  --bad: #9B1F1B;
+  --bad-bg: #F9DFDD;
+  --science: #15546E;
+  --science-bg: #E1EEF3;
+  --science-border: rgba(21, 84, 110, 0.30);
+}
+
+.bt-m2-taste-shell .bt-m2-diecut-tabs .diecut-tab:not([aria-selected="true"]) {
+  background: #DFD1B8;
+  color: #2B1B10;
+  border-color: rgba(78, 50, 26, 0.44);
+}
+
+html[data-lamp="evening"] .bt-m2-taste-shell .bt-m2-diecut-tabs .diecut-tab:not([aria-selected="true"]),
+:root[data-theme="dark"] .bt-m2-taste-shell .bt-m2-diecut-tabs .diecut-tab:not([aria-selected="true"]) {
+  background: #CFC0A3;
+  color: #24160C;
+  border-color: rgba(78, 50, 26, 0.50);
+}
+
+.bt-m2-taste-shell .bt-cva-was-badge,
+.kraft-tag .bt-cva-was-badge {
+  color: #7A4704;
+  background: #FFF3D4;
+  border-color: rgba(122, 71, 4, 0.42);
+}
+
+.bt-m2-taste-shell .copper-paddle,
+.bt-step6-stage .copper-paddle {
+  background: linear-gradient(180deg, #B84228 0%, #9E331D 55%, #7E2512 100%);
+  color: #FFFDF8;
+}
+
+.bt-step6-stage .bt-tactile-btn--copper {
+  background: linear-gradient(180deg, #AD3C22 0%, #8F2B15 55%, #701F0D 100%) !important;
+  color: #FFFDF9 !important;
+}
+
+.bt-step6-stage .bt-hero-stage .bt-overview-plaque.bt-witty-callout .bt-tactile-btn--copper,
+.bt-step6-stage .bt-hero-stage .bt-overview-plaque.bt-witty-callout .bt-tactile-btn--copper span {
+  color: #FFFDF9 !important;
+}
+
+html[data-lamp="evening"] .bt-m2-taste-shell .ink-stamp[aria-pressed="true"],
+html[data-lamp="evening"] .bt-m2-taste-shell .ink-stamp[aria-selected="true"],
+html[data-lamp="evening"] .bt-m2-taste-shell .ink-stamp.is-active,
+html[data-lamp="evening"] .bt-step6-stage .ink-stamp[aria-pressed="true"],
+html[data-lamp="evening"] .bt-step6-stage .ink-stamp[aria-selected="true"],
+html[data-lamp="evening"] .bt-step6-stage .ink-stamp.is-active,
+html[data-lamp="evening"] .bt-m2-taste-shell .kraft-tag .ink-stamp[aria-pressed="true"],
+html[data-lamp="evening"] .bt-m2-taste-shell .kraft-tag .ink-stamp[aria-selected="true"],
+html[data-lamp="evening"] .bt-m2-taste-shell .kraft-tag .ink-stamp.is-active,
+:root[data-theme="dark"] .bt-m2-taste-shell .ink-stamp[aria-pressed="true"],
+:root[data-theme="dark"] .bt-m2-taste-shell .ink-stamp[aria-selected="true"],
+:root[data-theme="dark"] .bt-m2-taste-shell .ink-stamp.is-active,
+:root[data-theme="dark"] .bt-step6-stage .ink-stamp[aria-pressed="true"],
+:root[data-theme="dark"] .bt-step6-stage .ink-stamp[aria-selected="true"],
+:root[data-theme="dark"] .bt-step6-stage .ink-stamp.is-active,
+:root[data-theme="dark"] .bt-m2-taste-shell .kraft-tag .ink-stamp[aria-pressed="true"],
+:root[data-theme="dark"] .bt-m2-taste-shell .kraft-tag .ink-stamp[aria-selected="true"],
+:root[data-theme="dark"] .bt-m2-taste-shell .kraft-tag .ink-stamp.is-active {
+  background: #D9EAE0;
+  border: 2px solid #114A33;
+  color: #114A33;
+}
+
 
 
 

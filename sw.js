@@ -1,11 +1,11 @@
 /* ============================================================================
- * BeanTelligence v8.0 — Offline-First Non-Intrusive Service Worker (sw.js)
- * Cache Version: bt-pwa-v8.0.3
+ * BeanTelligence v8.1 — Offline-First Non-Intrusive Service Worker (sw.js)
+ * Cache Version: bt-pwa-v8.1.0
  * Brew-Safe Guarantee: Never forces mid-session takeover or reload during brews
  * ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'bt-pwa-v8.0.3';
+const CACHE_NAME = 'bt-pwa-v8.1.0';
 const CRITICAL_PRECACHE_URLS = [
   './index.html',
   './manifest.webmanifest'
@@ -19,129 +19,92 @@ const PRECACHE_URLS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/v8/beanjamin-greet.png',
-  './icons/v8/beanjamin-pour.png',
-  './icons/v8/beanjamin-detective.png',
-  './icons/v8/beanjamin-celebrate.png',
-  './icons/v8/beanjamin-wince.png',
-  './icons/v8/beanjamin-talk.png',
-  './icons/v8/icon-brew-mug.png',
-  './icons/v8/icon-beans.png',
-  './icons/v8/icon-shop.png',
-  './icons/v8/icon-tools-scale.png',
-  './icons/v8/icon-menu.png',
-  './icons/v8/icon-v60.png',
-  './icons/v8/icon-xbloom.png',
-  './icons/v8/icon-espresso.png',
-  './icons/v8/icon-french-press.png',
-  './icons/v8/icon-voice-mic.png',
-  './icons/v8/icon-ai-magnifier.png',
-  './icons/v8/icon-flowchart.png',
-  './icons/v8/icon-aeropress.png',
-  './icons/v8/icon-moka.png',
-  './icons/v8/icon-iced.png',
-  './icons/v8/icon-grinder.png',
-  './icons/v8/icon-pod.png',
-  './icons/v8/icon-cupping.png',
-  './icons/v8/icon-batch-aiden.png',
-  './icons/v8/icon-temp-water.png',
-  './icons/v8/icon-origami.png',
-  './icons/v8/icon-kalita.png',
-  './icons/v8/icon-orea.png',
-  './icons/v8/icon-pulsar.png',
-  './icons/v8/icon-chemex.png',
-  './icons/v8/icon-nel.png',
-  './icons/v8/icon-drip.png',
-  './icons/v8/icon-switch.png',
-  './icons/v8/icon-clever.png',
-  './icons/v8/icon-siphon.png',
-  './icons/v8/icon-turkish.png',
-  './icons/v8/icon-phin.png',
-  './icons/v8/icon-cold-drip.png',
-  './icons/v8/icon-lever-espresso.png',
-  './icons/v8/icon-philips5500.png',
-  './icons/v8/icon-instant.png',
-  './icons/v8/icon-calc-ratio.png',
-  './icons/v8/icon-calc-yield.png',
-  './icons/v8/icon-calc-cost.png',
-  './icons/v8/icon-calc-freshness.png',
-  './icons/v8/icon-calc-caffeine.png',
-  './icons/v8/icon-mug-rescue.png',
-  './icons/v8/icon-brew-chart.png',
-  './icons/v8/icon-difficulty.png',
-  './icons/v8/icon-palate-heart.png',
-  './icons/v8/icon-buying-guide.png',
-  './icons/v8/icon-flavor-wheel.png',
-  './icons/v8/icon-hardware-ble.png',
-  './icons/v8/icon-learn-guides.png',
-  './icons/v8/icon-glossary-myths.png',
-  './icons/v8/icon-backup-vault.png',
-  './icons/v8/icon-fresh-start.png',
-  './icons/v8/icon-roaster-drum.png',
-  './icons/v8/icon-roast-light.png',
-  './icons/v8/icon-roast-medium.png',
-  './icons/v8/icon-roast-dark.png',
-  './icons/v8/icon-proc-washed.png',
-  './icons/v8/icon-proc-natural.png',
-  './icons/v8/icon-proc-honey.png',
-  './icons/v8/icon-proc-anaerobic.png',
-  './icons/v8/icon-elev-low.png',
-  './icons/v8/icon-elev-mid.png',
-  './icons/v8/icon-elev-high.png',
-  './icons/v8/icon-blend-mix.png',
-  './icons/v8/icon-origin-globe.png',
-  './icons/v8/icon-varietal-leaf.png',
-  './icons/v8/icon-decaf-leaf.png',
-  './icons/v8/icon-bag-help.png',
-  './icons/v8/icon-cva-fragrance.png',
-  './icons/v8/icon-cva-aroma.png',
-  './icons/v8/icon-cva-flavor.png',
-  './icons/v8/icon-cva-aftertaste.png',
-  './icons/v8/icon-cva-acidity.png',
-  './icons/v8/icon-cva-sweetness.png',
-  './icons/v8/icon-cva-body.png',
-  './icons/v8/icon-cva-cool-retaste.png',
-  './icons/v8/icon-fix-sour.png',
-  './icons/v8/icon-fix-bitter.png',
-  './icons/v8/icon-fix-uneven.png',
-  './icons/v8/icon-fix-weak.png',
-  './icons/v8/icon-fix-strong.png',
-  './icons/v8/icon-fix-dry.png',
-  './icons/v8/icon-fix-muddy.png',
-  './icons/v8/icon-fix-dialed.png',
-  './icons/v8/icon-drink-latte.png',
-  './icons/v8/icon-drink-iced-latte.png',
-  './icons/v8/icon-drink-cappuccino.png',
-  './icons/v8/icon-drink-cortado.png',
-  './icons/v8/icon-drink-flatwhite.png',
-  './icons/v8/icon-drink-americano.png',
-  './icons/v8/icon-drink-mocha.png',
-  './icons/v8/icon-drink-macchiato.png',
-  './icons/v8/icon-drink-pourover.png',
-  './icons/v8/icon-drink-nitro.png',
-  './icons/v8/icon-drink-affogato.png',
-  './icons/v8/icon-drink-signature.png',
-  './icons/v8/icon-drink-matcha.png',
-  './icons/v8/icon-drink-chai.png',
-  './icons/v8/icon-drink-hotchoc.png',
-  './icons/v8/icon-drink-tea.png',
-  './icons/v8/icon-learn-grown.png',
-  './icons/v8/icon-learn-picked.png',
-  './icons/v8/icon-learn-roasted.png',
-  './icons/v8/icon-learn-rested.png',
-  './icons/v8/icon-learn-water-chem.png',
-  './icons/v8/icon-learn-refract.png',
-  './icons/v8/icon-learn-myth.png',
-  './icons/v8/icon-learn-saline.png',
-  './icons/v8/icon-time-morning.png',
-  './icons/v8/icon-time-afternoon.png',
-  './icons/v8/icon-time-night.png',
-  './icons/v8/icon-bean-star.png',
-  './icons/v8/icon-verdict-love.png',
-  './icons/v8/icon-verdict-meh.png',
-  './icons/v8/icon-verdict-nope.png',
-  './icons/v8/icon-clone-home.png',
-  './audio/beanjamin/manifest.json'
+  './icons/gouache/stage.webp',
+  './icons/gouache/bagGold.webp',
+  './icons/gouache/bagCoral.webp',
+  './icons/gouache/bagTeal.webp',
+  './icons/gouache/spotHome.webp',
+  './icons/gouache/spotCafe.webp',
+  './icons/gouache/beanCut.webp',
+  './icons/gouache/brwXbloom.webp',
+  './icons/gouache/brwV60.webp',
+  './icons/gouache/brwAero.webp',
+  './icons/gouache/brwEspresso.webp',
+  './icons/gouache/drkCortado.webp',
+  './icons/gouache/drkIcedLatte.webp',
+  './icons/gouache/drkFlash.webp',
+  './icons/gouache/drkShaken.webp',
+  './audio/beanjamin/manifest.json',
+  './audio/beanjamin/bar_welcome.wav',
+  './audio/beanjamin/bar_welcome_concise.wav',
+  './audio/beanjamin/quick_fix_sour.wav',
+  './audio/beanjamin/quick_fix_bitter.wav',
+  './audio/beanjamin/academy.wav',
+  './audio/beanjamin/academy_concise.wav',
+  './audio/beanjamin/cafe_myth_freeze.wav',
+  './audio/beanjamin/cafe_myth_boil.wav',
+  './audio/beanjamin/bloom_concise.wav',
+  './audio/beanjamin/pour_concise.wav',
+  './audio/beanjamin/second_pour_concise.wav',
+  './audio/beanjamin/final_pour_concise.wav',
+  './audio/beanjamin/swirl_concise.wav',
+  './audio/beanjamin/drawdown_concise.wav',
+  './audio/beanjamin/finish_concise.wav',
+  './audio/beanjamin/golden_sip_concise.wav',
+  './audio/beanjamin/preview_concise.wav',
+  './audio/beanjamin/menu_concise.wav',
+  './audio/beanjamin/beans_concise.wav',
+  './audio/beanjamin/gear_concise.wav',
+  './audio/beanjamin/menu.wav',
+  './audio/beanjamin/beans.wav',
+  './audio/beanjamin/gear.wav',
+  './audio/beanjamin/recipe.wav',
+  './audio/beanjamin/timer.wav',
+  './audio/beanjamin/review.wav',
+  './audio/beanjamin/adjust.wav',
+  './audio/beanjamin/coffees.wav',
+  './audio/beanjamin/shop.wav',
+  './audio/beanjamin/tools.wav',
+  './audio/beanjamin/palate.wav',
+  './audio/beanjamin/hardware.wav',
+  './audio/beanjamin/learn.wav',
+  './audio/beanjamin/backup.wav',
+  './audio/beanjamin/roaster.wav',
+  './audio/beanjamin/coffee_name.wav',
+  './audio/beanjamin/roast.wav',
+  './audio/beanjamin/process.wav',
+  './audio/beanjamin/elevation.wav',
+  './audio/beanjamin/roast_date.wav',
+  './audio/beanjamin/decaf.wav',
+  './audio/beanjamin/origin.wav',
+  './audio/beanjamin/varietal.wav',
+  './audio/beanjamin/brewer.wav',
+  './audio/beanjamin/grinder.wav',
+  './audio/beanjamin/grind.wav',
+  './audio/beanjamin/water.wav',
+  './audio/beanjamin/ratio.wav',
+  './audio/beanjamin/temp.wav',
+  './audio/beanjamin/rating.wav',
+  './audio/beanjamin/cva.wav',
+  './audio/beanjamin/agitation.wav',
+  './audio/beanjamin/voice_mode.wav',
+  './audio/beanjamin/bloom.wav',
+  './audio/beanjamin/pour.wav',
+  './audio/beanjamin/second_pour.wav',
+  './audio/beanjamin/final_pour.wav',
+  './audio/beanjamin/swirl.wav',
+  './audio/beanjamin/drawdown.wav',
+  './audio/beanjamin/finish.wav',
+  './audio/beanjamin/golden_sip.wav',
+  './audio/beanjamin/preview.wav',
+  './audio/beanjamin/verdict_love.wav',
+  './audio/beanjamin/verdict_meh.wav',
+  './audio/beanjamin/verdict_nope.wav',
+  './audio/beanjamin/name.wav',
+  './audio/beanjamin/blend.wav',
+  './audio/beanjamin/bag_notes.wav',
+  './audio/beanjamin/filter.wav',
+  './audio/beanjamin/style.wav'
 ];
 
 /* Per-client active brew timer tracking (safe across multiple tabs) */
@@ -169,6 +132,60 @@ async function notifyControlledClients(payload){
   } catch(e){}
 }
 
+async function synthesizeRangeResponse(cachedRes, rangeHeader){
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(String(rangeHeader || '').trim());
+  if (!m) return cachedRes;
+  let fallbackRes = cachedRes;
+  try {
+    fallbackRes = cachedRes.clone();
+  } catch(e){}
+  try {
+    const buf = await cachedRes.arrayBuffer();
+    const total = buf.byteLength;
+    if (total <= 0){
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': 'bytes */0', 'Accept-Ranges': 'bytes' }
+      });
+    }
+    if (!m[1] && !m[2]){
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' }
+      });
+    }
+    let start = 0;
+    let end = total - 1;
+    if (!m[1] && m[2]){
+      const suffix = parseInt(m[2], 10);
+      if (!(suffix > 0)){
+        return new Response(null, {
+          status: 416,
+          headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' }
+        });
+      }
+      start = Math.max(0, total - suffix);
+    } else if (m[1]){
+      start = parseInt(m[1], 10);
+      if (m[2]) end = Math.min(total - 1, parseInt(m[2], 10));
+    }
+    if (isNaN(start) || isNaN(end) || start < 0 || start >= total || start > end){
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' }
+      });
+    }
+    const slice = buf.slice(start, end + 1);
+    const headers = new Headers(cachedRes.headers);
+    headers.set('Accept-Ranges', 'bytes');
+    headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + total);
+    headers.set('Content-Length', String(slice.byteLength));
+    return new Response(slice, { status: 206, statusText: 'Partial Content', headers: headers });
+  } catch(e){
+    return fallbackRes;
+  }
+}
+
 self.addEventListener('install', function(event){
   event.waitUntil((async function(){
     const cache = await caches.open(CACHE_NAME);
@@ -178,7 +195,7 @@ self.addEventListener('install', function(event){
       try {
         const req = new Request(url, { cache:'reload' });
         const res = await fetch(req);
-        if (res && res.ok){
+        if (res && res.status === 200){
           await cache.put(url, res.clone());
         } else if (criticalSet.has(url)){
           throw new Error('Critical precache failed (' + (res ? res.status : 'no-response') + '): ' + url);
@@ -243,16 +260,23 @@ self.addEventListener('fetch', function(event){
     return;
   }
 
+  const rangeHeader = req.headers.get('range');
   const isNavigation = req.mode === 'navigate' ||
     (req.headers.get('accept') || '').indexOf('text/html') >= 0;
 
   event.respondWith((async function(){
     const cache = await caches.open(CACHE_NAME);
+    const cacheKey = isNavigation ? './index.html' : url.pathname;
     const cached = await cache.match(req, { ignoreSearch:isNavigation }) ||
+      (rangeHeader ? await cache.match(cacheKey) : null) ||
       (isNavigation ? await cache.match('./index.html') : null);
 
+    if (rangeHeader && cached && cached.status === 200){
+      return synthesizeRangeResponse(cached, rangeHeader);
+    }
+
     const networkRefresh = fetch(req).then(async function(netRes){
-      if (netRes && netRes.ok && netRes.type === 'basic'){
+      if (netRes && netRes.status === 200 && netRes.type === 'basic' && !rangeHeader){
         const prevEtag = cached ? cached.headers.get('etag') : null;
         const nextEtag = netRes.headers.get('etag');
         const prevLm = cached ? cached.headers.get('last-modified') : null;
