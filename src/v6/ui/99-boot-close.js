@@ -733,10 +733,10 @@ function BTBoot() {
     _checkAndOfferWebSaveRestore(initialBootSearch);
   }
 
-  /* 6. Silent Remembered WebBLE Auto-Reconnect */
+  /* 6. Silent Remembered WebBLE Auto-Reconnect (skip single-slot xBloom on cold boot so it never hijacks phone BLE or races Pair xBloom) */
   try {
     if (typeof window !== 'undefined' && window.BTBle && typeof window.BTBle.autoReconnectRemembered === 'function') {
-      Promise.resolve(window.BTBle.autoReconnectRemembered()).then(function() {
+      Promise.resolve(window.BTBle.autoReconnectRemembered({ skipXBloom: true })).then(function() {
         paintBlePill();
       }).catch(function() {});
     }

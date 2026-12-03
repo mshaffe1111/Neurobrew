@@ -1598,4 +1598,294 @@ await checkAsync('Suite 8: Centralized R2 telemetry, non-reversal guards, CSV ro
   assert.equal(profOtaOnly, null, 'Safety gate: detectGattProfile never binds OTA service as command channel');
 });
 
+/* =========================================================================
+   SUITE 9: Chromium C++ GATT Lock Fidelity ("XBLOOM 67V093" Hung FFE2 + Auto-Heal)
+   ========================================================================= */
+await checkAsync('Suite 9: XBLOOM 67V093 hung FFE2 startNotifications -> clean GATT reset -> paced FFE1 Push Recipe & mid-session wedge auto-heal', async () => {
+  let activeGen = 0;
+  let connected = false;
+  let gattOpInProgressOnGen = 0;
+  let forceMidSessionWedgeGen = 0;
+  let transientBusyInjected = false;
+  let devInfoCharsQueried = 0;
+  let disconnectCalls = 0;
+  let ffe2NotifyAttempts = 0;
+  let failAllConnects = false;
+  let crcFailures = 0;
+  const txCmds = [];
+  const discListeners = [];
+
+  const makeGattGen = (gen) => {
+    let rxBuf = new Uint8Array(0);
+    const guardGenAndLock = () => {
+      if (!connected || gen !== activeGen) {
+        const err = new Error('GATT Server is disconnected. Cannot perform GATT operations.');
+        err.name = 'InvalidStateError';
+        throw err;
+      }
+      if (gattOpInProgressOnGen === gen || forceMidSessionWedgeGen === gen) {
+        const err = new Error('GATT operation already in progress.');
+        err.name = 'NetworkError';
+        throw err;
+      }
+    };
+
+    const ffe1 = {
+      uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+      properties: { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false },
+      writeValueWithResponse: async () => {
+        throw new Error('FATAL: FFE1 rejects ATT 0x12 Write Request (writeValueWithResponse)!');
+      },
+      writeValue: async () => {
+        throw new Error('FATAL: FFE1 rejects legacy writeValue when writeValueWithoutResponse exists!');
+      },
+      writeValueWithoutResponse: async (buf) => {
+        guardGenAndLock();
+        if (!transientBusyInjected && txCmds.length >= 1) {
+          transientBusyInjected = true;
+          const busyErr = new Error('GATT operation already in progress.');
+          busyErr.name = 'NetworkError';
+          throw busyErr;
+        }
+        /* Simulate real Android/Bluefy 23-byte ATT MTU silent truncation (drops bytes >20 WITHOUT throwing!) */
+        const part = bleCodecs.toU8(buf).subarray(0, 20);
+        const merged = new Uint8Array(rxBuf.length + part.length);
+        merged.set(rxBuf, 0);
+        merged.set(part, rxBuf.length);
+        rxBuf = merged;
+        while (rxBuf.length >= 9) {
+          const declLen = new DataView(rxBuf.buffer, rxBuf.byteOffset, rxBuf.byteLength).getUint32(5, true);
+          if (rxBuf.length < declLen) break;
+          const frame = rxBuf.slice(0, declLen);
+          rxBuf = rxBuf.slice(declLen);
+          const crc = bleCodecs.checksums.crc16Kermit(frame.subarray(0, frame.length - 2));
+          if (frame[frame.length - 2] !== crc[0] || frame[frame.length - 1] !== crc[1]) {
+            crcFailures++;
+          } else {
+            txCmds.push(frame[3] | (frame[4] << 8));
+          }
+        }
+      }
+    };
+
+    const ffe2 = {
+      uuid: '0000ffe2-0000-1000-8000-00805f9b34fb',
+      properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      startNotifications: () => {
+        guardGenAndLock();
+        ffe2NotifyAttempts++;
+        /* Exact WinRT/Android CCCD hang: locks this GATT server generation forever until gatt.disconnect()! */
+        gattOpInProgressOnGen = gen;
+        return new Promise(() => {});
+      },
+      stopNotifications: async () => {
+        guardGenAndLock();
+      }
+    };
+
+    const ffe3 = {
+      uuid: '0000ffe3-0000-1000-8000-00805f9b34fb',
+      properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      startNotifications: () => {
+        gattOpInProgressOnGen = gen;
+        return new Promise(() => {});
+      }
+    };
+
+    const devInfoSvc = {
+      uuid: '0000180a-0000-1000-8000-00805f9b34fb',
+      getCharacteristics: async () => {
+        guardGenAndLock();
+        devInfoCharsQueried++;
+        return [{ uuid: '00002a26-0000-1000-8000-00805f9b34fb', properties: { read: true } }];
+      }
+    };
+
+    const xbVendorSvc = {
+      uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+      getCharacteristics: async () => {
+        guardGenAndLock();
+        return [ffe1, ffe2, ffe3];
+      },
+      getCharacteristic: async (cu) => {
+        guardGenAndLock();
+        const s = String(cu).toLowerCase();
+        if (s.includes('ffe1')) return ffe1;
+        if (s.includes('ffe2')) return ffe2;
+        if (s.includes('ffe3')) return ffe3;
+        throw new Error('NotFoundError');
+      }
+    };
+
+    return {
+      get connected() { return connected && gen === activeGen; },
+      getPrimaryServices: async () => {
+        guardGenAndLock();
+        return [devInfoSvc, xbVendorSvc];
+      },
+      getPrimaryService: async (su) => {
+        guardGenAndLock();
+        if (String(su).toLowerCase().includes('e0ff')) return xbVendorSvc;
+        if (String(su).toLowerCase().includes('180a')) return devInfoSvc;
+        throw new Error('NotFoundError');
+      }
+    };
+  };
+
+  const mockRawDev = {
+    id: 'xbloom-67v093-id',
+    name: 'XBLOOM 67V093',
+    addEventListener: (ev, fn) => { if (ev === 'gattserverdisconnected') discListeners.push(fn); },
+    removeEventListener: (ev, fn) => {
+      const idx = discListeners.indexOf(fn);
+      if (idx >= 0) discListeners.splice(idx, 1);
+    },
+    gatt: {
+      get connected() { return connected; },
+      connect: async () => {
+        if (failAllConnects) {
+          const dErr = new Error('NetworkError: GATT Server is disconnected.');
+          dErr.name = 'NetworkError';
+          throw dErr;
+        }
+        activeGen++;
+        connected = true;
+        if (gattOpInProgressOnGen !== activeGen) gattOpInProgressOnGen = 0;
+        return makeGattGen(activeGen);
+      },
+      disconnect: () => {
+        disconnectCalls++;
+        connected = false;
+        gattOpInProgressOnGen = 0;
+        discListeners.slice().forEach(fn => fn({ target: mockRawDev }));
+      }
+    }
+  };
+
+  const bleWin = {
+    isSecureContext: true,
+    location: { href: 'https://mshaffe1111.github.io/Neurobrew/' },
+    navigator: {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0',
+      bluetooth: {
+        requestDevice: async () => mockRawDev,
+        getDevices: async () => [mockRawDev]
+      }
+    },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    app: { prefs: { gear: { ble: { rememberedDevices: [] } } } },
+    BTBleCodecs: bleCodecs,
+    dispatchEvent: () => {},
+    addEventListener: () => {}
+  };
+  const bleCtx = vm.createContext({
+    window: bleWin,
+    self: bleWin,
+    globalThis: bleWin,
+    navigator: bleWin.navigator,
+    location: bleWin.location,
+    localStorage: bleWin.localStorage,
+    console,
+    Math, Number, String, Boolean, Array, Object, JSON, Date, RegExp, Error, Set, Map, Promise,
+    Uint8Array, Uint16Array, Int32Array, Float64Array, DataView, ArrayBuffer,
+    parseInt, parseFloat, isFinite, isNaN, setTimeout, clearTimeout, setInterval, clearInterval
+  });
+  bleWin.window = bleWin;
+  bleWin.self = bleWin;
+  const sessSrc = fs.readFileSync(path.join(ROOT, 'src/v6/platform/03-bt-ble-session.js'), 'utf8');
+  vm.runInContext(sessSrc, bleCtx, { filename: '03-bt-ble-session.js' });
+
+  const BTBle = bleWin.BTBle;
+  assert(BTBle && typeof BTBle.connectXBloom === 'function', 'BTBle.connectXBloom loaded');
+
+  /* 1. Pair XBLOOM 67V093 where FFE2 startNotifications hangs -> must reset GATT and complete 8100 handshake cleanly */
+  const stAfterPair = await BTBle.connectXBloom();
+  assert.equal(devInfoCharsQueried, 0, 'Must skip getCharacteristics() on 0x180A Device Info during xBloom setup');
+  assert(disconnectCalls >= 1 && activeGen === 2, `Expected clean GATT reset to gen 2 after FFE2 timeout (disconnectCalls=${disconnectCalls}, activeGen=${activeGen})`);
+  assert.equal(stAfterPair.xbloomConnected, true, 'Remains xbloomConnected === true across clean reset');
+  assert.equal(stAfterPair.xbloomWriteReady, true, 'xbloomWriteReady === true after 8100 handshake on clean GATT gen');
+  assert.equal(stAfterPair.xbloomNotifyMode, 'paced', 'xbloomNotifyMode === paced');
+  assert.deepEqual(txCmds, [8100], `Expected [8100] handshake written cleanly to FFE1, got ${JSON.stringify(txCmds)}`);
+  assert(!stAfterPair.xbloomDiagLog.some(l => /Handshake warn:\s*GATT operation already in progress/i.test(l)), `Must not leave unrecovered GATT in-progress warn: ${stAfterPair.xbloomDiagLog.join(' | ')}`);
+
+  /* 2. Push Whole-Bean Recipe (absorbs transient HCI busy error via backoff) */
+  txCmds.length = 0;
+  const pushWb = await BTBle.sendXBloomRecipe({
+    model: 'studio',
+    vessel: 'omni2',
+    doseG: 15,
+    ratio: 16,
+    grindStep: 42,
+    rpm: 80,
+    wholeBean: true,
+    grinderOn: true,
+    pours: [
+      { volumeMl: 60, temp: 93, pattern: 'spiral', agitation: true, pauseS: 30 },
+      { volumeMl: 180, temp: 92, pattern: 'circular', agitation: false, pauseS: 0 }
+    ]
+  }, { wholeBean: true });
+  assert.equal(pushWb.ok, true, 'Push Whole-Bean recipe succeeded in paced mode');
+  assert.equal(crcFailures, 0, 'Zero CRC16-Kermit failures');
+  assert.deepEqual(txCmds, [8100, 8102, 8104, 8001], `Expected [8100,8102,8104,8001], got ${JSON.stringify(txCmds)}`);
+
+  /* 3. Push Updated Pre-Ground Recipe while armed -> sends 8017 QUIT_RECIPE + [8100, 8102, 8104, 8004] */
+  txCmds.length = 0;
+  const pgProf = {
+    model: 'studio',
+    vessel: 'omni2',
+    doseG: 15,
+    ratio: 16,
+    preGround: true,
+    grinderOn: false,
+    pours: [
+      { volumeMl: 60, temp: 93, pattern: 'spiral', agitation: false, pauseS: 30 },
+      { volumeMl: 180, temp: 92, pattern: 'center', agitation: false, pauseS: 0 }
+    ]
+  };
+  const pushPg = await BTBle.sendXBloomRecipe(pgProf, { preGround: true });
+  assert.equal(pushPg.ok, true, 'Push Pre-Ground recipe succeeded');
+  assert.deepEqual(txCmds, [8017, 8100, 8102, 8104, 8004], `Expected [8017,8100,8102,8104,8004], got ${JSON.stringify(txCmds)}`);
+
+  /* 4. Mid-session permanent GATT wedge right before Start Brew -> auto-heals to gen 3, re-arms [8100,8102,8104,8004] & sends 8002 EXECUTE! */
+  txCmds.length = 0;
+  forceMidSessionWedgeGen = activeGen;
+  const startRes = await BTBle.startXBloomBrew(pgProf, { preGround: true });
+  assert.equal(startRes.ok, true, 'startXBloomBrew auto-healed mid-session GATT wedge');
+  assert.equal(activeGen, 3, 'Advanced to clean GATT gen 3');
+  assert.deepEqual(txCmds, [8100, 8102, 8104, 8004, 8002], `Expected re-arm + 8002 EXECUTE on fresh gen 3, got ${JSON.stringify(txCmds)}`);
+
+  /* 5. Disconnect -> verify cold-boot autoReconnectRemembered({ skipXBloom: true }) does NOT hijack single-slot xBloom,
+   *    and explicit reconnectXBloom() bypasses hung FFE2 completely (zero 3.2s wait, zero extra GATT reset)! */
+  await BTBle.disconnectXBloom();
+  assert.equal(BTBle.getState().xbloomConnected, false, 'Disconnected cleanly');
+  const coldBootAuto = await BTBle.autoReconnectRemembered({ skipXBloom: true });
+  assert.equal(coldBootAuto.reconnectedSlots.includes('machine'), false, 'Cold-boot autoReconnectRemembered({ skipXBloom: true }) must not hijack xBloom');
+  assert.equal(BTBle.getState().xbloomConnected, false, 'Remains disconnected after cold-boot skipXBloom');
+  assert.equal(activeGen, 3, 'No background GATT connect attempted during cold-boot skipXBloom');
+
+  txCmds.length = 0;
+  const ffe2BeforeReconn = ffe2NotifyAttempts;
+  const stReconn = await BTBle.reconnectXBloom();
+  assert.equal(stReconn.xbloomConnected, true, 'reconnectXBloom succeeded');
+  assert.equal(ffe2NotifyAttempts, ffe2BeforeReconn, 'Must bypass hung FFE2 startNotifications on subsequent reconnects!');
+  assert.equal(activeGen, 4, `Expected direct 1-step connect to gen 4 without reset, got ${activeGen}`);
+  assert.deepEqual(txCmds, [8100], 'Sent 8100 handshake immediately on bypassed direct link');
+
+  /* 6. Zombie-session guard: if mid-session resetConnection fails on all retries (machine powered off), xbloomConnected MUST flip to false! */
+  forceMidSessionWedgeGen = activeGen;
+  failAllConnects = true;
+  let deadErr = null;
+  try {
+    await BTBle.tareXBloomScale();
+  } catch (e) {
+    deadErr = e;
+  }
+  assert(deadErr, 'Expected tareXBloomScale to throw when machine powered off mid-recovery');
+  assert.equal(BTBle.getState().xbloomConnected, false, 'Must clear zombie xbloomConnected when resetConnection reconnect fails!');
+});
+
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);

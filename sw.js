@@ -1,11 +1,11 @@
 /* ============================================================================
  * BeanTelligence v8.1 — Offline-First Non-Intrusive Service Worker (sw.js)
- * Cache Version: bt-pwa-v8.1.0
+ * Cache Version: bt-pwa-v8.1.1
  * Brew-Safe Guarantee: Never forces mid-session takeover or reload during brews
  * ============================================================================ */
 'use strict';
 
-const CACHE_NAME = 'bt-pwa-v8.1.0';
+const CACHE_NAME = 'bt-pwa-v8.1.1';
 const CRITICAL_PRECACHE_URLS = [
   './index.html',
   './manifest.webmanifest'

@@ -8687,7 +8687,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'fc4f42aa3c86';
+    const stamped = '9a071d118402';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -35372,11 +35372,12 @@ if (typeof window !== 'undefined') {
       var bleRefC = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
       var stC = (bleRefC && typeof bleRefC.getState === 'function') ? (bleRefC.getState() || {}) : {};
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
+      var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.0.3 xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.1 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported,
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
-        'handshake=' + !!stC.xbloomHandshakeOk + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none'),
+        'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none'),
         'rxCount=' + (stC.xbloomRxCount || 0) + ' lastHex=' + (stC.lastRawHex || 'none'),
         'lastErrorCode=' + (stC.xbloomLastErrorCode || 'none'),
         'lastError=' + (stC.xbloomLastError || 'none'),
@@ -35463,7 +35464,7 @@ if (typeof window !== 'undefined') {
         connHeadlineEl.textContent = 'Connected: ' + devName + ' \u00B7 ' + stageNice;
 
         var metaBits = [];
-        metaBits.push(hsOk ? 'Two-Way BLE Verified' : 'GATT Link Open');
+        metaBits.push(hsOk ? 'Two-Way BLE Verified' : (st.xbloomWriteReady ? 'Direct BLE Command Link' : 'GATT Link Open'));
         if (st.xbloomFwVersion) metaBits.push('FW ' + st.xbloomFwVersion);
         if (st.xbloomWaterOk === true) metaBits.push('Tank OK');
         else if (st.xbloomWaterOk === false) metaBits.push('Tank Low');
@@ -35477,7 +35478,19 @@ if (typeof window !== 'undefined') {
         else if (diagSvcs.length) metaBits.push(diagSvcs[0]);
         if (st.xbloomErrorText) metaBits.push(st.xbloomErrorText);
         connSubEl.textContent = metaBits.join(' \u00B7 ');
-        connDiagBoxEl.style.display = 'none';
+        var connErrMsg = st.xbloomErrorText || lastErr;
+        if (connErrMsg) {
+          connDiagMsgEl.textContent = 'BLE Diagnostic: ' + connErrMsg;
+          if (diagLog.length) {
+            connDiagTraceEl.textContent = diagLog.slice(-4).join(' \u2192 ');
+            connDiagTraceEl.style.display = 'block';
+          } else {
+            connDiagTraceEl.style.display = 'none';
+          }
+          connDiagBoxEl.style.display = 'flex';
+        } else {
+          connDiagBoxEl.style.display = 'none';
+        }
       } else if (connecting) {
         liveBadgeEl.textContent = 'Connecting...';
         liveBadgeEl.className = 'bt-badge-v62 is-warn';
@@ -39216,7 +39229,7 @@ if (typeof window !== 'undefined') {
             syncStep4XbBar(stA);
             showToast('Connected to ' + ((stA && stA.xbloomName) || 'xBloom') + '!');
           }).catch(function (err) {
-            syncXBloomLiveStatus();
+            syncStep4XbBar();
             var shortScanErr = (err && err.message && err.message.length > 95)
               ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
               : ((err && err.message) ? err.message : 'Scan cancelled.');
@@ -39248,6 +39261,7 @@ if (typeof window !== 'undefined') {
                 showToast('Recipe pushed & armed on xBloom!');
               }
             }).catch(function (err) {
+              syncStep4XbBar();
               if (err && err.message) showToast(err.message);
             }).finally(function () {
               _s4PushPending = false;
@@ -39290,7 +39304,7 @@ if (typeof window !== 'undefined') {
             }
             showToast('xBloom machine + brew timer started!');
           }).catch(function (err) {
-            syncXBloomLiveStatus();
+            syncStep4XbBar();
             var shortScanErr = (err && err.message && err.message.length > 95)
               ? 'Could not finish xBloom BLE setup \u2014 see diagnostic steps in cockpit card.'
               : ((err && err.message) ? err.message : 'Scan cancelled.');
@@ -80132,10 +80146,10 @@ function BTBoot() {
     _checkAndOfferWebSaveRestore(initialBootSearch);
   }
 
-  /* 6. Silent Remembered WebBLE Auto-Reconnect */
+  /* 6. Silent Remembered WebBLE Auto-Reconnect (skip single-slot xBloom on cold boot so it never hijacks phone BLE or races Pair xBloom) */
   try {
     if (typeof window !== 'undefined' && window.BTBle && typeof window.BTBle.autoReconnectRemembered === 'function') {
-      Promise.resolve(window.BTBle.autoReconnectRemembered()).then(function() {
+      Promise.resolve(window.BTBle.autoReconnectRemembered({ skipXBloom: true })).then(function() {
         paintBlePill();
       }).catch(function() {});
     }

@@ -1542,20 +1542,20 @@ function buildTier5Cases(repoRoot) {
     // ==================== T5-06: Real SW Offline Reload, LS Preservation, 70/70 Audio & www Parity ====================
     {
       id: 'T5-06',
-      name: 'SW bt-pwa-v8.1.0 offline reload resilience, LS preservation, 70/70 RIFFWAVE audio & mobile/www parity',
+      name: 'SW bt-pwa-v8.1.1 offline reload resilience, LS preservation, 70/70 RIFFWAVE audio & mobile/www parity',
       run: (runner) =>
         runner.withIsolatedPage(async (page) => {
           await bootApp(page, VP_MOBILE);
 
-          // Wait for SW registration & activation (bt-pwa-v8.1.0)
+          // Wait for SW registration & activation (bt-pwa-v8.1.1)
           const swReady = await waitFor(
             () => evalFn(page, async () => {
               if (!('serviceWorker' in navigator)) return { error: 'no-sw' };
               const reg = await navigator.serviceWorker.ready;
               const keys = await caches.keys();
-              const hasCache = keys.includes('bt-pwa-v8.1.0');
+              const hasCache = keys.includes('bt-pwa-v8.1.1');
               if (!hasCache) return null;
-              const cache = await caches.open('bt-pwa-v8.1.0');
+              const cache = await caches.open('bt-pwa-v8.1.1');
               const cachedUrls = (await cache.keys()).map((r) => r.url);
               const hasIndex = cachedUrls.some((u) => /\/index\.html(\?|$)/.test(u));
               const hasStage = cachedUrls.some((u) => /icons\/gouache\/stage\.webp/.test(u));
@@ -1564,7 +1564,7 @@ function buildTier5Cases(repoRoot) {
                 ? { state: reg.active.state, cacheCount: cachedUrls.length, keys }
                 : null;
             }),
-            { timeoutMs: 12000, intervalMs: 150, label: 'SW bt-pwa-v8.1.0 activated & precached' }
+            { timeoutMs: 12000, intervalMs: 150, label: 'SW bt-pwa-v8.1.1 activated & precached' }
           );
           assert.ok(swReady && swReady.cacheCount >= 90, `Unexpected SW precache count: ${JSON.stringify(swReady)}`);
 
@@ -1636,6 +1636,251 @@ function buildTier5Cases(repoRoot) {
 
           assertNoRuntimeErrors(page, 'T5-06');
         }, { bypassSW: false })
+    },
+
+    // ==================== T5-07: Real-World "XBLOOM 67V093" Hung FFE2 + GATT In-Progress Auto-Heal ====================
+    {
+      id: 'T5-07',
+      name: 'XBLOOM 67V093 hung 0xFFE2 startNotifications -> clean GATT reset -> Push Recipe -> mid-session GATT wedge auto-heal -> Start Brew',
+      run: (runner) =>
+        runner.withIsolatedPage(async (page) => {
+          await bootApp(page, VP_MOBILE);
+
+          await evalFn(page, () => {
+            const Codecs = window.BTBleCodecs;
+            window.__xb67State = {
+              activeGen: 0,
+              connected: false,
+              wedgedGen: 0,
+              forceMidWedgeGen: 0,
+              disconnects: 0,
+              devInfoCharReads: 0,
+              crcBad: 0,
+              txCmds: [],
+              copiedText: ''
+            };
+            if (navigator.clipboard) {
+              navigator.clipboard.writeText = async (txt) => { window.__xb67State.copiedText = String(txt || ''); };
+            } else {
+              Object.defineProperty(navigator, 'clipboard', {
+                configurable: true,
+                value: { writeText: async (txt) => { window.__xb67State.copiedText = String(txt || ''); } }
+              });
+            }
+
+            const discListeners = [];
+            const makeGenServer = (gen) => {
+              let rxReasm = new Uint8Array(0);
+              const assertClean = () => {
+                const st = window.__xb67State;
+                if (!st.connected || st.activeGen !== gen) {
+                  throw new DOMException('GATT Server is disconnected. Cannot perform GATT operations.', 'InvalidStateError');
+                }
+                if (st.wedgedGen === gen || st.forceMidWedgeGen === gen) {
+                  throw new DOMException('GATT operation already in progress.', 'NetworkError');
+                }
+              };
+              const ffe1 = {
+                uuid: '0000ffe1-0000-1000-8000-00805f9b34fb',
+                properties: { read: false, write: true, writeWithoutResponse: true, notify: false, indicate: false },
+                writeValueWithResponse: async () => { throw new Error('FATAL: FFE1 rejects Write Request ATT 0x12'); },
+                writeValueWithoutResponse: async (buf) => {
+                  assertClean();
+                  // Simulate Android/Bluefy 23-byte ATT MTU silent truncation (drops bytes >20 WITHOUT throwing!)
+                  const part = Codecs.toU8(buf).subarray(0, 20);
+                  const merged = new Uint8Array(rxReasm.length + part.length);
+                  merged.set(rxReasm, 0);
+                  merged.set(part, rxReasm.length);
+                  rxReasm = merged;
+                  while (rxReasm.length >= 9) {
+                    const declLen = new DataView(rxReasm.buffer, rxReasm.byteOffset, rxReasm.byteLength).getUint32(5, true);
+                    if (rxReasm.length < declLen) break;
+                    const u8 = rxReasm.slice(0, declLen);
+                    rxReasm = rxReasm.slice(declLen);
+                    const crc = Codecs.checksums.crc16Kermit(u8.subarray(0, u8.length - 2));
+                    if (u8[u8.length - 2] !== crc[0] || u8[u8.length - 1] !== crc[1]) {
+                      window.__xb67State.crcBad++;
+                    } else {
+                      window.__xb67State.txCmds.push(u8[3] | (u8[4] << 8));
+                    }
+                  }
+                }
+              };
+              const ffe2Hung = {
+                uuid: '0000ffe2-0000-1000-8000-00805f9b34fb',
+                properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+                addEventListener: () => {},
+                removeEventListener: () => {},
+                startNotifications: () => {
+                  assertClean();
+                  window.__xb67State.wedgedGen = gen;
+                  return new Promise(() => {});
+                },
+                stopNotifications: async () => { assertClean(); }
+              };
+              const ffe3Hung = {
+                uuid: '0000ffe3-0000-1000-8000-00805f9b34fb',
+                properties: { read: true, write: false, writeWithoutResponse: false, notify: true, indicate: false },
+                addEventListener: () => {},
+                removeEventListener: () => {},
+                startNotifications: () => {
+                  window.__xb67State.wedgedGen = gen;
+                  return new Promise(() => {});
+                }
+              };
+              const devInfoSvc = {
+                uuid: '0000180a-0000-1000-8000-00805f9b34fb',
+                getCharacteristics: async () => {
+                  assertClean();
+                  window.__xb67State.devInfoCharReads++;
+                  return [];
+                }
+              };
+              const xbSvc = {
+                uuid: '0000e0ff-3c17-d293-8e48-14fe2e4da212',
+                getCharacteristics: async () => {
+                  assertClean();
+                  return [ffe1, ffe2Hung, ffe3Hung];
+                },
+                getCharacteristic: async (cu) => {
+                  assertClean();
+                  const s = String(cu).toLowerCase();
+                  if (s.includes('ffe1')) return ffe1;
+                  if (s.includes('ffe2')) return ffe2Hung;
+                  if (s.includes('ffe3')) return ffe3Hung;
+                  throw new DOMException('NotFoundError', 'NotFoundError');
+                }
+              };
+              return {
+                get connected() { return window.__xb67State.connected && window.__xb67State.activeGen === gen; },
+                getPrimaryServices: async () => { assertClean(); return [devInfoSvc, xbSvc]; },
+                getPrimaryService: async (u) => {
+                  assertClean();
+                  if (String(u).toLowerCase().includes('e0ff')) return xbSvc;
+                  if (String(u).toLowerCase().includes('180a')) return devInfoSvc;
+                  throw new DOMException('NotFoundError', 'NotFoundError');
+                }
+              };
+            };
+
+            const mockDev = {
+              id: 'xbloom-67v093',
+              name: 'XBLOOM 67V093',
+              addEventListener: (ev, fn) => { if (ev === 'gattserverdisconnected') discListeners.push(fn); },
+              removeEventListener: (ev, fn) => {
+                const i = discListeners.indexOf(fn);
+                if (i >= 0) discListeners.splice(i, 1);
+              },
+              gatt: {
+                get connected() { return window.__xb67State.connected; },
+                connect: async () => {
+                  const st = window.__xb67State;
+                  st.activeGen++;
+                  st.connected = true;
+                  st.wedgedGen = 0;
+                  return makeGenServer(st.activeGen);
+                },
+                disconnect: () => {
+                  const st = window.__xb67State;
+                  st.disconnects++;
+                  st.connected = false;
+                  st.wedgedGen = 0;
+                  discListeners.slice().forEach((fn) => fn({ target: mockDev }));
+                }
+              }
+            };
+
+            Object.defineProperty(navigator, 'bluetooth', {
+              configurable: true,
+              value: {
+                requestDevice: async () => mockDev,
+                getDevices: async () => [mockDev]
+              }
+            });
+          });
+
+          await navigateDock(page, 'gear');
+          await clickSelector(page, '[data-brw="xbloom"]');
+          await navigateDock(page, 'recipe');
+
+          // 1. Pair XBLOOM 67V093 -> FFE2 startNotifications hangs 3.2s -> clean GATT reset -> 8100 sent cleanly!
+          await clickSelector(page, '#bt-xbloom-pair-ble-btn');
+          const pairDone = await waitFor(
+            () => evalFn(page, () => {
+              const st = window.BTBle?.getState?.();
+              return st?.xbloomConnected && st?.xbloomWriteReady && window.__xb67State.txCmds.includes(8100)
+                ? { ble: st, hw: window.__xb67State }
+                : null;
+            }),
+            { timeoutMs: 9000, label: 'XBLOOM 67V093 clean reset & 8100 handshake' }
+          );
+          assert.equal(pairDone.hw.devInfoCharReads, 0, 'Should not query 0x180A characteristics on xBloom');
+          assert.equal(pairDone.hw.activeGen, 2, `Expected GATT gen 2 after clean reset, got ${pairDone.hw.activeGen}`);
+          assert.equal(pairDone.ble.xbloomNotifyMode, 'paced');
+          const barAfterPair = await evalFn(page, () => document.getElementById('bt-xbloom-conn-bar')?.innerText || '');
+          assert.match(barAfterPair, /Connected:\s*XBLOOM 67V093/i, `Missing Connected headline: ${barAfterPair}`);
+          assert.match(barAfterPair, /Direct BLE Command Link/i, `Missing Direct BLE Command Link badge: ${barAfterPair}`);
+
+          // Verify Copy BLE Log prints v8.1.1 build ID + writeReady=true + notifyMode=paced
+          await clickSelector(page, '#bt-xbloom-always-copy-log-btn');
+          const diagCopied = await evalFn(page, () => window.__xb67State.copiedText);
+          assert.match(diagCopied, /BeanTelligence v8\.1\.1 \([a-f0-9]{12}|dev\) xBloom BLE Diagnostics/);
+          assert.match(diagCopied, /writeReady=true notifyMode=paced/);
+          assert.equal(/Handshake warn:\s*GATT operation already in progress/i.test(diagCopied), false, `Unrecovered GATT warn in log: ${diagCopied}`);
+
+          // 2. Push Recipe -> must write [8100, 8102, 8104, 8001] cleanly with ZERO "GATT operation already in progress"
+          await evalFn(page, () => { window.__xb67State.txCmds = []; });
+          await clickSelector(page, '#bt-xbloom-send-ble-btn');
+          const pushDone = await waitFor(
+            () => evalFn(page, () => {
+              const st = window.BTBle?.getState?.();
+              return st?.xbloomRecipeArmed ? { tx: window.__xb67State.txCmds.slice(), crcBad: window.__xb67State.crcBad, bar: document.getElementById('bt-xbloom-conn-bar')?.innerText || '' } : null;
+            }),
+            { timeoutMs: 7000, label: 'XBLOOM 67V093 paced Push Recipe armed' }
+          );
+          assert.equal(pushDone.crcBad, 0, 'CRC16-Kermit error during paced Push Recipe');
+          assert.deepEqual(pushDone.tx, [8100, 8102, 8104, 8001], `Unexpected TX sequence: ${JSON.stringify(pushDone.tx)}`);
+          assert.match(pushDone.bar, /Recipe Armed/i);
+
+          // 3. Force a mid-session GATT wedge on gen 2, then click Start Brew -> auto-heals to gen 3, re-arms & starts Step 4 Timer!
+          await evalFn(page, () => {
+            window.__xb67State.txCmds = [];
+            window.__xb67State.forceMidWedgeGen = window.__xb67State.activeGen;
+          });
+          await clickSelector(page, '#bt-xbloom-start-ble-btn');
+          await waitFor(
+            () => evalFn(page, () => {
+              const st = window.BTBle?.getState?.();
+              const stg = String(st?.xbloomStage || '').toLowerCase();
+              return window.__xb67State.txCmds.includes(8002) && (stg === 'grinding' || stg === 'pouring') ? true : null;
+            }),
+            { timeoutMs: 9000, label: 'Mid-session GATT wedge auto-heal + 8002 EXECUTE + stage transition' }
+          );
+          await assertStationActive(page, 'timer');
+          const finalHw = await evalFn(page, () => ({
+            gen: window.__xb67State.activeGen,
+            tx: window.__xb67State.txCmds.slice(),
+            crcBad: window.__xb67State.crcBad
+          }));
+          assert.equal(finalHw.gen, 3, `Expected auto-heal to GATT gen 3, got ${finalHw.gen}`);
+          assert.equal(finalHw.crcBad, 0);
+          assert.deepEqual(finalHw.tx, [8100, 8102, 8104, 8001, 8002], `Expected re-arm + 8002 on gen 3, got ${JSON.stringify(finalHw.tx)}`);
+
+          // 4. Verify Step 4 Timer #bt-timer-xbloom-pair-btn error path does NOT throw ReferenceError (syncXBloomLiveStatus out of scope)
+          await evalFn(page, async () => {
+            await window.BTBle.disconnectXBloom();
+            navigator.bluetooth.requestDevice = async () => {
+              const err = new Error('User cancelled chooser');
+              err.name = 'NotFoundError';
+              throw err;
+            };
+          });
+          await sleep(120);
+          await clickSelector(page, '#bt-timer-xbloom-pair-btn');
+          await sleep(250);
+
+          assertNoRuntimeErrors(page, 'T5-07');
+        })
     }
   ];
 }
