@@ -95,7 +95,7 @@
   }
 
   /* Safe Voice & Chime Bridge to BTTimerAudio */
-  function speakCueSafe(text, kind) {
+  function speakCueSafe(text, kind, clipId) {
     if (!acadUi.voiceEnabled) return;
     try {
       const aud = window.BTTimerAudio;
@@ -103,7 +103,8 @@
       if (kind === 'golden' && typeof aud.playGoldenSipBell === 'function') aud.playGoldenSipBell();
       else if (kind === 'finish' && typeof aud.playFinishChord === 'function') aud.playFinishChord();
       else if (typeof aud.playStepChime === 'function') aud.playStepChime();
-      if (text && typeof aud.speak === 'function') aud.speak(text);
+      if (clipId && typeof aud.speakCue === 'function') aud.speakCue(clipId, { text: text, skipChime: true });
+      else if (text && typeof aud.speak === 'function') aud.speak(text, clipId ? { clipId: clipId } : undefined);
     } catch (_) {}
   }
 
@@ -1561,13 +1562,13 @@
       if (!sal.spokenG2 && nowS >= stepDur) {
         sal.spokenG2 = true;
         CK.haptic('sweetSpotLock');
-        speakCueSafe('Swap to Glass Two now. Caramel sugars wave.', 'step');
+        speakCueSafe('Swap to Glass Two now. Caramel sugars wave.', 'step', 'academy_split_g2');
         notify('SWAP TO GLASS #2 (Caramel & Natural Sugars) NOW!');
       }
       if (!sal.spokenG3 && nowS >= stepDur * 2) {
         sal.spokenG3 = true;
         CK.haptic('sweetSpotLock');
-        speakCueSafe('Swap to Glass Three now. Late bitters wave.', 'step');
+        speakCueSafe('Swap to Glass Three now. Late bitters wave.', 'step', 'academy_split_g3');
         notify('SWAP TO GLASS #3 (Late Bitter Tail) NOW!');
       }
       if (nowS >= totalSalSec) {
@@ -1580,7 +1581,7 @@
         cur.palateGymHistory.salamiRuns++;
         writeAcademyState(cur);
         CK.haptic('celebrate');
-        speakCueSafe('Three cup split complete. Taste glass one, two, and three separately, then blend.', 'finish');
+        speakCueSafe('Three cup split complete. Taste glass one, two, and three separately, then blend.', 'finish', 'academy_split_done');
         syncSalamiVisuals(totalSalSec);
         return;
       }

@@ -5976,7 +5976,8 @@ if (typeof window !== 'undefined') {
               syncStep5ReactionStrip();
               paintShortcutHighlights();
               paintFixAndCtaOnly();
-              if (S5.sayStudio) S5.sayStudio(vs.label + ' balance selected. ' + doctorFixBtn.textContent, { speak: true });
+              var fixClipMap = { sour: 'fix_sour', bitter: 'fix_bitter', uneven: 'fix_uneven', weak: 'fix_weak', strong: 'fix_strong', dry: 'fix_dry', muddy: 'fix_muddy', great: 'fix_great' };
+              if (S5.sayStudio) S5.sayStudio(vs.label + ' balance selected. ' + doctorFixBtn.textContent, { speak: true, clipId: fixClipMap[vs.sym] || 'taste_balanced' });
             }
           });
           verdictButtonsMap.push({ key: vs.key, btn: vb });

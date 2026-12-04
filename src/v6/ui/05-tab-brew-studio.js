@@ -882,6 +882,8 @@
       if (e && typeof e.speak === 'function') {
         try { e.speak(text, callOpts); return; } catch (_) {}
       }
+      var allowOsFallback = !!(btA && typeof btA.allowDeviceFallback === 'function' && btA.allowDeviceFallback());
+      if (!allowOsFallback) return;
       try {
         if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
           window.speechSynthesis.cancel();
@@ -5587,7 +5589,7 @@
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.5 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.6 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),
@@ -5784,11 +5786,21 @@
         if (bTopPush) bTopPush.disabled = _xbPushPending;
       }
     }
+    function speakXBloomBeanjamin(clipId, fallbackTxt) {
+      try {
+        var aud = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
+        if (aud && typeof aud.speakCue === 'function') {
+          aud.speakCue(clipId, { text: fallbackTxt || '', skipChime: true });
+        }
+      } catch (_) {}
+    }
+
     function openTimerOnXBloomStart() {
       if (_xbStartDidNav) return;
       _xbStartDidNav = true;
       _xbStartPending = false;
       haptic('snap');
+      speakXBloomBeanjamin('xbloom_brew_start', 'xBloom brew started!');
       showToast('xBloom brew started! Opening Live Timer...');
       if (typeof goBrewStep === 'function') {
         _timerSession.stopped = false;
@@ -5954,6 +5966,7 @@
             haptic('snap');
             syncXBloomLiveStatus(stAfter);
             var nm = (stAfter && stAfter.xbloomName) || 'xBloom';
+            speakXBloomBeanjamin('xbloom_connected', 'Connected to ' + nm);
             showToast('Connected to ' + nm + ' \u2014 ready to Push Recipe or Start Brew!');
           }).catch(function (err) {
             syncXBloomLiveStatus();
@@ -5997,6 +6010,7 @@
             Promise.resolve(ble.tareXBloomScale()).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin('xbloom_tare', 'Tared xBloom scale.');
               showToast('Tared xBloom scale (0.0 g).');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -6376,6 +6390,7 @@
             Promise.resolve(fn.call(ble)).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin(isPaused ? 'xbloom_resumed' : 'xbloom_paused', isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
               showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -6395,6 +6410,7 @@
             Promise.resolve(ble.stopXBloomBrew()).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin('xbloom_stopped', 'Stopped xBloom brew.');
               showToast('Stopped xBloom brew.');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -6436,6 +6452,7 @@
                     showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
                   } else {
                     haptic('snap');
+                    speakXBloomBeanjamin('xbloom_beamed', 'Recipe beamed and armed on xBloom!');
                     showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
                   }
                 }).catch(function (err) {
@@ -6854,7 +6871,7 @@
       }
       syncBrewUnitAliases(a.brew);
       saveDraft();
-      if (speakText && S.sayStudio) S.sayStudio(speakText, { speak: true });
+      if (speakText && S.sayStudio) S.sayStudio(speakText, { speak: true, clipId: 'brew_recipe_updated' });
       if (shouldRerender) rerenderKeepScroll();
     }
 
@@ -6896,9 +6913,10 @@
         haptic('snap');
         saveDraft();
         if (S.sayStudio) {
-          S.sayStudio(/iced|flash/i.test(a.brew.style)
+          var isNowIced = /iced|flash/i.test(a.brew.style);
+          S.sayStudio(isNowIced
             ? ('Japanese Flash-Iced mode! Chill over crystal ice in the carafe.')
-            : 'Classic Hot Carafe mode restored!', { speak: true });
+            : 'Classic Hot Carafe mode restored!', { speak: true, clipId: isNowIced ? 'brew_iced_mode' : 'brew_hot_mode' });
         }
         rerenderKeepScroll();
       }
@@ -7161,7 +7179,7 @@
         renderCarafeSvgLive();
         syncSculptReadouts();
         haptic('tick');
-        if (S.sayStudio) S.sayStudio('Sculpting Pour ' + (idx + 1) + ': ' + Math.round(+livePours[idx].volumeMl || 45) + 'mL at ' + tempUnitDisplay(livePours[idx].temp || 93) + '.', { speak: true });
+        if (S.sayStudio) S.sayStudio('Sculpting Pour ' + (idx + 1) + ': ' + Math.round(+livePours[idx].volumeMl || 45) + 'mL at ' + tempUnitDisplay(livePours[idx].temp || 93) + '.', { speak: true, clipId: 'brew_sculpt_pour' });
       });
     }
     if (sculptMlSvg && S.bindPointerScrub) {
@@ -10073,11 +10091,22 @@
       _timerSession.waves.thetaB = 1 - (1 - (_timerSession.waves.thetaB || 0)) * Math.exp(-kB * dt);
     }
 
+    function resolveTimerStepClipId(stCue, idx, totalSteps) {
+      var titleL = String((stCue && (stCue.title || stCue.say)) || '').toLowerCase();
+      if (/bloom/.test(titleL) || idx === 0) return 'bloom';
+      if (/swirl/.test(titleL)) return 'swirl';
+      if (/drawdown|drain|steep|hold|wait/.test(titleL)) return 'drawdown';
+      if (/final|last/.test(titleL) || idx === totalSteps - 1) return 'final_pour';
+      if (/second|pour\s*2/.test(titleL) || idx === 1) return 'second_pour';
+      return 'pour';
+    }
+
     function triggerStepCuesIfNeeded(idx) {
       if (_timerSession.lastStepIdx === idx || !steps[idx]) return;
       _timerSession.lastStepIdx = idx;
       AudioCoach.playStepChime();
       var stCue = steps[idx];
+      var stepClipId = resolveTimerStepClipId(stCue, idx, steps.length);
       var prevCueG = stCue.startG != null ? +stCue.startG : (idx > 0 && steps[idx - 1] ? (+steps[idx - 1].targetG || 0) : 0);
       var tgtCueG = Math.round(stCue.targetG != null ? +stCue.targetG : rec.hotPourG);
       var deltaCueG = tgtCueG - prevCueG;
@@ -10093,9 +10122,9 @@
         var stepSpeech = deltaCueG > 1
           ? ('Step ' + (idx + 1) + ', ' + stCue.title + '. Pour to about ' + tgtCueG + ' grams. ' + agitCue.spoken)
           : ('Step ' + (idx + 1) + ', ' + stCue.title + '. Hold at about ' + tgtCueG + ' grams. ' + agitCue.spoken);
-        speakGramCoach(stepSpeech + tempSpeech);
+        speakGramCoach(stepSpeech + tempSpeech, { clipId: stepClipId, skipChime: true });
       } else {
-        AudioCoach.speak((stCue.say || ('Pour steadily to ' + tgtCueG + ' grams.')) + ' ' + agitCue.spoken + tempSpeech);
+        AudioCoach.speak((stCue.say || ('Pour steadily to ' + tgtCueG + ' grams.')) + ' ' + agitCue.spoken + tempSpeech, { clipId: stepClipId, skipChime: true });
       }
       haptic('snap');
     }
@@ -10617,7 +10646,10 @@
           var remMid = Math.max(5, Math.round((activeSt.endS || totalTargetS) - _timerSession.elapsedS));
           AudioCoach.speak(activeIdx === steps.length - 1
             ? ('Halfway through drawdown. ' + remMid + ' seconds remaining.')
-            : ('Steady pace toward ' + activeSt.targetG + ' grams. Next step in ' + remMid + ' seconds.'));
+            : ('Steady pace toward ' + activeSt.targetG + ' grams. Next step in ' + remMid + ' seconds.'), {
+            clipId: activeIdx === steps.length - 1 ? 'drawdown' : 'pour',
+            skipChime: true
+          });
         }
       }
 
@@ -10628,9 +10660,9 @@
         _timerSession.finishFired = true;
         AudioCoach.playFinishChord();
         if (gramCalloutSec > 0 && AudioCoach.mode() !== 'silent') {
-          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.');
+          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
         } else {
-          AudioCoach.speak('Target time reached. Tap Stop Brew as soon as your coffee bed finishes draining.');
+          AudioCoach.speak('Target time reached. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
         }
         haptic('celebrate');
         paintDynamicStickyBar();

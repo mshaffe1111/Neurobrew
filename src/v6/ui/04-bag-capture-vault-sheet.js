@@ -7200,7 +7200,7 @@ if (typeof window !== 'undefined') {
           var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
           ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
           setBlendMode(!isBlendOn);
-          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'beans_blend' });
+          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'blend' });
           repaintAll();
           return;
         }
@@ -7308,7 +7308,7 @@ if (typeof window !== 'undefined') {
           S.haptic('snap');
           S.saveDraftSafe();
           S.notifyChromeSafe();
-          S.sayStudio(p.msg, { speak: true, clipId: 'beans_' + key });
+          S.sayStudio(p.msg, { speak: true, clipId: 'beans' });
           repaintAll();
         }
       }
@@ -7549,7 +7549,7 @@ if (typeof window !== 'undefined') {
                   c._v64Touched = 'yes';
                   S.haptic('snap');
                   S.saveDraftSafe();
-                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true });
+                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true, clipId: 'beans_stamped' });
                   repaintAll();
                 }
               })
@@ -7701,7 +7701,7 @@ if (typeof window !== 'undefined') {
           var isNonFilterSay = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethodSay);
           S.sayStudio(isNonFilterSay
             ? (st.name + ' roast (' + st.ag + ' Agtron): ' + curMethodSay.replace(/_/g, ' ') + ' recipe adapted.')
-            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true });
+            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true, clipId: 'beans_roast_set' });
           S.saveDraftSafe();
         }
       }
@@ -7828,7 +7828,7 @@ if (typeof window !== 'undefined') {
               }
               S.haptic('tick');
               S.saveDraftSafe();
-              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true });
+              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true, clipId: 'beans_process_set' });
               repaintAll();
             }
           });
@@ -7964,7 +7964,7 @@ if (typeof window !== 'undefined') {
                 c.origin = o;
                 c.originUnsure = '';
                 S.haptic('tick');
-                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true });
+                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true, clipId: 'beans_origin_set' });
                 repaintAll();
               }
             });
@@ -7986,7 +7986,7 @@ if (typeof window !== 'undefined') {
                 c.varietal = v;
                 c.varietalUnsure = '';
                 S.haptic('tick');
-                S.sayStudio(v + ' varietal selected!', { speak: true });
+                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
                 repaintAll();
               }
             });

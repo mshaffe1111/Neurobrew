@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* http://192.168.*:* http://10.*:* http://172.*:*; object-src 'none'; base-uri 'self';">
 <meta name="theme-color" id="metaThemeLight" content="#FAF6F0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" id="metaThemeDark" content="#140D09" media="(prefers-color-scheme: dark)">
-<meta name="bt-build" content="95386e26ce03">
+<meta name="bt-build" content="b25241034f06">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -69418,6 +69418,8 @@ const BTAudio = (function() {
   let resolvedBeanjaminVoiceId = '';
   let voiceIdPromise = null;
   let currentExternalAudio = null;
+  const staticBytesCache = Object.create(null);
+  const lastPoolPick = Object.create(null);
   const listeners = new Set();
   const speakingListeners = new Set();
 
@@ -69477,6 +69479,21 @@ const BTAudio = (function() {
       scheduleDraft();
     }
     return uiClicksEnabled();
+  }
+
+  /* Block jarring robotic OS SpeechSynthesis by default so BeanTelligence speaks in real Beanjamin studio voice */
+  function allowDeviceFallback() {
+    if (!app || !app.prefs) return false;
+    return app.prefs.allowDeviceVoiceFallback === true;
+  }
+
+  function setAllowDeviceFallback(on) {
+    if (app && app.prefs) {
+      app.prefs.allowDeviceVoiceFallback = !!on;
+      writePrefsMirror();
+      scheduleDraft();
+    }
+    return allowDeviceFallback();
   }
 
   function _setSpeaking(on) {
@@ -69732,27 +69749,170 @@ const BTAudio = (function() {
     return String(resolved || rawKey).replace(/\s+/g, ' ').trim();
   }
 
-  function _buildStaticCandidates(clipKey, normKey, isConcise, diff) {
+  const CLIP_ALIAS_MAP = {
+    beans_blend: 'blend',
+    beans_scan: 'beans',
+    beans_stamped: 'beans',
+    beans_onyx: 'beans',
+    beans_dak: 'beans',
+    beans_sey: 'beans',
+    beans_roast: 'roast',
+    beans_roast_set: 'roast',
+    beans_process: 'process',
+    beans_process_set: 'process',
+    beans_origin: 'origin',
+    beans_origin_set: 'origin',
+    beans_varietal: 'varietal',
+    beans_varietal_set: 'varietal',
+    beans_roaster: 'roaster',
+    beans_roast_date: 'roast_date',
+    beans_elevation: 'elevation',
+    beans_decaf: 'decaf',
+    beans_bag_notes: 'bag_notes',
+    beans_name: 'name',
+    brew_hot_mode: 'style',
+    brew_sculpt_pour: 'pour',
+    brew_recipe_updated: 'recipe',
+    brew_saved_golden: 'verdict_love',
+    xbloom_paused: 'xbloom_stopped',
+    xbloom_resumed: 'xbloom_brew_start',
+    r2_connected: 'hardware',
+    scale_connected: 'hardware',
+    fix_great: 'verdict_love',
+    taste_balanced: 'verdict_love',
+    academy_split_g2: 'second_pour',
+    academy_split_g3: 'final_pour',
+    academy_split_done: 'finish',
+    timer_start: 'bloom',
+    timer_step_next: 'pour',
+    update_ready: 'preview',
+    cva_acidity: 'cva',
+    cva_sweetness: 'cva',
+    cva_overall: 'cva',
+    actual_brew_log: 'time',
+    flowchart_freshness: 'roast_date',
+    manual_override: 'adjust',
+    yield: 'ratio',
+    cost: 'shop',
+    bagcmp: 'shop',
+    freshness: 'roast_date',
+    cupping: 'cva',
+    brewchart: 'adjust',
+    agtron_bean: 'roast',
+    agtron_ground: 'roast',
+    buy: 'shop',
+    flavorwheel: 'bag_notes',
+    wheels: 'bag_notes',
+    folklore: 'academy',
+    step: 'pour',
+    golden: 'golden_sip'
+  };
+
+  function _normalizeClipAlias(key) {
+    const k = String(key || '').trim().toLowerCase();
+    if (!k) return '';
+    if (Object.prototype.hasOwnProperty.call(CLIP_ALIAS_MAP, k)) return CLIP_ALIAS_MAP[k];
+    if (k.indexOf('beans_') === 0 && k.length > 6 && k !== 'beans_scan' && k !== 'beans_stamped' && k.indexOf('_set') < 0) {
+      return k.slice(6);
+    }
+    return k;
+  }
+
+  function _inferBeanjaminClipId(text, rawKey) {
+    const s = String(text || rawKey || '').toLowerCase();
+    if (!s) return '';
+    /* xBloom & Hardware events */
+    if (/xbloom/.test(s)) {
+      if (/connect|pair|linked/.test(s)) return 'xbloom_connected';
+      if (/beam|arm|push/.test(s)) return 'xbloom_beamed';
+      if (/pause/.test(s)) return 'xbloom_paused';
+      if (/resum/.test(s)) return 'xbloom_resumed';
+      if (/stop|cancel/.test(s)) return 'xbloom_stopped';
+      if (/tare|zero/.test(s)) return 'xbloom_tare';
+      if (/complete|done|finish/.test(s)) return 'xbloom_done';
+      if (/start|grind|brew/.test(s)) return 'xbloom_brew_start';
+      return 'xbloom_cockpit';
+    }
+    if (/difluid|refractometer|\br2\b/.test(s)) return 'r2_connected';
+    /* Academy 3-cup split */
+    if (/glass\s*two|glass\s*#?2|caramel\s+sugars\s+wave/.test(s)) return 'academy_split_g2';
+    if (/glass\s*three|glass\s*#?3|late\s+bitters\s+wave/.test(s)) return 'academy_split_g3';
+    if (/three\s*cup\s*split|three-cup\s*split|blend\s+them/.test(s)) return 'academy_split_done';
+    /* Timer & pour progression */
+    if (/target\s+time\s+reached|stop\s+brew/.test(s)) return 'timer_target_reached';
+    if (/golden\s+sip|sixty\s+degrees/.test(s)) return 'golden_sip';
+    if (/bloom/.test(s)) return 'bloom';
+    if (/swirl|level\s+the\s+bed/.test(s)) return 'swirl';
+    if (/drawdown|drain/.test(s)) return 'drawdown';
+    if (/final\s+pour|last\s+pour/.test(s)) return 'final_pour';
+    if (/second\s+pour|pour\s*(?:2|two)/.test(s)) return 'second_pour';
+    if (/brew\s+complete|celebratory\s+sip/.test(s)) return 'finish';
+    if (/sculpting\s+pour|pulse\s+sculpt/.test(s)) return 'brew_sculpt_pour';
+    if (/pour|grams|steady\s+pace|next\s+step/.test(s)) return 'pour';
+    /* Brew styles & Studio actions */
+    if (/flash[\s-]*iced|iced\s+mode|crystal\s+ice/.test(s)) return 'brew_iced_mode';
+    if (/hot\s+carafe|hot\s+pour/.test(s)) return 'brew_hot_mode';
+    if (/golden\s+recipe|lock\s+golden/.test(s)) return 'brew_saved_golden';
+    /* Beans & bag tags */
+    if (/stamped\s+parsed|hang-tag|label\s+stamped/.test(s)) return 'beans_stamped';
+    if (/scan|paste.*label/.test(s)) return 'beans_scan';
+    if (/blend\s+beam|dual-hopper/.test(s)) return 'blend';
+    if (/process\s+stamped/.test(s)) return 'beans_process_set';
+    if (/origin\s+stamped/.test(s)) return 'beans_origin_set';
+    if (/varietal\s+selected/.test(s)) return 'beans_varietal_set';
+    if (/agtron|roast\s*\(/.test(s)) return 'beans_roast_set';
+    /* Taste Doctor & Verdicts */
+    if (/channel|both\s+sour\s+and\s+bitter|uneven/.test(s)) return 'fix_uneven';
+    if (/sour|sharp|acidic|under-extract/.test(s)) return 'fix_sour';
+    if (/bitter|ashy|burnt|over-extract/.test(s)) return 'fix_bitter';
+    if (/weak|watery|thin/.test(s)) return 'fix_weak';
+    if (/strong|heavy|intense/.test(s)) return 'fix_strong';
+    if (/dry|papery|astringen|hollow/.test(s)) return 'fix_dry';
+    if (/muddy|sludgy|choked|silt/.test(s)) return 'fix_muddy';
+    if (/balanced|sweet\s+spot|great|dialed\s+in/.test(s)) return 'taste_balanced';
+    /* Fallback cues */
+    if (/update\s+is\s+ready|update\s+available/.test(s)) return 'update_ready';
+    if (/recipe/.test(s)) return 'brew_recipe_updated';
+    if (/grinder|clicks|micron/.test(s)) return 'grind';
+    if (/temp|kettle|boiling/.test(s)) return 'temp';
+    if (/ratio/.test(s)) return 'ratio';
+    if (/water|mineral/.test(s)) return 'water';
+    if (/cupping|bowl/.test(s)) return 'cupping';
+    if (/caffeine|sleep/.test(s)) return 'caffeine';
+    if (/fresh|freezer|degas/.test(s)) return 'freshness';
+    return '';
+  }
+
+  function _buildStaticCandidates(clipKey, normKey, isConcise, diff, textForInfer) {
     const out = [];
-    function pushKey(k) {
+    function pushRaw(k) {
       if (!k) return;
       if (isConcise) {
         if (out.indexOf(k + '_concise') < 0) out.push(k + '_concise');
-        return;
       }
-      if (diff && diff !== 'moderate') {
+      if (diff && diff !== 'moderate' && !isConcise) {
         if (out.indexOf(k + '_' + diff) < 0) out.push(k + '_' + diff);
       }
+      /* Always fall back to standard studio Beanjamin clip so Concise / Beginner / Expert never drop to robotic OS TTS */
       if (out.indexOf(k) < 0) out.push(k);
     }
-    pushKey(clipKey);
-    if (normKey && normKey !== clipKey) pushKey(normKey);
+    pushRaw(clipKey);
+    const aliasClip = _normalizeClipAlias(clipKey);
+    if (aliasClip && aliasClip !== clipKey) pushRaw(aliasClip);
+    if (normKey && normKey !== clipKey) {
+      pushRaw(normKey);
+      const aliasNorm = _normalizeClipAlias(normKey);
+      if (aliasNorm && aliasNorm !== normKey) pushRaw(aliasNorm);
+    }
+    const inferred = _inferBeanjaminClipId(textForInfer, normKey);
+    if (inferred) pushRaw(inferred);
     return out;
   }
 
   function _speakWebSpeechOrChime(clean, opts) {
     opts = opts || {};
-    if (_speakWebSpeech(clean, opts)) return true;
+    const allowOsRobot = (opts.allowDeviceFallback === true) || allowDeviceFallback();
+    if (allowOsRobot && _speakWebSpeech(clean, opts)) return true;
     if (opts.chimeFallback !== false) {
       playStepChime({ force: !!opts.force });
     }
@@ -69777,7 +69937,7 @@ const BTAudio = (function() {
 
     const isConcise = (opts.concise != null) ? !!opts.concise : (curMode === 'concise');
     const diff = getDifficulty();
-    const staticCandidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff);
+    const staticCandidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff, clean);
 
     return _tryStaticCandidates(staticCandidates).then(function(playedStatic) {
       if (playedStatic) return true;
@@ -70011,17 +70171,48 @@ const BTAudio = (function() {
     return bjManifestPromise;
   }
 
+  function _mimeForClipUrl(url, hdrMime) {
+    const u = String(url || '').toLowerCase();
+    if (/\.mp3(?:\?|$)/.test(u)) return 'audio/mpeg';
+    if (/\.ogg(?:\?|$)/.test(u)) return 'audio/ogg';
+    if (/\.m4a(?:\?|$)/.test(u)) return 'audio/mp4';
+    if (/\.wav(?:\?|$)/.test(u)) return 'audio/wav';
+    return hdrMime || 'audio/mpeg';
+  }
+
+  function _pickAntiRepeatKey(doc, normKey) {
+    const pools = doc && doc.pools;
+    const list = pools && Array.isArray(pools[normKey]) ? pools[normKey] : null;
+    if (!list || list.length <= 1) return normKey;
+    const valid = list.filter(function(id) { return !!(doc.clips && doc.clips[id]); });
+    if (valid.length <= 1) return valid[0] || normKey;
+    const prev = lastPoolPick[normKey] || '';
+    const fresh = valid.filter(function(id) { return id !== prev; });
+    const chosen = fresh[Math.floor(Math.random() * fresh.length)] || valid[0];
+    lastPoolPick[normKey] = chosen;
+    return chosen;
+  }
+
   function _tryStaticBeanjaminClip(clipId) {
     const normKey = String(clipId || '').trim().toLowerCase();
     if (!normKey) return Promise.resolve(false);
     return _loadBeanjaminManifest().then(function(doc) {
       /* Critical Zero-404 Console Guard: never fetch clip URL unless registered in manifest.clips */
-      const clipUrl = doc && doc.clips && doc.clips[normKey];
+      if (!doc || !doc.clips) return false;
+      const chosenKey = _pickAntiRepeatKey(doc, normKey);
+      const clipUrl = doc.clips[chosenKey] || doc.clips[normKey];
       if (!clipUrl) return false;
+      const cached = staticBytesCache[chosenKey];
+      if (cached && cached.bytes && cached.bytes.byteLength > 0) {
+        return _playBlobBytes(cached.bytes, cached.mime);
+      }
       return fetch(clipUrl).then(function(res) {
         if (!res || !res.ok) return false;
+        const mime = _mimeForClipUrl(clipUrl, res.headers && res.headers.get ? res.headers.get('content-type') : '');
         return res.arrayBuffer().then(function(buf) {
-          return _playBlobBytes(new Uint8Array(buf), res.headers.get('content-type') || 'audio/wav');
+          const bytes = new Uint8Array(buf);
+          staticBytesCache[chosenKey] = { bytes: bytes, mime: mime };
+          return _playBlobBytes(bytes, mime);
         });
       }).catch(function() { return false; });
     }).catch(function() { return false; });
@@ -70057,8 +70248,8 @@ const BTAudio = (function() {
     }
     lastSpokenText = clean;
     const diff = getDifficulty();
-    const candidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff);
-    /* Priority Chain: (a) Static audio/beanjamin/<clipId>.wav (manifest-gated) -> (b) Local Gemini Key + IDB cache -> (c) Offline Web Speech */
+    const candidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff, (opts && opts.text) || clean);
+    /* Priority Chain: (a) Static Beanjamin studio MP3 (manifest-gated + pool rotation) -> (b) Local Gemini Key + IDB cache -> (c) Chime (or Web Speech only if user opted in) */
     return _tryStaticCandidates(candidates).then(function(playedStatic) {
       if (playedStatic) return true;
       const idbKey = opts.idbKey || (clipKey ? (clipKey + (isConcise ? ':concise' : (diff !== 'moderate' ? ':' + diff : ''))) : '');
@@ -70093,9 +70284,7 @@ const BTAudio = (function() {
       if (opts.chimeFallback !== false) playStepChime({ force: !!opts.force });
       return Promise.resolve(false);
     }
-    const candidates = isConcise
-      ? [key + '_concise']
-      : (diff !== 'moderate' ? [key + '_' + diff, key] : [key]);
+    const candidates = _buildStaticCandidates(key, key, isConcise, diff, scriptText);
     return _tryStaticCandidates(candidates).then(function(playedStatic) {
       if (playedStatic) return true;
       return _tryGeminiNeuralTts(scriptText, Object.assign({
@@ -70247,6 +70436,26 @@ const BTAudio = (function() {
       )
     );
 
+    const beanjaminOnlyToggle = h('button', {
+      type: 'button',
+      class: 'bt-audio-choice',
+      'aria-pressed': String(!allowDeviceFallback()),
+      onclick: function() {
+        const nextAllowOs = !allowDeviceFallback();
+        setAllowDeviceFallback(nextAllowOs);
+        beanjaminOnlyToggle.setAttribute('aria-pressed', String(!nextAllowOs));
+        toast(nextAllowOs
+          ? 'Device TTS fallback enabled for unscripted lines.'
+          : 'Beanjamin Voice Only active — robotic device voice blocked.');
+        render();
+      }
+    },
+      h('span', { style: 'display:inline-flex;align-items:center;gap:10px' },
+        BTIcons.medallion('volume-up', { size: 18, variant: 'sm' }),
+        h('strong', { text: 'Beanjamin Voice Only (Block Robot TTS): ' + (allowDeviceFallback() ? 'Off' : 'On') })
+      )
+    );
+
     const voices = listVoices();
     const curVoice = getVoice();
     const voiceOpts = [
@@ -70347,9 +70556,10 @@ const BTAudio = (function() {
     wrap.append(
       voiceHelpBtn,
       choiceRows[0], choiceRows[1], choiceRows[2], choiceRows[3],
+      beanjaminOnlyToggle,
       clickToggle,
       h('div', { style: 'display:flex;flex-direction:column;gap:6px' },
-        h('label', { style: 'font-size:13px;font-weight:700;color:var(--ink-secondary)', text: 'Offline Spoken Voice' }),
+        h('label', { style: 'font-size:13px;font-weight:700;color:var(--ink-secondary)', text: 'Optional Device Fallback Voice (only if Robot TTS enabled)' }),
         voiceSel
       ),
       previewBtn,
@@ -70417,7 +70627,8 @@ const BTAudio = (function() {
             style: 'min-height:36px;padding:0 10px',
             'aria-label': 'Hear Beanjamin explain ' + c.title,
             onclick: function() {
-              hearBeanjamin(c.title + '. ' + bodyTxt);
+              const ahaClipMap = { 'sour-vs-bitter': 'fix_sour', 'bloom-co2': 'bloom', 'water-buffer': 'water' };
+              hearBeanjamin(c.title + '. ' + bodyTxt, ahaClipMap[c.id] ? { clipId: ahaClipMap[c.id] } : undefined);
             }
           }, BTIcons.el('volume-up', { size: 18 }), h('span', { text: 'Hear' }))
         ),
@@ -70533,6 +70744,8 @@ const BTAudio = (function() {
     cycleMode: cycleMode,
     uiClicksEnabled: uiClicksEnabled,
     setUiClicks: setUiClicks,
+    allowDeviceFallback: allowDeviceFallback,
+    setAllowDeviceFallback: setAllowDeviceFallback,
     playUiClick: playUiClick,
     getGeminiApiKey: getGeminiApiKey,
     setGeminiApiKey: setGeminiApiKey,
@@ -73983,7 +74196,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = '95386e26ce03';
+    const stamped = 'b25241034f06';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -74012,18 +74225,40 @@ function renderMenuTab(mountEl) {
     updateHost.className = 'bt-update-status';
     updateHost.textContent = 'Checking for updates...';
     const localBuild = _getLocalBuildId();
+    const isNativeApp = !!(typeof window !== 'undefined' && window.BTPlatform && typeof window.BTPlatform.isNative === 'function' && window.BTPlatform.isNative());
+    const versionUrl = isNativeApp
+      ? 'https://mshaffe1111.github.io/Neurobrew/version.json'
+      : './version.json';
     try {
-      const res = await fetch('./version.json', { cache: 'no-store' });
+      const res = await fetch(versionUrl, { cache: 'no-store' });
       if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 'error'));
       const ver = await res.json();
       if (!ver || !ver.build) throw new Error('Malformed version.json');
       const remoteBuild = String(ver.build);
+      const remoteVer = String(ver.version || '8.1.6');
       if (remoteBuild === localBuild || localBuild === 'dev') {
         updateHost.className = 'bt-update-status is-current';
-        updateHost.textContent = 'UP TO DATE \u2022 BUILD ' + remoteBuild + ' (v' + (ver.version || '8.0.0') + ')';
+        updateHost.textContent = 'UP TO DATE \u2022 v' + remoteVer + ' (BUILD ' + remoteBuild + ')';
         return;
       }
-      /* Newer build: flush CacheStorage & refresh SW, NEVER touch localStorage or IndexedDB */
+      if (isNativeApp) {
+        const apkUrl = 'https://github.com/mshaffe1111/Neurobrew/releases/download/v' + encodeURIComponent(remoteVer) + '/BeanTelligence-v' + encodeURIComponent(remoteVer) + '.apk';
+        try { if (typeof BTAudio !== 'undefined' && BTAudio.speakCue) BTAudio.speakCue('update_ready', { skipChime: true }); } catch (_) {}
+        updateHost.className = 'bt-update-status is-current';
+        updateHost.textContent = '';
+        updateHost.append(
+          h('span', { text: 'New APK Available: v' + remoteVer + ' (BUILD ' + remoteBuild + ') \u2014 Installs in-place over your existing app with all beans & brews preserved.' }),
+          h('a', {
+            href: apkUrl,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            class: 'bt-primary-cta bt-hero-cta bt-tactile-btn bt-tactile-btn--copper',
+            style: 'text-decoration:none;margin-top:6px'
+          }, h('span', { text: 'Download & Update to v' + remoteVer }), BTIcons.el('chevron-right', { size: 16 }))
+        );
+        return;
+      }
+      /* Web PWA: flush CacheStorage & refresh SW, NEVER touch localStorage or IndexedDB */
       if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
         const keys = await caches.keys();
         for (let i = 0; i < keys.length; i++) {
@@ -74041,7 +74276,7 @@ function renderMenuTab(mountEl) {
       updateHost.className = 'bt-update-status is-current';
       updateHost.textContent = '';
       updateHost.append(
-        h('span', { text: 'Update Ready: v' + (ver.version || '8.0.0') + ' (BUILD ' + remoteBuild + ') \u2014 Caches refreshed, saves preserved.' }),
+        h('span', { text: 'Update Ready: v' + remoteVer + ' (BUILD ' + remoteBuild + ') \u2014 Caches refreshed, saves preserved.' }),
         h('button', {
           type: 'button',
           class: 'bt-primary-cta bt-hero-cta bt-tactile-btn bt-tactile-btn--copper',
@@ -92092,7 +92327,7 @@ if (typeof window !== 'undefined') {
           var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
           ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
           setBlendMode(!isBlendOn);
-          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'beans_blend' });
+          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'blend' });
           repaintAll();
           return;
         }
@@ -92200,7 +92435,7 @@ if (typeof window !== 'undefined') {
           S.haptic('snap');
           S.saveDraftSafe();
           S.notifyChromeSafe();
-          S.sayStudio(p.msg, { speak: true, clipId: 'beans_' + key });
+          S.sayStudio(p.msg, { speak: true, clipId: 'beans' });
           repaintAll();
         }
       }
@@ -92441,7 +92676,7 @@ if (typeof window !== 'undefined') {
                   c._v64Touched = 'yes';
                   S.haptic('snap');
                   S.saveDraftSafe();
-                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true });
+                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true, clipId: 'beans_stamped' });
                   repaintAll();
                 }
               })
@@ -92593,7 +92828,7 @@ if (typeof window !== 'undefined') {
           var isNonFilterSay = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethodSay);
           S.sayStudio(isNonFilterSay
             ? (st.name + ' roast (' + st.ag + ' Agtron): ' + curMethodSay.replace(/_/g, ' ') + ' recipe adapted.')
-            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true });
+            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true, clipId: 'beans_roast_set' });
           S.saveDraftSafe();
         }
       }
@@ -92720,7 +92955,7 @@ if (typeof window !== 'undefined') {
               }
               S.haptic('tick');
               S.saveDraftSafe();
-              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true });
+              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true, clipId: 'beans_process_set' });
               repaintAll();
             }
           });
@@ -92856,7 +93091,7 @@ if (typeof window !== 'undefined') {
                 c.origin = o;
                 c.originUnsure = '';
                 S.haptic('tick');
-                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true });
+                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true, clipId: 'beans_origin_set' });
                 repaintAll();
               }
             });
@@ -92878,7 +93113,7 @@ if (typeof window !== 'undefined') {
                 c.varietal = v;
                 c.varietalUnsure = '';
                 S.haptic('tick');
-                S.sayStudio(v + ' varietal selected!', { speak: true });
+                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
                 repaintAll();
               }
             });
@@ -95965,6 +96200,8 @@ if (typeof window !== 'undefined') {
       if (e && typeof e.speak === 'function') {
         try { e.speak(text, callOpts); return; } catch (_) {}
       }
+      var allowOsFallback = !!(btA && typeof btA.allowDeviceFallback === 'function' && btA.allowDeviceFallback());
+      if (!allowOsFallback) return;
       try {
         if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
           window.speechSynthesis.cancel();
@@ -100670,7 +100907,7 @@ if (typeof window !== 'undefined') {
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.5 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.6 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),
@@ -100867,11 +101104,21 @@ if (typeof window !== 'undefined') {
         if (bTopPush) bTopPush.disabled = _xbPushPending;
       }
     }
+    function speakXBloomBeanjamin(clipId, fallbackTxt) {
+      try {
+        var aud = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
+        if (aud && typeof aud.speakCue === 'function') {
+          aud.speakCue(clipId, { text: fallbackTxt || '', skipChime: true });
+        }
+      } catch (_) {}
+    }
+
     function openTimerOnXBloomStart() {
       if (_xbStartDidNav) return;
       _xbStartDidNav = true;
       _xbStartPending = false;
       haptic('snap');
+      speakXBloomBeanjamin('xbloom_brew_start', 'xBloom brew started!');
       showToast('xBloom brew started! Opening Live Timer...');
       if (typeof goBrewStep === 'function') {
         _timerSession.stopped = false;
@@ -101037,6 +101284,7 @@ if (typeof window !== 'undefined') {
             haptic('snap');
             syncXBloomLiveStatus(stAfter);
             var nm = (stAfter && stAfter.xbloomName) || 'xBloom';
+            speakXBloomBeanjamin('xbloom_connected', 'Connected to ' + nm);
             showToast('Connected to ' + nm + ' \u2014 ready to Push Recipe or Start Brew!');
           }).catch(function (err) {
             syncXBloomLiveStatus();
@@ -101080,6 +101328,7 @@ if (typeof window !== 'undefined') {
             Promise.resolve(ble.tareXBloomScale()).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin('xbloom_tare', 'Tared xBloom scale.');
               showToast('Tared xBloom scale (0.0 g).');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -101459,6 +101708,7 @@ if (typeof window !== 'undefined') {
             Promise.resolve(fn.call(ble)).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin(isPaused ? 'xbloom_resumed' : 'xbloom_paused', isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
               showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -101478,6 +101728,7 @@ if (typeof window !== 'undefined') {
             Promise.resolve(ble.stopXBloomBrew()).then(function () {
               haptic('tick');
               syncXBloomLiveStatus();
+              speakXBloomBeanjamin('xbloom_stopped', 'Stopped xBloom brew.');
               showToast('Stopped xBloom brew.');
             }).catch(function (err) {
               if (err && err.message) showToast(err.message);
@@ -101519,6 +101770,7 @@ if (typeof window !== 'undefined') {
                     showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
                   } else {
                     haptic('snap');
+                    speakXBloomBeanjamin('xbloom_beamed', 'Recipe beamed and armed on xBloom!');
                     showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
                   }
                 }).catch(function (err) {
@@ -101937,7 +102189,7 @@ if (typeof window !== 'undefined') {
       }
       syncBrewUnitAliases(a.brew);
       saveDraft();
-      if (speakText && S.sayStudio) S.sayStudio(speakText, { speak: true });
+      if (speakText && S.sayStudio) S.sayStudio(speakText, { speak: true, clipId: 'brew_recipe_updated' });
       if (shouldRerender) rerenderKeepScroll();
     }
 
@@ -101979,9 +102231,10 @@ if (typeof window !== 'undefined') {
         haptic('snap');
         saveDraft();
         if (S.sayStudio) {
-          S.sayStudio(/iced|flash/i.test(a.brew.style)
+          var isNowIced = /iced|flash/i.test(a.brew.style);
+          S.sayStudio(isNowIced
             ? ('Japanese Flash-Iced mode! Chill over crystal ice in the carafe.')
-            : 'Classic Hot Carafe mode restored!', { speak: true });
+            : 'Classic Hot Carafe mode restored!', { speak: true, clipId: isNowIced ? 'brew_iced_mode' : 'brew_hot_mode' });
         }
         rerenderKeepScroll();
       }
@@ -102244,7 +102497,7 @@ if (typeof window !== 'undefined') {
         renderCarafeSvgLive();
         syncSculptReadouts();
         haptic('tick');
-        if (S.sayStudio) S.sayStudio('Sculpting Pour ' + (idx + 1) + ': ' + Math.round(+livePours[idx].volumeMl || 45) + 'mL at ' + tempUnitDisplay(livePours[idx].temp || 93) + '.', { speak: true });
+        if (S.sayStudio) S.sayStudio('Sculpting Pour ' + (idx + 1) + ': ' + Math.round(+livePours[idx].volumeMl || 45) + 'mL at ' + tempUnitDisplay(livePours[idx].temp || 93) + '.', { speak: true, clipId: 'brew_sculpt_pour' });
       });
     }
     if (sculptMlSvg && S.bindPointerScrub) {
@@ -105156,11 +105409,22 @@ if (typeof window !== 'undefined') {
       _timerSession.waves.thetaB = 1 - (1 - (_timerSession.waves.thetaB || 0)) * Math.exp(-kB * dt);
     }
 
+    function resolveTimerStepClipId(stCue, idx, totalSteps) {
+      var titleL = String((stCue && (stCue.title || stCue.say)) || '').toLowerCase();
+      if (/bloom/.test(titleL) || idx === 0) return 'bloom';
+      if (/swirl/.test(titleL)) return 'swirl';
+      if (/drawdown|drain|steep|hold|wait/.test(titleL)) return 'drawdown';
+      if (/final|last/.test(titleL) || idx === totalSteps - 1) return 'final_pour';
+      if (/second|pour\s*2/.test(titleL) || idx === 1) return 'second_pour';
+      return 'pour';
+    }
+
     function triggerStepCuesIfNeeded(idx) {
       if (_timerSession.lastStepIdx === idx || !steps[idx]) return;
       _timerSession.lastStepIdx = idx;
       AudioCoach.playStepChime();
       var stCue = steps[idx];
+      var stepClipId = resolveTimerStepClipId(stCue, idx, steps.length);
       var prevCueG = stCue.startG != null ? +stCue.startG : (idx > 0 && steps[idx - 1] ? (+steps[idx - 1].targetG || 0) : 0);
       var tgtCueG = Math.round(stCue.targetG != null ? +stCue.targetG : rec.hotPourG);
       var deltaCueG = tgtCueG - prevCueG;
@@ -105176,9 +105440,9 @@ if (typeof window !== 'undefined') {
         var stepSpeech = deltaCueG > 1
           ? ('Step ' + (idx + 1) + ', ' + stCue.title + '. Pour to about ' + tgtCueG + ' grams. ' + agitCue.spoken)
           : ('Step ' + (idx + 1) + ', ' + stCue.title + '. Hold at about ' + tgtCueG + ' grams. ' + agitCue.spoken);
-        speakGramCoach(stepSpeech + tempSpeech);
+        speakGramCoach(stepSpeech + tempSpeech, { clipId: stepClipId, skipChime: true });
       } else {
-        AudioCoach.speak((stCue.say || ('Pour steadily to ' + tgtCueG + ' grams.')) + ' ' + agitCue.spoken + tempSpeech);
+        AudioCoach.speak((stCue.say || ('Pour steadily to ' + tgtCueG + ' grams.')) + ' ' + agitCue.spoken + tempSpeech, { clipId: stepClipId, skipChime: true });
       }
       haptic('snap');
     }
@@ -105700,7 +105964,10 @@ if (typeof window !== 'undefined') {
           var remMid = Math.max(5, Math.round((activeSt.endS || totalTargetS) - _timerSession.elapsedS));
           AudioCoach.speak(activeIdx === steps.length - 1
             ? ('Halfway through drawdown. ' + remMid + ' seconds remaining.')
-            : ('Steady pace toward ' + activeSt.targetG + ' grams. Next step in ' + remMid + ' seconds.'));
+            : ('Steady pace toward ' + activeSt.targetG + ' grams. Next step in ' + remMid + ' seconds.'), {
+            clipId: activeIdx === steps.length - 1 ? 'drawdown' : 'pour',
+            skipChime: true
+          });
         }
       }
 
@@ -105711,9 +105978,9 @@ if (typeof window !== 'undefined') {
         _timerSession.finishFired = true;
         AudioCoach.playFinishChord();
         if (gramCalloutSec > 0 && AudioCoach.mode() !== 'silent') {
-          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.');
+          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
         } else {
-          AudioCoach.speak('Target time reached. Tap Stop Brew as soon as your coffee bed finishes draining.');
+          AudioCoach.speak('Target time reached. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
         }
         haptic('celebrate');
         paintDynamicStickyBar();
@@ -113354,7 +113621,8 @@ if (typeof window !== 'undefined') {
               syncStep5ReactionStrip();
               paintShortcutHighlights();
               paintFixAndCtaOnly();
-              if (S5.sayStudio) S5.sayStudio(vs.label + ' balance selected. ' + doctorFixBtn.textContent, { speak: true });
+              var fixClipMap = { sour: 'fix_sour', bitter: 'fix_bitter', uneven: 'fix_uneven', weak: 'fix_weak', strong: 'fix_strong', dry: 'fix_dry', muddy: 'fix_muddy', great: 'fix_great' };
+              if (S5.sayStudio) S5.sayStudio(vs.label + ' balance selected. ' + doctorFixBtn.textContent, { speak: true, clipId: fixClipMap[vs.sym] || 'taste_balanced' });
             }
           });
           verdictButtonsMap.push({ key: vs.key, btn: vb });
@@ -141276,7 +141544,7 @@ if (typeof window !== 'undefined') {
   }
 
   /* Safe Voice & Chime Bridge to BTTimerAudio */
-  function speakCueSafe(text, kind) {
+  function speakCueSafe(text, kind, clipId) {
     if (!acadUi.voiceEnabled) return;
     try {
       const aud = window.BTTimerAudio;
@@ -141284,7 +141552,8 @@ if (typeof window !== 'undefined') {
       if (kind === 'golden' && typeof aud.playGoldenSipBell === 'function') aud.playGoldenSipBell();
       else if (kind === 'finish' && typeof aud.playFinishChord === 'function') aud.playFinishChord();
       else if (typeof aud.playStepChime === 'function') aud.playStepChime();
-      if (text && typeof aud.speak === 'function') aud.speak(text);
+      if (clipId && typeof aud.speakCue === 'function') aud.speakCue(clipId, { text: text, skipChime: true });
+      else if (text && typeof aud.speak === 'function') aud.speak(text, clipId ? { clipId: clipId } : undefined);
     } catch (_) {}
   }
 
@@ -142742,13 +143011,13 @@ if (typeof window !== 'undefined') {
       if (!sal.spokenG2 && nowS >= stepDur) {
         sal.spokenG2 = true;
         CK.haptic('sweetSpotLock');
-        speakCueSafe('Swap to Glass Two now. Caramel sugars wave.', 'step');
+        speakCueSafe('Swap to Glass Two now. Caramel sugars wave.', 'step', 'academy_split_g2');
         notify('SWAP TO GLASS #2 (Caramel & Natural Sugars) NOW!');
       }
       if (!sal.spokenG3 && nowS >= stepDur * 2) {
         sal.spokenG3 = true;
         CK.haptic('sweetSpotLock');
-        speakCueSafe('Swap to Glass Three now. Late bitters wave.', 'step');
+        speakCueSafe('Swap to Glass Three now. Late bitters wave.', 'step', 'academy_split_g3');
         notify('SWAP TO GLASS #3 (Late Bitter Tail) NOW!');
       }
       if (nowS >= totalSalSec) {
@@ -142761,7 +143030,7 @@ if (typeof window !== 'undefined') {
         cur.palateGymHistory.salamiRuns++;
         writeAcademyState(cur);
         CK.haptic('celebrate');
-        speakCueSafe('Three cup split complete. Taste glass one, two, and three separately, then blend.', 'finish');
+        speakCueSafe('Three cup split complete. Taste glass one, two, and three separately, then blend.', 'finish', 'academy_split_done');
         syncSalamiVisuals(totalSalSec);
         return;
       }

@@ -455,7 +455,8 @@ if ($EmitCapacitorWww) {
   $audioSrc = Join-Path $root 'audio'
   if (Test-Path -LiteralPath $audioSrc) {
     $audioDst = Join-Path $wwwFull 'audio'
-    if (-not (Test-Path -LiteralPath $audioDst)) { New-Item -ItemType Directory -Path $audioDst -Force | Out-Null }
+    if (Test-Path -LiteralPath $audioDst) { Remove-Item -LiteralPath $audioDst -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Path $audioDst -Force | Out-Null
     Copy-Item -Path (Join-Path $audioSrc '*') -Destination $audioDst -Recurse -Force
   }
   $videoSrc = Join-Path $root 'video'
