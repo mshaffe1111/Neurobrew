@@ -39,6 +39,7 @@
       android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation"
       android:exported="true"
       android:launchMode="singleTask"
+      android:theme="@style/AppTheme.NoActionBarLaunch"
       android:windowSoftInputMode="adjustResize">
 
       <intent-filter>

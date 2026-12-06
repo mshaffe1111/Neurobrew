@@ -118,20 +118,21 @@ function BTR2ReadinessBadge(cfg) {
   const guide = BTExplainerPill({
     label: 'Meter Best-Reading Guide',
     title: 'Refractometer Spoon-Chill & Sample Guide',
-    what: 'Ideal sample temperature is 20–28 °C (68–82 °F), close to room temperature. Piping-hot drops (>32–60 °C) evaporate fast and drift high on %TDS.',
-    how: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (cools 75 °C \u2192 ~24 °C cleanly), zero the meter with distilled water, place 3–4 drops, and wait 5–10s.',
+    what: 'Ideal sample temperature is 68–82 °F, close to room temperature. Piping-hot drops (>90–140 °F) evaporate fast and drift high on %TDS.',
+    how: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (cools 167 °F \u2192 ~75 °F cleanly), zero the meter with distilled water, place 3–4 drops, and wait 5–10s.',
     tip: 'For espresso or French press, pass the sample through a syringe filter first so natural coffee oils and fine particles do not scatter the reading.'
   });
 
   const isIdeal = tempC != null && tempC >= 18 && tempC <= 29;
   const isWarm = tempC != null && tempC > 29;
-  const statusText = tempC == null
-    ? 'Refractometer Target: Cool sample in metal spoon to 20–28 °C (68–82 °F)'
+  const tempFDisp = tempC != null ? (tempC * 9 / 5 + 32) : null;
+  const statusText = tempFDisp == null
+    ? 'Refractometer Target: Cool sample in metal spoon to 68–82 °F'
     : isIdeal
-    ? ('Sample Temp Ideal (' + tempC.toFixed(1) + ' °C)')
+    ? ('Sample Temp Ideal (' + tempFDisp.toFixed(1) + ' °F)')
     : isWarm
-    ? ('Sample Too Warm (' + tempC.toFixed(1) + ' °C) — Cool in Metal Spoon to 20–28 °C First')
-    : ('Sample Cool (' + tempC.toFixed(1) + ' °C) — Let warm 5–10s toward 20–28 °C');
+    ? ('Sample Too Warm (' + tempFDisp.toFixed(1) + ' °F) — Cool in Metal Spoon to 68–82 °F First')
+    : ('Sample Cool (' + tempFDisp.toFixed(1) + ' °F) — Let warm 5–10s toward 68–82 °F');
 
   const bar = h('div', { class: 'bt-r2-temp-bar' + (isIdeal ? ' is-ideal' : (isWarm ? ' is-warm' : '')) },
     h('span', { style: 'display:inline-flex;align-items:center;gap:6px' },
@@ -158,8 +159,7 @@ const BTPrecisionKeypad = (function() {
     'mL':     { label: 'mL',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 0, step: 5 },
     'fl oz':  { label: 'fl oz',  toDisplay: function(v) { return v / 29.57352956; },    fromDisplay: function(v) { return v * 29.57352956; },    dec: 1, step: 0.5 },
     'cups':   { label: 'cups',   toDisplay: function(v) { return v / 236.588; },        fromDisplay: function(v) { return v * 236.588; },        dec: 2, step: 0.25 },
-    'C':      { label: '°C',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 1, step: 0.5 },
-    '°C':     { label: '°C',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 1, step: 0.5 },
+    'C':      { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     'F':      { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     '°F':     { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     'm':      { label: 'm',      toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 0, step: 50 },
@@ -573,24 +573,24 @@ function _evalGoldenSipForTemp(tempC, secsHint) {
 
   let zone = 'clarity';
   let kicker = 'CLARITY & FRUIT PEAK';
-  let title = 'Clarity & Fruit Peak (42–54 °C) — Bright Fruit & Florals Open';
+  let title = 'Clarity & Fruit Peak (108–129 °F) — Bright Fruit & Florals Open';
   let sub = 'Crisp fruit brightness and delicate floral notes shine clearly as the cup cools toward warm tea temperature.';
   let liquidColor = '#A85626';
 
   if (tc > 62.5) {
     zone = 'hot';
-    kicker = tc >= 66 ? 'TOO HOT · COOLING DOWN' : 'ALMOST AT 60 °C SWEET SIP';
+    kicker = tc >= 66 ? 'TOO HOT · COOLING DOWN' : 'ALMOST AT 140 °F SWEET SIP';
     title = tc >= 66
-      ? 'Hot Cup (>65 °C) — Heat Masks Natural Sweetness'
-      : 'Almost Ready (63–65 °C) — Sweet Sip Opening Soon';
+      ? 'Hot Cup (>149 °F) — Heat Masks Natural Sweetness'
+      : 'Almost Ready (145–149 °F) — Sweet Sip Opening Soon';
     sub = isSci
-      ? 'Above 65 °C thermal TRPV1 nociceptors mute sweet perception. Let cool into 62–55 °C while enjoying rising aroma.'
-      : 'Above 65 °C heat masks sweetness and emphasizes bitterness — let cool to 62–55 °C (144–131 °F) for peak flavor.';
+      ? 'Above 149 °F thermal TRPV1 nociceptors mute sweet perception. Let cool into 144–131 °F while enjoying rising aroma.'
+      : 'Above 149 °F heat masks sweetness and emphasizes bitterness — let cool to 144–131 °F for peak flavor.';
     liquidColor = '#7D2818';
   } else if (tc >= 54.5) {
     zone = 'golden';
-    kicker = '60 °C SWEET SIP READY!';
-    title = '60 °C Sweet Sip Window (55–62 °C · 131–144 °F)';
+    kicker = '140 °F SWEET SIP READY!';
+    title = '140 °F Sweet Sip Window (131–144 °F)';
     sub = isSci
       ? 'TRPM5 sweet-taste channels unlock peak caramel & retronasal sweetness right now!'
       : 'Natural caramel & fruit sweetness peak right now — take a slow, full sip!';
@@ -598,7 +598,7 @@ function _evalGoldenSipForTemp(tempC, secsHint) {
   } else if (tc < 42.0) {
     zone = 'cool';
     kicker = 'COOL FINISH CHECK';
-    title = 'Room-Warm Finish Check (<42 °C)';
+    title = 'Room-Warm Finish Check (<108 °F)';
     sub = 'Any hidden roast harshness or dryness shows clearly as the cup finishes cooling.';
     liquidColor = '#8F4C24';
   }
@@ -691,7 +691,7 @@ function BTGoldenSipClock(cfg) {
     }));
   }
 
-  /* Perimeter Calibration Numerals (°C) */
+  /* Perimeter Calibration Numerals (°F) */
   [84, 74, 65, 62, 55, 48, 40].forEach(function(tMark) {
     const pt = _horoPolar(CX, CY, 142.5, degForTemp(tMark));
     const isGoldMark = tMark === 62 || tMark === 55;
@@ -700,9 +700,9 @@ function BTGoldenSipClock(cfg) {
       y: +(pt[1] + 3).toFixed(1),
       'text-anchor': 'middle',
       fill: isGoldMark ? 'var(--good)' : 'var(--ink-muted)',
-      'font-size': isGoldMark ? 9.2 : 8.4,
+      'font-size': isGoldMark ? 8.8 : 8.0,
       'font-weight': isGoldMark ? 800 : 600,
-      text: tMark + '°'
+      text: Math.round(tMark * 9 / 5 + 32) + '°'
     }));
   });
 
@@ -731,7 +731,7 @@ function BTGoldenSipClock(cfg) {
       'font-size': 7.5,
       'font-weight': 800,
       'letter-spacing': '0.05em',
-      text: '60°C SWEET SIP'
+      text: '140°F SWEET SIP'
     })
   );
 
@@ -831,7 +831,7 @@ function BTGoldenSipClock(cfg) {
     'font-family': 'var(--font-mono)',
     'font-size': 10.6,
     'font-weight': 700,
-    text: '76.0 °C · 169 °F'
+    text: '169 °F'
   });
   const regZoneKicker = h('text', {
     x: CX, y: 260,
@@ -856,7 +856,7 @@ function BTGoldenSipClock(cfg) {
     viewBox: '0 0 320 274',
     role: 'slider',
     tabindex: '0',
-    'aria-label': 'Cup Cooling Countdown Timer: counts down live toward 60 degrees Celsius Peak Sweetness; drag bezel to preview temperatures',
+    'aria-label': 'Cup Cooling Countdown Timer: counts down live toward 140 degrees Fahrenheit Peak Sweetness; drag bezel to preview temperatures',
     'aria-valuemin': T_MIN,
     'aria-valuemax': T_MAX
   },
@@ -873,10 +873,10 @@ function BTGoldenSipClock(cfg) {
   const stageSubEl = h('div', { class: 'bt-gs-stage-sub' });
   const lidAlertEl = h('div', { class: 'bt-r2-temp-bar is-warm', hidden: true });
 
-  /* Live ~78 C Hot -> 60 C Sweet Sip Thermometer Readout Strip */
-  const thermoNowEl = h('span', { class: 'mono', style: 'color:var(--ink);font-weight:800', text: '~76 °C Hot' });
+  /* Live ~169 F Hot -> 140 F Sweet Sip Thermometer Readout Strip */
+  const thermoNowEl = h('span', { class: 'mono', style: 'color:var(--ink);font-weight:800', text: '~169 °F Hot' });
   const thermoDotEl = h('span', { class: 'bt-gs-thermo-dot', style: 'left:18%' });
-  const thermoGoalEl = h('span', { class: 'mono', style: 'color:var(--good);font-weight:800', text: '\u2192 60 °C Sweet Sip' });
+  const thermoGoalEl = h('span', { class: 'mono', style: 'color:var(--good);font-weight:800', text: '\u2192 140 °F Sweet Sip' });
   const thermoStripEl = h('div', { class: 'bt-gs-thermo-bar', 'aria-label': 'Cup cooling thermometer progress' },
     thermoNowEl,
     h('span', { class: 'bt-gs-thermo-track', 'aria-hidden': 'true' }, thermoDotEl),
@@ -884,7 +884,7 @@ function BTGoldenSipClock(cfg) {
   );
 
   /* Subtle Sweet Sip Badge (respects <= 1 Beanjamin per viewport rule!) */
-  const zenBadge = h('span', { class: 'bt-gs-zen-badge', hidden: true, title: '60 °C Sweet Sip Ready!' });
+  const zenBadge = h('span', { class: 'bt-gs-zen-badge', hidden: true, title: '140 °F Sweet Sip Ready!' });
   if (!cfg.hideZenMascot && typeof Beanjamin !== 'undefined' && Beanjamin && typeof Beanjamin.svg === 'function') {
     zenBadge.innerHTML = Beanjamin.svg('zen', { view: 'avatar', anim: true, label: 'Beanjamin Zen Sweet Sip' });
   } else {
@@ -952,17 +952,17 @@ function BTGoldenSipClock(cfg) {
   }, BTIcons.el('rotate-ccw', { size: 13 }), h('span', { text: 'Start / Reset Cooling Clock' }));
 
   const gsExplainer = BTExplainerPill({
-    title: 'Cup Cooling Countdown Timer (60 °C Sweet Sip)',
-    what: 'Counts down in real time from freshly brewed (~78 °C / 172 °F) into the 62–55 °C (144–131 °F) Sweet Sip window where natural sweetness opens up.',
+    title: 'Cup Cooling Countdown Timer (140 °F Sweet Sip)',
+    what: 'Counts down in real time from freshly brewed (~172 °F) into the 144–131 °F Sweet Sip window where natural sweetness opens up.',
     how: 'Tap Start / Reset Cooling Clock right after pouring, or drag around the dial ring to preview how flavor changes as your coffee cools.',
-    tip: 'Insulated travel mugs trap >65 °C heat for 20+ min — pop the lid off right after brewing to reach 60 °C 3× faster!'
+    tip: 'Insulated travel mugs trap >149 °F heat for 20+ min — pop the lid off right after brewing to reach 140 °F 3× faster!'
   });
 
   const root = h('div', { class: 'bt-gs-clock', 'data-bt-cooling-clock': '1' },
     h('div', { class: 'bt-control-topbar' },
       h('div', { style: 'display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.92rem' },
         BTIcons.el('thermometer', { size: 18 }),
-        h('span', { text: cfg.title || 'Cup Cooling Timer · Sweetest at 60 °C (140 °F)' })
+        h('span', { text: cfg.title || 'Cup Cooling Timer · Sweetest at 140 °F' })
       ),
       h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' }, resetScrubBtn, gsExplainer.btn)
     ),
@@ -1031,11 +1031,11 @@ function BTGoldenSipClock(cfg) {
     cometWake.setAttribute('stroke', ev.inGoldenSip ? 'var(--good)' : 'var(--accent)');
     liquidPath.setAttribute('fill', ev.liquidColor);
 
-    /* Update ~78 C Hot -> 60 C Sweet Sip thermometer strip */
+    /* Update ~172 F Hot -> 140 F Sweet Sip thermometer strip */
     const progPct = Math.round(_clamp((82 - ev.tempC) / (82 - 44), 0.03, 0.97) * 100);
     thermoDotEl.style.left = progPct + '%';
-    thermoNowEl.textContent = '~' + Math.round(ev.tempC) + ' °C (' + ev.tempF + ' °F) ' + (ev.zone === 'hot' ? 'Hot' : (ev.inGoldenSip ? 'Sweet!' : 'Warm'));
-    thermoGoalEl.textContent = ev.inGoldenSip ? 'At 60 °C Peak!' : '\u2192 60 °C Sweet Sip';
+    thermoNowEl.textContent = '~' + ev.tempF + ' °F ' + (ev.zone === 'hot' ? 'Hot' : (ev.inGoldenSip ? 'Sweet!' : 'Warm'));
+    thermoGoalEl.textContent = ev.inGoldenSip ? 'At 140 °F Peak!' : '\u2192 140 °F Sweet Sip';
 
     /* Physically calm steam wisps as cup cools (84 C -> vigorous 0.92, 42 C -> gentle 0.10) */
     const steamAmt = _clamp((ev.tempC - 39) / 39, 0.08, 0.94);
@@ -1050,15 +1050,15 @@ function BTGoldenSipClock(cfg) {
       ? liveState.countdownMmSs
       : _fmtMmSs(ev.secsToGolden);
     const nextCd = isScrub
-      ? ('PREVIEW ' + ev.tempC.toFixed(1) + '°')
-      : (ev.inGoldenSip ? '00:00 · SIP!' : (ev.secsToGolden > 0 ? mmSs : '60°C READY'));
+      ? ('PREVIEW ' + ev.tempF + '°F')
+      : (ev.inGoldenSip ? '00:00 · SIP!' : (ev.secsToGolden > 0 ? mmSs : '140°F READY'));
     if (nextCd !== lastCountdownStr) {
       lastCountdownStr = nextCd;
       regCountdown.textContent = nextCd;
       regCountdown.setAttribute('fill', ev.inGoldenSip ? 'var(--good)' : 'var(--ink)');
     }
 
-    const nextTmp = ev.tempC.toFixed(1) + ' °C · ' + ev.tempF + ' °F';
+    const nextTmp = ev.tempF + ' °F';
     if (nextTmp !== lastTempStr) {
       lastTempStr = nextTmp;
       regTempText.textContent = nextTmp;
@@ -1082,7 +1082,7 @@ function BTGoldenSipClock(cfg) {
     }
 
     svgEl.setAttribute('aria-valuenow', String(ev.tempC));
-    svgEl.setAttribute('aria-valuetext', ev.tempC.toFixed(1) + ' °C (' + ev.tempF + ' °F) — ' + ev.title);
+    svgEl.setAttribute('aria-valuetext', ev.tempF + ' °F — ' + ev.title);
   }
 
   function scrubAtClient(e) {
@@ -1227,8 +1227,8 @@ function _normalizeChronoPhases(rawPhases, totalS, mode) {
     return [
       { label: 'Fragrance & Steep',  startS: 0,   endS: Math.min(240, tot * 0.25), color: '#F5B041' },
       { label: '4:00 Break Crust',   startS: Math.min(240, tot * 0.25), endS: Math.min(480, tot * 0.5), color: '#E8844A' },
-      { label: 'Round 1 · 70 °C',    startS: Math.min(480, tot * 0.5),  endS: Math.min(720, tot * 0.75), color: '#26A669' },
-      { label: 'Golden Sip · 55 °C', startS: Math.min(720, tot * 0.75), endS: tot, color: '#4BA3C7' }
+      { label: 'Round 1 · 158 °F',    startS: Math.min(480, tot * 0.5),  endS: Math.min(720, tot * 0.75), color: '#26A669' },
+      { label: 'Golden Sip · 131 °F', startS: Math.min(720, tot * 0.75), endS: tot, color: '#4BA3C7' }
     ];
   }
   return [

@@ -568,7 +568,7 @@ export function getTier2Tests(ctx) {
         assertNoRuntimeErrors(page, 'T2-F08-02');
       })
     ),
-    makeCase('T2-F08-03', 'F08', 'Counter station hides redundant <- Back (shows <- Counter); deep subview shows functional <- Back', async (runner) =>
+    makeCase('T2-F08-03', 'F08', 'Top bar shows functional <- Back & <- Home on brew stations and deep subviews', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await openBrewFlow(page);
@@ -591,9 +591,9 @@ export function getTier2Tests(ctx) {
           };
         });
         assert.equal(step2Bar.barVisible, true, '#studio-top-bar should be visible on Step 2');
-        assert.equal(step2Bar.counterVisible, true, '<- Counter (#top-counter-btn) should be visible on Step 2');
-        assert.match(step2Bar.counterText, /Counter/i, 'Counter button text should mention Counter');
-        assert.equal(step2Bar.backHidden, true, 'Redundant #studio-back-btn should be hidden on counter station Step 2');
+        assert.equal(step2Bar.counterVisible, true, '<- Home (#top-counter-btn) should be visible on Step 2');
+        assert.match(step2Bar.counterText, /Home|Counter/i, 'Top home button text should mention Home');
+        assert.equal(step2Bar.backHidden, false, '#studio-back-btn must stay visible and usable on Step 2');
 
         // Navigate into a deep non-station subview (menu -> tools) where #studio-back-btn must appear and navigate back
         await clickSelector(page, '#studio-menu-btn');
@@ -1272,11 +1272,14 @@ export function getTier2Tests(ctx) {
         assertNoRuntimeErrors(page, 'T2-F16-04');
       })
     ),
-    makeCase('T2-F16-05', 'F16', 'Unit preference °C/g vs °F/oz renders consistently on Step 3', async (runner) =>
+    makeCase('T2-F16-05', 'F16', 'Unit preference renders °F exclusively (no °C toggle) and g vs oz weight cleanly on Step 3', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         await openMenuSection(page, /My Gear/i);
-        await clickByText(page, /°C|Celsius/i, { rootSelector: '#mount, #sheet' });
+        const hasCelsiusToggle = await evalFn(page, () =>
+          Array.from(document.querySelectorAll('#mount button, #sheet button')).some((b) => /°C|Celsius/i.test((b.innerText || '').trim()))
+        );
+        assert.equal(hasCelsiusToggle, false, '°C toggle must be removed in Fahrenheit-only mode');
         await evalFn(page, () => {
           const gBtn = Array.from(document.querySelectorAll('#mount button, #sheet button')).find((b) => /^g$|grams/i.test((b.innerText || '').trim()));
           if (gBtn) gBtn.click();
@@ -1284,13 +1287,12 @@ export function getTier2Tests(ctx) {
         await openBrewFlow(page);
         await advanceBrewStep(page, 2);
         await advanceBrewStep(page, 3);
-        const metricTxt = await readVisibleBodyText(page);
-        assert.match(metricTxt, /°C/);
-        assert.match(metricTxt, /\bg\b/);
-        assert.doesNotMatch(metricTxt, /°F/, 'Metric °C/g mode leaked °F on Step 3');
+        const gramsTxt = await readVisibleBodyText(page);
+        assert.match(gramsTxt, /°F/);
+        assert.match(gramsTxt, /\bg\b/);
+        assert.doesNotMatch(gramsTxt, /°C/, 'Step 3 leaked °C in Fahrenheit-only mode');
 
         await openMenuSection(page, /My Gear/i);
-        await clickByText(page, /°F|Fahrenheit/i, { rootSelector: '#mount, #sheet' });
         await evalFn(page, () => {
           const ozBtn = Array.from(document.querySelectorAll('#mount button, #sheet button')).find((b) => /^oz$|ounces/i.test((b.innerText || '').trim()));
           if (ozBtn) ozBtn.click();
@@ -1301,6 +1303,7 @@ export function getTier2Tests(ctx) {
         const impTxt = await readVisibleBodyText(page);
         assert.match(impTxt, /°F/, 'Imperial °F/oz mode did not render °F on Step 3');
         assert.match(impTxt, /\boz\b/i, 'Imperial °F/oz mode did not render oz on Step 3');
+        assert.doesNotMatch(impTxt, /°C/, 'Step 3 leaked °C in °F/oz mode');
         await assertZeroNaNLeaks(page, 'T2-F16-05');
         assertNoRuntimeErrors(page, 'T2-F16-05');
       })

@@ -2,6 +2,9 @@ package app.beantelligence.mobile
 
 import android.Manifest
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
 import app.beantelligence.mobile.ble.XBloomBleManager
 import app.beantelligence.mobile.ble.XBloomConnectionState
 import com.getcapacitor.JSArray
@@ -17,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.Locale
+import java.util.UUID
 
 @CapacitorPlugin(
     name = "XBloomNative",
@@ -38,8 +43,33 @@ import kotlinx.coroutines.launch
 )
 class XBloomNativePlugin : Plugin() {
 
+    companion object {
+        @Volatile private var cachedTopDp: Double = 0.0
+        @Volatile private var cachedBottomDp: Double = 0.0
+        @Volatile private var cachedLeftDp: Double = 0.0
+        @Volatile private var cachedRightDp: Double = 0.0
+
+        @JvmStatic
+        fun updateSafeAreaInsets(topDp: Double, bottomDp: Double, leftDp: Double, rightDp: Double) {
+            cachedTopDp = if (topDp.isFinite() && topDp > 0.0) topDp else 0.0
+            cachedBottomDp = if (bottomDp.isFinite() && bottomDp > 0.0) bottomDp else 0.0
+            cachedLeftDp = if (leftDp.isFinite() && leftDp > 0.0) leftDp else 0.0
+            cachedRightDp = if (rightDp.isFinite() && rightDp > 0.0) rightDp else 0.0
+        }
+    }
+
     private lateinit var manager: XBloomBleManager
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val ttsLock = Any()
+    private var tts: TextToSpeech? = null
+    @Volatile private var ttsInitializing = false
+    @Volatile private var ttsReady = false
+    @Volatile private var ttsUnavailable = false
+    private var pendingTtsText: String? = null
+    private var pendingTtsQueueMode: Int = TextToSpeech.QUEUE_FLUSH
+    private var pendingTtsRate: Float = 1.0f
+    private var pendingTtsPitch: Float = 1.0f
 
     override fun load() {
         super.load()
@@ -175,5 +205,174 @@ class XBloomNativePlugin : Plugin() {
         ret.put("rxCount", manager.getRxCount())
         ret.put("diagLog", JSArray(manager.getDiagLog()))
         call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getSafeAreaInsets(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("top", cachedTopDp)
+        ret.put("bottom", cachedBottomDp)
+        ret.put("left", cachedLeftDp)
+        ret.put("right", cachedRightDp)
+        ret.put("apiLevel", Build.VERSION.SDK_INT)
+        call.resolve(ret)
+    }
+
+    private fun ensureTtsInitialized() {
+        synchronized(ttsLock) {
+            if (ttsReady || ttsInitializing || ttsUnavailable) return
+            ttsInitializing = true
+        }
+        val appCtx = context?.applicationContext
+        if (appCtx == null) {
+            synchronized(ttsLock) {
+                ttsInitializing = false
+                ttsUnavailable = true
+            }
+            return
+        }
+        mainHandler.post {
+            try {
+                val createdRef = arrayOfNulls<TextToSpeech>(1)
+                createdRef[0] = TextToSpeech(appCtx) { status ->
+                    mainHandler.post {
+                        val engine = createdRef[0]
+                        synchronized(ttsLock) {
+                            ttsInitializing = false
+                            if (status == TextToSpeech.SUCCESS && engine != null) {
+                                val langRes = try {
+                                    val res = engine.setLanguage(Locale.getDefault())
+                                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                        engine.setLanguage(Locale.US)
+                                    } else {
+                                        res
+                                    }
+                                } catch (_: Exception) {
+                                    TextToSpeech.LANG_NOT_SUPPORTED
+                                }
+                                if (langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                    ttsReady = false
+                                    ttsUnavailable = true
+                                    pendingTtsText = null
+                                    try { engine.shutdown() } catch (_: Exception) {}
+                                    return@synchronized
+                                }
+                                tts = engine
+                                ttsReady = true
+                                ttsUnavailable = false
+                                val queued = pendingTtsText
+                                val qMode = pendingTtsQueueMode
+                                val qRate = pendingTtsRate
+                                val qPitch = pendingTtsPitch
+                                pendingTtsText = null
+                                if (!queued.isNullOrBlank()) {
+                                    try {
+                                        engine.setSpeechRate(qRate)
+                                        engine.setPitch(qPitch)
+                                        engine.speak(queued, qMode, null, "bt-cue-${UUID.randomUUID()}")
+                                    } catch (_: Exception) {}
+                                }
+                            } else {
+                                ttsReady = false
+                                ttsUnavailable = true
+                                pendingTtsText = null
+                                try { engine?.shutdown() } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                synchronized(ttsLock) {
+                    ttsInitializing = false
+                    ttsReady = false
+                    ttsUnavailable = true
+                    pendingTtsText = null
+                }
+            }
+        }
+    }
+
+    @PluginMethod
+    fun speakCue(call: PluginCall) {
+        val text = call.getString("text")?.trim().orEmpty()
+        if (text.isEmpty()) {
+            val ret = JSObject()
+            ret.put("ok", false)
+            ret.put("reason", "empty-text")
+            call.resolve(ret)
+            return
+        }
+        val queueModeStr = (call.getString("queueMode", "flush") ?: "flush").lowercase(Locale.ROOT)
+        val qMode = if (queueModeStr == "add") TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH
+        val rate = (call.getDouble("rate", 1.0) ?: 1.0).toFloat().coerceIn(0.5f, 2.0f)
+        val pitch = (call.getDouble("pitch", 1.0) ?: 1.0).toFloat().coerceIn(0.5f, 2.0f)
+
+        if (ttsUnavailable) {
+            val ret = JSObject()
+            ret.put("ok", false)
+            ret.put("unavailable", true)
+            ret.put("reason", "tts-engine-unavailable")
+            call.resolve(ret)
+            return
+        }
+
+        var spokenNow = false
+        var shouldInit = false
+        synchronized(ttsLock) {
+            val engine = tts
+            if (ttsReady && engine != null) {
+                try {
+                    engine.setSpeechRate(rate)
+                    engine.setPitch(pitch)
+                    val rc = engine.speak(text, qMode, null, "bt-cue-${UUID.randomUUID()}")
+                    spokenNow = (rc == TextToSpeech.SUCCESS)
+                } catch (_: Exception) {
+                    spokenNow = false
+                }
+            } else {
+                pendingTtsText = text
+                pendingTtsQueueMode = qMode
+                pendingTtsRate = rate
+                pendingTtsPitch = pitch
+                shouldInit = !ttsInitializing && !ttsUnavailable
+            }
+        }
+        if (shouldInit) {
+            ensureTtsInitialized()
+        }
+
+        val ret = JSObject()
+        ret.put("ok", spokenNow || !ttsUnavailable)
+        ret.put("queued", !spokenNow && !ttsUnavailable)
+        ret.put("mode", queueModeStr)
+        ret.put("engine", "android-tts")
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun stopSpeech(call: PluginCall) {
+        synchronized(ttsLock) {
+            pendingTtsText = null
+            try {
+                tts?.stop()
+            } catch (_: Exception) {}
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    override fun handleOnDestroy() {
+        synchronized(ttsLock) {
+            pendingTtsText = null
+            try {
+                tts?.stop()
+                tts?.shutdown()
+            } catch (_: Exception) {}
+            tts = null
+            ttsReady = false
+            ttsInitializing = false
+        }
+        super.handleOnDestroy()
     }
 }

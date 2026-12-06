@@ -1,6 +1,6 @@
 /* ==========================================================================
    BeanTelligence v6.3 — 03b-taste-cellar.css
-   Step 5 (Taste & Perfect: Context Strip & Flow Clue, Cup Cooling Timer 60 C,
+   Step 5 (Taste & Perfect: Context Strip & Flow Clue, Cup Cooling Timer 140 F,
    Rate-First 3-Mode Sensory Flow, 4-Way Bullseye Cheat-Sheet, Plain-English
    Guided & Pro Cupping Instructions, Rose-Copper Scratch Foil 2.0, Live
    Post-Rating Dial-In Verdict & In-Place Gold Recipe Lock) +
@@ -22,7 +22,7 @@
 }
 
 .bt-tc-stage.has-sticky-cta {
-  padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(168px + var(--safe-bottom));
 }
 
 @media (min-width: 1024px) {
@@ -1678,35 +1678,49 @@ html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-b
   flex-wrap: wrap;
 }
 
-.bt-tc-stars-group {
-  display: inline-flex;
+.bt-tc-stars-group,
+#bean-rating-row.bt-tc-stars-group {
+  display: flex !important;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
 }
 
-.bt-tc-star-btn {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0;
-  border-radius: 14px;
+.bt-tc-star-btn,
+#bean-rating-row .bt-tc-star-btn {
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  min-height: 48px !important;
+  aspect-ratio: 1;
+  flex: 0 0 48px;
+  padding: 0 !important;
+  border-radius: 14px !important;
   border: 1.5px solid var(--line);
   background: var(--surface);
   color: var(--ink-muted);
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: transform 0.14s var(--spring-snappy), border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
-.bt-tc-star-btn:hover {
-  border-color: var(--accent);
+.bt-tc-star-btn:hover,
+#bean-rating-row .bt-tc-star-btn:hover {
+  border-color: #C46E36;
+  background: rgba(217, 139, 38, 0.16);
+  color: #C46E36;
   transform: translateY(-1px);
 }
 
-.bt-tc-star-btn:active {
+.bt-tc-star-btn:active,
+#bean-rating-row .bt-tc-star-btn:active {
+  background: rgba(217, 139, 38, 0.24);
+  border-color: #C46E36;
+  color: #C46E36;
   transform: scale(0.94);
 }
 
@@ -2184,11 +2198,14 @@ html[data-lamp="evening"] :is(.kraft-tag, .bt-tc-card, .bt-tc-well, .bt-cellar-b
 }
 
 @media (max-width: 350px) {
-  .bt-tc-star-btn {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-    min-height: 44px;
+  .bt-tc-star-btn,
+  #bean-rating-row .bt-tc-star-btn,
+  .bt-m2-bean-rating-row .bt-tc-star-btn {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+    flex: 0 0 44px;
   }
 }
 
@@ -3947,21 +3964,24 @@ html[data-lamp="evening"] :is(.bt-m2-taste-shell, .bt-tc-card, .bt-tc-well, .bt-
 }
 
 .bt-m2-bean-rating-row {
-  display: inline-flex;
+  display: flex !important;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
   flex-shrink: 0;
 }
 
 .bt-m2-bean-rating-row .bt-tc-star-btn {
-  background: transparent;
-  border: none;
-  padding: 1px;
-  min-width: 24px;
-  min-height: 26px;
-  width: 24px;
-  height: 26px;
-  display: inline-flex;
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  min-height: 48px !important;
+  aspect-ratio: 1;
+  flex: 0 0 48px;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   cursor: pointer;

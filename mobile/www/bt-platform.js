@@ -20,6 +20,8 @@
   let nativeKeepAwakeActive = false;
   let swRegistration = null;
   let swUpdateAvailable = false;
+  let nativeApiLevel = 0;
+  let nativeInsets = { top:0, bottom:0, left:0, right:0, apiLevel:0 };
   const swUpdateListeners = new Set();
 
   function nowMs(){
@@ -63,7 +65,10 @@
 
   function getAppPrefs(){
     try {
-      return (global.app && global.app.prefs && typeof global.app.prefs === 'object') ? global.app.prefs : null;
+      const sh = global.BTShell;
+      if (sh && sh.app && sh.app.prefs && typeof sh.app.prefs === 'object') return sh.app.prefs;
+      if (global.app && global.app.prefs && typeof global.app.prefs === 'object') return global.app.prefs;
+      return null;
     } catch(e){
       return null;
     }
@@ -71,11 +76,19 @@
 
   function isSoundMuted(){
     if (prefersReducedMotion()) return true;
+    try {
+      if (global.BTAudio && typeof global.BTAudio.mode === 'function'){
+        const m = String(global.BTAudio.mode() || '').trim().toLowerCase();
+        if (m === 'silent' || m === 'off' || m === 'mute' || m === 'muted' || m === 'none') return true;
+      }
+    } catch(e){}
     const p = getAppPrefs();
     if (!p) return false;
     if (p.soundOff === true || p.muted === true || p.sound === false) return true;
     const s = typeof p.sound === 'string' ? p.sound.trim().toLowerCase() : '';
     if (s === 'off' || s === 'silent' || s === 'mute' || s === 'muted' || s === 'none') return true;
+    const tm = typeof p.timerAudioMode === 'string' ? p.timerAudioMode.trim().toLowerCase() : '';
+    if (tm === 'silent' || tm === 'off' || tm === 'mute' || tm === 'muted' || tm === 'none') return true;
     return false;
   }
 
@@ -980,6 +993,72 @@
     return 'light';
   }
 
+  function isAndroidApi35Plus(){
+    if (nativeApiLevel >= 35) return true;
+    try {
+      if (getPlatform() === 'android' && typeof navigator !== 'undefined'){
+        const ua = String(navigator.userAgent || '');
+        if (/\bAndroid\s+(1[5-9]|[2-9]\d)(?:[.;\s)]|$)/i.test(ua)) return true;
+      }
+    } catch(e){}
+    return false;
+  }
+
+  function applyNativeSafeAreaInsets(raw){
+    if (!raw || typeof raw !== 'object') return nativeInsets;
+    const toPx = function(v){
+      const n = Number(v);
+      return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : 0;
+    };
+    const next = {
+      top: toPx(raw.top),
+      bottom: toPx(raw.bottom),
+      left: toPx(raw.left),
+      right: toPx(raw.right),
+      apiLevel: (typeof raw.apiLevel === 'number' && isFinite(raw.apiLevel)) ? raw.apiLevel : nativeApiLevel
+    };
+    if (next.apiLevel > 0) nativeApiLevel = next.apiLevel;
+    nativeInsets = next;
+    try {
+      if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style){
+        const st = document.documentElement.style;
+        st.setProperty('--bt-native-top', next.top + 'px');
+        st.setProperty('--bt-native-bottom', next.bottom + 'px');
+        st.setProperty('--bt-native-left', next.left + 'px');
+        st.setProperty('--bt-native-right', next.right + 'px');
+      }
+    } catch(e){}
+    return nativeInsets;
+  }
+
+  async function syncNativeSafeAreaInsets(){
+    try {
+      if (global.__btNativeInsets) applyNativeSafeAreaInsets(global.__btNativeInsets);
+    } catch(e){}
+    const plugins = capPlugins();
+    if (plugins && plugins.XBloomNative && typeof plugins.XBloomNative.getSafeAreaInsets === 'function'){
+      try {
+        const res = await plugins.XBloomNative.getSafeAreaInsets();
+        if (res) applyNativeSafeAreaInsets(res);
+      } catch(e){}
+    }
+    return nativeInsets;
+  }
+
+  try {
+    if (typeof global.addEventListener === 'function'){
+      global.addEventListener('bt-native-insets', function(ev){
+        if (ev && ev.detail) applyNativeSafeAreaInsets(ev.detail);
+      });
+    }
+    syncNativeSafeAreaInsets();
+    if (typeof document !== 'undefined' && document.readyState === 'loading' && typeof document.addEventListener === 'function'){
+      document.addEventListener('DOMContentLoaded', function(){
+        syncNativeSafeAreaInsets();
+      }, { once:true });
+    }
+  } catch(e){}
+
   function syncTheme(mode, customColor){
     const resolved = resolveThemeMode(mode);
     const color = customColor || (resolved === 'dark' ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
@@ -1003,10 +1082,10 @@
     if (plugins && plugins.StatusBar){
       try {
         if (typeof plugins.StatusBar.setStyle === 'function'){
-          plugins.StatusBar.setStyle({ style:resolved === 'dark' ? 'DARK' : 'LIGHT' });
+          plugins.StatusBar.setStyle({ style:'DARK' });
         }
-        if (typeof plugins.StatusBar.setBackgroundColor === 'function'){
-          plugins.StatusBar.setBackgroundColor({ color:color });
+        if (!isAndroidApi35Plus() && typeof plugins.StatusBar.setBackgroundColor === 'function'){
+          plugins.StatusBar.setBackgroundColor({ color:'#24170E' });
         }
       } catch(e){}
     }
@@ -1111,6 +1190,11 @@
     files: files,
     camera: camera,
     theme: theme,
+    insets: {
+      get: function(){ return Object.assign({}, nativeInsets); },
+      apply: applyNativeSafeAreaInsets,
+      sync: syncNativeSafeAreaInsets
+    },
     pwa: pwa,
     copyText: copyText,
     primeAudio: primeAudio,

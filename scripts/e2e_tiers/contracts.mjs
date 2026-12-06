@@ -161,16 +161,16 @@ export const GRINDERS_55 = [...GRINDERS_48, ...FLAGSHIP_GRINDERS_7];
 export const PREGROUND_3 = ['preground-grocery-drip', 'preground-grocery-espresso', 'preground-cafe'];
 
 export const STATIONS_6 = [
-  { key: 'bar', labels: ['Bar'] },
-  { key: 'beans', labels: ['Beans'] },
-  { key: 'gear', labels: ['Gear'] },
-  { key: 'recipe', labels: ['Pour', 'Recipe'] },
+  { key: 'bar', labels: ['Home', 'Bar'] },
+  { key: 'beans', labels: ['Coffee', 'Beans'] },
+  { key: 'gear', labels: ['Brewer', 'Gear'] },
+  { key: 'recipe', labels: ['Recipe', 'Pour'] },
   { key: 'timer', labels: ['Timer'] },
   { key: 'review', labels: ['Taste', 'Review'] }
 ];
 
 export const V8_TABS_5 = [
-  { key: 'brew', labels: ['Beans', 'Brew'] },
+  { key: 'brew', labels: ['Coffee', 'Beans', 'Brew'] },
   { key: 'coffees', labels: ['My Coffees', 'Coffees'] },
   { key: 'shop', labels: ['Shop'] },
   { key: 'tools', labels: ['Tools'] },
@@ -178,12 +178,12 @@ export const V8_TABS_5 = [
 ];
 
 export const TRAIL_STEPS_6 = [
-  { num: 1, key: 'beans', label: 'Beans' },
-  { num: 2, key: 'gear', label: 'Gear' },
-  { num: 3, key: 'recipe', label: 'Recipe' },
+  { num: 1, key: 'beans', label: 'Coffee|Beans' },
+  { num: 2, key: 'gear', label: 'Brewer|Gear' },
+  { num: 3, key: 'recipe', label: 'Recipe|Pour' },
   { num: 4, key: 'timer', label: 'Timer' },
-  { num: 5, key: 'review', label: 'Review' },
-  { num: 6, key: 'adjust', label: 'Adjust' }
+  { num: 5, key: 'review', label: 'Taste|Review' },
+  { num: 6, key: 'adjust', label: 'Adjust|Diagnostic' }
 ];
 
 export const LEGACY_ROUTES = ['journal', 'cellar', 'lab', 'palate', 'academy', 'sca', 'vault', 'shop'];

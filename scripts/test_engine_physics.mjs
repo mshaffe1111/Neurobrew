@@ -2472,4 +2472,203 @@ await checkAsync('Suite 10: Edge on Android FFE1 writeValueWithoutResponse timeo
   }
 });
 
+/* ============================================================================
+ * SUITE 11: M1 Coffee x Brewer x Grinder Matrix, Burr Adaptation, °F Copy & cupping_date Codec
+ * ============================================================================ */
+check('Suite 11: M1 coffee x 25 brewers x grinders, burr adaptation, F copy & cupping_date codec', () => {
+  const core = win.BTCoreV6;
+  const coffees = [
+    { key: 'ethLightWashed', name: 'Ethiopia Yirgacheffe', origin: 'ethiopia', elevationM: 2050, roast: 'light', process: 'washed', daysOffRoast: 10 },
+    { key: 'crMedHoney', name: 'Costa Rica Tarrazu', origin: 'costa rica', elevationM: 1650, roast: 'medium', process: 'honey', daysOffRoast: 14 },
+    { key: 'brMedDarkNat', name: 'Brazil Cerrado', origin: 'brazil', elevationM: 1050, roast: 'medium-dark', process: 'natural', daysOffRoast: 18 },
+    { key: 'sumDarkWet', name: 'Sumatra Mandheling', origin: 'indonesia', elevationM: 1350, roast: 'dark', process: 'wet-hulled', daysOffRoast: 21 }
+  ];
+
+  const allBrewers = win.METHOD_PHYSICS_V6.map(m => m.key);
+  assert.equal(allBrewers.length, 25, `Expected 25 brewers in METHOD_PHYSICS_V6, got ${allBrewers.length}`);
+
+  const celsiusCopyRe = /(?:°|\u00b0|\xB0)\s*C\b|\b\d+(?:\.\d+)?\s*C\b/;
+  for (const brewerKey of allBrewers) {
+    const sigs = new Set();
+    for (const bean of coffees) {
+      const r = core.synthesizeRecipe({ bean, methodKey: brewerKey, grinderKey: 'comandante-c40' });
+      assert.equal(r.ok, true, `synthesizeRecipe(${brewerKey}, ${bean.key}) ok`);
+      assert(Number.isFinite(r.d50Um) && r.d50Um >= 60 && r.d50Um <= 1600, `${brewerKey}/${bean.key} d50Um valid: ${r.d50Um}`);
+      assert.equal(Math.round((r.hotWaterG + r.iceG + r.bypassG) * 10) / 10, Math.round(r.totalWaterG * 10) / 10, `${brewerKey}/${bean.key} mass conserved`);
+      assert(Number.isFinite(r.kettleWaterG) && Number.isFinite(r.kettleFillG), `${brewerKey}/${bean.key} kettle metadata exposed`);
+      assert(Number.isFinite(r.tempF) && r.tempF === Math.round(r.tempC * 9 / 5 + 32), `${brewerKey}/${bean.key} tempF=${r.tempF} matches tempC=${r.tempC}`);
+      if (r.appliedRecipeTags) {
+        for (const tag of r.appliedRecipeTags) {
+          assert(!celsiusCopyRe.test(String(tag)), `${brewerKey}/${bean.key} appliedRecipeTag must use F only, got: ${tag}`);
+        }
+      }
+      if (Array.isArray(r.steps)) {
+        for (const st of r.steps) {
+          for (const field of [st.label, st.title, st.human, st.scientist]) {
+            if (field) assert(!celsiusCopyRe.test(String(field)), `${brewerKey}/${bean.key} step has C copy: ${field}`);
+          }
+        }
+      }
+      if (Array.isArray(r.explanations)) {
+        for (const ex of r.explanations) {
+          for (const field of [ex.text, ex.human, ex.scientist]) {
+            if (field) assert(!celsiusCopyRe.test(String(field)), `${brewerKey}/${bean.key} explanation has C copy: ${field}`);
+          }
+        }
+      }
+      const stepSig = (r.steps || []).map(s => `${s.label}:${s.toG}`).join(',');
+      sigs.add(`${r.d50Um}|${r.tempC}|${r.ratio}|${r.kettleFillG}|${stepSig}`);
+    }
+    assert(sigs.size >= 3, `Brewer ${brewerKey} must differentiate recipes across distinct coffees (got ${sigs.size}/4 unique signatures)`);
+  }
+
+  /* Machine differentiation: xBloom archetypes & Philips 5500 setup */
+  const xbEth = core.synthesizeRecipe({ bean: coffees[0], methodKey: 'xbloom', grinderKey: 'xbloom-studio' });
+  const xbBr = core.synthesizeRecipe({ bean: coffees[2], methodKey: 'xbloom', grinderKey: 'xbloom-studio' });
+  const xbSum = core.synthesizeRecipe({ bean: coffees[3], methodKey: 'xbloom', grinderKey: 'xbloom-studio' });
+  assert.notEqual(xbBr.xbloomProfile.architectureKey, xbSum.xbloomProfile.architectureKey, `xBloom separates Med-Dark Natural (${xbBr.xbloomProfile.architectureKey}) from Dark Wet-Hulled (${xbSum.xbloomProfile.architectureKey})`);
+  assert(xbEth.tempC > xbSum.tempC, 'xBloom brews Light Washed Ethiopia hotter than Dark Wet-Hulled Sumatra');
+  assert(xbEth.d50Um !== xbBr.d50Um && xbBr.d50Um !== xbSum.d50Um, 'xBloom differentiates grind microns across Ethiopia / Brazil / Sumatra');
+
+  const phEth = core.synthesizeRecipe({ bean: coffees[0], methodKey: 'philips5500', grinderKey: 'comandante-c40' });
+  const phSum = core.synthesizeRecipe({ bean: coffees[3], methodKey: 'philips5500', grinderKey: 'comandante-c40' });
+  assert(phEth.philipsProfile.tempF > phSum.philipsProfile.tempF, 'Philips 5500 recommends higher temp for Light Washed than Dark Wet-Hulled');
+  assert(phEth.philipsProfile.hopperStep < phSum.philipsProfile.hopperStep, 'Philips 5500 recommends finer hopper step for Light Washed than Dark Wet-Hulled');
+
+  /* Grinder calibration curves: previously broken + representative grinders */
+  const testGrinders = [
+    { key: 'kalita-kh3', minV60: 3, filterOnly: false },
+    { key: 'eureka-specialita', minV60: 3, filterOnly: false },
+    { key: 'hario-skerton-pro', minV60: 2, filterOnly: false },
+    { key: 'hario-mss1dtb', minV60: 2, filterOnly: false },
+    { key: 'comandante-c40', minV60: 2, filterOnly: false },
+    { key: 'fellow-ode-gen2', minV60: 2, filterOnly: true },
+    { key: 'fellow-ode-gen2-ssp', minV60: 2, filterOnly: true },
+    { key: '1zpresso-jx-pro', minV60: 3, filterOnly: false },
+    { key: '1zpresso-zp6', minV60: 3, filterOnly: true },
+    { key: 'baratza-encore-esp', minV60: 1, filterOnly: false },
+    { key: 'niche-zero', minV60: 3, filterOnly: false }
+  ];
+  for (const g of testGrinders) {
+    const gk = g.key;
+    const v60Clicks = new Set();
+    for (const bean of coffees) {
+      const r = core.synthesizeRecipe({ bean, methodKey: 'v60', grinderKey: gk });
+      assert.equal(r.grinderSetting.ok, true, `${gk} v60 ${bean.key} grinderSetting.ok`);
+      assert.equal(typeof r.grinderSetting.clicks, 'number', `${gk} v60 ${bean.key} produces numeric clicks/dial (${r.grinderSetting.display})`);
+      assert(r.grinderSetting.clicks > 0, `${gk} v60 ${bean.key} clicks > 0`);
+      v60Clicks.add(r.grinderSetting.clicks);
+    }
+    assert(v60Clicks.size >= g.minV60, `${gk} on V60 must separate at least ${g.minV60} distinct settings across the 4 coffees (got ${Array.from(v60Clicks).join(', ')})`);
+
+    const esR = core.synthesizeRecipe({ bean: coffees[1], methodKey: 'espresso', grinderKey: gk });
+    const v60R = core.synthesizeRecipe({ bean: coffees[1], methodKey: 'v60', grinderKey: gk });
+    const fpR = core.synthesizeRecipe({ bean: coffees[1], methodKey: 'press', grinderKey: gk });
+    if (g.filterOnly) {
+      assert.equal(esR.grinderSetting.ok, false, `${gk} marks espresso incompatible (filter-only)`);
+      assert(v60R.grinderSetting.clicks < fpR.grinderSetting.clicks, `${gk} increases setting from V60 (${v60R.grinderSetting.display}) < Press (${fpR.grinderSetting.display})`);
+    } else {
+      assert(
+        esR.grinderSetting.clicks < v60R.grinderSetting.clicks && v60R.grinderSetting.clicks < fpR.grinderSetting.clicks,
+        `${gk} must strictly increase setting from Espresso (${esR.grinderSetting.display}) < V60 (${v60R.grinderSetting.display}) < Press (${fpR.grinderSetting.display})`
+      );
+    }
+  }
+
+  /* Burr archetype adaptation in synthesizeRecipe */
+  const kenyaLightWashed = { name: 'Kenya Nyeri', origin: 'kenya', elevationM: 1850, roast: 'light', process: 'washed', daysOffRoast: 10 };
+  const rZp6 = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'v60', grinderKey: '1zpresso-zp6' });
+  const rNiche = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'v60', grinderKey: 'niche-zero' });
+  const rBlade = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'v60', grinderKey: 'blade' });
+  assert(rZp6.d50Um < rNiche.d50Um && rNiche.d50Um < rBlade.d50Um, `Burr archetype shifts V60 d50Um: ZP6(${rZp6.d50Um}) < Niche(${rNiche.d50Um}) < Blade(${rBlade.d50Um})`);
+  assert(rZp6.steps.length > rBlade.steps.length, `High-uniformity ZP6 uses more V60 clarity pours (${rZp6.steps.length}) than Blade (${rBlade.steps.length})`);
+
+  /* cupping_date edit codec & F tempUnit default */
+  assert.equal(ctx.setupDefaults().tempUnit, 'F', 'setupDefaults().tempUnit must be F');
+  const csvSample = ctx.newFileCSV({
+    cupping_date: '2026-11-20',
+    coffee_name: 'Ethiopia Yirgacheffe',
+    roast_date: '2026-11-14',
+    days_since_roast: '6',
+    roast_level: 'light',
+    process: 'washed',
+    brew_method: 'v60',
+    dose_g: '15',
+    water_g: '250',
+    ratio: '16.7',
+    water_temp_f: '201',
+    rating: '4.5',
+    would_brew_again: 'yes',
+    cup_label: 'sweet,floral'
+  });
+  const parsed = ctx.readExisting(csvSample);
+  const objs = ctx.rowsToObjects(parsed);
+  const edit = ctx.tastingEditFromRow(objs[0]);
+  assert.equal(edit.cupping_date, '2026-11-20', 'tastingEditFromRow populates cupping_date');
+
+  const validEditRes = ctx.applyTastingEdit(parsed.header, parsed.rows, 0, Object.assign({}, edit, { cupping_date: '2026-11-28' }));
+  assert.equal(validEditRes.error, undefined, `Valid cupping_date update should not fail: ${validEditRes.error}`);
+  assert(validEditRes.changed >= 1, 'Valid cupping_date update records >= 1 change');
+  assert(validEditRes.summary.includes('brew date'), 'Summary mentions brew date');
+  const updatedObj = ctx.rowsToObjects({ header: validEditRes.header, rows: validEditRes.rows })[0];
+  assert.equal(updatedObj.cupping_date, '2026-11-28', 'Updated row reflects new cupping_date');
+  assert.equal(updatedObj.days_since_roast, '14', 'Recomputes days_since_roast from roast_date on cupping_date edit');
+
+  for (const badDate of ['2026-02-30', '11/28/2026', 'not-a-date']) {
+    const badRes = ctx.applyTastingEdit(parsed.header, parsed.rows, 0, Object.assign({}, edit, { cupping_date: badDate }));
+    assert(typeof badRes.error === 'string' && badRes.error.length > 0, `Invalid cupping_date "${badDate}" rejected cleanly`);
+  }
+
+  /* Gate 2 Regressions: F copy across banners, passports, atoms, vessels, delta localizeTempText & post-clamp kettleFillG */
+  const rDialTemp = core.synthesizeRecipe({
+    bean: kenyaLightWashed, methodKey: 'v60', grinderKey: 'comandante-c40',
+    history: [{
+      id: 'h1', coffee_name: 'Kenya Nyeri', brew_method: 'v60', rating: 3.0, fix_symptom: 'bitter',
+      grind_um: 550, water_temp_f: 205, dose_g: 15, water_g: 250, ratio: 16.7,
+      adaptation_json: JSON.stringify({ next_recipe: { d50Um: 550, tempC: 91, ratio: 16.7, doseG: 15, waterG: 250, stars: 3, symptom: 'bitter' } })
+    }]
+  });
+  const dialBannerF = rDialTemp.dialAdaptation && rDialTemp.dialAdaptation.summaryBanner;
+  assert(dialBannerF && dialBannerF.includes('196°F') && !celsiusCopyRe.test(dialBannerF), `dialAdaptation.summaryBanner uses F only: ${dialBannerF}`);
+
+  const passF = inn.encodeBrewPassport({ bean: kenyaLightWashed, recipe: { methodKey: 'v60', doseG: 15, waterG: 250, d50Um: 560, tempC: 93 } });
+  assert(passF.textBlock.includes('199°F)') && !celsiusCopyRe.test(passF.textBlock), `encodeBrewPassport textBlock uses F: ${passF.textBlock}`);
+  assert.equal(inn.decodeAndLocalizePassport(passF.textBlock).ok, true, 'encodeBrewPassport round-trips cleanly via decodeAndLocalizePassport');
+
+  const rWaterKh = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'v60', grinderKey: 'comandante-c40', water: { khPpm: 120, ghPpm: 80 } });
+  const wpAtom = rWaterKh.explanations.find(e => e.id === 'water-bean-pairing');
+  assert(wpAtom && wpAtom.human.includes('+2°F') && !celsiusCopyRe.test(wpAtom.human), `water-bean-pairing human uses +2°F: ${wpAtom && wpAtom.human}`);
+
+  const rBlendAtom = core.synthesizeRecipe({
+    blend: [
+      { name: coffees[0].name, origin: coffees[0].origin, elevationM: coffees[0].elevationM, roast: coffees[0].roast, process: coffees[0].process, weightG: 9 },
+      { name: coffees[2].name, origin: coffees[2].origin, elevationM: coffees[2].elevationM, roast: coffees[2].roast, process: coffees[2].process, weightG: 6 }
+    ],
+    methodKey: 'v60', grinderKey: 'comandante-c40'
+  });
+  const bcAtom = rBlendAtom.explanations.find(e => e.id === 'blend-composite');
+  assert(bcAtom && bcAtom.scientist.includes('°F') && !celsiusCopyRe.test(bcAtom.scientist), `blend-composite scientist uses F delta: ${bcAtom && bcAtom.scientist}`);
+
+  for (const v of win.GOLDEN_SIP_VESSELS) {
+    assert(!celsiusCopyRe.test(v.tip), `GOLDEN_SIP_VESSELS[${v.key}].tip has no C leak: ${v.tip}`);
+  }
+  const roomVessel = win.GOLDEN_SIP_VESSELS.find(v => v.key === 'room_ceramic');
+  assert(roomVessel && roomVessel.tip.includes('~16-22°F'), `room_ceramic tip uses exact F delta: ${roomVessel && roomVessel.tip}`);
+
+  const mipClue = core.solveMakeItPerfect({ symptom: 'none', stars5: 2.0, prevRecipe: { methodKey: 'v60', doseG: 15, waterG: 250, ratio: 16.7, d50Um: 550, tempC: 94, grinderKey: 'comandante-c40' } });
+  assert(mipClue.primaryActionHuman.includes('201°F steady') && !celsiusCopyRe.test(mipClue.primaryActionHuman), `solveMakeItPerfect hold clue uses F: ${mipClue.primaryActionHuman}`);
+
+  assert.equal(win.localizeTempText('absorbs ~9-12 C immediately', 'F'), 'absorbs ~16-22°F immediately', 'localizeTempText delta range');
+  assert.equal(win.localizeTempText('nudged +1.0 C to pull', 'F'), 'nudged +2°F to pull', 'localizeTempText +1.0 C to pull');
+  assert.equal(win.localizeTempText('process dT = -1.5 C; decaf', 'F'), 'process dT = -3°F; decaf', 'localizeTempText dT =');
+  assert.equal(win.localizeTempText('at -18C cryo', 'F'), 'at 0°F cryo', 'localizeTempText -18C cryo');
+
+  const rAidenClamp = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'aiden', waterG: 2200 });
+  assert.equal(rAidenClamp.hotWaterG, 1500, 'aiden clamps hotWaterG to 1500g');
+  assert.equal(rAidenClamp.kettleFillG, win.kettleFill(1500, { method: 'aiden', rinse: 60 }), 'aiden kettleFillG uses post-clamp water');
+  const rXbClamp = core.synthesizeRecipe({ bean: kenyaLightWashed, methodKey: 'xbloom', waterG: 700 });
+  assert.equal(rXbClamp.hotWaterG, 500, 'xbloom clamps hotWaterG to 500g');
+  assert.equal(rXbClamp.kettleFillG, win.kettleFill(500, { method: 'xbloom', rinse: 60 }), 'xbloom kettleFillG uses post-clamp water');
+});
+
 console.log(`ALL ${passed} ENGINE PHYSICS & CODEC SUITES PASSED`);

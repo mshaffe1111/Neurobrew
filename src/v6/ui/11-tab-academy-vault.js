@@ -414,7 +414,7 @@
     {
       id: 'm2-terroir', num: 2, title: 'Global Terroir & 52-Origin Bean Belt', tier: 'nuanced_research',
       sub: 'Altitude vs latitude maturation kinetics, soil chemistry & Great Lakes IPMP defect',
-      body: 'Cool night maturation (16–21 °C) slows cherry development, increasing seed density and organic acid balance — achieved at 1,500–2,200 masl near the equator or 300–900 masl under oceanic trade winds.'
+      body: 'Cool night maturation (61–70 °F) slows cherry development, increasing seed density and organic acid balance — achieved at 1,500–2,200 masl near the equator or 300–900 masl under oceanic trade winds.'
     },
     {
       id: 'm3-processing', num: 3, title: 'Post-Harvest Processing & All 4 Decaf Chemistries', tier: 'verified_science',
@@ -423,8 +423,8 @@
     },
     {
       id: 'm4-roasting', num: 4, title: 'Roasting Physics, Bitter Chemistry & Cryo-Vault', tier: 'verified_science',
-      sub: 'Maillard, Strecker, Hofmann CGA lactones vs phenylindanes, NMP & -18 °C Arrhenius kinetics',
-      body: 'Caffeine contributes only ~10–15% of bitterness; light-medium roasts form pleasant chlorogenic acid lactones, whereas dark roasts degrade them into harsh phenylindanes (Blumberg, Frank & Hofmann 2010). Storing airtight at -18 °C slows staling 12.3x (Smrke et al. 2018).'
+      sub: 'Maillard, Strecker, Hofmann CGA lactones vs phenylindanes, NMP & 0 °F Arrhenius kinetics',
+      body: 'Caffeine contributes only ~10–15% of bitterness; light-medium roasts form pleasant chlorogenic acid lactones, whereas dark roasts degrade them into harsh phenylindanes (Blumberg, Frank & Hofmann 2010). Storing airtight at 0 °F slows staling 12.3x (Smrke et al. 2018).'
     },
     {
       id: 'm5-extraction', num: 5, title: 'Extraction Kinetics, Darcy Flow & Water Chemistry', tier: 'verified_science',
@@ -438,8 +438,8 @@
     },
     {
       id: 'm7-sensory', num: 7, title: 'Sensory Neurogastronomy & Calibration Flights', tier: 'verified_science',
-      sub: 'Retronasal aroma sweetness, 70 \u2192 42 °C cup cooling & modern SCA Cupping',
-      body: 'Above 65 °C heat masks flavor; consumer hedonic liking peaks near 55–62 °C (Ristenpart et al. 2022), while cooling toward 50–35 °C sharpens TRPM5 sweet signaling and fruit ester clarity (Talavera et al. 2005).'
+      sub: 'Retronasal aroma sweetness, 158 \u2192 108 °F cup cooling & modern SCA Cupping',
+      body: 'Above 149 °F heat masks flavor; consumer hedonic liking peaks near 131–144 °F (Ristenpart et al. 2022), while cooling toward 122–95 °F sharpens TRPM5 sweet signaling and fruit ester clarity (Talavera et al. 2005).'
     }
   ];
 
@@ -451,18 +451,18 @@
     { id: 'altitude', title: '5. Altitude, Latitude & Bean Density', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Cooler night maturation slows fruit ripening, packing denser cell walls and vibrant brightness — modulated by latitude and trade winds.'] },
     { id: 'origin', title: '6. Does Country Matter?', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Origin is a strong statistical clue to cup character, though individual farms, cultivars, and processing still vary widely.'] },
     { id: 'roasting', title: '7. What Roasting Does', rate: 'A', epistemicTier: 'verified_science', paras: ['Light-to-medium roasts build Maillard aromatics and pleasant CGA lactones; dark roasts degrade lactones into harsher phenylindanes.'] },
-    { id: 'taste', title: '8. Sour, Bitter, Sweet & Cooling', rate: 'A', epistemicTier: 'verified_science', paras: ['Black coffee (<0.05% sugar) tastes sweet via retronasal aroma (OISE); hedonic liking peaks near 55–62 °C (Ristenpart 2022) and TRPM5 sweet signaling sharpens across 50–35 °C (Talavera 2005).'] },
+    { id: 'taste', title: '8. Sour, Bitter, Sweet & Cooling', rate: 'A', epistemicTier: 'verified_science', paras: ['Black coffee (<0.05% sugar) tastes sweet via retronasal aroma (OISE); hedonic liking peaks near 131–144 °F (Ristenpart 2022) and TRPM5 sweet signaling sharpens across 122–95 °F (Talavera 2005).'] },
     { id: 'caffeine', title: '9. Caffeine: Weight vs. Scoop', rate: 'A', epistemicTier: 'verified_science', paras: ['By weight, light and dark Arabica carry nearly identical caffeine (~1.1–1.2%); by scoop, denser light beans pack ~10–15% more weight.'] },
     { id: 'decaf', title: '10. How Decaf Works (All 4 Methods)', rate: 'A', epistemicTier: 'verified_science', paras: ['Modern decaffeination removes 97–99.9% of caffeine while preserving polyphenols; porous decaf grinds +5% coarser on filter and -5.5% finer on espresso.'] },
     { id: 'grind', title: '11. Grinding, Static & Freezing', rate: 'A', epistemicTier: 'verified_science', paras: ['Finer grinding multiplies surface area while micro-fines (<100 um) govern flow; ~0.1 mL RDT water per 20g quenches static clumping.'] },
     { id: 'extraction', title: '12. Strength (TDS) and Extraction (EY)', rate: 'A', epistemicTier: 'verified_science', paras: ['Strength (%TDS) is beverage concentration; Extraction Yield (%EY) is the dry bean fraction dissolved (acids \u2192 sugars \u2192 bitters).'] },
-    { id: 'temperature', title: '13. Hot, But How Hot?', rate: 'A', epistemicTier: 'verified_science', paras: ['Hotter brew water (93–96 °C) speeds extraction of dense light roasts; cooler water (86–90 °C) slows late bitter extraction in dark roasts.'] },
+    { id: 'temperature', title: '13. Hot, But How Hot?', rate: 'A', epistemicTier: 'verified_science', paras: ['Hotter brew water (199–205 °F) speeds extraction of dense light roasts; cooler water (187–194 °F) slows late bitter extraction in dark roasts.'] },
     { id: 'fresh', title: '14. Why Fresh Matters', rate: 'A', epistemicTier: 'verified_science', paras: ['Up to 75% of trapped CO2 vents during grinding and the first 90 seconds; darker roasts release more CO2 than light roasts.'] },
     { id: 'rest', title: '15. How Long to Rest', rate: 'C', epistemicTier: 'active_research', paras: ['Post-roast degassing rest windows vary by roast porosity and brew method and remain active sensory research plus roaster convention.'] },
     { id: 'storage', title: '16. Keeping Beans Fresh', rate: 'A', epistemicTier: 'verified_science', paras: ['Oxygen, heat, moisture, and pre-grinding accelerate staling; keep whole beans in an opaque valve bag or airtight canister and grind fresh.'] },
     { id: 'freeze', title: '17. Freezing Tips', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Freezing whole beans for 9 weeks kept aroma markedly closer to fresh in Cotter & Hopfer (2018); thawing sealed prevents condensation.'] },
     { id: 'water', title: '18. Water Is Most of It', rate: 'A', epistemicTier: 'verified_science', paras: ['Mg2+ and Ca2+ aid extraction while bicarbonate alkalinity (target ~40–70 mg/L CaCO3) buffers sharp acids without flattening fruit brightness.'] },
-    { id: 'cold', title: '19. Cold Brew Is Not Iced Coffee', rate: 'A', epistemicTier: 'verified_science', paras: ['Cold steeping leaves behind high-activation-energy bitter/rubbery roast compounds that extract at 92 °C, yielding a rounder, more floral-sweet profile.'] }
+    { id: 'cold', title: '19. Cold Brew Is Not Iced Coffee', rate: 'A', epistemicTier: 'verified_science', paras: ['Cold steeping leaves behind high-activation-energy bitter/rubbery roast compounds that extract at 198 °F, yielding a rounder, more floral-sweet profile.'] }
   ];
 
   const LESSON_QUIZ_BY_ID = {
@@ -488,7 +488,7 @@
     },
     altitude: {
       q: 'Why can coffee grown at ~600 m in Hawaii Kona ripen like 1,800 m equatorial coffee?',
-      opts: ['Altitude is a proxy for cool maturation nights (16–21 °C), which latitude and oceanic trade winds shift', 'Island volcanoes double atmospheric pressure', 'Low elevation always produces sweeter beans'],
+      opts: ['Altitude is a proxy for cool maturation nights (61–70 °F), which latitude and oceanic trade winds shift', 'Island volcanoes double atmospheric pressure', 'Low elevation always produces sweeter beans'],
       ans: 0
     },
     origin: {
@@ -503,7 +503,7 @@
     },
     taste: {
       q: 'How do drinking temperature and aroma shape perceived sweetness in black coffee (<0.05% sugar)?',
-      opts: ['Cooling creates new sucrose in the mug', 'Hedonic liking peaks near 55–62 °C (Ristenpart) while cooling through 50–35 °C sharpens TRPM5 sweet signaling & retronasal aroma (OISE)', 'Coffee tastes sweetest piping hot above 75 °C'],
+      opts: ['Cooling creates new sucrose in the mug', 'Hedonic liking peaks near 131–144 °F (Ristenpart) while cooling through 122–95 °F sharpens TRPM5 sweet signaling & retronasal aroma (OISE)', 'Coffee tastes sweetest piping hot above 167 °F'],
       ans: 1
     },
     caffeine: {
@@ -513,7 +513,7 @@
     },
     decaf: {
       q: 'Why does porous decaf coffee invert grind strategy between gravity filter and 9-bar espresso?',
-      opts: ['Brittle fines slow paper filters (+5% coarser), while low-CO2 pucks flow fast under 9 bar (-5.5% finer)', 'Decaf must always be ground coarser on every brewer', 'Decaf cannot extract above 85 °C'],
+      opts: ['Brittle fines slow paper filters (+5% coarser), while low-CO2 pucks flow fast under 9 bar (-5.5% finer)', 'Decaf must always be ground coarser on every brewer', 'Decaf cannot extract above 185 °F'],
       ans: 0
     },
     grind: {
@@ -528,7 +528,7 @@
     },
     temperature: {
       q: 'In a fixed-grind home brew, how does hotter vs. cooler brew water change extraction?',
-      opts: ['Boiling water burns roasted coffee grounds', 'Hotter water (93–96 °C) speeds extraction of dense light roasts; cooler water (86–90 °C) slows late bitter extraction in dark roasts', 'Water temperature never changes extraction rate'],
+      opts: ['Boiling water burns roasted coffee grounds', 'Hotter water (199–205 °F) speeds extraction of dense light roasts; cooler water (187–194 °F) slows late bitter extraction in dark roasts', 'Water temperature never changes extraction rate'],
       ans: 1
     },
     fresh: {
@@ -558,7 +558,7 @@
     },
     cold: {
       q: 'Why does cold-steeped coffee taste less bitter and less sour than hot coffee chilled over ice at matched strength?',
-      opts: ['Ice melts only bitter molecules', 'High-activation-energy bitter/rubbery roast compounds extract readily at 92 °C but poorly at 4–22 °C', 'Cold water extracts twice as much citric acid'],
+      opts: ['Ice melts only bitter molecules', 'High-activation-energy bitter/rubbery roast compounds extract readily at 198 °F but poorly at 39–72 °F', 'Cold water extracts twice as much citric acid'],
       ans: 1
     },
     /* Fallback ID aliases for resilience */
@@ -590,13 +590,13 @@
   }
 
   const FALLBACK_FOLK_8 = [
-    { id: 'temp-taste', claim: 'Boiling water burns light-roast coffee grounds.', tier: 'not', verdict: 'Myth Debunked: Roasted beans survived 200–220 °C in the roaster; slurry temperature in an open dripper stays 89–95 °C even with 100 °C kettle water.', app: 'BeanTelligence models actual open-CV slurry temperature and caps kettle setpoints safely below local elevation boiling.', cite: 'Batali, Ristenpart & Guinard (2020), Sci. Rep. 10:16450', doi: 'https://doi.org/10.1038/s41598-020-73341-4' },
+    { id: 'temp-taste', claim: 'Boiling water burns light-roast coffee grounds.', tier: 'not', verdict: 'Myth Debunked: Roasted beans survived 392–428 °F in the roaster; slurry temperature in an open dripper stays 192–203 °F even with 212 °F kettle water.', app: 'BeanTelligence models actual open-CV slurry temperature and caps kettle setpoints safely below local elevation boiling.', cite: 'Batali, Ristenpart & Guinard (2020), Sci. Rep. 10:16450', doi: 'https://doi.org/10.1038/s41598-020-73341-4' },
     { id: 'zone-18-22', claim: '18 to 22% extraction is a strict universal law for everyone.', tier: 'not', verdict: 'Historical 1950s Lockhart convention — modern UC Davis consumer trials show drinkers split across multiple sweet spots.', app: 'BeanTelligence builds your personal 2D KDE Sweet-Spot Island from your own 4.0+ rated cups.', cite: 'Cotter et al. (2021), J. Food Sci. 86:194', doi: 'https://doi.org/10.1111/1750-3841.15561' },
     { id: 'rdt-static', claim: 'RDT water spritzing is merely cosmetic for static chaff.', tier: 'solid', verdict: 'Solid Science: 0.1 mL/20g quenches tribocharging, prevents fine-clump aggregates, and increases espresso consistency.', app: 'Covered in Module 5 & Espresso puck diagnostics.', cite: 'Mendez Harper & Hendon (2023), Matter 6:4408', doi: 'https://doi.org/10.1016/j.matt.2023.11.005' },
     { id: 'cortisol-90', claim: 'Everyone must delay morning coffee 90 minutes for cortisol.', tier: 'not', verdict: 'Unproven internet lore: No RCT demonstrates a 90-minute wait prevents afternoon fatigue; pushing caffeine later risks deep N3 sleep.', app: 'Models 24h Borbely Process C/S & Gardiner 2023 SWS bedtime cutoffs.', cite: 'Gardiner et al. (2023), Sleep Med. Rev. 69:101764', doi: 'https://doi.org/10.1016/j.smrv.2023.101764' },
-    { id: 'serve-hot', claim: 'Black coffee tastes sweetest when served piping hot (>70 °C).', tier: 'not', verdict: 'Contradicted by 3,186 consumer tastings (Ristenpart et al. 2022: hedonic optimum ~55–62 °C) and TRPM5 thermal taste biophysics (35–50 °C sweet sensitivity; Talavera et al. 2005).', app: 'Golden Sip Clock tracks 70 \u2192 58 \u2192 42 °C sensory unlocking.', cite: 'Ristenpart, Cotter & Guinard (2022), Sci. Rep. 12:20621', doi: 'https://doi.org/10.1038/s41598-022-23904-4' },
+    { id: 'serve-hot', claim: 'Black coffee tastes sweetest when served piping hot (>158 °F).', tier: 'not', verdict: 'Contradicted by 3,186 consumer tastings (Ristenpart et al. 2022: hedonic optimum ~131–144 °F) and TRPM5 thermal taste biophysics (95–122 °F sweet sensitivity; Talavera et al. 2005).', app: 'Golden Sip Clock tracks 158 \u2192 136 \u2192 108 °F sensory unlocking.', cite: 'Ristenpart, Cotter & Guinard (2022), Sci. Rep. 12:20621', doi: 'https://doi.org/10.1038/s41598-022-23904-4' },
     { id: 'decaf-chem', claim: 'Decaf coffee lacks antioxidants and microbiome benefits.', tier: 'not', verdict: 'Debunked: Chlorogenic polyphenols remain intact, driving near-identical Lawsonibacter enrichment and cardiometabolic benefits.', app: 'First-class decaf hydraulic & residual caffeine (0.40 mg/g) support.', cite: 'Manghi et al. (2024), Nat. Microbiol. 9:3120', doi: 'https://doi.org/10.1038/s41564-024-01858-9' },
-    { id: 'cold-grind', claim: 'Grinding frozen beans from -18 °C alters particle size distribution.', tier: 'solid', verdict: 'Solid Science: Cryogenic brittle fracture narrows PSD span and shifts median size slightly finer at fixed burr gap.', app: 'Cryo-Vault applies automatic +12 um coarser frozen-grind offset.', cite: 'Uman, Colonna-Dashwood & Hendon (2016), Sci. Rep. 6:24483', doi: 'https://doi.org/10.1038/srep24483' },
+    { id: 'cold-grind', claim: 'Grinding frozen beans from 0 °F alters particle size distribution.', tier: 'solid', verdict: 'Solid Science: Cryogenic brittle fracture narrows PSD span and shifts median size slightly finer at fixed burr gap.', app: 'Cryo-Vault applies automatic +12 um coarser frozen-grind offset.', cite: 'Uman, Colonna-Dashwood & Hendon (2016), Sci. Rep. 6:24483', doi: 'https://doi.org/10.1038/srep24483' },
     { id: 'dark-stomach', claim: 'Light roast is always gentler on stomach acid than dark roast.', tier: 'not', verdict: 'Darker roasts form 2–3x more N-methylpyridinium (NMP), which downregulates gastric parietal proton secretion.', app: 'Explained in Module 6 & Glossary.', cite: 'Rubach, Hofmann & Somoza (2014), Mol. Nutr. Food Res.', doi: 'https://doi.org/10.1002/mnfr.201300890' }
   ];
 
@@ -606,7 +606,7 @@
     { term: 'Darcy-Kozeny Law', cat: 'Brewing & Physics', def: 'Fluid percolation equation governing flow through a porous coffee bed; permeability scales with Sauter mean diameter squared.' },
     { term: 'Astringency', cat: 'Tasting & Sensory', def: 'Tactile dry sandpaper sensation caused when polyphenols precipitate lubricating salivary proline-rich proteins — distinct from bitter taste.' },
     { term: 'Retronasal Olfaction (OISE)', cat: 'Tasting & Sensory', def: 'Aroma volatiles rising behind the soft palate on exhale that create perceived sweetness in <0.05%-sugar black coffee.' },
-    { term: 'TRPM5 Channel', cat: 'Tasting & Sensory', def: 'Thermosensitive taste-bud cation channel that boosts sweet perception across warm temperatures (~35–50 °C, below the 55–62 °C hedonic optimum).' },
+    { term: 'TRPM5 Channel', cat: 'Tasting & Sensory', def: 'Thermosensitive taste-bud cation channel that boosts sweet perception across warm temperatures (~95–122 °F, below the 131–144 °F hedonic optimum).' },
     { term: 'Chlorogenic Acid Lactones', cat: 'Roasting & Freshness', def: 'Pleasant coffee-bitter compounds formed in light-to-medium roasting before degrading into harsh phenylindanes in dark roasts.' },
     { term: 'Cafestol & Kahweol', cat: 'Water & Chemistry', def: 'Lipid-soluble coffee diterpenes that raise serum LDL cholesterol in unfiltered brews; paper filters trap 95–99%.' },
     { term: 'Alkalinity (KH)', cat: 'Water & Chemistry', def: 'Proton-buffering capacity in brew water (target 30–65 ppm as CaCO3); excess KH flattens lively fruit acids.' },
@@ -1249,7 +1249,7 @@
         { k: 'sour', lbl: 'Sour / Under-Extracted (Grind Finer Next Brew)' },
         { k: 'bitter', lbl: 'Bitter / Over-Extracted (Grind Coarser)' }
       ],
-      winMsg: 'Eureka! Immediate jaw-watering salivation is Sour fruit acid — grind 1–2 clicks finer or brew +2 °C hotter next cup.',
+      winMsg: 'Eureka! Immediate jaw-watering salivation is Sour fruit acid — grind 1–2 clicks finer or brew +4 °F hotter next cup.',
       loseMsg: 'Tricky one! Jaw-watering zip is actually Sour (Cup 1 Lemon). Bitter builds slowly at the back of your tongue with zero salivation.'
     },
     {
@@ -1793,7 +1793,7 @@
                 : {
                   mood: 'sympathetic',
                   title: 'Blind Tasting Is Humbling!',
-                  speech: 'You picked ' + oddDotsLabel(dotsNum) + ', while Brew B was under ' + oddDotsLabel(tri.oddDots) + '. Let the cups cool toward 55–42 °C where differences pop loudest!'
+                  speech: 'You picked ' + oddDotsLabel(dotsNum) + ', while Brew B was under ' + oddDotsLabel(tri.oddDots) + '. Let the cups cool toward 131–108 °F where differences pop loudest!'
                 };
               CK.haptic(hit ? 'celebrate' : 'snap');
               rerenderAcademyTab();

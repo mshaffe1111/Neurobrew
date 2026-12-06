@@ -2113,9 +2113,9 @@ function newApp() {
     coffee: newCoffee(),
     shopDraft: _blankShopDraft(),
     brew: {
-      method: 'xbloom', style: '', subMode: '', water: 240, dose: 15, yieldOut: 0, bypass: 0,
-      grind_setting: 'Step 42', grindStep: 42, grindUm: 580, grind_um: 580, tempF: 203, tempC: 95, tempComp: false, preheated: true, brewerMaterial: 'plastic',
-      altitudeFt: null, ratio: 16.0, agitation: 'standard', technique: 'standard',
+      method: 'xbloom', style: '', subMode: '', water: 0, dose: 0, yieldOut: 0, bypass: 0,
+      grind_setting: '', grindStep: 0, grindUm: 0, grind_um: 0, tempF: 0, tempC: 0, tempComp: false, preheated: true, brewerMaterial: 'plastic',
+      altitudeFt: null, ratio: 0, agitation: 'standard', technique: 'standard',
       pulseTaste: 'balanced', pulseStrength: '', ice: 0.4, paragonSphere: false,
       waterType: '', filter: '', filterType: '', coldStyle: '', coldWhere: '',
       grinderType: '', grinderKey: 'xbloom-studio', grindEdited: false, grindMethod: '', grinderName: 'xBloom Studio (48mm)',
@@ -2308,7 +2308,7 @@ function hydratePrefsInto(dst, sp) {
   if (!sp || typeof sp !== 'object') return;
   if (typeof sp.waterUnit === 'string' && sp.waterUnit.length <= 10) dst.waterUnit = sp.waterUnit;
   if (typeof sp.coffeeUnit === 'string' && sp.coffeeUnit.length <= 10) dst.coffeeUnit = sp.coffeeUnit;
-  if (sp.tempUnit === 'C' || sp.tempUnit === 'F') dst.tempUnit = sp.tempUnit;
+  if (sp.tempUnit === 'C' || sp.tempUnit === 'F') dst.tempUnit = 'F';
   if (sp.elevUnit === 'm' || sp.elevUnit === 'ft') dst.elevUnit = sp.elevUnit;
   if (sp.theme) dst.theme = normalizeTheme(sp.theme);
   if (sp.lamp === 'sunlit' || sp.lamp === 'evening') {
@@ -3245,7 +3245,7 @@ const BTBeanjaminCatalog = {
     look: 'Rate overall enjoyment or score acidity, sweetness, body, and finish as the cup cools.',
     say: '5-Bean Quick Rating or 8-Attribute CVA Cupping.',
     why: 'Comparing hot vs. cool tasting notes feeds your personal palate model so tomorrow morning starts even closer to delicious.',
-    script: 'Sip at 60 Celsius — the Golden Sip window! Log a quick bean rating or open full CVA cupping; one tap teaches me what flavors you crave.',
+    script: 'Sip at 140 degrees Fahrenheit — the Golden Sip window! Log a quick bean rating or open full CVA cupping; one tap teaches me what flavors you crave.',
     beginnerScript: 'Step 5 is Taste Test! Give it 1 to 5 beans and tap how it tasted — no fancy coffee vocabulary needed.',
     expertScript: 'Step 5 logs %TDS/%EY telemetry alongside Fast 5-Bean or dual-pass CVA Hot + Cool Retaste attributes into Empirical Bayes palate weights.',
     chips: ['Sweet & Balanced', 'Too Sour', 'Too Bitter']
@@ -3368,7 +3368,7 @@ const BTBeanjaminCatalog = {
     look: 'Look on the front badge, side dots/meter, or back description.',
     say: 'Words like "Light / Nordic / Cinnamon", "Medium / City / Filter", or "Dark / French / Espresso".',
     why: 'Light roasts are dense and need hotter water + finer grinds; dark roasts dissolve super fast and need gentler heat to stay sweet.',
-    script: 'Roast level is our heat throttle! Light roasts stay tight and need hotter water around 95 C; darker roasts dissolve effortlessly at 88 to 90 C.',
+    script: 'Roast level is our heat throttle! Light roasts stay tight and need hotter water around 203 degrees Fahrenheit; darker roasts dissolve effortlessly at 190 to 194 degrees.',
     beginnerScript: 'Light roasts taste tea-like and fruity; Medium tastes balanced and caramelly; Dark tastes bold and chocolatey. Look for dots or roast words on the bag!',
     expertScript: 'Roast development sets bean porosity and brittleness: Light (~70-90 Agtron Whole) needs higher thermal energy; Dark (<50 Agtron) risks fast bitter phenolics.',
     chips: ['Light', 'Medium-Light', 'Medium', 'Dark', 'Unknown']
@@ -3381,7 +3381,7 @@ const BTBeanjaminCatalog = {
     why: 'Natural & anaerobic coffees dissolve way faster and carry wild berry body; washed coffees are crisp and can take finer grinds without getting muddy.',
     script: 'Process tells us how the fruit was removed from the seed! Washed tastes sparkling clean; Natural is jammy berry; Honey splits the middle; Anaerobic is extra soluble so brew slightly cooler.',
     beginnerScript: 'Washed = crisp and clean. Natural = fruity and juicy. Honey = sweet and smooth. Check the little info box on your bag!',
-    expertScript: 'Fermentation process alters cell-wall porosity and sugar load: Anaerobic/Natural lots extract faster and channel sooner if pushed past 93 C.',
+    expertScript: 'Fermentation process alters cell-wall porosity and sugar load: Anaerobic/Natural lots extract faster and channel sooner if pushed past 199°F.',
     chips: ['Washed', 'Natural', 'Honey', 'Anaerobic', 'Unknown']
   },
   elevation: {
@@ -3411,8 +3411,8 @@ const BTBeanjaminCatalog = {
     pose: 'talk',
     look: 'Marked clearly on front badge or process line — look for "Swiss Water", "Sugarcane EA", or "CO2".',
     say: 'Look for "Decaf", "EA Sugarcane", "Mountain Water", or "Half-Caf".',
-    why: 'Decaf processing softens bean fibers, so decaf grinds faster, stalls paper filters sooner, and likes a touch coarser grind and 90 C water.',
-    script: 'Decaf beans have been soaked before roasting, making them porous and brittle! Grind slightly coarser and keep water around 90 Celsius so they pour sweet and clean.',
+    why: 'Decaf processing softens bean fibers, so decaf grinds faster, stalls paper filters sooner, and likes a touch coarser grind and 194°F water.',
+    script: 'Decaf beans have been soaked before roasting, making them porous and brittle! Grind slightly coarser and keep water around 194 degrees Fahrenheit so they pour sweet and clean.',
     beginnerScript: 'Decaf beans brew faster than regular beans and get bitter quicker — just dial water temp down a notch and enjoy great sleep!',
     expertScript: 'Decaffeination swells and weakens bean cellular matrix, increasing fines generation (~+18% <100 um) and accelerating soluble wash-out.',
     chips: ['Regular', 'Sugarcane EA Decaf', 'Swiss Water Decaf']
@@ -3497,13 +3497,13 @@ const BTBeanjaminCatalog = {
   temp: {
     title: 'Water Temperature',
     pose: 'pour',
-    look: 'Kettle setpoint before pouring — 93-96 C (200-205 F) for light roasts, 86-90 C for dark.',
-    say: 'Boiling does NOT burn roasted coffee (beans were roasted past 200 C!) — cooler water simply extracts gentler.',
+    look: 'Kettle setpoint before pouring — 200 to 205°F for light roasts, 187 to 194°F for dark.',
+    say: 'Boiling does NOT burn roasted coffee (beans were roasted past 392°F!) — cooler water simply extracts gentler.',
     why: 'Higher heat unlocks stubborn sugars in dense light roasts; cooler water prevents over-extracting dark roasts.',
-    script: 'Myth alert! Hot water out of a kettle CANNOT burn beans that already survived a 200-Celsius roaster drum. Use 95 C for light roasts and 88 C for dark!',
+    script: 'Myth alert! Hot water out of a kettle CANNOT burn beans that already survived a 392-degree roaster drum. Use 203 degrees for light roasts and 190 for dark!',
     beginnerScript: 'Light roasts love hot water near boiling; dark roasts taste smoother and chocolatey when you let the kettle cool a bit!',
     expertScript: 'Slurry temperature accelerates molecular diffusion rate exponentially; high thermal energy targets dense high-altitude light lots without over-extracting darks.',
-    chips: ['88 C Dark', '93 C Medium', '96 C Light']
+    chips: ['190°F Dark', '200°F Medium', '205°F Light']
   },
   rating: {
     title: '5-Bean Quick Rating',
@@ -3520,9 +3520,9 @@ const BTBeanjaminCatalog = {
     title: 'CVA 8-Attribute Cupping + Cool Retaste',
     pose: 'detective',
     look: 'Score Fragrance, Aroma, Flavor, Aftertaste, Acidity, Sweetness, Mouthfeel, and Overall from 1 to 9 — then re-check as the cup cools!',
-    say: 'Pass 1 Hot (~65 C) -> Pass 2 Cool Retaste (~45 C).',
+    say: 'Pass 1 Hot (~149°F) -> Pass 2 Cool Retaste (~113°F).',
     why: 'Flavors hide behind high heat; as coffee cools toward body temperature, true sweetness shines or defects show up cleanly.',
-    script: 'Real coffee pros always re-taste cool! Heat masks both sparkling berry sweetness and sneaky astringency — score hot first, then revisit at 45 Celsius.',
+    script: 'Real coffee pros always re-taste cool! Heat masks both sparkling berry sweetness and sneaky astringency — score hot first, then revisit at 113 degrees Fahrenheit.',
     beginnerScript: 'Coffee tastes totally different when it cools down! Taste once warm and once lukewarm — you will be amazed how much sweeter it gets.',
     expertScript: '8-attribute SCA CVA affective & descriptive protocol capturing Pass 1 thermal peak vs. Pass 2 Cool Retaste deltas across indices 2-7.',
     chips: ['Fast Only', 'Fast & Cupping']
@@ -3558,7 +3558,7 @@ const BTBeanjaminCatalog = {
   swirl: { title: 'Swirl Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Quick gentle swirl to level that coffee bed flat as a pancake.' },
   drawdown: { title: 'Drawdown Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hands off the kettle — let that drawdown finish clean and bright.' },
   finish: { title: 'Finish Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Time! Grab your favorite mug and take a celebratory sip.' },
-  golden_sip: { title: 'Golden Sip Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Sixty degrees Celsius — welcome to your Golden Sip tasting window.' },
+  golden_sip: { title: 'Golden Sip Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'One hundred forty degrees Fahrenheit — welcome to your Golden Sip tasting window.' },
   preview: { title: 'Voice Preview', pose: 'talk', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hey, I am Beanjamin! Your Alton-Brown-meets-barista kettle coach is warmed up and ready to pour.' },
 
   /* Verdict Quips */
@@ -3737,7 +3737,7 @@ const BTBeanjaminCatalog = {
     pose: 'talk',
     look: 'Score pleasant citrus/berry sparkle (high) vs dull chalkiness or battery-acid vinegar pucker (low, 1–9).',
     say: 'Good acidity feels like biting into a crisp green apple or blood orange; under-extracted sourness feels like lemon juice on an empty stomach.',
-    why: 'Acidity clarity peaks as coffee cools down slightly toward 135°F / 57°C.',
+    why: 'Acidity clarity peaks as coffee cools down slightly toward 135°F.',
     script: 'Do not confuse crisp sparkle with sour! Great acidity waters your mouth like ripe tangerine, not raw vinegar.',
     beginnerScript: 'High scores mean lively, pleasant brightness — not harsh sourness and not flat boring water.',
     expertScript: 'Quality assessment of citric/malic sparkle vs under-extracted low-pH sharp sourness.',
@@ -3779,7 +3779,7 @@ const BTBeanjaminCatalog = {
   cva_cool_retaste: {
     title: 'Pass 2: Cool Retaste (3–5 Minutes Later)',
     pose: 'detective',
-    look: 'Wait until the cup drops to warm sipping temperature (~125–135°F / 52–57°C) and rescore each slider.',
+    look: 'Wait until the cup drops to warm sipping temperature (~125–135°F) and rescore each slider.',
     say: 'Heat is a magician that hides flaws! When coffee cools, sweetness shines on well-brewed cups — and sourness or bitterness unmasks immediately on flawed ones.',
     why: 'SCA CVA cupping always scores across hot, warm, and cool temperatures so hidden defects never fool your next dial-in.',
     script: 'Secret pro trick: let your mug cool for three minutes! Heat hides mistakes — cooling proves whether the brew actually nailed extraction.',
@@ -3916,7 +3916,7 @@ const BTBeanjaminCatalog = {
     why: 'Safety clamping prevents accidental 0-click burr lockup or out-of-range kettle numbers.',
     script: 'You are the head barista! Override any parameter here and I will protect your grinder minimum setting and kettle limits automatically.',
     beginnerScript: 'Switch to Moderate or Expert in Settings if you want manual recipe override controls.',
-    expertScript: 'Bounded manual override clamped to [100–212°F / 4–100°C], >= grinder minSafeRaw, [1–150g] dose, and [10–3000g] water.',
+    expertScript: 'Bounded manual override clamped to [100–212°F], >= grinder minSafeRaw, [1–150g] dose, and [10–3000g] water.',
     chips: ['Safe Clamping', 'Exact Clicks', 'Barista Control']
   },
   yield: {
@@ -3955,13 +3955,13 @@ const BTBeanjaminCatalog = {
   freshness: {
     title: 'Bean Freshness & Freezer Calendar',
     pose: 'greet',
-    look: 'Track days off-roast, peak flavor windows, remaining grams across your open bags, and -18 C freezer slowdown.',
-    say: 'Air-tight freezing at -18 C slows coffee staling roughly 12x — freeze extra doses right at peak flavor!',
+    look: 'Track days off-roast, peak flavor windows, remaining grams across your open bags, and 0 \u00B0F freezer slowdown.',
+    say: 'Air-tight freezing at 0 \u00B0F slows coffee staling roughly 12x — freeze extra doses right at peak flavor!',
     why: 'Too fresh means trapped CO2 disrupts extraction; too old means flat cardboard. Peak windows keep every cup vibrant.',
-    script: 'Timing is everything! See which open bag is hitting its sweet-spot peak window today and how long a -18 C cryo freeze buys you.',
+    script: 'Timing is everything! See which open bag is hitting its sweet-spot peak window today and how long a 0 \u00B0F cryo freeze buys you.',
     beginnerScript: 'Shows when your bags taste best and how many grams are left in your pantry.',
-    expertScript: 'Arrhenius -18 C 12.3x staling kinetics paired with live BTStorage bag inventory and peak-window trajectories.',
-    chips: ['Peak Window', 'Freeze -18 C', 'Bag Inventory']
+    expertScript: 'Arrhenius 0 \u00B0F 12.3x staling kinetics paired with live BTStorage bag inventory and peak-window trajectories.',
+    chips: ['Peak Window', 'Freeze 0 \u00B0F', 'Bag Inventory']
   },
   caffeine: {
     title: 'Daily Caffeine & Bedtime Cutoff',
@@ -4147,7 +4147,7 @@ const BTAudio = (function() {
     swirl:       'Gentle swirl.',
     drawdown:    'Drawdown.',
     finish:      'Brew complete.',
-    golden_sip:  'Sixty degrees. Golden sip.',
+    golden_sip:  '140 Fahrenheit. Golden sip.',
     preview:     'Six AM mode: concise brew cues active.'
   };
 
@@ -4350,24 +4350,49 @@ const BTAudio = (function() {
     return _playTone(freq, s <= 1 ? 0.13 : 0.11, 0.18, 0, 'sine');
   }
 
+  function playPrePourWarning(opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    /* -3s Pre-pour warning (G4 -> B4) */
+    const ok = _playTone(392.00, 0.13, 0.18, 0, 'sine');
+    _playTone(493.88, 0.16, 0.20, 0.12, 'triangle');
+    return ok;
+  }
+
   function playStepChime(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* Warm rosewood marimba + bronze kettle bell harmonic pour chime */
-    const ok1 = _playTone(880, 0.44, 0.22, 0, 'sine');
-    _playTone(1318.5, 0.36, 0.11, 0.02, 'triangle');
-    _playTone(1760, 0.28, 0.055, 0.055, 'sine');
+    /* Warm rosewood marimba + bronze kettle bell harmonic pour chime (C5+E5+G5 chord) */
+    const ok1 = _playTone(523.25, 0.36, 0.17, 0, 'sine');
+    _playTone(659.25, 0.34, 0.13, 0.02, 'triangle');
+    _playTone(783.99, 0.32, 0.11, 0.04, 'sine');
     return ok1;
+  }
+
+  function playMidPourTick(opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    /* 50% mid-pour gentle pulse */
+    return _playTone(880.00, 0.085, 0.13, 0, 'sine');
+  }
+
+  function playProgressChime(pct, opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    const p = Math.round(+pct || 0);
+    const f = p >= 75 ? 783.99 : (p >= 50 ? 659.25 : 587.33);
+    const ok = _playTone(f, 0.14, 0.14, 0, 'sine');
+    _playTone(f * 1.25, 0.12, 0.08, 0.05, 'triangle');
+    return ok;
   }
 
   function playTargetWeightPip(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    return _playTone(1046.50, 0.095, 0.17, 0, 'sine');
+    const ok = _playTone(1046.50, 0.11, 0.17, 0, 'sine');
+    _playTone(1318.51, 0.12, 0.14, 0.11, 'sine');
+    return ok;
   }
 
   function playFinishChord(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* Golden celebration major-9th arpeggio */
-    const notes = [523.25, 659.25, 783.99, 1046.50, 1174.66];
+    /* Golden celebration chord (C5-E5-G5-C6) */
+    const notes = [523.25, 659.25, 783.99, 1046.50];
     let ok = false;
     for (let i = 0; i < notes.length; i++) {
       if (_playTone(notes[i], 0.52, 0.18, i * 0.10, 'sine')) ok = true;
@@ -4389,6 +4414,13 @@ const BTAudio = (function() {
       if (currentExternalAudio) {
         currentExternalAudio.pause();
         currentExternalAudio = null;
+      }
+    } catch (e) {}
+    try {
+      const cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+      const nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+      if (nativePlugin && typeof nativePlugin.stopSpeech === 'function') {
+        Promise.resolve(nativePlugin.stopSpeech()).catch(function() {});
       }
     } catch (e) {}
     try {
@@ -4544,7 +4576,7 @@ const BTAudio = (function() {
     if (/three\s*cup\s*split|three-cup\s*split|blend\s+them/.test(s)) return 'academy_split_done';
     /* Timer & pour progression */
     if (/target\s+time\s+reached|stop\s+brew/.test(s)) return 'timer_target_reached';
-    if (/golden\s+sip|sixty\s+degrees/.test(s)) return 'golden_sip';
+    if (/golden\s+sip|sixty\s+degrees|140\s*(?:degrees|fahrenheit)/.test(s)) return 'golden_sip';
     if (/bloom/.test(s)) return 'bloom';
     if (/swirl|level\s+the\s+bed/.test(s)) return 'swirl';
     if (/drawdown|drain/.test(s)) return 'drawdown';
@@ -4623,6 +4655,33 @@ const BTAudio = (function() {
     return false;
   }
 
+  function _speakNativeOrWeb(clean, opts) {
+    opts = opts || {};
+    try {
+      const cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+      const nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+      if (nativePlugin && typeof nativePlugin.speakCue === 'function') {
+        _setSpeaking(true);
+        return Promise.resolve(nativePlugin.speakCue({
+          text: clean,
+          queueMode: opts.queueMode || 'flush',
+          rate: typeof opts.rate === 'number' ? opts.rate : 1.0,
+          pitch: typeof opts.pitch === 'number' ? opts.pitch : 1.0
+        })).then(function(res) {
+          _setSpeaking(false);
+          if (res && res.ok && !res.unavailable) return true;
+          return _speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true }));
+        }).catch(function() {
+          _setSpeaking(false);
+          return _speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true }));
+        });
+      }
+    } catch (e) {
+      _setSpeaking(false);
+    }
+    return Promise.resolve(_speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true })));
+  }
+
   function speak(textOrKey, opts) {
     opts = opts || {};
     const curMode = mode();
@@ -4639,6 +4698,10 @@ const BTAudio = (function() {
       return Promise.resolve(false);
     }
 
+    if (opts.timerPacer) {
+      stopSpeech();
+      return _speakNativeOrWeb(clean, opts);
+    }
     const isConcise = (opts.concise != null) ? !!opts.concise : (curMode === 'concise');
     const diff = getDifficulty();
     const staticCandidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff, clean);
@@ -4946,6 +5009,11 @@ const BTAudio = (function() {
     const isConcise = (opts.concise != null) ? !!opts.concise : (curMode === 'concise');
     const clean = _resolveCueText(rawKey, opts);
     if (!clean) return Promise.resolve(false);
+    if (opts.timerPacer) {
+      stopSpeech();
+      if (!opts.skipChime) playStepChime(opts);
+      return _speakNativeOrWeb(clean, opts);
+    }
     if (!opts.skipChime) playStepChime(opts);
     if (curMode === 'chimes' && !opts.forceVoice) {
       return Promise.resolve(true);
@@ -5353,18 +5421,20 @@ const BTAudio = (function() {
     const method = (app && app.brew && app.brew.method) ? app.brew.method.toUpperCase() : 'V60';
     const dose = (app && app.brew && app.brew.dose) ? app.brew.dose : 15;
     const water = (app && app.brew && app.brew.water) ? app.brew.water : 250;
-    const tempC = (app && app.brew && app.brew.tempC) ? app.brew.tempC : 93;
+    const tempF = (app && app.brew && +app.brew.tempF > 0)
+      ? Math.round(+app.brew.tempF)
+      : ((app && app.brew && +app.brew.tempC > 0) ? Math.round(+app.brew.tempC * 9 / 5 + 32) : 200);
     const diff = getDifficulty();
 
     if (/sour|acid|lemon|tart|thin|fast|weak/.test(q)) {
       return (diff === 'expert'
-        ? 'Diagnosis for ' + bag + ' (' + method + ' ' + dose + 'g:' + water + 'g @ ' + tempC + 'C): Sourness signals under-extraction (<18.5% EY). Tighten grind by ~40-60 um or add 2 C slurry heat and one gentle center pulse.'
-        : 'Aha! Sourness means water zoomed through ' + bag + ' too fast and left the sugars behind. Keep your ' + dose + 'g:' + water + 'g recipe, grind 2 clicks finer on ' + method + ', or bump water temp +2 C!');
+        ? 'Diagnosis for ' + bag + ' (' + method + ' ' + dose + 'g:' + water + 'g @ ' + tempF + '°F): Sourness signals under-extraction (<18.5% EY). Tighten grind by ~40-60 um or add 4°F slurry heat and one gentle center pulse.'
+        : 'Aha! Sourness means water zoomed through ' + bag + ' too fast and left the sugars behind. Keep your ' + dose + 'g:' + water + 'g recipe, grind 2 clicks finer on ' + method + ', or bump water temp +4°F!');
     }
     if (/bitter|dry|ash|burnt|choke|slow|harmless/.test(q)) {
       return (diff === 'expert'
         ? 'Astringent tail on ' + bag + ': You pulled late woody phenolics (>22% EY) or bypassed too little. Open grind ~50 um, cut final agitation, or swap 15% water into a clean bypass.'
-        : 'Too bitter or dry? We over-cooked the finish line! Try grinding 2 clicks coarser on ' + method + ', cooling kettle water by 2 C, or adding a quick 20g splash of clean bypass water.');
+        : 'Too bitter or dry? We over-cooked the finish line! Try grinding 2 clicks coarser on ' + method + ', cooling kettle water by 4°F, or adding a quick 20g splash of clean bypass water.');
     }
     if (/bloom|gas|bubble|co2|fresh/.test(q)) {
       return 'Think of fresh coffee CO2 like invisible bubble wrap repelling water. Pour ' + Math.round(dose * 2.5) + 'g (2.5x your ' + dose + 'g dose) first, give a gentle swirl, and wait 40 seconds so the main pour extracts evenly!';
@@ -5374,9 +5444,9 @@ const BTAudio = (function() {
     }
     if (/dial|bag|current|today|recommend|recipe/.test(q)) {
       const notes = (app && app.coffee && (app.coffee.bag_notes || app.coffee.notes)) ? (' Notes on bag: ' + (app.coffee.bag_notes || app.coffee.notes) + '.') : '';
-      return 'Right now you are dialed on ' + method + ' at ' + dose + 'g coffee to ' + water + 'g water (' + tempC + 'C) for ' + bag + '.' + notes + ' Start with a ' + Math.round(dose * 2.5) + 'g bloom, aim for a clean level bed, and log your taste on Step 5 so my palate model learns what you love!';
+      return 'Right now you are dialed on ' + method + ' at ' + dose + 'g coffee to ' + water + 'g water (' + tempF + '°F) for ' + bag + '.' + notes + ' Start with a ' + Math.round(dose * 2.5) + 'g bloom, aim for a clean level bed, and log your taste on Step 5 so my palate model learns what you love!';
     }
-    return 'Great question! On ' + method + ' (' + dose + 'g:' + water + 'g @ ' + tempC + 'C for ' + bag + '), remember the Golden Rule: grind size controls speed & bitterness, temperature steers extraction yield, and bypass adjusts strength without hurting balance. Ask about sourness, bitterness, bloom, water, or dialing in your bag!';
+    return 'Great question! On ' + method + ' (' + dose + 'g:' + water + 'g @ ' + tempF + '°F for ' + bag + '), remember the Golden Rule: grind size controls speed & bitterness, temperature steers extraction yield, and bypass adjusts strength without hurting balance. Ask about sourness, bitterness, bloom, water, or dialing in your bag!';
   }
 
   function askBeanjamin(question) {
@@ -5462,10 +5532,15 @@ const BTAudio = (function() {
     isSpeaking: function() { return speakingNow; },
     playCountdownPip: playCountdownPip,
     pip321: playCountdownPip,
+    playPrePourWarning: playPrePourWarning,
     playStepChime: playStepChime,
+    playStepChord: playStepChime,
     playMarimbaPourChime: playStepChime,
     stepBell: playStepChime,
+    playMidPourTick: playMidPourTick,
+    playProgressChime: playProgressChime,
     playTargetWeightPip: playTargetWeightPip,
+    playTargetDoubleChime: playTargetWeightPip,
     playFinishChord: playFinishChord,
     playGoldenCelebrationChord: playFinishChord,
     finishChord: playFinishChord,
@@ -6216,21 +6291,7 @@ function _renderWorkflowToolsSheet(bodyEl, payload, api) {
     })() : null,
     h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
-        h('div', { class: 'bt-seg-bar', style: 'min-width:160px', role: 'group', 'aria-label': 'Temperature unit' },
-          ['F', 'C'].map(function(u) {
-            return h('button', {
-              type: 'button',
-              'aria-pressed': String(app.prefs.tempUnit === u),
-              text: 'Temp °' + u,
-              onclick: function() {
-                app.prefs.tempUnit = u;
-                changed();
-                render();
-                rebuild();
-              }
-            });
-          })
-        ),
+        h('span', { class: 'bt-badge', text: 'Temp \u00B0F' }),
         h('div', { class: 'bt-seg-bar', style: 'min-width:128px', role: 'group', 'aria-label': 'Coffee weight unit' },
           ['g', 'oz'].map(function(u) {
             const curUnit = (app.prefs && app.prefs.coffeeUnit) || 'g';
@@ -6558,28 +6619,28 @@ const _MENU_SUBVIEWS = new Set(['palate', 'academy', 'hardware']);
 const DOCK_STATIONS_6 = [
   {
     id: 'bar',
-    label: 'Bar',
+    label: 'Home',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V7z"/><path d="M14 8h1.5a2 2 0 0 1 0 4H14"/><path d="M7 3.5v1.5M10.5 3.5v1.5"/></svg>',
     match: function() { return app && app.activeTab === 'bar'; },
     go: function() { go('bar'); }
   },
   {
     id: 'beans',
-    label: 'Beans',
+    label: 'Coffee',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><ellipse cx="10" cy="10" rx="5.5" ry="7.2" transform="rotate(-18 10 10)"/><path d="M8.5 4.2c-1.2 3.8 1.8 7.5.6 11.4"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'beans'; },
     go: function() { go('beans'); }
   },
   {
     id: 'gear',
-    label: 'Gear',
+    label: 'Brewer',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><circle cx="10" cy="10" r="2.2"/><path d="M10 3.2v2M10 14.8v2M3.2 10h2M14.8 10h2"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'gear'; },
     go: function() { go('gear'); }
   },
   {
     id: 'recipe',
-    label: 'Pour',
+    label: 'Recipe',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h7l-1.2 4 2.4 7a2 2 0 0 1-1.9 2.6H7.2a2 2 0 0 1-1.9-2.6l2.4-7L6.5 4z"/><path d="M6.2 13h7.6"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'recipe'; },
     go: function() { go('recipe'); }
@@ -6605,19 +6666,19 @@ const DOCK_STATIONS_6 = [
 ];
 
 const _STUDIO_STATION_META = {
-  beans:    ['BeanTelligence \u00B7 Bag Studio',   'Tap a pouch off your shelf, or spin the roasted bean arch below!', 'beans'],
-  gear:     ['BeanTelligence \u00B7 Gear & Water', 'Turn the brass burr dial or pick your brewer & brew water!', 'gear'],
-  recipe:   ['BeanTelligence \u00B7 Pour Carafe',  'Dial dose, ratio, water temp & multi-stage pour plan!', 'recipe'],
-  timer:    ['BeanTelligence \u00B7 Live Chrono',  'Spiral gently and follow live pour cues to your target weight!', 'timer'],
-  review:   ['BeanTelligence \u00B7 Cup Doctor',   'Stamp how your mug tasted \u2014 I will plot your SCA extraction & fix next brew!', 'review'],
-  adjust:   ['BeanTelligence \u00B7 Fix Next Cup', 'Dial grind, ratio, or temp one notch closer to your sweet spot!', 'adjust'],
-  shop:     ['BeanTelligence \u00B7 Out at a Caf\u00E9', 'Order in 5 seconds, log a caf\u00E9 cup, or clone it into your home carafe!', 'shop'],
-  coffees:  ['BeanTelligence \u00B7 Coffee Cellar','Compare bags, track roast freshness & browse your -18\u00B0C cryo tubes!', 'coffees'],
-  tools:    ['BeanTelligence \u00B7 Tools Lab',    'Extraction yield, water chemistry, Agtron roast & caffeine curves!', 'tools'],
-  palate:   ['BeanTelligence \u00B7 Palate DNA',   'Explore your flavor wheel, origin preferences & bag matcher!', 'palate'],
-  academy:  ['BeanTelligence \u00B7 Academy',      'SCA cupping table, coffee myth-busters & backup vault!', 'academy'],
-  hardware: ['BeanTelligence \u00B7 Smart Gear',   'Pair Bluetooth scales, DiFluid R2, Omni & xBloom Studio!', 'hardware'],
-  menu:     ['BeanTelligence \u00B7 Roastery Desk','Voice settings, depth lens, theme lamp & update check!', 'menu']
+  beans:    ['Step 1 \u00B7 My Coffee Bag',     'Pick a saved coffee, scan with AI, or set your roast date & specs below.', 'beans'],
+  gear:     ['Step 2 \u00B7 Brewer & Grinder','Choose your brewer, grinder, filter paper, and brew water.', 'gear'],
+  recipe:   ['Step 3 \u00B7 Brew Recipe',     'Your tailored brew numbers, xBloom controls & pour schedule are right here.', 'recipe'],
+  timer:    ['Step 4 \u00B7 Brew Timer',      'Follow live pour cues and target weights step by step.', 'timer'],
+  review:   ['Step 5 \u00B7 Taste & Fix Cup', 'Tell me how it tasted and I will adjust your next brew automatically.', 'review'],
+  adjust:   ['Step 5 \u00B7 Fix Next Cup',    'Dial grind, ratio, or temp one notch closer to your sweet spot.', 'adjust'],
+  shop:     ['Out at a Caf\u00E9',            'Order in 5 seconds, log a caf\u00E9 cup, or clone it for home.', 'shop'],
+  coffees:  ['Coffee Cellar',                 'Compare bags, track freshness & browse your 0\u00B0F frozen tubes.', 'coffees'],
+  tools:    ['Lab & Calculators',             'Extraction yield, water chemistry, Agtron roast & caffeine curves.', 'tools'],
+  palate:   ['Palate & Preferences',          'Explore your flavor wheel, origin preferences & bag matcher.', 'palate'],
+  academy:  ['Academy & Backup Vault',        'SCA cupping table, coffee myth-busters & backup vault.', 'academy'],
+  hardware: ['Bluetooth Smart Gear',          'Pair scales, DiFluid R2, Omni & xBloom Studio.', 'hardware'],
+  menu:     ['Menu & Settings',               'Voice settings, lighting, units, tools & app updates.', 'menu']
 };
 
 const PARENT = {
@@ -7150,10 +7211,7 @@ function renderBarTab(mountEl) {
   const nameTxt = String(coffee.name || '').trim() || 'Tropical Weather';
   const doseNum = (+brew.dose > 0 ? +brew.dose : 15);
   const waterNum = (+brew.water > 0 ? +brew.water : Math.round(doseNum * (+brew.ratio > 0 ? +brew.ratio : 16.7)));
-  const useC = app && app.prefs && app.prefs.tempUnit === 'C';
-  const tempDisp = useC
-    ? (Math.round(+brew.tempC > 0 ? +brew.tempC : 95) + '\u00B0C')
-    : (Math.round(+brew.tempF > 0 ? +brew.tempF : 203) + '\u00B0F');
+  const tempDisp = Math.round(+brew.tempF > 0 ? +brew.tempF : (+brew.tempC > 0 ? (+brew.tempC * 9 / 5 + 32) : 203)) + '\u00B0F';
   const grindDisp = String(brew.grind_setting || '').trim() || (+brew.grindUm > 0 ? (Math.round(+brew.grindUm) + ' \u00B5m') : ('Step ' + (brew.grindStep || 42)));
   const methodDisp = String(brew.method || 'xbloom').toUpperCase();
   const ble = _readBleSummary();
@@ -7278,27 +7336,33 @@ function renderBarTab(mountEl) {
     const gKey = String(app.brew.grinderKey || app.brew.grinder || '').toLowerCase().replace(/_/g, '-');
     const isXbGrinder = !gKey || gKey === 'xbloom-studio' || gKey === 'xbloom-original';
     const curUmRaw = +app.brew.grindUm || +app.brew.grind_um || 0;
-    const mStep = /Step\s+(\d+)/i.exec(String(app.brew.grind_setting || ''));
-    const hasStep = (+app.brew.grindStep >= 10 && +app.brew.grindStep <= 80) || Boolean(mStep);
+    const mStep = /(?:Step|Setting)\s+(\d+)/i.exec(String(app.brew.grind_setting || ''));
+    const hasStep = (+app.brew.grindStep >= 1 && +app.brew.grindStep <= 80) || Boolean(mStep) || (isXbGrinder && curUmRaw <= 0 && !String(app.brew.grind_setting || '').trim());
     const isExtremeMethod = (mKey === 'turkish' || mKey === 'cold' || mKey === 'cold_drip' || mKey === 'moka');
-    const inXbMicronRange = curUmRaw <= 0 || (curUmRaw >= 245 && curUmRaw <= 980);
+    const inXbMicronRange = curUmRaw <= 0 || (curUmRaw >= 245 && curUmRaw <= 1050);
     const useXbStepMode = isXbGrinder && !isExtremeMethod && hasStep && inXbMicronRange;
 
     let nextGrindDisp = '';
+    const core = (typeof window !== 'undefined' && window.BTCoreV6) ? window.BTCoreV6 : null;
     if (useXbStepMode) {
-      const curStep = (+app.brew.grindStep >= 10 && +app.brew.grindStep <= 80)
-        ? Math.round(+app.brew.grindStep)
-        : Number(mStep[1]);
-      const nextStep = Math.max(12, Math.min(78, curStep + deltaStep));
+      const curStep = mStep
+        ? Number(mStep[1])
+        : ((+app.brew.grindStep >= 1 && +app.brew.grindStep <= 80) ? Math.round(+app.brew.grindStep) : 42);
+      const nextStep = Math.max(1, Math.min(80, curStep + deltaStep));
+      const invUm = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+        ? window.micronsForGrinderSetting(gKey || 'xbloom-studio', nextStep)
+        : null;
       app.brew.grindStep = nextStep;
       app.brew.grindClicks = nextStep;
-      app.brew.grindUm = Math.round(140 + nextStep * 10.5);
+      app.brew.grindUm = (invUm && isFinite(+invUm)) ? Math.round(+invUm) : Math.max(180, Math.min(1050, Math.round((curUmRaw || 580) + deltaStep * 10)));
       app.brew.grind_um = app.brew.grindUm;
-      app.brew.grind_setting = 'Step ' + nextStep;
-      if (app.brew.xbloomProfile) app.brew.xbloomProfile.grindStep = nextStep;
-      nextGrindDisp = 'Step ' + nextStep;
+      app.brew.grind_setting = 'Setting ' + nextStep;
+      if (app.brew.xbloomProfile) {
+        app.brew.xbloomProfile.grindStep = nextStep;
+        app.brew.xbloomProfile.d50Um = app.brew.grindUm;
+      }
+      nextGrindDisp = 'Setting ' + nextStep;
     } else {
-      const core = (typeof window !== 'undefined' && window.BTCoreV6) ? window.BTCoreV6 : null;
       const mPhys = (core && typeof core.methodPhysicsFor === 'function')
         ? (function() { try { return core.methodPhysicsFor(mKey); } catch (e) { return null; } })()
         : null;
@@ -7324,7 +7388,7 @@ function renderBarTab(mountEl) {
       }
       if (mapped && !mapped.incompatible && !mapped.clamped && mapped.clicks != null) {
         app.brew.grindClicks = mapped.clicks;
-        app.brew.grindStep = (isXbGrinder && !isEsp && !isExtremeMethod && mapped.clicks >= 10 && mapped.clicks <= 80 && nextUm >= 245 && nextUm <= 980) ? mapped.clicks : 0;
+        app.brew.grindStep = (isXbGrinder && !isEsp && !isExtremeMethod && mapped.clicks >= 10 && mapped.clicks <= 80 && nextUm >= 245 && nextUm <= 1050) ? mapped.clicks : 0;
         app.brew.grind_setting = mapped.shortDisplay || mapped.display || (nextUm + ' \u00B5m');
         nextGrindDisp = app.brew.grind_setting + ' (~' + nextUm + ' \u00B5m)';
       } else {
@@ -7341,19 +7405,27 @@ function renderBarTab(mountEl) {
   }
 
   const trayBand = h('div', { class: 'bt-bar-tray-band' },
-    h('div', { class: 'walnut-deck bt-bar-tray-inner' },
+    h('div', { class: 'walnut-deck bt-bar-tray-inner', style: 'flex-wrap:wrap;gap:8px' },
       h('img', { src: gouache.bagCoral, alt: roasterTxt + ' ' + nameTxt + ' pouch', class: 'bt-bar-tray-bag', width: 46, height: 56 }),
-      h('div', { style: 'flex:1;min-width:0;color:#FAF2E4' },
-        h('div', { id: 'tray-bag-status', style: 'font-size:12.5px;font-weight:700;color:#7CE0B3;line-height:1.25', text: statusTxt }),
-        h('div', { id: 'tray-bag-title', class: 'font-roaster', style: 'font-size:17px;font-weight:700;line-height:1.15', text: roasterTxt + ' \u00B7 ' + nameTxt }),
+      h('div', { style: 'flex:1;min-width:140px;color:#FAF2E4' },
+        h('div', { id: 'tray-bag-status', style: 'font-size:12px;font-weight:700;color:#7CE0B3;line-height:1.25', text: statusTxt }),
+        h('div', { id: 'tray-bag-title', class: 'font-roaster', style: 'font-size:16.5px;font-weight:700;line-height:1.15', text: roasterTxt + ' \u00B7 ' + nameTxt }),
         traySpecEl
       ),
-      h('button', {
-        type: 'button',
-        class: 'copper-paddle',
-        style: 'padding:11px 13px;min-height:44px;font-size:14px;flex-shrink:0',
-        onclick: function() { go('recipe'); }
-      }, 'Brew \u2192')
+      h('div', { style: 'display:inline-flex;gap:6px;flex-shrink:0' },
+        h('button', {
+          type: 'button',
+          class: 'brass-pill',
+          style: 'padding:9px 11px;min-height:42px;font-size:13px;border-radius:11px',
+          onclick: function() { go('beans'); }
+        }, 'Coffee'),
+        h('button', {
+          type: 'button',
+          class: 'copper-paddle',
+          style: 'padding:9px 13px;min-height:42px;font-size:13.5px;border-radius:11px',
+          onclick: function() { go('recipe'); }
+        }, 'Brew Recipe \u2192')
+      )
     )
   );
 
@@ -7635,7 +7707,24 @@ function _restoreNavSnapshot(snap, opts) {
       navNote(false);
     }
     if (typeof window !== 'undefined' && window.scrollTo && !BTSheet.isOpen()) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
+      try {
+        const mEl = $('mount');
+        if (mEl) mEl.scrollTop = 0;
+        if (typeof document !== 'undefined') {
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        }
+        if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function() {
+            try { window.scrollTo(0, 0); } catch (e) {}
+            const m2 = $('mount');
+            if (m2) m2.scrollTop = 0;
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          });
+        }
+      } catch (e) {}
     }
     scheduleDraft();
   } finally {
@@ -7696,8 +7785,25 @@ function switchTab(tabKey, opts) {
     }
     navNote(!opts.fromBack);
     if (typeof window !== 'undefined' && window.scrollTo) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
     }
+    try {
+      const mEl = $('mount');
+      if (mEl) mEl.scrollTop = 0;
+      if (typeof document !== 'undefined') {
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      }
+      if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function() {
+          try { window.scrollTo(0, 0); } catch (e) {}
+          const m2 = $('mount');
+          if (m2) m2.scrollTop = 0;
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        });
+      }
+    } catch (e) {}
     if (target !== 'menu') scheduleDraft();
   } finally {
     _suppressHistoryPush = prevSuppress;
@@ -7803,7 +7909,24 @@ function go(routeOrTabKey, payload) {
       app.justSavedTasting._shownOnDoor = true;
     }
     if (typeof window !== 'undefined' && window.scrollTo && !BTSheet.isOpen()) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
+      try {
+        const mEl = $('mount');
+        if (mEl) mEl.scrollTop = 0;
+        if (typeof document !== 'undefined') {
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        }
+        if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function() {
+            try { window.scrollTo(0, 0); } catch (e) {}
+            const m2 = $('mount');
+            if (m2) m2.scrollTop = 0;
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          });
+        }
+      } catch (e) {}
     }
     scheduleDraft();
   } finally {
@@ -7935,7 +8058,8 @@ function _readBleSummary() {
         return { active: true, sim: !!st.simulatorActive, label: omLbl, fsm: fsm, fsmHuman: fsmHuman, title: 'DiFluid Omni: ' + omLbl };
       }
       if (machOn) {
-        const mLbl = st.kettleTempC > 0 ? (Math.round(st.kettleTempC) + '\u00B0C') : (st.xbloomConnected ? 'xBloom' : 'Gear');
+        const kettleF = st.kettleTempC > 0 ? Math.round(st.kettleTempC * 9 / 5 + 32) : 0;
+        const mLbl = kettleF > 0 ? (kettleF + '\u00B0F') : (st.xbloomConnected ? 'xBloom' : 'Gear');
         const mTitle = st.kettleTempC > 0
           ? ('Stagg Kettle: ' + mLbl)
           : (st.xbloomConnected ? ('xBloom Studio' + (st.xbloomStage && st.xbloomStage !== 'idle' ? ' (' + st.xbloomStage + ')' : '')) : 'Smart Brewer / Kettle Connected');
@@ -8770,12 +8894,9 @@ function paintChrome() {
       topBackBtn.parentNode.classList.toggle('has-back', showTopBack);
     }
   }
-  const isCounterStation = !!(app && (app.activeTab === 'brew' || app.activeTab === 'shop'));
-  const topCounterBtn = $('top-counter-btn');
-  const topCounterVis = !!(topCounterBtn && !topCounterBtn.hidden);
   const studioBackBtn = $('studio-back-btn');
   if (studioBackBtn) {
-    studioBackBtn.hidden = isCounterStation || topCounterVis || !showTopBack;
+    studioBackBtn.hidden = !showTopBack;
     studioBackBtn.title = 'Back to ' + destLabel;
   }
 
@@ -8794,6 +8915,17 @@ function paintChrome() {
   const studioBar = $('studio-top-bar');
   if (studioBar) {
     studioBar.hidden = !!(app && app.activeTab === 'bar');
+    const isTimerView = !!(app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer') ||
+      !!(app && app.timerSave && app.timerSave.running && app.activeTab === 'brew');
+    const companionRow = studioBar.querySelector('.bt-studio-companion-row');
+    if (companionRow) {
+      companionRow.hidden = isTimerView;
+      companionRow.style.display = isTimerView ? 'none' : '';
+    }
+    const studioMascotImg = $('studio-mascot-img');
+    if (studioMascotImg) studioMascotImg.hidden = isTimerView;
+    const studioVoiceBtn = $('studio-voice-btn');
+    if (studioVoiceBtn) studioVoiceBtn.hidden = isTimerView;
     const cafeJump = $('top-cafe-jump');
     if (cafeJump && cafeJump.classList) {
       cafeJump.classList.toggle('is-active', !!(app && app.activeTab === 'shop'));
@@ -8841,6 +8973,7 @@ function paintChrome() {
         const btn = h('button', {
           type: 'button',
           class: 'dock-btn bt-dock-tab',
+          style: 'min-height:48px',
           'data-dock': st.id,
           'data-tab-btn': st.id === 'bar' ? 'bar' : 'brew',
           'aria-current': isOn ? 'page' : false,
@@ -8900,7 +9033,7 @@ const _MENU_QUIPS = {
 function _getLocalBuildId() {
   try {
     const sentinel = '__BT_BUILD_' + 'ID__';
-    const stamped = 'b25241034f06';
+    const stamped = '6314049cbeb7';
     if (stamped && stamped !== sentinel) return stamped;
     if (typeof window !== 'undefined' && window[sentinel]) return String(window[sentinel]);
     if (typeof document !== 'undefined') {
@@ -8939,7 +9072,7 @@ function renderMenuTab(mountEl) {
       const ver = await res.json();
       if (!ver || !ver.build) throw new Error('Malformed version.json');
       const remoteBuild = String(ver.build);
-      const remoteVer = String(ver.version || '8.1.6');
+      const remoteVer = String(ver.version || '8.1.7');
       if (remoteBuild === localBuild || localBuild === 'dev') {
         updateHost.className = 'bt-update-status is-current';
         updateHost.textContent = 'UP TO DATE \u2022 v' + remoteVer + ' (BUILD ' + remoteBuild + ')';
@@ -15165,20 +15298,21 @@ function BTR2ReadinessBadge(cfg) {
   const guide = BTExplainerPill({
     label: 'Meter Best-Reading Guide',
     title: 'Refractometer Spoon-Chill & Sample Guide',
-    what: 'Ideal sample temperature is 20–28 °C (68–82 °F), close to room temperature. Piping-hot drops (>32–60 °C) evaporate fast and drift high on %TDS.',
-    how: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (cools 75 °C \u2192 ~24 °C cleanly), zero the meter with distilled water, place 3–4 drops, and wait 5–10s.',
+    what: 'Ideal sample temperature is 68–82 °F, close to room temperature. Piping-hot drops (>90–140 °F) evaporate fast and drift high on %TDS.',
+    how: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (cools 167 °F \u2192 ~75 °F cleanly), zero the meter with distilled water, place 3–4 drops, and wait 5–10s.',
     tip: 'For espresso or French press, pass the sample through a syringe filter first so natural coffee oils and fine particles do not scatter the reading.'
   });
 
   const isIdeal = tempC != null && tempC >= 18 && tempC <= 29;
   const isWarm = tempC != null && tempC > 29;
-  const statusText = tempC == null
-    ? 'Refractometer Target: Cool sample in metal spoon to 20–28 °C (68–82 °F)'
+  const tempFDisp = tempC != null ? (tempC * 9 / 5 + 32) : null;
+  const statusText = tempFDisp == null
+    ? 'Refractometer Target: Cool sample in metal spoon to 68–82 °F'
     : isIdeal
-    ? ('Sample Temp Ideal (' + tempC.toFixed(1) + ' °C)')
+    ? ('Sample Temp Ideal (' + tempFDisp.toFixed(1) + ' °F)')
     : isWarm
-    ? ('Sample Too Warm (' + tempC.toFixed(1) + ' °C) — Cool in Metal Spoon to 20–28 °C First')
-    : ('Sample Cool (' + tempC.toFixed(1) + ' °C) — Let warm 5–10s toward 20–28 °C');
+    ? ('Sample Too Warm (' + tempFDisp.toFixed(1) + ' °F) — Cool in Metal Spoon to 68–82 °F First')
+    : ('Sample Cool (' + tempFDisp.toFixed(1) + ' °F) — Let warm 5–10s toward 68–82 °F');
 
   const bar = h('div', { class: 'bt-r2-temp-bar' + (isIdeal ? ' is-ideal' : (isWarm ? ' is-warm' : '')) },
     h('span', { style: 'display:inline-flex;align-items:center;gap:6px' },
@@ -15205,8 +15339,7 @@ const BTPrecisionKeypad = (function() {
     'mL':     { label: 'mL',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 0, step: 5 },
     'fl oz':  { label: 'fl oz',  toDisplay: function(v) { return v / 29.57352956; },    fromDisplay: function(v) { return v * 29.57352956; },    dec: 1, step: 0.5 },
     'cups':   { label: 'cups',   toDisplay: function(v) { return v / 236.588; },        fromDisplay: function(v) { return v * 236.588; },        dec: 2, step: 0.25 },
-    'C':      { label: '°C',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 1, step: 0.5 },
-    '°C':     { label: '°C',     toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 1, step: 0.5 },
+    'C':      { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     'F':      { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     '°F':     { label: '°F',     toDisplay: function(v) { return v * 9 / 5 + 32; },     fromDisplay: function(v) { return (v - 32) * 5 / 9; },   dec: 0, step: 1 },
     'm':      { label: 'm',      toDisplay: function(v) { return v; },                  fromDisplay: function(v) { return v; },                  dec: 0, step: 50 },
@@ -15620,24 +15753,24 @@ function _evalGoldenSipForTemp(tempC, secsHint) {
 
   let zone = 'clarity';
   let kicker = 'CLARITY & FRUIT PEAK';
-  let title = 'Clarity & Fruit Peak (42–54 °C) — Bright Fruit & Florals Open';
+  let title = 'Clarity & Fruit Peak (108–129 °F) — Bright Fruit & Florals Open';
   let sub = 'Crisp fruit brightness and delicate floral notes shine clearly as the cup cools toward warm tea temperature.';
   let liquidColor = '#A85626';
 
   if (tc > 62.5) {
     zone = 'hot';
-    kicker = tc >= 66 ? 'TOO HOT · COOLING DOWN' : 'ALMOST AT 60 °C SWEET SIP';
+    kicker = tc >= 66 ? 'TOO HOT · COOLING DOWN' : 'ALMOST AT 140 °F SWEET SIP';
     title = tc >= 66
-      ? 'Hot Cup (>65 °C) — Heat Masks Natural Sweetness'
-      : 'Almost Ready (63–65 °C) — Sweet Sip Opening Soon';
+      ? 'Hot Cup (>149 °F) — Heat Masks Natural Sweetness'
+      : 'Almost Ready (145–149 °F) — Sweet Sip Opening Soon';
     sub = isSci
-      ? 'Above 65 °C thermal TRPV1 nociceptors mute sweet perception. Let cool into 62–55 °C while enjoying rising aroma.'
-      : 'Above 65 °C heat masks sweetness and emphasizes bitterness — let cool to 62–55 °C (144–131 °F) for peak flavor.';
+      ? 'Above 149 °F thermal TRPV1 nociceptors mute sweet perception. Let cool into 144–131 °F while enjoying rising aroma.'
+      : 'Above 149 °F heat masks sweetness and emphasizes bitterness — let cool to 144–131 °F for peak flavor.';
     liquidColor = '#7D2818';
   } else if (tc >= 54.5) {
     zone = 'golden';
-    kicker = '60 °C SWEET SIP READY!';
-    title = '60 °C Sweet Sip Window (55–62 °C · 131–144 °F)';
+    kicker = '140 °F SWEET SIP READY!';
+    title = '140 °F Sweet Sip Window (131–144 °F)';
     sub = isSci
       ? 'TRPM5 sweet-taste channels unlock peak caramel & retronasal sweetness right now!'
       : 'Natural caramel & fruit sweetness peak right now — take a slow, full sip!';
@@ -15645,7 +15778,7 @@ function _evalGoldenSipForTemp(tempC, secsHint) {
   } else if (tc < 42.0) {
     zone = 'cool';
     kicker = 'COOL FINISH CHECK';
-    title = 'Room-Warm Finish Check (<42 °C)';
+    title = 'Room-Warm Finish Check (<108 °F)';
     sub = 'Any hidden roast harshness or dryness shows clearly as the cup finishes cooling.';
     liquidColor = '#8F4C24';
   }
@@ -15738,7 +15871,7 @@ function BTGoldenSipClock(cfg) {
     }));
   }
 
-  /* Perimeter Calibration Numerals (°C) */
+  /* Perimeter Calibration Numerals (°F) */
   [84, 74, 65, 62, 55, 48, 40].forEach(function(tMark) {
     const pt = _horoPolar(CX, CY, 142.5, degForTemp(tMark));
     const isGoldMark = tMark === 62 || tMark === 55;
@@ -15747,9 +15880,9 @@ function BTGoldenSipClock(cfg) {
       y: +(pt[1] + 3).toFixed(1),
       'text-anchor': 'middle',
       fill: isGoldMark ? 'var(--good)' : 'var(--ink-muted)',
-      'font-size': isGoldMark ? 9.2 : 8.4,
+      'font-size': isGoldMark ? 8.8 : 8.0,
       'font-weight': isGoldMark ? 800 : 600,
-      text: tMark + '°'
+      text: Math.round(tMark * 9 / 5 + 32) + '°'
     }));
   });
 
@@ -15778,7 +15911,7 @@ function BTGoldenSipClock(cfg) {
       'font-size': 7.5,
       'font-weight': 800,
       'letter-spacing': '0.05em',
-      text: '60°C SWEET SIP'
+      text: '140°F SWEET SIP'
     })
   );
 
@@ -15878,7 +16011,7 @@ function BTGoldenSipClock(cfg) {
     'font-family': 'var(--font-mono)',
     'font-size': 10.6,
     'font-weight': 700,
-    text: '76.0 °C · 169 °F'
+    text: '169 °F'
   });
   const regZoneKicker = h('text', {
     x: CX, y: 260,
@@ -15903,7 +16036,7 @@ function BTGoldenSipClock(cfg) {
     viewBox: '0 0 320 274',
     role: 'slider',
     tabindex: '0',
-    'aria-label': 'Cup Cooling Countdown Timer: counts down live toward 60 degrees Celsius Peak Sweetness; drag bezel to preview temperatures',
+    'aria-label': 'Cup Cooling Countdown Timer: counts down live toward 140 degrees Fahrenheit Peak Sweetness; drag bezel to preview temperatures',
     'aria-valuemin': T_MIN,
     'aria-valuemax': T_MAX
   },
@@ -15920,10 +16053,10 @@ function BTGoldenSipClock(cfg) {
   const stageSubEl = h('div', { class: 'bt-gs-stage-sub' });
   const lidAlertEl = h('div', { class: 'bt-r2-temp-bar is-warm', hidden: true });
 
-  /* Live ~78 C Hot -> 60 C Sweet Sip Thermometer Readout Strip */
-  const thermoNowEl = h('span', { class: 'mono', style: 'color:var(--ink);font-weight:800', text: '~76 °C Hot' });
+  /* Live ~169 F Hot -> 140 F Sweet Sip Thermometer Readout Strip */
+  const thermoNowEl = h('span', { class: 'mono', style: 'color:var(--ink);font-weight:800', text: '~169 °F Hot' });
   const thermoDotEl = h('span', { class: 'bt-gs-thermo-dot', style: 'left:18%' });
-  const thermoGoalEl = h('span', { class: 'mono', style: 'color:var(--good);font-weight:800', text: '\u2192 60 °C Sweet Sip' });
+  const thermoGoalEl = h('span', { class: 'mono', style: 'color:var(--good);font-weight:800', text: '\u2192 140 °F Sweet Sip' });
   const thermoStripEl = h('div', { class: 'bt-gs-thermo-bar', 'aria-label': 'Cup cooling thermometer progress' },
     thermoNowEl,
     h('span', { class: 'bt-gs-thermo-track', 'aria-hidden': 'true' }, thermoDotEl),
@@ -15931,7 +16064,7 @@ function BTGoldenSipClock(cfg) {
   );
 
   /* Subtle Sweet Sip Badge (respects <= 1 Beanjamin per viewport rule!) */
-  const zenBadge = h('span', { class: 'bt-gs-zen-badge', hidden: true, title: '60 °C Sweet Sip Ready!' });
+  const zenBadge = h('span', { class: 'bt-gs-zen-badge', hidden: true, title: '140 °F Sweet Sip Ready!' });
   if (!cfg.hideZenMascot && typeof Beanjamin !== 'undefined' && Beanjamin && typeof Beanjamin.svg === 'function') {
     zenBadge.innerHTML = Beanjamin.svg('zen', { view: 'avatar', anim: true, label: 'Beanjamin Zen Sweet Sip' });
   } else {
@@ -15999,17 +16132,17 @@ function BTGoldenSipClock(cfg) {
   }, BTIcons.el('rotate-ccw', { size: 13 }), h('span', { text: 'Start / Reset Cooling Clock' }));
 
   const gsExplainer = BTExplainerPill({
-    title: 'Cup Cooling Countdown Timer (60 °C Sweet Sip)',
-    what: 'Counts down in real time from freshly brewed (~78 °C / 172 °F) into the 62–55 °C (144–131 °F) Sweet Sip window where natural sweetness opens up.',
+    title: 'Cup Cooling Countdown Timer (140 °F Sweet Sip)',
+    what: 'Counts down in real time from freshly brewed (~172 °F) into the 144–131 °F Sweet Sip window where natural sweetness opens up.',
     how: 'Tap Start / Reset Cooling Clock right after pouring, or drag around the dial ring to preview how flavor changes as your coffee cools.',
-    tip: 'Insulated travel mugs trap >65 °C heat for 20+ min — pop the lid off right after brewing to reach 60 °C 3× faster!'
+    tip: 'Insulated travel mugs trap >149 °F heat for 20+ min — pop the lid off right after brewing to reach 140 °F 3× faster!'
   });
 
   const root = h('div', { class: 'bt-gs-clock', 'data-bt-cooling-clock': '1' },
     h('div', { class: 'bt-control-topbar' },
       h('div', { style: 'display:flex;align-items:center;gap:8px;font-weight:700;font-size:0.92rem' },
         BTIcons.el('thermometer', { size: 18 }),
-        h('span', { text: cfg.title || 'Cup Cooling Timer · Sweetest at 60 °C (140 °F)' })
+        h('span', { text: cfg.title || 'Cup Cooling Timer · Sweetest at 140 °F' })
       ),
       h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' }, resetScrubBtn, gsExplainer.btn)
     ),
@@ -16078,11 +16211,11 @@ function BTGoldenSipClock(cfg) {
     cometWake.setAttribute('stroke', ev.inGoldenSip ? 'var(--good)' : 'var(--accent)');
     liquidPath.setAttribute('fill', ev.liquidColor);
 
-    /* Update ~78 C Hot -> 60 C Sweet Sip thermometer strip */
+    /* Update ~172 F Hot -> 140 F Sweet Sip thermometer strip */
     const progPct = Math.round(_clamp((82 - ev.tempC) / (82 - 44), 0.03, 0.97) * 100);
     thermoDotEl.style.left = progPct + '%';
-    thermoNowEl.textContent = '~' + Math.round(ev.tempC) + ' °C (' + ev.tempF + ' °F) ' + (ev.zone === 'hot' ? 'Hot' : (ev.inGoldenSip ? 'Sweet!' : 'Warm'));
-    thermoGoalEl.textContent = ev.inGoldenSip ? 'At 60 °C Peak!' : '\u2192 60 °C Sweet Sip';
+    thermoNowEl.textContent = '~' + ev.tempF + ' °F ' + (ev.zone === 'hot' ? 'Hot' : (ev.inGoldenSip ? 'Sweet!' : 'Warm'));
+    thermoGoalEl.textContent = ev.inGoldenSip ? 'At 140 °F Peak!' : '\u2192 140 °F Sweet Sip';
 
     /* Physically calm steam wisps as cup cools (84 C -> vigorous 0.92, 42 C -> gentle 0.10) */
     const steamAmt = _clamp((ev.tempC - 39) / 39, 0.08, 0.94);
@@ -16097,15 +16230,15 @@ function BTGoldenSipClock(cfg) {
       ? liveState.countdownMmSs
       : _fmtMmSs(ev.secsToGolden);
     const nextCd = isScrub
-      ? ('PREVIEW ' + ev.tempC.toFixed(1) + '°')
-      : (ev.inGoldenSip ? '00:00 · SIP!' : (ev.secsToGolden > 0 ? mmSs : '60°C READY'));
+      ? ('PREVIEW ' + ev.tempF + '°F')
+      : (ev.inGoldenSip ? '00:00 · SIP!' : (ev.secsToGolden > 0 ? mmSs : '140°F READY'));
     if (nextCd !== lastCountdownStr) {
       lastCountdownStr = nextCd;
       regCountdown.textContent = nextCd;
       regCountdown.setAttribute('fill', ev.inGoldenSip ? 'var(--good)' : 'var(--ink)');
     }
 
-    const nextTmp = ev.tempC.toFixed(1) + ' °C · ' + ev.tempF + ' °F';
+    const nextTmp = ev.tempF + ' °F';
     if (nextTmp !== lastTempStr) {
       lastTempStr = nextTmp;
       regTempText.textContent = nextTmp;
@@ -16129,7 +16262,7 @@ function BTGoldenSipClock(cfg) {
     }
 
     svgEl.setAttribute('aria-valuenow', String(ev.tempC));
-    svgEl.setAttribute('aria-valuetext', ev.tempC.toFixed(1) + ' °C (' + ev.tempF + ' °F) — ' + ev.title);
+    svgEl.setAttribute('aria-valuetext', ev.tempF + ' °F — ' + ev.title);
   }
 
   function scrubAtClient(e) {
@@ -16274,8 +16407,8 @@ function _normalizeChronoPhases(rawPhases, totalS, mode) {
     return [
       { label: 'Fragrance & Steep',  startS: 0,   endS: Math.min(240, tot * 0.25), color: '#F5B041' },
       { label: '4:00 Break Crust',   startS: Math.min(240, tot * 0.25), endS: Math.min(480, tot * 0.5), color: '#E8844A' },
-      { label: 'Round 1 · 70 °C',    startS: Math.min(480, tot * 0.5),  endS: Math.min(720, tot * 0.75), color: '#26A669' },
-      { label: 'Golden Sip · 55 °C', startS: Math.min(720, tot * 0.75), endS: tot, color: '#4BA3C7' }
+      { label: 'Round 1 · 158 °F',    startS: Math.min(480, tot * 0.5),  endS: Math.min(720, tot * 0.75), color: '#26A669' },
+      { label: 'Golden Sip · 131 °F', startS: Math.min(720, tot * 0.75), endS: tot, color: '#4BA3C7' }
     ];
   }
   return [
@@ -20945,7 +21078,7 @@ var BTBrewCellarShared = (function () {
     { key: 'room_ceramic',       label: 'Room-Temp Ceramic Mug', t0C: 67.5, kBase: 0.00175, tip: '' },
     { key: 'glass_server',       label: 'Glass Server',          t0C: 72.0, kBase: 0.00205, tip: '' },
     { key: 'espresso_demitasse', label: 'Espresso Demitasse',    t0C: 66.0, kBase: 0.00285, tip: '' },
-    { key: 'travel_mug',         label: 'Insulated Travel Mug',  t0C: 76.0, kBase: 0.00042, tip: 'Take lid off! Sealed lid traps >65 °C heat & masks sweetness for 20+ min.' }
+    { key: 'travel_mug',         label: 'Insulated Travel Mug',  t0C: 76.0, kBase: 0.00042, tip: 'Take lid off! Sealed lid traps >149 \u00B0F heat & masks sweetness for 20+ min.' }
   ];
 
   function computeGoldenSipState(opts) {
@@ -21010,15 +21143,15 @@ var BTBrewCellarShared = (function () {
     var zone = tempC > 65.0 ? 'hot' : (tempC >= 55.0 && tempC <= 62.5) ? 'golden' : (tempC > 62.5 ? 'hot' : 'clarity');
     var zoneLabel = tempC > 65.0
       ? (isSciLens
-        ? 'Aroma Only — Too Hot (>65 °C suppresses TRPM5 sweet receptors · Sweet Sip in ' + mmSs + ')'
-        : 'Aroma Only — Too Hot (>65 °C masks natural sweetness · Sweet Sip in ' + mmSs + ')')
+        ? 'Aroma Only — Too Hot (>149 \u00B0F suppresses TRPM5 sweet receptors · Sweet Sip in ' + mmSs + ')'
+        : 'Aroma Only — Too Hot (>149 \u00B0F masks natural sweetness · Sweet Sip in ' + mmSs + ')')
       : tempC > 62.5
-      ? 'First Warm Sips (62–65 °C · Sweet Sip Window in ' + mmSs + ')'
+      ? 'First Warm Sips (144\u2013149 \u00B0F · Sweet Sip Window in ' + mmSs + ')'
       : tempC >= 55.0
       ? (isSciLens
-        ? 'SWEET SIP WINDOW (55–62 °C / 131–144 °F · TRPM5 Sweetness Unlocked!)'
-        : 'SWEET SIP WINDOW (55–62 °C / 131–144 °F · Natural Sweetness Unlocked!)')
-      : 'Clarity & Fruit Brightness Peak (42–54 °C · Clean Finish Stage)';
+        ? 'SWEET SIP WINDOW (131\u2013144 \u00B0F · TRPM5 Sweetness Unlocked!)'
+        : 'SWEET SIP WINDOW (131\u2013144 \u00B0F · Natural Sweetness Unlocked!)')
+      : 'Clarity & Fruit Brightness Peak (108\u2013129 \u00B0F · Clean Finish Stage)';
 
     return {
       vessel: vObj,
@@ -21039,8 +21172,8 @@ var BTBrewCellarShared = (function () {
           : 'Your sweet taste buds are wide open — natural caramel & fruit sweetness peaks right now!')
         : (tempC > 62.5
           ? (isSciLens
-            ? 'Smell volatile florals first; TRPM5 sweet taste channels unlock below 62 °C.'
-            : 'Enjoy the aroma first; your sweet taste buds open up below 62 °C (144 °F).')
+            ? 'Smell volatile florals first; TRPM5 sweet taste channels unlock below 144 \u00B0F.'
+            : 'Enjoy the aroma first; your sweet taste buds open up below 144 \u00B0F.')
           : 'Heat masking has faded — sparkling origin fruit brightness and clean finish shine clearest here.'),
       lidTip: vObj.tip
     };
@@ -21114,7 +21247,7 @@ var BTBrewCellarShared = (function () {
     var lblGoldenPt = _svgPolar(CX, CY, R_ARC - 17, tempToDeg(58.5));
 
     var svgWrap = shDom('div', { style: 'position:relative;display:flex;align-items:center;justify-content:center' });
-    svgWrap.innerHTML = '<svg class="bt-horology-svg" viewBox="0 0 240 236" role="slider" aria-label="Cup Cooling Timer · Sweetest at 60 C (140 F)">' +
+    svgWrap.innerHTML = '<svg class="bt-horology-svg" viewBox="0 0 240 236" role="slider" aria-label="Cup Cooling Timer \u00B7 Sweetest at 140 \u00B0F">' +
       '<circle cx="' + CX + '" cy="' + CY + '" r="112" fill="var(--well, #F3ECE2)" stroke="var(--line, #D8C8B6)" stroke-width="1.5"/>' +
       ticksMarkup +
       '<path d="' + arcBase + '" fill="none" stroke="var(--line, #D8C8B6)" stroke-width="10" stroke-linecap="round" opacity="0.35"/>' +
@@ -21122,9 +21255,9 @@ var BTBrewCellarShared = (function () {
       '<path d="' + arcWarm + '" fill="none" stroke="#E59838" stroke-width="9" stroke-linecap="round"/>' +
       '<path d="' + arcGolden + '" fill="none" stroke="#2BA86E" stroke-width="13" stroke-linecap="round"/>' +
       '<path d="' + arcClarity + '" fill="none" stroke="#3FA9C4" stroke-width="9" stroke-linecap="round"/>' +
-      '<text x="' + lblGoldenPt[0] + '" y="' + lblGoldenPt[1] + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="#2BA86E">55-62C</text>' +
-      '<text x="48" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#D95A38">82C HOT</text>' +
-      '<text x="192" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#3FA9C4">38C COOL</text>' +
+      '<text x="' + lblGoldenPt[0] + '" y="' + lblGoldenPt[1] + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="#2BA86E">131-144F</text>' +
+      '<text x="48" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#D95A38">180F HOT</text>' +
+      '<text x="192" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#3FA9C4">100F COOL</text>' +
       '<g class="bt-gs-needle" transform="rotate(-180 ' + CX + ' ' + CY + ')">' +
         '<line x1="' + CX + '" y1="' + CY + '" x2="' + (CX + R_ARC + 4) + '" y2="' + CY + '" stroke="var(--ink, #1A1412)" stroke-width="2.6" stroke-linecap="round"/>' +
         '<circle cx="' + (CX + R_ARC) + '" cy="' + CY + '" r="5.5" fill="var(--gold, #D98B26)" stroke="#FFFDF9" stroke-width="1.8"/>' +
@@ -21132,15 +21265,15 @@ var BTBrewCellarShared = (function () {
       '</g>' +
       '<rect x="70" y="162" width="100" height="38" rx="9" fill="var(--surface, #FFFDF9)" stroke="var(--line, #D8C8B6)" stroke-width="1.2"/>' +
       '<text class="bt-gs-svg-mmss" x="120" y="179" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink, #1A1412)">00:00</text>' +
-      '<text class="bt-gs-svg-temp" x="120" y="194" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink-secondary, #5C493B)">60.0 °C · 140 °F</text>' +
+      '<text class="bt-gs-svg-temp" x="120" y="194" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink-secondary, #5C493B)">140 \u00B0F</text>' +
       '</svg>';
 
     var svgEl = svgWrap.firstElementChild;
     var needleG = svgEl.querySelector('.bt-gs-needle');
     var mmssSvgTxt = svgEl.querySelector('.bt-gs-svg-mmss');
     var tempSvgTxt = svgEl.querySelector('.bt-gs-svg-temp');
-    var stageBadge = shDom('span', { class: 'bt-ep-badge bt-ep-verified', text: 'SWEET SIP WINDOW (60 °C)' });
-    var regTemp = shDom('span', { class: 'bt-num', style: 'font-size:1.05rem;font-weight:700', text: '60.0 °C / 140 °F' });
+    var stageBadge = shDom('span', { class: 'bt-ep-badge bt-ep-verified', text: 'SWEET SIP WINDOW (140 \u00B0F)' });
+    var regTemp = shDom('span', { class: 'bt-num', style: 'font-size:1.05rem;font-weight:700', text: '140 \u00B0F' });
     var regStageDetail = shDom('p', { class: 'bt-subcopy', style: 'font-size:0.8rem', text: '' });
 
     var scrubbing = false;
@@ -21153,9 +21286,9 @@ var BTBrewCellarShared = (function () {
       var deg = tempToDeg(tc);
       if (needleG) needleG.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' ' + CX + ' ' + CY + ')');
       if (mmssSvgTxt) mmssSvgTxt.textContent = isScrubPreview ? 'PREVIEW' : (gs.secsToGolden > 0 ? (gs.countdownMmSs || '01:00') : 'READY');
-      if (tempSvgTxt) tempSvgTxt.textContent = tc.toFixed(1) + ' °C · ' + tf + ' °F';
-      regTemp.textContent = tc.toFixed(1) + ' °C (' + tf + ' °F)';
-      stageBadge.textContent = isScrubPreview ? ('Preview @ ' + tc.toFixed(1) + ' °C') : (tc > 62.5 ? 'Cooling Toward 60 °C' : tc >= 55 ? 'SWEET SIP READY (55–62 °C)' : 'Clarity Peak');
+      if (tempSvgTxt) tempSvgTxt.textContent = tf + ' \u00B0F';
+      regTemp.textContent = tf + ' \u00B0F';
+      stageBadge.textContent = isScrubPreview ? ('Preview @ ' + tf + ' \u00B0F') : (tc > 62.5 ? 'Cooling Toward 140 \u00B0F' : tc >= 55 ? 'SWEET SIP READY (131\u2013144 \u00B0F)' : 'Clarity Peak');
       regStageDetail.textContent = gs.zoneLabel || '';
     }
     svgEl.addEventListener('pointerdown', function (ev) {
@@ -21165,7 +21298,8 @@ var BTBrewCellarShared = (function () {
       if (!rect.width) return;
       var ang = Math.atan2(((ev.clientY - rect.top) / rect.height) * 236 - CY, ((ev.clientX - rect.left) / rect.width) * 240 - CX) * 180 / Math.PI;
       var pTemp = degToTemp(ang);
-      applyVisualState({ tempC: pTemp, tempF: Math.round(pTemp * 9 / 5 + 32), secsToGolden: 0, zoneLabel: 'Previewing ' + pTemp.toFixed(1) + ' °C' }, true);
+      var pTempF = Math.round(pTemp * 9 / 5 + 32);
+      applyVisualState({ tempC: pTemp, tempF: pTempF, secsToGolden: 0, zoneLabel: 'Previewing ' + pTempF + ' \u00B0F' }, true);
     });
     svgEl.addEventListener('pointerup', function () { scrubbing = false; if (lastLiveState) applyVisualState(lastLiveState, false); });
     svgEl.addEventListener('pointercancel', function () { scrubbing = false; if (lastLiveState) applyVisualState(lastLiveState, false); });
@@ -21173,7 +21307,7 @@ var BTBrewCellarShared = (function () {
     var layout = shDom('div', { class: 'bt-horology-layout' },
       svgWrap,
       shDom('div', { class: 'bt-chrono-registers' }, stageBadge, regTemp, regStageDetail,
-        shDom('span', { class: 'bt-subcopy', style: 'font-size:0.75rem;opacity:0.8', text: 'Drag around the copper bezel anytime to preview flavor stages from 82 °C → 38 °C.' })
+        shDom('span', { class: 'bt-subcopy', style: 'font-size:0.75rem;opacity:0.8', text: 'Drag around the copper bezel anytime to preview flavor stages from 180 \u00B0F \u2192 100 \u00B0F.' })
       )
     );
     if (cfg.initialState) applyVisualState(cfg.initialState, false);
@@ -22335,7 +22469,7 @@ if (typeof window !== 'undefined') {
           rg.dose_g ? (rg.dose_g + 'g dose') : '',
           rg.water_g ? (rg.water_g + 'g water') : '',
           rg.ratio ? ('1:' + rg.ratio) : '',
-          rg.temp_c ? (rg.temp_c + ' °C') : (rg.temp_f ? (rg.temp_f + ' °F') : ''),
+          rg.temp_f ? (rg.temp_f + ' \u00B0F') : (rg.temp_c ? (Math.round(rg.temp_c * 9 / 5 + 32) + ' \u00B0F') : ''),
           rg.time_sec ? (Math.floor(rg.time_sec / 60) + ':' + String(Math.round(rg.time_sec % 60)).padStart(2, '0')) : ''
         ].filter(Boolean).join(' · ');
         pushField('roaster_guide', 'Roaster Brew Guide (Step 3 1-Tap Pill)', rgParts || rg.notes, {
@@ -22619,7 +22753,7 @@ if (typeof window !== 'undefined') {
     var rawDays = S.daysSinceIso(c.roast_date);
     if (rawDays == null) rawDays = 7;
 
-    /* -18 °C Cryo-Vault slowdown (Ea = 40.1 kJ/mol -> 12.3x slower aging) */
+    /* 0 \u00B0F Cryo-Vault slowdown (Ea = 40.1 kJ/mol -> 12.3x slower aging) */
     var effDays = rawDays;
     if (c.is_frozen === 'yes' || c.is_frozen === true) {
       var freezeDaysAgo = S.daysSinceIso(c.frozen_date);
@@ -22630,11 +22764,11 @@ if (typeof window !== 'undefined') {
         effDays = Math.round(Math.min(rawDays, 7) * 10) / 10;
       }
       return {
-        label: 'Frozen at -18 °C · Day ' + Math.round(effDays) + ' Peak Locked',
+        label: 'Frozen at 0 \u00B0F · Day ' + Math.round(effDays) + ' Peak Locked',
         shortState: 'Frozen Peak Locked',
         detail: isSci
           ? 'Arrhenius cryo-storage (Ea = 40.1 kJ/mol) slows volatile loss & CO2 aging 12.3x (grind straight from frozen!).'
-          : 'Freezing at -18 °C locks peak flavor & slows bean aging ~12x (you can grind straight from frozen!).',
+          : 'Freezing at 0 \u00B0F locks peak flavor & slows bean aging ~12x (you can grind straight from frozen!).',
         tone: 'is-sci',
         effectiveDays: effDays,
         window: w
@@ -23163,7 +23297,7 @@ if (typeof window !== 'undefined') {
         } else if (lastBrew) {
           applyRecipeNumericParams(lastBrew);
         } else if (a.brew) {
-          /* Reset stale overrides from previously loaded coffee so Step 3 synthesizes clean recipe */
+          /* Reset stale overrides from previously loaded coffee so engine synthesizes clean recipe */
           delete a.brew.dose;
           delete a.brew.water;
           delete a.brew.ratio;
@@ -23171,12 +23305,23 @@ if (typeof window !== 'undefined') {
           delete a.brew.tempF;
           delete a.brew.grindUm;
           delete a.brew.grind_um;
+          delete a.brew.grindStep;
+          delete a.brew.grindClicks;
           delete a.brew.grind_setting;
+          delete a.brew.customPours;
           delete a.brew.customizedNote;
           delete a.brew.dialAdaptation;
+          delete a.brew._savedDialedMethod;
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
           delete a.brew.aidenCustom;
           delete a.brew.xbloomProfile;
           a.dialNote = null;
+          try {
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+              window.BTBrewStudio.synthesizeForApp(a, a.brew.method || 'xbloom', { force: true });
+            }
+          } catch (_) {}
         }
         if (lastBrew && !a.brew.grind_um && a.brew.grindUm) a.brew.grind_um = a.brew.grindUm;
         if (a.brew && a.brew.dialAdaptation && a.brew.dialAdaptation.adapted === false) {
@@ -23588,10 +23733,35 @@ if (typeof window !== 'undefined') {
         a.brew.actualFromTimer = false;
         a.brew.yieldOut = null;
         a.brew.measuredBeverageG = null;
+        if (!a.recipeLocked) {
+          delete a.brew.dose;
+          delete a.brew.water;
+          delete a.brew.ratio;
+          delete a.brew.tempC;
+          delete a.brew.tempF;
+          delete a.brew.grindUm;
+          delete a.brew.grind_um;
+          delete a.brew.grindStep;
+          delete a.brew.grindClicks;
+          delete a.brew.grind_setting;
+          delete a.brew.customPours;
+          delete a.brew.customizedNote;
+          delete a.brew.dialAdaptation;
+          delete a.brew._savedDialedMethod;
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
+          delete a.brew.aidenCustom;
+          delete a.brew.xbloomProfile;
+        }
       }
       try {
-        if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
-          window.BTBrewStudio.resetTimerSession();
+        if (typeof window !== 'undefined' && window.BTBrewStudio) {
+          if (typeof window.BTBrewStudio.resetTimerSession === 'function') {
+            window.BTBrewStudio.resetTimerSession();
+          }
+          if (!a.recipeLocked && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true });
+          }
         }
         if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
           window.BTTasteStep.resetSession();
@@ -23603,6 +23773,8 @@ if (typeof window !== 'undefined') {
       }
       S.upsertStep1CoffeeToVault(a.coffee, a.brew);
 
+      var needsRoastDatePrompt = !a.coffee.roast_date && a.coffee.is_frozen !== 'yes';
+      ceUi.highlightRoastDateAfterAi = needsRoastDatePrompt;
       pasteUi.rawText = '';
       pasteUi.reviewModel = null;
       ceUi.aiLookupOpen = false;
@@ -23616,10 +23788,22 @@ if (typeof window !== 'undefined') {
       }
       S.notifyChromeSafe();
 
+      if (needsRoastDatePrompt && typeof setTimeout === 'function') {
+        setTimeout(function () {
+          try {
+            var rdEl = document.getElementById('bt-step1-roast-date-card');
+            if (rdEl && typeof rdEl.scrollIntoView === 'function') {
+              rdEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          } catch (_) {}
+        }, 90);
+      }
+
       var extras = [];
-      if (a.coffee.roasterGuide) extras.push('Roaster Guide ready on Step 3');
+      if (needsRoastDatePrompt) extras.push('Tap Roast Date below to finish');
+      if (a.coffee.roasterGuide) extras.push('Roaster Guide ready');
       if (shouldSyncPrice) extras.push('Bag synced to Cellar');
-      S.toastSafe('Applied ' + checkedItems.length + ' verified fields to ' + (a.coffee.name || 'your coffee') + (extras.length ? ' · ' + extras.join(' · ') : ''));
+      S.toastSafe('Applied ' + checkedItems.length + ' fields to ' + (a.coffee.name || 'your coffee') + (extras.length ? ' \u00B7 ' + extras.join(' \u00B7 ') : ''));
     }
 
     function paintReviewOnly() {
@@ -23961,7 +24145,7 @@ if (typeof window !== 'undefined') {
         ['Med-Light / Medium', 'Balanced caramelization · Ripe berry, stone fruit, milk chocolate & round body.'],
         ['Med-Dark / Dark', 'Porous, brittle structure · Bittersweet cocoa, roasted nuts & smoky richness.']
       ],
-      brew: 'Major recipe driver! Dense Light roasts need hotter water (94–98 °C / 201–208 °F) and longer ratios (1:16.5–1:17) to unlock sweetness. Porous Dark roasts extract fast and burn easily, so Step 3 lowers water temp (84–89 °C / 183–192 °F) and tightens ratio (1:14.5–1:15.5) for syrupy cocoa without bitterness.',
+      brew: 'Major recipe driver! Dense Light roasts need hotter water (201\u2013208 \u00B0F) and longer ratios (1:16.5\u20131:17) to unlock sweetness. Porous Dark roasts extract fast and burn easily, so Step 3 lowers water temp (183\u2013192 \u00B0F) and tightens ratio (1:14.5\u20131:15.5) for syrupy cocoa without bitterness.',
       prefs: 'Roast Level is the #1 driver in Preferences & "Will I Love This Bag?". If your bag omits roast level, tapping "Don\'t Know" brews safely at a balanced middle temp while marking roast as Unknown so it NEVER pollutes your Light vs Dark preference score!'
     },
     process: {
@@ -23979,7 +24163,7 @@ if (typeof window !== 'undefined') {
         ['Wet-Hulled', 'Traditional Sumatra style (Giling Basah) → deep cocoa, warm spice & heavy body.'],
         ['Anaerobic / Co-Ferment', 'Fermented in sealed oxygen-free tanks → vivid tropical fruit & winey aromatics.']
       ],
-      brew: 'Natural, Honey, and Anaerobic processes create micro-porous cell walls that dissolve faster than Washed beans. Step 3 lowers water temperature by 1.0–2.5 °C (2–4.5 °F) and softens pour agitation so fruit sweetness stays silky instead of harsh or boozy.',
+      brew: 'Natural, Honey, and Anaerobic processes create micro-porous cell walls that dissolve faster than Washed beans. Step 3 lowers water temperature by 2\u20134.5 \u00B0F and softens pour agitation so fruit sweetness stays silky instead of harsh or boozy.',
       prefs: 'Many coffee lovers strongly prefer either crisp Washed lots or fruity Natural/Anaerobic lots. Tapping "Don\'t Know" uses neutral physics today and protects your Process preference ranking from guesswork!'
     },
     origin: {
@@ -24012,7 +24196,7 @@ if (typeof window !== 'undefined') {
         ['High (1,600–1,950 m / 5,250–6,400 ft)', 'Hard, dense highland beans · Juicy citrus, stone fruit & high sweetness.'],
         ['Ultra-High (2,000 m+ / 6,550+ ft)', 'Ultra-dense mountain lots · Sparkling florals & layered fruit complexity.']
       ],
-      brew: 'Higher-elevation dense beans resist water penetration, so Step 3 nudges water temp +0.5 to +1.0 °C higher for full sweetness; lower-elevation softer beans brew sweeter a touch cooler.',
+      brew: 'Higher-elevation dense beans resist water penetration, so Step 3 nudges water temp +1 to +2 \u00B0F higher for full sweetness; lower-elevation softer beans brew sweeter a touch cooler.',
       prefs: 'Tracks your favorite Altitude Band (Low Smooth vs Mid Balanced vs High-Altitude Bright) in Preferences & "Will I Love This Bag?". Tap "Don\'t Know" when unlisted on the bag!'
     },
     varietal: {
@@ -24035,7 +24219,7 @@ if (typeof window !== 'undefined') {
     date: {
       key: 'date',
       pill: 'Roast Date',
-      title: 'Printed Roast Date & -18 °C Cryo-Freeze',
+      title: 'Printed Roast Date & 0 \u00B0F Cryo-Freeze',
       subtitle: 'Tracks CO2 rest gas so Step 3 sets the exact right bloom time.',
       icon: 'calendar-date',
       dontKnowLabel: 'Don\'t Know / Not on Bag',
@@ -24043,7 +24227,7 @@ if (typeof window !== 'undefined') {
       bullets: [
         ['Resting (Days 0–4 post-roast)', 'High trapped CO2 gas pushes water away if brewed too fast.'],
         ['Peak Window (Days 5–26)', 'Sweet spot where excess gas has settled and aromatics shine brightest.'],
-        ['Frozen at -18 °C (0 °F)', 'Sealing rested beans in the freezer slows aging ~12x — grind straight from frozen!']
+        ['Frozen at 0 \u00B0F', 'Sealing rested beans in the freezer slows aging ~12x — grind straight from frozen!']
       ],
       brew: 'Directly sets your Step 3 Bloom Time & Grind! Very fresh beans (Days 0–4) get an extended 42–50s bloom pour so CO2 bubbles escape cleanly; older beans get a crisp 25s bloom and slightly finer grind to boost body.',
       prefs: 'Helps reveal your ideal post-roast rest day for light vs medium roasts. Grocery or gift bag with no "Roasted On" stamp? Tap "Don\'t Know / Not on Bag" for a safe 35s bloom baseline!'
@@ -24138,7 +24322,7 @@ if (typeof window !== 'undefined') {
       if (c.is_frozen === 'yes' || parseIsoParts(c.roast_date)) {
         var dAgo = parseIsoParts(c.roast_date) ? S.daysSinceIso(c.roast_date) : null;
         var dtTxt = c.is_frozen === 'yes'
-          ? ('Frozen -18 °C' + (parseIsoParts(c.roast_date) ? ' · ' + formatHumanIsoDate(c.roast_date) : ''))
+          ? ('Frozen 0 \u00B0F' + (parseIsoParts(c.roast_date) ? ' · ' + formatHumanIsoDate(c.roast_date) : ''))
           : (formatHumanIsoDate(c.roast_date) + (dAgo != null ? ' (' + (dAgo === 0 ? 'Today' : dAgo + 'd') + ')' : ''));
         return { state: 'answered', valueText: dtTxt };
       }
@@ -24794,7 +24978,7 @@ if (typeof window !== 'undefined') {
     var onSync = typeof cfg.onSync === 'function' ? cfg.onSync : function () { S.saveDraftSafe(); };
     var showDetailLine = cfg.showDetailLine !== false;
     var showHeaderBadge = cfg.showHeaderBadge !== false;
-    var headerTitle = cfg.headerTitle || 'Printed Roast Date & -18 °C Cryo-Freeze';
+    var headerTitle = cfg.headerTitle || 'Printed Roast Date & 0 \u00B0F Cryo-Freeze';
     var kickerOverride = cfg.kickerText || '';
 
     if (cfg.defaultOpen && !ui._calInitOpened) {
@@ -24952,7 +25136,7 @@ if (typeof window !== 'undefined') {
           var metaTxt = c.dateUnsure
             ? 'Unstamped bag · Uses safe 35s bloom'
             : (c.is_frozen === 'yes'
-              ? ('Frozen -18 °C' + (c.roast_date ? ' · Roasted ' + formatHumanIsoDate(c.roast_date) : ''))
+              ? ('Frozen 0 \u00B0F' + (c.roast_date ? ' · Roasted ' + formatHumanIsoDate(c.roast_date) : ''))
               : (formatHumanIsoDate(c.roast_date) + ' · ' + freshObj.shortState));
           detailSlot.appendChild(S.h('span', { class: 'bt-ce-date-hint', text: metaTxt }));
         }
@@ -25027,7 +25211,7 @@ if (typeof window !== 'undefined') {
             paintAllInPlace();
             onSync(c.roast_date || '');
           }
-        }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: 'Frozen at -18 °C' }))
+        }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: 'Frozen at 0 \u00B0F' }))
       );
 
       if (c.is_frozen === 'yes') {
@@ -25128,7 +25312,7 @@ if (typeof window !== 'undefined') {
           S.h('div', {
             class: 'bt-ce-cal-subtitle',
             text: target === 'frozen'
-              ? 'Tap the day this bag entered your -18 °C freezer'
+              ? 'Tap the day this bag entered your 0 \u00B0F freezer'
               : 'Tap printed roast date · Future dates disabled'
           })
         ),
@@ -25282,7 +25466,7 @@ if (typeof window !== 'undefined') {
               paintAllInPlace();
               onSync(c.roast_date || '');
             }
-          }, S.iconEl('cryo-snowflake', { size: 13 }), S.h('span', { text: 'Frozen -18 °C' })) : null
+          }, S.iconEl('cryo-snowflake', { size: 13 }), S.h('span', { text: 'Frozen 0 \u00B0F' })) : null
         ),
         S.h('label', { class: 'bt-ce-cal-native-wrap' },
           S.h('span', { text: 'Type year:' }),
@@ -26991,37 +27175,47 @@ if (typeof window !== 'undefined') {
       }
 
       var curArchIdx = resolveArchIdx();
-      if (!ceUi._kraftTab) ceUi._kraftTab = 'notes';
-
-      /* ==================== ZONE 1: 5-SLOT HONEY-OAK SHELF ==================== */
-      var curShelfKey = isBlendOn ? 'blend' : (ceUi.aiLookupOpen ? 'scan' : (ceUi._shelfBagKey || 'onyx'));
-      if (!isBlendOn && !ceUi.aiLookupOpen) {
-        var lowName = String(c.name || '').toLowerCase();
-        var lowRoast = String(c.roaster || '').toLowerCase();
-        if (c.is_frozen === 'yes' || lowRoast.indexOf('sey') >= 0) curShelfKey = 'sey';
-        else if (lowRoast.indexOf('dak') >= 0 || lowName.indexOf('milky') >= 0) curShelfKey = 'dak';
-        else if (lowRoast.indexOf('onyx') >= 0 || lowName.indexOf('tropical') >= 0 || !lowName) curShelfKey = 'onyx';
+      function fmtBeanTemp(cVal) {
+        var cNum = isFinite(+cVal) ? +cVal : 94;
+        return Math.round(cNum * 9 / 5 + 32) + '\u00B0F';
+      }
+      function fmtCryoTemp() {
+        return '0\u00B0F';
+      }
+      function resynthesizeForBeanChange(optsArg) {
+        var o = optsArg || {};
+        var shellApp = (typeof window !== 'undefined' && window.BTShell && window.BTShell.app) ? window.BTShell.app : null;
+        var isLocked = !!((a && a.recipeLocked) || (shellApp && shellApp.recipeLocked));
+        if (isLocked || !a || !a.brew) return;
+        delete a.brew.customPours;
+        delete a.brew.xbloomProfile;
+        delete a.brew.aidenCustom;
+        delete a.brew._roastArchTempF;
+        if (!o.keepManualDial) {
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
+          a.brew.grindStep = 0;
+          a.brew.grindClicks = 0;
+          delete a.brew.grindUm;
+          delete a.brew.grind_um;
+          delete a.brew.tempC;
+          delete a.brew.tempF;
+          delete a.brew.customizedNote;
+        }
+        if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+          try {
+            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true, preserveBatch: !o.resetBatch, ignoreHistory: true });
+          } catch (_) {}
+        }
       }
 
+      /* ==================== ZONE 1: CLEAR COFFEE ACTIONS & YOUR SAVED BAGS ==================== */
       function makeShelfSlotImg(gKey, alt) {
         if (gouache && typeof gouache.el === 'function') {
-          return gouache.el(gKey, { alt: alt, width: 52, height: 64, eager: true, style: 'width:52px;height:64px;object-fit:contain;' });
+          return gouache.el(gKey, { alt: alt, width: 46, height: 56, eager: true, style: 'width:46px;height:56px;object-fit:contain;' });
         }
-        return S.iconEl('fresh-bag', { size: 46 });
+        return S.iconEl('fresh-bag', { size: 42 });
       }
-
-      var blendSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
-        S.svgEl('rect', { x: '13', y: '8', width: '28', height: '7', rx: '3', fill: '#C89B54', stroke: '#3A2210', 'stroke-width': '2.2' }),
-        S.svgEl('rect', { x: '9', y: '15', width: '36', height: '43', rx: '9', fill: '#F6EFE0', stroke: '#3A2210', 'stroke-width': '2.4' }),
-        S.svgEl('path', { d: 'M11 38 Q27 33 43 38 L43 55 Q27 57 11 55 Z', fill: '#C86D51' }),
-        S.svgEl('path', { d: 'M11 47 L43 47 L43 56 Q27 58 11 56 Z', fill: '#D59B42' })
-      ]);
-
-      var scanSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
-        S.svgEl('circle', { cx: '25', cy: '28', r: '15', fill: '#E4F2EC', stroke: '#3A2210', 'stroke-width': '3' }),
-        S.svgEl('circle', { cx: '25', cy: '28', r: '11', fill: 'none', stroke: '#C89B54', 'stroke-width': '2.2' }),
-        S.svgEl('path', { d: 'M 36 39 L 46 51', stroke: '#7A4820', 'stroke-width': '5', 'stroke-linecap': 'round' })
-      ]);
 
       function applyShelfPreset(key) {
         flushPendingStep1Drafts(c);
@@ -27031,23 +27225,24 @@ if (typeof window !== 'undefined') {
           var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
           ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
           setBlendMode(!isBlendOn);
-          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'blend' });
+          S.sayStudio('Blend mode open! Slide the split to balance your bags.', { speak: true, clipId: 'blend' });
           repaintAll();
           return;
         }
         if (key === 'scan') {
           ceUi.aiLookupOpen = !ceUi.aiLookupOpen;
           S.haptic('tick');
-          S.sayStudio('Paste or scan any roaster label and I will stamp every tag field for you.', { speak: true, clipId: 'beans_scan' });
+          S.sayStudio('Copy the AI prompt or paste your coffee specs and I will fill every field for you.', { speak: true, clipId: 'beans_scan' });
           repaintAll();
           return;
         }
         if (isBlendOn) setBlendMode(false, { silent: true });
         ceUi.aiLookupOpen = false;
+        ceUi.highlightRoastDateAfterAi = false;
         var presetMap = {
-          onyx: { roaster: 'Onyx Coffee Lab', name: 'Tropical Weather', roast: 'light', agtron: 82, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2050, elevText: '2050 masl', density: 'very-high', bag_notes: 'White Peach, Jasmine, Bergamot', roast_date: S.isoDaysAgo(11), is_frozen: '', bag_weight_g: 284, price: '23', msg: 'Pulled Onyx Tropical Weather off the shelf! Peak Day 11 white-peach clarity.' },
-          dak:  { roaster: 'Dak Roasters', name: 'Milky Cake', roast: 'medium-light', agtron: 74, process: 'anaerobic', origin: 'Colombia', varietal: 'Pink Bourbon', elevation_m: 1850, elevText: '1850 masl', density: 'high', bag_notes: 'Cardamom, Vanilla, Raw Honey', roast_date: S.isoDaysAgo(16), is_frozen: '', bag_weight_g: 250, price: '24', msg: 'Dak Milky Cake loaded! Thermal-shock cardamom and vanilla notes.' },
-          sey:  { roaster: 'Sey Coffee', name: 'Worka Sakaro (-18C)', roast: 'ultra-light', agtron: 89, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2150, elevText: '2150 masl', density: 'very-high', bag_notes: 'Jasmine, Bergamot, White Peach', roast_date: S.isoDaysAgo(10), is_frozen: 'yes', frozen_date: S.isoDaysAgo(3), bag_weight_g: 250, price: '25', msg: 'Pulled a frozen 15g glass tube of Sey Worka Sakaro! Grinding frozen cuts bitter fines.' }
+          onyx: { roaster: 'Onyx Coffee Lab', name: 'Tropical Weather', roast: 'light', agtron: 82, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2050, elevText: '2050 masl', density: 'very-high', bag_notes: 'White Peach, Jasmine, Bergamot', roast_date: S.isoDaysAgo(11), is_frozen: '', bag_weight_g: 284, price: '23', msg: 'Loaded Onyx Tropical Weather! Peak Day 11 white-peach clarity.' },
+          dak:  { roaster: 'Dak Roasters', name: 'Milky Cake', roast: 'medium-light', agtron: 74, process: 'anaerobic', origin: 'Colombia', varietal: 'Pink Bourbon', elevation_m: 1850, elevText: '1850 masl', density: 'high', bag_notes: 'Cardamom, Vanilla, Raw Honey', roast_date: S.isoDaysAgo(16), is_frozen: '', bag_weight_g: 250, price: '24', msg: 'Dak Milky Cake loaded! Anaerobic cardamom and vanilla profile.' },
+          sey:  { roaster: 'Sey Coffee', name: 'Worka Sakaro (Frozen)', roast: 'ultra-light', agtron: 89, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2150, elevText: '2150 masl', density: 'very-high', bag_notes: 'Jasmine, Bergamot, White Peach', roast_date: S.isoDaysAgo(10), is_frozen: 'yes', frozen_date: S.isoDaysAgo(3), bag_weight_g: 250, price: '25', msg: 'Loaded frozen Sey Worka Sakaro! Grinding frozen reduces bitter fines.' }
         };
         var p = presetMap[key];
         if (p) {
@@ -27066,76 +27261,31 @@ if (typeof window !== 'undefined') {
             c.id = 'cf_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
           }
           c.coffee_id = c.id;
-          if (matchedVaultRec && matchedVaultRec.openBag) {
-            c.openBag = Object.assign({}, matchedVaultRec.openBag);
-          } else {
-            delete c.openBag;
-          }
+          if (matchedVaultRec && matchedVaultRec.openBag) c.openBag = Object.assign({}, matchedVaultRec.openBag);
+          else delete c.openBag;
           c._v64Touched = 'yes';
           c.answered = 'yes';
-          c.roaster = p.roaster;
-          c.name = p.name;
-          c.roast = p.roast;
-          c.agtron = p.agtron;
-          c.ground_agtron = p.agtron;
-          c.process = p.process;
-          c.origin = p.origin;
-          c.varietal = p.varietal;
-          c.elevation_m = p.elevation_m;
-          c.elevText = p.elevText;
-          c.density = p.density;
-          c.bag_notes = p.bag_notes;
-          c.notes = p.bag_notes;
-          c.roast_date = p.roast_date;
-          c.is_frozen = p.is_frozen;
-          c.frozen_date = p.frozen_date || '';
-          c.bag_weight_g = p.bag_weight_g;
-          c.bagWeightG = p.bag_weight_g;
-          c.remaining_g = (matchedVaultRec && matchedVaultRec.remaining_g != null && matchedVaultRec.remaining_g !== '' && isFinite(+matchedVaultRec.remaining_g))
-            ? +matchedVaultRec.remaining_g
-            : p.bag_weight_g;
-          c.price = p.price;
-          c.pendingNextRecipe = null;
-          c.roasterGuide = null;
-          c._loadedCoffeeSig = targetSig;
-          initialCoffeeSig = targetSig;
-          ceUi.moreDetailsCoffeeId = String(c.id || '');
+          c.roaster = p.roaster; c.name = p.name; c.roast = p.roast; c.agtron = p.agtron; c.ground_agtron = p.agtron;
+          c.process = p.process; c.origin = p.origin; c.varietal = p.varietal;
+          c.elevation_m = p.elevation_m; c.elevText = p.elevText; c.density = p.density;
+          c.bag_notes = p.bag_notes; c.notes = p.bag_notes;
+          c.roast_date = p.roast_date; c.is_frozen = p.is_frozen; c.frozen_date = p.frozen_date || '';
+          c.bag_weight_g = p.bag_weight_g; c.bagWeightG = p.bag_weight_g;
+          c.remaining_g = (matchedVaultRec && matchedVaultRec.remaining_g != null && matchedVaultRec.remaining_g !== '' && isFinite(+matchedVaultRec.remaining_g)) ? +matchedVaultRec.remaining_g : p.bag_weight_g;
+          c.price = p.price; c.pendingNextRecipe = null; c.roasterGuide = null;
+          c._loadedCoffeeSig = targetSig; initialCoffeeSig = targetSig; ceUi.moreDetailsCoffeeId = String(c.id || '');
           c.roastUnsure = ''; c.processUnsure = ''; c.originUnsure = ''; c.elevUnsure = ''; c.notesUnsure = ''; c.dateUnsure = '';
-
-          a.attempt = 0;
-          a.recipeLocked = false;
-          a.lockedMethod = '';
-          a.dialNote = null;
-          a.cupBrew = null;
-          a.freshCoffeeMode = false;
+          a.attempt = 0; a.recipeLocked = false; a.lockedMethod = ''; a.dialNote = null; a.cupBrew = null; a.freshCoffeeMode = false;
           if (a.brew) {
             delete a.brew._preDeducted;
-            a.brew.actualSecs = null;
-            a.brew.actualFromTimer = false;
-            a.brew.measuredBeverageG = null;
-            a.brew.yieldOut = null;
-            a.brew.dialAdaptation = null;
-            a.brew._savedDialedMethod = '';
-            a.brew._manualDialMethod = '';
-            a.brew._manualDialVariant = '';
-            delete a.brew.customizedNote;
-            delete a.brew.aidenCustom;
-            delete a.brew.xbloomProfile;
+            a.brew.actualSecs = null; a.brew.actualFromTimer = false; a.brew.measuredBeverageG = null; a.brew.yieldOut = null;
+            a.brew.dialAdaptation = null; a.brew._savedDialedMethod = '';
           }
+          resynthesizeForBeanChange({ resetBatch: true });
           try {
-            if (typeof window !== 'undefined' && window.BTBrewStudio) {
-              if (typeof window.BTBrewStudio.resetTimerSession === 'function') {
-                window.BTBrewStudio.resetTimerSession();
-              }
-              if (typeof window.BTBrewStudio.synthesizeForApp === 'function') {
-                window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'v60', { force: true });
-              }
-            }
-            if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
-              window.BTTasteStep.resetSession();
-            }
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') window.BTBrewStudio.resetTimerSession();
+            if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') window.BTTasteStep.resetSession();
           } catch (_) {}
-
           S.haptic('snap');
           S.saveDraftSafe();
           S.notifyChromeSafe();
@@ -27147,82 +27297,122 @@ if (typeof window !== 'undefined') {
       var curMatchedIdx = unifiedRecs.findIndex(function (r) {
         return !!(c.name && r.name && c.name === r.name && (c.roaster || '') === (r.roaster || ''));
       });
-      var pickBagBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-pick-bag-btn',
-        class: 'brass-pill',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () {
-          flushPendingStep1Drafts(c);
-          if (c.isBlend === true) S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
-          else openMyCoffeesSheet();
-        }
-      }, S.h('span', { text: (isBlendOn ? 'Vault Bag 1' : 'Vault') + ' (' + unifiedRecs.length + ')' }));
 
-      var factsBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-facts-btn',
-        class: 'ink-stamp',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () { openCoffeeFactsSheet(); }
-      }, S.h('span', { text: 'Bag X-Ray' }));
-
-      var newBagBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-new-blank-btn',
-        class: 'ink-stamp',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () { resetToFreshBlankCoffee(); }
-      }, S.h('span', { text: 'New Bag' }));
-
-      var shelfStage = S.h('div', { class: 'bt-m2-shelf-stage' },
-        S.h('div', { class: 'bt-m2-shelf-util-row' },
-          S.h('div', { style: 'display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center' },
-            pickBagBtn,
-            factsBtn,
-            newBagBtn
-          ),
-          agMode !== 'off' ? buildStep1OmniControls(repaintAll, c) : null
+      var topActionCard = S.h('section', { class: 'kraft-tag', id: 'bt-step1-top-actions', style: 'padding:12px;display:flex;flex-direction:column;gap:9px' },
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+          S.h('div', null,
+            S.h('div', { class: 'font-roaster', style: 'font-size:17px;font-weight:700;color:var(--kraft-ink,#2B1B10)', text: 'Step 1: Pick or Add Your Coffee' }),
+            S.h('div', { style: 'font-size:12px;color:var(--kraft-ink-sec,#5A4230)', text: 'Type below, use AI Bag Prompt, or pick a saved bag. Everything updates your recipe live.' })
+          )
         ),
-        S.h('div', { class: 'bt-m2-shelf-grid', role: 'tablist', 'aria-label': 'Coffee Bag Shelf' },
+        S.h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px' },
           S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'onyx',
-            'aria-selected': String(curShelfKey === 'onyx'),
-            onclick: function () { applyShelfPreset('onyx'); }
-          }, makeShelfSlotImg('bagCoral', 'Onyx Tropical Weather'), S.h('span', { text: 'Onyx' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'dak',
-            'aria-selected': String(curShelfKey === 'dak'),
-            onclick: function () { applyShelfPreset('dak'); }
-          }, makeShelfSlotImg('bagGold', 'Dak Milky Cake'), S.h('span', { text: 'Dak' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'sey',
-            'aria-selected': String(curShelfKey === 'sey'),
-            onclick: function () { applyShelfPreset('sey'); }
-          }, makeShelfSlotImg('bagTeal', 'Sey Frozen Tube'), S.h('span', { text: 'Frozen' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', id: 'bt-step1-mix-toggle-btn', 'data-sbag': 'blend',
-            'aria-selected': String(isBlendOn), 'aria-pressed': String(isBlendOn),
-            onclick: function () { applyShelfPreset('blend'); }
-          }, blendSvg, S.h('span', { text: 'Blend' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', id: 'bt-step1-scan-bag-btn', 'data-sbag': 'scan',
-            'aria-selected': String(!!ceUi.aiLookupOpen), 'aria-expanded': String(!!ceUi.aiLookupOpen),
+            type: 'button',
+            id: 'bt-step1-scan-bag-btn',
+            'data-sbag': 'scan',
+            class: 'ink-stamp',
+            style: 'min-height:42px;padding:8px 10px;font-size:13px;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:6px',
+            'aria-expanded': String(!!ceUi.aiLookupOpen),
             onclick: function () { applyShelfPreset('scan'); }
-          }, scanSvg, S.h('span', { text: 'Scan' }))
+          }, S.h('span', { text: ceUi.aiLookupOpen ? 'Close AI Prompt' : 'AI Bag Prompt / Paste' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-new-blank-btn',
+            class: 'brass-pill',
+            style: 'min-height:42px;padding:8px 10px;font-size:13px;border-radius:11px',
+            onclick: function () { ceUi.highlightRoastDateAfterAi = false; resetToFreshBlankCoffee(); }
+          }, S.h('span', { text: '+ New Blank Coffee' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-pick-bag-btn',
+            class: 'ink-stamp',
+            style: 'min-height:38px;padding:6px 10px;font-size:12.5px;border-radius:10px',
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              if (c.isBlend === true) S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
+              else openMyCoffeesSheet();
+            }
+          }, S.h('span', { text: (isBlendOn ? 'Cellar Bag 1' : 'My Cellar') + ' (' + unifiedRecs.length + ')' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-mix-toggle-btn',
+            'data-sbag': 'blend',
+            class: 'ink-stamp',
+            style: 'min-height:38px;padding:6px 10px;font-size:12.5px;border-radius:10px',
+            'aria-pressed': String(isBlendOn),
+            onclick: function () { applyShelfPreset('blend'); }
+          }, S.h('span', { text: isBlendOn ? 'Blend Mode: ON' : 'Blend 2+ Bags' }))
+        ),
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-facts-btn',
+            class: 'ink-stamp',
+            style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:32px',
+            onclick: function () { openCoffeeFactsSheet(); }
+          }, S.h('span', { text: 'Bag X-Ray' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-samples-toggle',
+            class: 'ink-stamp',
+            style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:32px',
+            'aria-expanded': String(!!ceUi.showSampleBags),
+            onclick: function () { ceUi.showSampleBags = !ceUi.showSampleBags; repaintAll(); }
+          }, S.h('span', { text: ceUi.showSampleBags ? 'Hide Sample Bags' : 'Try Sample Bags' })),
+          agMode !== 'off' ? buildStep1OmniControls(repaintAll, c) : null
         )
       );
-      root.appendChild(shelfStage);
-      root.appendChild(S.h('div', { class: 'oak-ledge bt-m2-oak-ledge' }));
+      root.appendChild(topActionCard);
 
-      /* Vault Drawer Picker (zero <select>) + Quick Saved Bag Chips */
-      if (unifiedRecs.length) {
+      /* Quick Sample Bags Shelf (collapsed by default so Roaster, Coffee Name & Roast Date fit above the fold) */
+      if (ceUi.showSampleBags) {
+        root.appendChild(S.h('div', { class: 'kraft-tag', style: 'padding:10px 12px' },
+          S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--kraft-ink-sec,#5A4230);margin-bottom:6px', text: 'Quick Demo Bags' }),
+          S.h('div', { style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px' },
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'onyx', 'aria-selected': String(/onyx/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('onyx'); } }, makeShelfSlotImg('bagCoral', 'Onyx Tropical Weather'), S.h('span', { text: 'Onyx Light' })),
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'dak', 'aria-selected': String(/dak/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('dak'); } }, makeShelfSlotImg('bagGold', 'Dak Milky Cake'), S.h('span', { text: 'Dak Anaer.' })),
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'sey', 'aria-selected': String(/sey/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('sey'); } }, makeShelfSlotImg('bagTeal', 'Sey Frozen Tube'), S.h('span', { text: 'Sey Frozen' }))
+          )
+        ));
+      }
+
+      /* Saved Bag Quick Chips & Searchable Picker */
+      if (openAndRecent.length) {
+        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row bt-m2-quick-bags-kraft', role: 'group', 'aria-label': 'Your Saved Coffees' });
+        openAndRecent.forEach(function (rec) {
+          var isSelected = !!(c.name && rec.name && c.name === rec.name && (c.roaster || '') === (rec.roaster || ''));
+          var rCol = S.roastColorFor(rec.roast || rec.ground_agtron);
+          var bag = rec.openBag;
+          var ageDays = S.daysSinceIso(rec.roast_date || (bag && (bag.roast || bag.rdate)));
+          var suffix = ageDays != null ? (' \u00B7 ' + ageDays + 'd') : '';
+          quickRow.appendChild(S.h('button', {
+            type: 'button',
+            class: 'bt-ce-quick-bag-pill' + (isSelected ? ' is-active' : ''),
+            'aria-pressed': String(isSelected),
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              ceUi.highlightRoastDateAfterAi = false;
+              if (c.isBlend === true && Number(ceUi.activeBagIdx || 0) >= 1 && !rec.isBlend) {
+                applySavedCoffeeSelection(rec, { targetBagIndex: Number(ceUi.activeBagIdx), stayOnCoffee: true });
+              } else {
+                applySavedCoffeeSelection(rec, { stayOnCoffee: true });
+              }
+            }
+          },
+            S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + rCol }),
+            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix })
+          ));
+        });
+        root.appendChild(quickRow);
+      }
+
+      if (unifiedRecs.length > 4) {
         var savedPicker = (tac && typeof tac.renderDrawerPicker === 'function')
           ? tac.renderDrawerPicker({
               id: 'bt-step1-saved-picker',
-              title: 'Previously Brewed Coffees (' + unifiedRecs.length + ')',
-              ariaLabel: 'Previously Brewed Coffee',
-              placeholder: 'Previously Brewed Coffee (' + unifiedRecs.length + ' saved)...',
+              title: 'All Saved Coffees (' + unifiedRecs.length + ')',
+              ariaLabel: 'Pick a Saved Coffee',
+              placeholder: 'Search all ' + unifiedRecs.length + ' saved coffees...',
               searchable: true,
               value: curMatchedIdx >= 0 ? String(curMatchedIdx) : '',
               options: unifiedRecs.map(function (r, idx) {
@@ -27238,7 +27428,7 @@ if (typeof window !== 'undefined') {
                 if (!isFinite(idx) || !unifiedRecs[idx]) return;
                 flushPendingStep1Drafts(c);
                 ceUi.savedSearch = '';
-                ceUi.freshPromptOpen = true;
+                ceUi.highlightRoastDateAfterAi = false;
                 if (c.isBlend === true && ceUi.activeBagIdx >= 1 && !unifiedRecs[idx].isBlend) {
                   setBlendCoffeeBFromRec(unifiedRecs[idx], ceUi.activeBagIdx);
                   repaintAll();
@@ -27251,36 +27441,7 @@ if (typeof window !== 'undefined') {
         if (savedPicker) root.appendChild(savedPicker);
       }
 
-      if (openAndRecent.length) {
-        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row bt-m2-quick-bags-kraft', role: 'group', 'aria-label': 'Quick Saved Bags' });
-        var activeDoseG = Math.max(1, +((a && a.brew && a.brew.dose) || 15));
-        openAndRecent.forEach(function (rec) {
-          var isSelected = !!(c.name && rec.name && c.name === rec.name && (c.roaster || '') === (rec.roaster || ''));
-          var rCol = S.roastColorFor(rec.roast || rec.ground_agtron);
-          var bag = rec.openBag;
-          var ageDays = S.daysSinceIso(rec.roast_date || (bag && (bag.roast || bag.rdate)));
-          var suffix = ageDays != null ? (' \u00B7 ' + ageDays + 'd') : '';
-          quickRow.appendChild(S.h('button', {
-            type: 'button',
-            class: 'bt-ce-quick-bag-pill' + (isSelected ? ' is-active' : ''),
-            'aria-pressed': String(isSelected),
-            onclick: function () {
-              flushPendingStep1Drafts(c);
-              if (c.isBlend === true && Number(ceUi.activeBagIdx || 0) >= 1 && !rec.isBlend) {
-                applySavedCoffeeSelection(rec, { targetBagIndex: Number(ceUi.activeBagIdx), stayOnCoffee: true });
-              } else {
-                applySavedCoffeeSelection(rec, { stayOnCoffee: true });
-              }
-            }
-          },
-            S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + rCol }),
-            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix })
-          ));
-        });
-        root.appendChild(quickRow);
-      }
-
-      /* Conditional Blend Drawer (#blend-drawer) with interactive #blend-bar-svg + buildBlendCoffeeBCard */
+      /* Conditional Blend Drawer (#blend-drawer) */
       if (isBlendOn) {
         function getBlendBarState() {
           var curComps = ensureBlendComponents(c, a);
@@ -27325,66 +27486,25 @@ if (typeof window !== 'undefined') {
           var nextPct = Math.max(10, Math.min(90, Math.round(nx * 20) * 5));
           applyBlendSplitToComps(liveComps, 0, nextPct, a);
           c.blendComponents = liveComps;
+          resynthesizeForBeanChange();
           S.haptic('tick');
           syncLiveSummariesOnly();
-          repaintAll();
         });
-        var blendDrawer = S.h('div', { id: 'blend-drawer', class: 'bt-m2-drawer-wrap' },
+        root.appendChild(S.h('div', { id: 'blend-drawer', class: 'bt-m2-drawer-wrap' },
           S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
             S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700' }, blendTxtA, blendTxtB),
             blendBarSvg
           ),
           buildBlendCoffeeBCard(c, a, repaintAll, syncLiveSummariesOnly, liveCardSyncFns, unifiedRecs)
-        );
-        root.appendChild(blendDrawer);
+        ));
       }
 
-      /* Conditional Scan Drawer (#scan-drawer) with quick stamp + buildAiPasteSheet */
+      /* Conditional AI Bag Prompt / Paste Drawer (#scan-drawer) */
       if (ceUi.aiLookupOpen) {
         var blendCompsForAi = Array.isArray(c.blendComponents) ? c.blendComponents : [];
         var activeAiTargetBag = (isBlendOn && ceUi.activeBagIdx >= 1 && blendCompsForAi[ceUi.activeBagIdx]) ? blendCompsForAi[ceUi.activeBagIdx] : c;
-        var quickScanInp = S.h('input', {
-          type: 'text',
-          class: 'dotted-ink-input',
-          placeholder: 'Paste bag notes or roaster line (e.g. Ethiopia 2050m peach)...',
-          value: [c.roaster, c.name, c.origin, c.elevation_m ? (c.elevation_m + 'm') : '', c.bag_notes].filter(Boolean).join(' '),
-          'aria-label': 'Quick bag label stamp',
-          style: 'font-size:16px;flex:1'
-        });
-        var scanDrawer = S.h('div', { id: 'scan-drawer', class: 'bt-m2-drawer-wrap' },
+        root.appendChild(S.h('div', { id: 'scan-drawer', class: 'bt-m2-drawer-wrap' },
           S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
-            S.h('div', { style: 'display:flex;align-items:center;gap:8px' },
-              quickScanInp,
-              S.h('button', {
-                type: 'button',
-                class: 'brass-pill',
-                style: 'border-radius:10px;padding:6px 12px;font-size:12.5px;min-height:38px',
-                text: 'Stamp',
-                onclick: function () {
-                  var parsed = parseScanReplyV6Safe(quickScanInp.value || '');
-                  if (parsed && parsed.ok && parsed.data) {
-                    Object.keys(parsed.data).forEach(function (pk) {
-                      if (parsed.data[pk] != null && parsed.data[pk] !== '') c[pk] = parsed.data[pk];
-                    });
-                  } else {
-                    var txt = String(quickScanInp.value || '').trim();
-                    var mElev = txt.match(/(\d{3,4})\s*m/i);
-                    if (mElev) { c.elevation_m = parseInt(mElev[1], 10); c.elevText = c.elevation_m + ' masl'; }
-                    if (/ethiopia/i.test(txt)) c.origin = 'Ethiopia';
-                    else if (/colombia/i.test(txt)) c.origin = 'Colombia';
-                    else if (/kenya/i.test(txt)) c.origin = 'Kenya';
-                    if (/natural/i.test(txt)) c.process = 'natural';
-                    else if (/washed/i.test(txt)) c.process = 'washed';
-                    else if (/honey/i.test(txt)) c.process = 'honey';
-                  }
-                  c._v64Touched = 'yes';
-                  S.haptic('snap');
-                  S.saveDraftSafe();
-                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true, clipId: 'beans_stamped' });
-                  repaintAll();
-                }
-              })
-            ),
             buildAiPasteSheet({
               inlineMode: true,
               prefillQuery: [activeAiTargetBag.roaster, activeAiTargetBag.name].filter(Boolean).join(' \u2014 '),
@@ -27395,18 +27515,279 @@ if (typeof window !== 'undefined') {
               }
             })
           )
-        );
-        root.appendChild(scanDrawer);
+        ));
       }
 
-      /* ==================== ZONE 2: 11-BEAN ROAST SPECTRUM ARCH ==================== */
+      /* ==================== ZONE 2: COFFEE NAME, ROASTER & ROAST DATE (ALWAYS VISIBLE!) ==================== */
+      var roasterInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-roaster',
+        value: c.roaster || '',
+        placeholder: 'e.g. Onyx, Sey',
+        'aria-label': 'Roaster',
+        style: 'font-size:15px;min-height:40px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.roaster = e.target.value;
+          if (String(c.roaster || '').trim()) c.roasterUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
+      var coffeeInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-coffee',
+        value: c.nameUnsure === 'yes' ? '' : (c.name || ''),
+        placeholder: 'e.g. Ethiopia Worka',
+        'aria-label': 'Coffee Name',
+        style: 'font-size:15px;min-height:40px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.name = e.target.value;
+          if (String(c.name || '').trim()) c.nameUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
+
+      var rawDaysNow = S.daysSinceIso(c.roast_date);
+      var hasRoastDate = !!(c.roast_date && rawDaysNow != null && isFinite(rawDaysNow));
+      var curDays = hasRoastDate ? Math.max(0, Math.min(90, Math.round(rawDaysNow))) : null;
+      var dateStatusTxt = c.is_frozen === 'yes'
+        ? ('Frozen (' + fmtCryoTemp() + ')' + (hasRoastDate ? (' \u00B7 Roasted ' + curDays + 'd ago') : ''))
+        : hasRoastDate
+          ? (formatHumanIsoDate(c.roast_date) + ' \u00B7 ' + (curDays === 0 ? 'Day 0 · Roasted Today' : ('Day ' + curDays + ' off roast')) + (curDays < 6 ? ' \u00B7 Fresh CO2' : curDays <= 24 ? ' \u00B7 Peak' : ' \u00B7 Rested'))
+          : (c.dateUnsure === 'yes' ? 'Marked "Don\'t Know" (balanced baseline)' : 'Not set yet \u2014 tap a chip or Pick Date below');
+
+      var roastDateDirectInp = S.h('input', {
+        type: 'date',
+        id: 'bt-step1-roast-date-input',
+        class: 'dotted-ink-input tnum',
+        'aria-label': 'Roast Date',
+        max: S.isoDaysAgo(0),
+        value: (c.dateUnsure === 'yes' ? '' : (c.roast_date || '')),
+        style: 'font-size:14px;min-height:38px;max-width:170px',
+        onchange: function (e) {
+          var v = String(e.target.value || '').trim();
+          c.roast_date = v;
+          c.dateUnsure = v ? '' : c.dateUnsure;
+          c.date_unknown = v ? '' : c.date_unknown;
+          c._v64Touched = 'yes';
+          ceUi.highlightRoastDateAfterAi = false;
+          resynthesizeForBeanChange();
+          S.haptic('tick');
+          S.saveDraftSafe();
+          syncLiveSummariesOnly();
+          repaintAll();
+        }
+      });
+
+      var degasDayVal = Math.max(1, Math.min(42, Math.round(curDays != null ? Math.max(1, curDays) : 11)));
+      var degasSvg = S.svgEl('svg', { id: 'kraft-degas-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 92', width: '100%', style: 'margin-top:8px;display:block' });
+      var degasLblNode = S.h('span', { id: 'degas-lbl', class: 'tnum', style: 'font-size:12px;font-weight:700;color:' + (hasRoastDate || c.is_frozen === 'yes' ? 'var(--jade)' : '#94301B'), text: dateStatusTxt });
+
+      function paintDegasSvg(dayVal) {
+        var d = Math.max(1, Math.min(42, Math.round(dayVal)));
+        var xOf = function (day) { return 16 + (day / 42) * 278; };
+        var path = 'M 16 74 ';
+        for (var i = 1; i <= 42; i += 2) {
+          var y = 74 - Math.exp(-Math.pow((i - 13) / 10.5, 2)) * 54;
+          path += 'L ' + xOf(i).toFixed(1) + ' ' + y.toFixed(1) + ' ';
+        }
+        var cx = xOf(d);
+        var cy = 74 - Math.exp(-Math.pow((d - 13) / 10.5, 2)) * 54;
+        degasSvg.textContent = '';
+        degasSvg.appendChild(S.svgEl('rect', { width: '310', height: '92', rx: '10', fill: 'rgba(255,252,244,0.68)' }));
+        degasSvg.appendChild(S.svgEl('rect', { x: xOf(7).toFixed(1), y: '10', width: (xOf(24) - xOf(7)).toFixed(1), height: '64', rx: '6', fill: 'rgba(31,110,80,0.14)' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: '16', y1: '74', x2: '294', y2: '74', stroke: 'rgba(78,50,26,0.35)', 'stroke-width': '1.5' }));
+        degasSvg.appendChild(S.svgEl('path', { d: path, fill: 'none', stroke: '#1F6E50', 'stroke-width': '3' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: cx.toFixed(1), y1: '12', x2: cx.toFixed(1), y2: '74', stroke: '#C84B31', 'stroke-width': '1.8', 'stroke-dasharray': '3 2' }));
+        degasSvg.appendChild(S.svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6.5', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '18', y: '87', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 1' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '155', y: '87', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', text: 'Peak (d8-24)' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '292', y: '87', 'text-anchor': 'end', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 42' }));
+      }
+      paintDegasSvg(degasDayVal);
+      S.bindPointerScrub(degasSvg, function (nx) {
+        var day = Math.max(1, Math.min(42, Math.round(nx * 42)));
+        c.roast_date = S.isoDaysAgo(day);
+        c.dateUnsure = '';
+        c.date_unknown = '';
+        c._v64Touched = 'yes';
+        roastDateDirectInp.value = c.roast_date;
+        degasLblNode.textContent = (c.is_frozen === 'yes' ? 'Frozen 0\u00B0F \u00B7 ' : '') + 'Day ' + day + ' \u00B7 ' + (day < 6 ? (c.is_frozen === 'yes' ? 'Cryo-Locked (35s bloom)' : 'Fresh CO2 (45s bloom)') : day <= 24 ? 'Peak Floral Window' : 'Rested (grind finer)');
+        paintDegasSvg(day);
+      }, function () {
+        resynthesizeForBeanChange();
+        S.haptic('tick');
+        syncLiveSummariesOnly();
+        S.saveDraftSafe();
+      });
+
+      function applyQuickRoastDate(daysAgo) {
+        c.roast_date = S.isoDaysAgo(daysAgo);
+        c.dateUnsure = '';
+        c.date_unknown = '';
+        c._v64Touched = 'yes';
+        ceUi.highlightRoastDateAfterAi = false;
+        ceUi.showDatePicker = false;
+        resynthesizeForBeanChange();
+        S.haptic('tick');
+        S.saveDraftSafe();
+        syncLiveSummariesOnly();
+        repaintAll();
+      }
+
+      var calHost = S.h('div', { hidden: !ceUi.showDatePicker, style: 'margin-top:8px' });
+      if (ceUi.showDatePicker) {
+        calHost.appendChild(buildRoastCalendarControl({
+          coffee: c,
+          uiState: ceUi,
+          showHeaderBadge: false,
+          showQuickChips: false,
+          onSync: function () {
+            ceUi.highlightRoastDateAfterAi = false;
+            resynthesizeForBeanChange();
+            syncLiveSummariesOnly();
+            repaintAll();
+          }
+        }));
+      }
+
+      var activeKtab = ceUi.activeKraftTab || 'fresh';
+      var ktabButtons = [];
+      root.appendChild(S.h('div', { class: 'bt-m2-kraft-tabs', role: 'tablist', 'aria-label': 'Bag Details Sections', style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px' },
+        [
+          { key: 'fresh', label: 'Roast & Bag', targetId: 'bt-step1-roast-date-card' },
+          { key: 'notes', label: 'Process & Notes', targetId: 'bt-step1-notes-card' },
+          { key: 'origin', label: 'Origin & Peak', targetId: 'bt-step1-origin-card' }
+        ].map(function (kt) {
+          var btn = S.h('button', {
+            type: 'button',
+            role: 'tab',
+            class: 'diecut-tab',
+            'data-ktab': kt.key,
+            'aria-selected': String(activeKtab === kt.key),
+            text: kt.label,
+            onclick: function () {
+              ceUi.activeKraftTab = kt.key;
+              ktabButtons.forEach(function (b) {
+                b.setAttribute('aria-selected', String(b.getAttribute('data-ktab') === kt.key));
+              });
+            }
+          });
+          ktabButtons.push(btn);
+          return btn;
+        })
+      ));
+
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-identity-card', style: 'padding:12px;display:flex;flex-direction:column;gap:10px' },
+        S.h('div', { class: 'bt-m2-id-grid', style: 'margin-bottom:0' },
+          S.h('div', null,
+            S.h('div', { class: 'bt-m2-id-lbl', text: 'Roaster' }),
+            roasterInp
+          ),
+          S.h('div', null,
+            S.h('div', { class: 'bt-m2-id-lbl', text: 'Coffee Name' }),
+            coffeeInp
+          )
+        ),
+        S.h('div', {
+          id: 'bt-step1-roast-date-card',
+          style: 'padding:10px;border-radius:12px;background:' + (ceUi.highlightRoastDateAfterAi ? 'rgba(200,75,49,0.12)' : 'rgba(255,252,244,0.65)') + ';border:' + (ceUi.highlightRoastDateAfterAi ? '2px solid #C84B31' : '1.5px solid rgba(90,58,28,0.22)')
+        },
+          ceUi.highlightRoastDateAfterAi ? S.h('div', {
+            style: 'font-size:12.5px;font-weight:800;color:#A6341B;margin-bottom:6px',
+            text: 'AI filled your bag specs! Now tap your printed Roast Date below (or Don\'t Know):'
+          }) : null,
+          S.h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px' },
+            S.h('span', { class: 'font-roaster', style: 'font-size:15.5px;font-weight:700;color:#2B1B10', text: 'Roast Date & Freshness' }),
+            degasLblNode
+          ),
+          S.h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px' },
+            S.h('label', { for: 'bt-step1-roast-date-input', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Roast Date:' }),
+            roastDateDirectInp
+          ),
+          S.h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' },
+            [
+              [0, 'Today'],
+              [3, '3d ago'],
+              [7, '7d ago'],
+              [14, '14d ago'],
+              [21, '21d ago']
+            ].map(function (qd) {
+              var on = hasRoastDate && Math.abs(curDays - qd[0]) <= (qd[0] === 0 ? 0 : 1);
+              return S.h('button', {
+                type: 'button',
+                class: 'ink-stamp',
+                style: 'min-height:36px;padding:5px 10px;font-size:12px',
+                'aria-selected': String(on),
+                text: qd[1],
+                onclick: function () { applyQuickRoastDate(qd[0]); }
+              });
+            }),
+            S.h('button', {
+              type: 'button',
+              id: 'bt-step1-pick-date-btn',
+              class: 'brass-pill',
+              style: 'min-height:36px;padding:5px 11px;font-size:12px;border-radius:10px',
+              text: ceUi.showDatePicker ? 'Hide Calendar' : 'Pick Exact Date',
+              onclick: function () {
+                ceUi.showDatePicker = !ceUi.showDatePicker;
+                repaintAll();
+              }
+            }),
+            S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'aria-pressed': String(c.is_frozen === 'yes'),
+              style: 'min-height:36px;padding:5px 10px;font-size:12px',
+              text: c.is_frozen === 'yes' ? ('Frozen (' + fmtCryoTemp() + '): ON') : ('Frozen (' + fmtCryoTemp() + ')'),
+              onclick: function () {
+                c.is_frozen = c.is_frozen === 'yes' ? '' : 'yes';
+                if (c.is_frozen === 'yes' && !c.frozen_date) c.frozen_date = S.isoDaysAgo(0);
+                c._v64Touched = 'yes';
+                ceUi.highlightRoastDateAfterAi = false;
+                resynthesizeForBeanChange();
+                S.saveDraftSafe();
+                S.haptic('tick');
+                repaintAll();
+              }
+            }),
+            S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'aria-selected': String(c.dateUnsure === 'yes' && !hasRoastDate),
+              style: 'min-height:36px;padding:5px 10px;font-size:12px',
+              text: 'Don\'t Know',
+              onclick: function () {
+                c.roast_date = '';
+                c.dateUnsure = 'yes';
+                c.date_unknown = 'yes';
+                c._v64Touched = 'yes';
+                ceUi.highlightRoastDateAfterAi = false;
+                ceUi.showDatePicker = false;
+                resynthesizeForBeanChange();
+                S.saveDraftSafe();
+                S.haptic('tick');
+                repaintAll();
+              }
+            })
+          ),
+          calHost,
+          degasSvg
+        )
+      ));
+
+      /* ==================== ZONE 3: ROAST LEVEL (SPECTRUM ARCH + REAL ENGINE SYNC) ==================== */
       var curArchStop = ARCH_STOPS_11[curArchIdx];
-      var roastReadoutEl = S.h('span', { class: 'tnum', id: 'roast-arch-readout', style: 'font-size:12.5px;font-weight:700;color:var(--terracotta)', text: curArchStop.name + ' \u00B7 ' + curArchStop.tempF + '\u00B0F Target' });
+      var liveBrewTempC = (a && a.brew && +a.brew.tempC > 0) ? +a.brew.tempC : ((curArchStop.tempF - 32) * 5 / 9);
+      var roastReadoutEl = S.h('span', { class: 'tnum', id: 'roast-arch-readout', style: 'font-size:12.5px;font-weight:700;color:var(--terracotta)', text: curArchStop.name + ' \u00B7 ' + fmtBeanTemp(liveBrewTempC) + ' Water' });
       var labAgtronLine = S.h('div', {
         class: 'lens-lab tnum',
         id: 'lab-agtron-line',
-        style: 'text-align:center;font-size:12.5px;color:var(--jade);font-weight:700;margin-top:2px',
-        text: 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || curArchStop.ag) + ' Agtron Gourmet \u00B7 Step ' + curArchStop.step
+        style: 'text-align:center;font-size:12px;color:var(--jade);font-weight:700;margin-top:2px',
+        text: 'Agtron Gourmet: ' + (c.ground_agtron || c.bean_agtron || c.agtron || curArchStop.ag) + ' \u00B7 Grind: ' + ((a && a.brew && a.brew.grind_setting) || 'Auto')
       });
 
       var archBeansLayer = S.svgEl('g', { id: 'arch-beans-layer' });
@@ -27427,8 +27808,8 @@ if (typeof window !== 'undefined') {
         S.svgEl('circle', { cx: '170', cy: '100', r: '20', fill: '#F6EFE0', stroke: '#7A5426', 'stroke-width': '1.5' }),
         archNeedle,
         archKnobTxt,
-        S.svgEl('text', { x: '26', y: '123', fill: '#6E523B', 'font-size': '11.5', 'font-weight': '700', text: 'Cinnamon' }),
-        S.svgEl('text', { x: '314', y: '123', 'text-anchor': 'end', fill: '#3A1D0D', 'font-size': '11.5', 'font-weight': '700', text: 'Espresso' })
+        S.svgEl('text', { x: '26', y: '123', fill: '#6E523B', 'font-size': '11.5', 'font-weight': '700', text: 'Lightest' }),
+        S.svgEl('text', { x: '314', y: '123', 'text-anchor': 'end', fill: '#3A1D0D', 'font-size': '11.5', 'font-weight': '700', text: 'Darkest' })
       ]);
 
       function paintArchSvg(idx) {
@@ -27461,8 +27842,9 @@ if (typeof window !== 'undefined') {
         var needleDeg = -65 + (curArchIdx / (ARCH_STOPS_11.length - 1)) * 130;
         archNeedle.setAttribute('transform', 'rotate(' + needleDeg.toFixed(1) + ' 170 100)');
         archKnobTxt.textContent = stNow.ag + ' Ag';
-        roastReadoutEl.textContent = stNow.name + ' \u00B7 ' + stNow.tempF + '\u00B0F Target';
-        labAgtronLine.textContent = 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || stNow.ag) + ' Agtron Gourmet \u00B7 Step ' + stNow.step;
+        var curT = (a && a.brew && +a.brew.tempC > 0) ? +a.brew.tempC : ((stNow.tempF - 32) * 5 / 9);
+        roastReadoutEl.textContent = stNow.name + ' \u00B7 ' + fmtBeanTemp(curT) + ' Water';
+        labAgtronLine.textContent = 'Agtron Gourmet: ' + (c.ground_agtron || c.bean_agtron || c.agtron || stNow.ag) + ' \u00B7 Grind: ' + ((a && a.brew && a.brew.grind_setting) || 'Auto');
       }
 
       function commitRoastArchIdx(idx, quiet) {
@@ -27473,66 +27855,17 @@ if (typeof window !== 'undefined') {
         c.ground_agtron = st.ag;
         c.roastUnsure = '';
         c.roast_unknown = '';
-        var shellApp = (typeof window !== 'undefined' && window.BTShell && window.BTShell.app) ? window.BTShell.app : null;
-        var isLocked = !!((a && a.recipeLocked) || (shellApp && shellApp.recipeLocked));
-        if (!quiet && !isLocked && a && a.brew) {
-          delete a.brew.customPours;
-          delete a.brew.xbloomProfile;
-          if (!a.brew._manualDialMethod) a.brew.grindStep = 0;
-          if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
-            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true, preserveBatch: true, ignoreHistory: true });
-          }
-          var curMethod = String((a.brew && a.brew.method) || 'xbloom').toLowerCase();
-          var isNonFilterArchMethod = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethod);
-          if (isNonFilterArchMethod) {
-            delete a.brew._roastArchTempF;
-          } else {
-            var archTempC = Math.round(((st.tempF - 32) * 5 / 9) * 2) / 2;
-            a.brew.tempC = archTempC;
-            a.brew.tempF = st.tempF;
-            a.brew._roastArchTempF = st.tempF;
-            if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && !a.brew.xbloomProfile.customPours) {
-              var xbPoursArch = a.brew.xbloomProfile.pours;
-              for (var pi = 0; pi < xbPoursArch.length; pi++) {
-                if (!xbPoursArch[pi]) continue;
-                if (xbPoursArch[pi].temp === 'RT' || xbPoursArch[pi].temp === 'rt') continue;
-                xbPoursArch[pi].temp = (pi === xbPoursArch.length - 1 && xbPoursArch.length > 1)
-                  ? Math.max(40, Math.round(archTempC - 2))
-                  : Math.round(archTempC);
-              }
-            }
-            if (!a.brew._manualDialMethod) {
-              var archUm = Math.round(140 + st.step * 10.5);
-              a.brew.grindUm = archUm;
-              a.brew.grind_um = archUm;
-              var curGkArch = String(a.brew.grinderKey || a.brew.grinder || '').toLowerCase();
-              if (curGkArch === 'xbloom-studio' || (!curGkArch && curMethod === 'xbloom')) {
-                a.brew.grindStep = st.step;
-                a.brew.grindClicks = st.step;
-                a.brew.grind_setting = 'Step ' + st.step;
-                if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = st.step;
-              } else if (curGkArch && typeof window !== 'undefined' && window.BTCoreV6 && window.BTCoreV6.psd && typeof window.BTCoreV6.psd.mapMicronsToGrinder === 'function') {
-                try {
-                  var calibArch = (a.prefs && (a.prefs.pocketMicronCalib || a.prefs.calib)) || null;
-                  var mappedArch = window.BTCoreV6.psd.mapMicronsToGrinder(archUm, curGkArch, calibArch, curMethod);
-                  if (mappedArch && typeof mappedArch === 'object') {
-                    var shortArch = mappedArch.shortDisplay || mappedArch.display || mappedArch.label || (mappedArch.clicks != null ? (mappedArch.clicks + ' clicks') : '');
-                    if (shortArch) a.brew.grind_setting = shortArch;
-                  }
-                } catch (_) {}
-              }
-            }
-          }
+        if (!quiet) {
+          /* Always let real BTCoreV6 physics compute grind, temp, ratio & xBloom pours — ZERO fake linear overrides */
+          resynthesizeForBeanChange();
         }
         paintArchSvg(idx);
         syncLiveSummariesOnly();
         if (!quiet) {
           S.haptic('tick');
-          var curMethodSay = String((a && a.brew && a.brew.method) || 'xbloom').toLowerCase();
-          var isNonFilterSay = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethodSay);
-          S.sayStudio(isNonFilterSay
-            ? (st.name + ' roast (' + st.ag + ' Agtron): ' + curMethodSay.replace(/_/g, ' ') + ' recipe adapted.')
-            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true, clipId: 'beans_roast_set' });
+          var liveTDisp = fmtBeanTemp((a && a.brew && a.brew.tempC) || 94);
+          var liveGDisp = (a && a.brew && a.brew.grind_setting) || 'auto grind';
+          S.sayStudio(st.name + ' roast set! Engine tuned water to ' + liveTDisp + ' and ' + liveGDisp + '.', { speak: true, clipId: 'beans_roast_set' });
           S.saveDraftSafe();
         }
       }
@@ -27559,75 +27892,36 @@ if (typeof window !== 'undefined') {
         commitRoastArchIdx(archStopFromPointer(nx, ny, ev), false);
       });
 
-      root.appendChild(S.h('div', { class: 'kraft-tag', style: 'padding:9px 12px 7px' },
+      root.appendChild(S.h('section', { class: 'kraft-tag', style: 'padding:10px 12px 8px' },
         S.h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:6px' },
-          S.h('span', { class: 'font-roaster', style: 'font-size:17px;font-weight:700', text: 'Roast Spectrum Arch' }),
+          S.h('span', { class: 'font-roaster', style: 'font-size:16px;font-weight:700', text: 'Roast Level' }),
           roastReadoutEl
         ),
         roastArchSvg,
+        S.h('div', { style: 'display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:4px' },
+          [
+            [2, 'Ultra'],
+            [3, 'Light'],
+            [5, 'Med-Lt'],
+            [6, 'Med'],
+            [7, 'Med-Dk'],
+            [9, 'Dark']
+          ].map(function (rb) {
+            var active = ARCH_STOPS_11[curArchIdx].key === ARCH_STOPS_11[rb[0]].key;
+            return S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              style: 'padding:4px 2px;font-size:11px;min-height:32px',
+              'aria-selected': String(active),
+              text: rb[1],
+              onclick: function () { commitRoastArchIdx(rb[0], false); repaintAll(); }
+            });
+          })
+        ),
         labAgtronLine
       ));
 
-      /* ==================== ZONE 3: 3-TAB STITCHED KRAFT HANG-TAG ==================== */
-      var roasterInp = S.h('input', {
-        type: 'text',
-        class: 'dotted-ink-input',
-        id: 'tag-roaster',
-        value: c.roaster || '',
-        placeholder: 'Onyx Coffee Lab',
-        'aria-label': 'Roaster',
-        oninput: function (e) {
-          c._v64Touched = 'yes';
-          c.roaster = e.target.value;
-          if (String(c.roaster || '').trim()) c.roasterUnsure = '';
-          syncLiveSummariesOnly();
-        }
-      });
-      var coffeeInp = S.h('input', {
-        type: 'text',
-        class: 'dotted-ink-input',
-        id: 'tag-coffee',
-        value: c.nameUnsure === 'yes' ? '' : (c.name || ''),
-        placeholder: 'Tropical Weather',
-        'aria-label': 'Coffee Lot',
-        oninput: function (e) {
-          c._v64Touched = 'yes';
-          c.name = e.target.value;
-          if (String(c.name || '').trim()) c.nameUnsure = '';
-          syncLiveSummariesOnly();
-        }
-      });
-
-      var tabBtns = [];
-      var panes = {};
-      function switchKraftTab(k) {
-        ceUi._kraftTab = k;
-        Object.keys(panes).forEach(function (pk) { panes[pk].hidden = (pk !== k); });
-        tabBtns.forEach(function (tb) { tb.setAttribute('aria-selected', String(tb.getAttribute('data-ktab') === k)); });
-        S.haptic('tick');
-      }
-
-      var tabBar = S.h('div', { class: 'bt-m2-diecut-tabs', role: 'tablist', 'aria-label': 'Coffee Tag Details' },
-        [
-          ['notes', 'Process & Notes'],
-          ['origin', 'Origin & Ridge'],
-          ['fresh', 'Freshness & $']
-        ].map(function (td) {
-          var b = S.h('button', {
-            type: 'button',
-            role: 'tab',
-            class: 'diecut-tab',
-            'data-ktab': td[0],
-            'aria-selected': String(ceUi._kraftTab === td[0]),
-            text: td[1],
-            onclick: function () { switchKraftTab(td[0]); }
-          });
-          tabBtns.push(b);
-          return b;
-        })
-      );
-
-      /* --- Tab 1: Process & Notes --- */
+      /* ==================== ZONE 4: PROCESS & TASTING NOTES (ALWAYS VISIBLE!) ==================== */
       var curProc = String(c.process || 'washed').toLowerCase();
       var procStampDefs = [
         ['washed', 'Washed', false],
@@ -27637,7 +27931,7 @@ if (typeof window !== 'undefined') {
         ['co-ferment', 'Co-Ferment', false],
         ['decaf', 'Decaf EA', true]
       ];
-      var procRow = S.h('div', { class: 'bt-m2-stamp-grid-3', role: 'group', 'aria-label': 'Processing stamp' },
+      var procRow = S.h('div', { class: 'bt-m2-stamp-grid-3', role: 'group', 'aria-label': 'Processing method' },
         procStampDefs.map(function (ps) {
           var isOn = ps[2] ? (c.decaf === 'yes') : (curProc === ps[0] || (ps[0] === 'honey' && curProc.indexOf('honey') >= 0));
           return S.h('button', {
@@ -27657,9 +27951,10 @@ if (typeof window !== 'undefined') {
                 c.processUnsure = '';
                 c.process_unknown = '';
               }
+              resynthesizeForBeanChange();
               S.haptic('tick');
               S.saveDraftSafe();
-              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true, clipId: 'beans_process_set' });
+              S.sayStudio(ps[1] + ' process selected! Recipe updated for this bean.', { speak: true, clipId: 'beans_process_set' });
               repaintAll();
             }
           });
@@ -27671,9 +27966,9 @@ if (typeof window !== 'undefined') {
         ['Wild Berry', '#B8335E'], ['Raw Honey', '#C77D24'], ['Milk Choc', '#6B3E26'], ['Cardamom', '#4C7A34']
       ];
       var curNotesArr = parseBagNotesList(c.bag_notes);
-      var noteWidgetHost = S.h('div', { hidden: !ceUi._showAllNoteWidgets });
+      var noteWidgetHost = S.h('div', { hidden: !ceUi._showAllNoteWidgets, style: 'margin-top:6px' });
       if (ceUi._showAllNoteWidgets) {
-        noteWidgetHost.appendChild(buildBagFlavorNotesWidget(c, { onSync: function () { syncLiveSummariesOnly(); } }));
+        noteWidgetHost.appendChild(buildBagFlavorNotesWidget(c, { onSync: function () { resynthesizeForBeanChange(); syncLiveSummariesOnly(); } }));
       }
       var stickersRow = S.h('div', { class: 'bt-m2-stickers-wrap', id: 'bag-note-chips' },
         botNotesList.map(function (bn) {
@@ -27691,6 +27986,7 @@ if (typeof window !== 'undefined') {
               c.notes = c.bag_notes;
               c._v64Touched = 'yes';
               this.setAttribute('aria-pressed', String(idx < 0));
+              resynthesizeForBeanChange();
               S.haptic('tick');
               syncLiveSummariesOnly();
             }
@@ -27708,17 +28004,17 @@ if (typeof window !== 'undefined') {
         })
       );
 
-      panes.notes = S.h('div', { id: 'ktab-pane-notes', hidden: ceUi._kraftTab !== 'notes' },
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Processing stamp' }),
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-notes-card', style: 'padding:12px;display:flex;flex-direction:column;gap:8px' },
+        S.h('div', { class: 'font-roaster', style: 'font-size:16px;font-weight:700;color:#2B1B10', text: 'Process & Tasting Notes' }),
         procRow,
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin:8px 0 4px', text: 'Botanical tasting notes' }),
+        S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--ink-sec);margin-top:2px', text: 'Bag tasting notes (optional)' }),
         stickersRow,
         noteWidgetHost
-      );
+      ));
 
-      /* --- Tab 2: Origin & Ridge (#ridge-svg 800-2400 MASL) --- */
+      /* ==================== ZONE 5: ORIGIN, VARIETAL, ALTITUDE & BAG SIZE/PRICE (ALWAYS ACCESSIBLE!) ==================== */
       var originPills6 = ['Ethiopia', 'Colombia', 'Kenya', 'Panama', 'Guatemala', 'Brazil'];
-      var curOrigStr = String(c.origin || 'Ethiopia');
+      var curOrigStr = String(c.origin || '');
       var all52Origins = getAllOriginNames52();
       var originPicker = (tac && typeof tac.renderDrawerPicker === 'function')
         ? tac.renderDrawerPicker({
@@ -27733,6 +28029,7 @@ if (typeof window !== 'undefined') {
               c._v64Touched = 'yes';
               c.origin = val;
               c.originUnsure = '';
+              resynthesizeForBeanChange();
               S.haptic('tick');
               syncLiveSummariesOnly();
               repaintAll();
@@ -27741,11 +28038,11 @@ if (typeof window !== 'undefined') {
         : null;
 
       var varietals4 = ['Heirloom', 'Gesha', 'Pink Bourbon', 'SL28'];
-      var curMasl = Math.max(800, Math.min(2400, Math.round(+(c.elevation_m || 2050))));
+      var curMasl = Math.max(800, Math.min(2400, Math.round(+(c.elevation_m || 1650))));
       var ridgeRatio = (curMasl - 800) / 1600;
       var ridgeX = Math.round(Math.max(0.06, Math.min(0.94, ridgeRatio)) * 310);
       var ridgeY = Math.round(60 - Math.max(0.06, Math.min(0.94, ridgeRatio)) * 44);
-      var ridgeReadout = S.h('span', { id: 'ridge-readout', style: 'color:var(--jade)', text: curMasl.toLocaleString() + ' MASL \u00B7 ' + (curMasl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow') });
+      var ridgeReadout = S.h('span', { id: 'ridge-readout', style: 'color:var(--jade)', text: curMasl.toLocaleString() + ' MASL \u00B7 ' + (curMasl >= 1750 ? 'High Density' : curMasl <= 1200 ? 'Low Density' : 'Medium Density') });
       var ridgeLine = S.svgEl('line', { id: 'ridge-line', x1: String(ridgeX), y1: '8', x2: String(ridgeX), y2: '72', stroke: '#C84B31', 'stroke-width': '2', 'stroke-dasharray': '3 2' });
       var ridgePin = S.svgEl('circle', { id: 'ridge-pin', cx: String(ridgeX), cy: String(ridgeY), r: '7', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' });
       var ridgeSvg = S.svgEl('svg', { id: 'ridge-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 72', width: '100%' }, [
@@ -27755,7 +28052,7 @@ if (typeof window !== 'undefined') {
         ridgeLine,
         ridgePin,
         S.svgEl('text', { x: '10', y: '66', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '800m Lowland' }),
-        S.svgEl('text', { x: '300', y: '66', 'text-anchor': 'end', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '2,400m Cloud Peak' })
+        S.svgEl('text', { x: '300', y: '66', 'text-anchor': 'end', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '2,400m High Peak' })
       ]);
       function updateMaslFromRatio(nx) {
         var r = Math.max(0.06, Math.min(0.94, nx));
@@ -27771,117 +28068,13 @@ if (typeof window !== 'undefined') {
         ridgeLine.setAttribute('x2', String(x));
         ridgePin.setAttribute('cx', String(x));
         ridgePin.setAttribute('cy', String(y));
-        ridgeReadout.textContent = masl.toLocaleString() + ' MASL \u00B7 ' + (masl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow');
+        ridgeReadout.textContent = masl.toLocaleString() + ' MASL \u00B7 ' + (masl >= 1750 ? 'High Density' : masl <= 1200 ? 'Low Density' : 'Medium Density');
       }
       S.bindPointerScrub(ridgeSvg, function (nx) { updateMaslFromRatio(nx); }, function (nx) {
         updateMaslFromRatio(nx);
+        resynthesizeForBeanChange();
         S.haptic('tick');
         syncLiveSummariesOnly();
-      });
-
-      panes.origin = S.h('div', { id: 'ktab-pane-origin', hidden: ceUi._kraftTab !== 'origin' },
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Origin belt (52 countries)' }),
-        S.h('div', { class: 'bt-m2-stamp-grid-3', style: 'margin-bottom:6px' },
-          originPills6.map(function (o) {
-            var on = curOrigStr.toLowerCase().indexOf(o.toLowerCase()) >= 0;
-            return S.h('button', {
-              type: 'button',
-              class: 'ink-stamp',
-              'data-ostamp': o,
-              'aria-selected': String(on),
-              text: o,
-              onclick: function () {
-                c._v64Touched = 'yes';
-                c.origin = o;
-                c.originUnsure = '';
-                S.haptic('tick');
-                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true, clipId: 'beans_origin_set' });
-                repaintAll();
-              }
-            });
-          })
-        ),
-        originPicker ? S.h('div', { style: 'margin-bottom:7px' }, originPicker) : null,
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Varietal lineage' }),
-        S.h('div', { class: 'bt-m2-stickers-wrap', style: 'margin-bottom:8px' },
-          varietals4.map(function (v) {
-            var on = String(c.varietal || '').toLowerCase().indexOf(v.toLowerCase()) >= 0;
-            return S.h('button', {
-              type: 'button',
-              class: 'flavor-sticker',
-              'data-vstamp': v,
-              'aria-pressed': String(on),
-              text: v,
-              onclick: function () {
-                c._v64Touched = 'yes';
-                c.varietal = v;
-                c.varietalUnsure = '';
-                S.haptic('tick');
-                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
-                repaintAll();
-              }
-            });
-          })
-        ),
-        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:3px' },
-          S.h('span', { text: 'Drag ridge for farm altitude' }),
-          ridgeReadout
-        ),
-        ridgeSvg
-      );
-
-      /* --- Tab 3: Freshness & $ (#kraft-degas-svg Day 1-42 + Cryo + Bag Size/Price) --- */
-      var curDays = S.daysSinceIso(c.roast_date);
-      if (curDays == null || !isFinite(curDays)) curDays = 11;
-      curDays = Math.max(1, Math.min(42, Math.round(curDays)));
-      var degasLbl = S.h('span', { id: 'degas-lbl', style: 'color:var(--jade)' });
-      var degasSvg = S.svgEl('svg', { id: 'kraft-degas-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 92', width: '100%', style: 'margin-bottom:8px' });
-
-      function paintDegasSvg(dayVal) {
-        var d = Math.max(1, Math.min(42, Math.round(dayVal)));
-        curDays = d;
-        var xOf = function (day) { return 16 + (day / 42) * 278; };
-        var path = 'M 16 74 ';
-        for (var i = 1; i <= 42; i += 2) {
-          var y = 74 - Math.exp(-Math.pow((i - 13) / 10.5, 2)) * 54;
-          path += 'L ' + xOf(i).toFixed(1) + ' ' + y.toFixed(1) + ' ';
-        }
-        var cx = xOf(d);
-        var cy = 74 - Math.exp(-Math.pow((d - 13) / 10.5, 2)) * 54;
-        degasSvg.textContent = '';
-        degasSvg.appendChild(S.svgEl('rect', { width: '310', height: '92', rx: '10', fill: 'rgba(255,252,244,0.68)' }));
-        degasSvg.appendChild(S.svgEl('rect', { x: xOf(7).toFixed(1), y: '10', width: (xOf(24) - xOf(7)).toFixed(1), height: '64', rx: '6', fill: 'rgba(31,110,80,0.14)' }));
-        degasSvg.appendChild(S.svgEl('line', { x1: '16', y1: '74', x2: '294', y2: '74', stroke: 'rgba(78,50,26,0.35)', 'stroke-width': '1.5' }));
-        degasSvg.appendChild(S.svgEl('path', { d: path, fill: 'none', stroke: '#1F6E50', 'stroke-width': '3' }));
-        degasSvg.appendChild(S.svgEl('line', { x1: cx.toFixed(1), y1: '12', x2: cx.toFixed(1), y2: '74', stroke: '#C84B31', 'stroke-width': '1.8', 'stroke-dasharray': '3 2' }));
-        degasSvg.appendChild(S.svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6.5', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '18', y: '87', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 1' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '155', y: '87', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', text: 'Peak (d8-24)' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '292', y: '87', 'text-anchor': 'end', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 42' }));
-        degasLbl.textContent = (c.is_frozen === 'yes' ? 'Frozen -18C \u00B7 ' : '') + 'Day ' + d + ' \u00B7 ' + (d < 6 ? (c.is_frozen === 'yes' ? 'Cryo-Locked (35s bloom)' : 'Fresh CO2 (45s bloom)') : d <= 24 ? 'Peak Floral Window' : 'Rested (grind finer)');
-      }
-      paintDegasSvg(curDays);
-      S.bindPointerScrub(degasSvg, function (nx) {
-        var day = Math.max(1, Math.min(42, Math.round(nx * 42)));
-        c.roast_date = S.isoDaysAgo(day);
-        c.dateUnsure = '';
-        c.date_unknown = '';
-        c._v64Touched = 'yes';
-        if (a && a.brew) {
-          var nextBloomPauseS = (day < 6 && c.is_frozen !== 'yes') ? 45 : 35;
-          a.brew.bloomPauseS = nextBloomPauseS;
-          if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
-            a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
-          }
-          if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
-            a.brew.customPours[0].pauseS = nextBloomPauseS;
-          }
-        }
-        paintDegasSvg(day);
-      }, function () {
-        S.haptic('tick');
-        syncLiveSummariesOnly();
-        S.saveDraftSafe();
       });
 
       var curBagG = Math.max(50, Math.round(+(c.bag_weight_g || 284)));
@@ -27898,24 +28091,108 @@ if (typeof window !== 'undefined') {
       }
       syncCostSeal();
 
-      var calHost = S.h('div', { hidden: !ceUi.showDatePicker });
-      if (ceUi.showDatePicker) {
-        calHost.appendChild(buildRoastCalendarControl({
-          coffee: c,
-          uiState: ceUi,
-          showHeaderBadge: false,
-          showQuickChips: true,
-          onSync: function () { syncLiveSummariesOnly(); repaintAll(); }
-        }));
-      }
+      var bagWeightInp = S.h('input', {
+        type: 'number',
+        id: 'bt-step1-bag-weight-inp',
+        name: 'bag_weight_g',
+        class: 'dotted-ink-input tnum',
+        min: '20',
+        max: '5000',
+        step: '1',
+        placeholder: '250',
+        'aria-label': 'Bag weight in grams',
+        value: c.bag_weight_g || '',
+        style: 'width:84px;font-size:14px;min-height:38px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          var rawW = String(e.target.value || '').replace(/[^\d]/g, '');
+          c.bag_weight_g = rawW ? parseInt(rawW, 10) : '';
+          c.bagWeightG = c.bag_weight_g;
+          curBagG = Math.max(50, Math.round(+(c.bag_weight_g || 284)));
+          syncCostSeal();
+          syncLiveSummariesOnly();
+        }
+      });
+      var bagPriceInp = S.h('input', {
+        type: 'number',
+        id: 'bt-step1-bag-price-inp',
+        name: 'price_usd',
+        class: 'dotted-ink-input tnum',
+        min: '1',
+        max: '500',
+        step: '0.5',
+        placeholder: '21',
+        'aria-label': 'Bag price in dollars',
+        value: c.price || '',
+        style: 'width:76px;font-size:14px;min-height:38px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          var rawP = String(e.target.value || '').replace(/[^\d.]/g, '');
+          c.price = rawP;
+          curBagPrice = Math.max(1, +(rawP || 23));
+          syncCostSeal();
+          syncLiveSummariesOnly();
+        }
+      });
 
-      panes.fresh = S.h('div', { id: 'ktab-pane-fresh', hidden: ceUi._kraftTab !== 'fresh' },
-        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px' },
-          S.h('span', { text: 'Drag curve for days off roast' }),
-          degasLbl
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-origin-card', style: 'padding:12px;display:flex;flex-direction:column;gap:8px' },
+        S.h('div', { class: 'font-roaster', style: 'font-size:16px;font-weight:700;color:#2B1B10', text: 'Origin, Elevation & Bag Cost' }),
+        S.h('div', { class: 'bt-m2-stamp-grid-3' },
+          originPills6.map(function (o) {
+            var on = curOrigStr.toLowerCase().indexOf(o.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'data-ostamp': o,
+              'aria-selected': String(on),
+              text: o,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.origin = o;
+                c.originUnsure = '';
+                resynthesizeForBeanChange();
+                S.haptic('tick');
+                S.sayStudio(o + ' origin set! Recipe adjusted for origin density.', { speak: true, clipId: 'beans_origin_set' });
+                repaintAll();
+              }
+            });
+          })
         ),
-        degasSvg,
-        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px' },
+        originPicker ? S.h('div', null, originPicker) : null,
+        S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--ink-sec)', text: 'Varietal' }),
+        S.h('div', { class: 'bt-m2-stickers-wrap' },
+          varietals4.map(function (v) {
+            var on = String(c.varietal || '').toLowerCase().indexOf(v.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'flavor-sticker',
+              'data-vstamp': v,
+              'aria-pressed': String(on),
+              text: v,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.varietal = v;
+                c.varietalUnsure = '';
+                resynthesizeForBeanChange();
+                S.haptic('tick');
+                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
+                repaintAll();
+              }
+            });
+          })
+        ),
+        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12px;font-weight:700' },
+          S.h('span', { text: 'Farm elevation (drag)' }),
+          ridgeReadout
+        ),
+        ridgeSvg,
+        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px' },
+          S.h('label', { for: 'bt-step1-bag-weight-inp', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Weight (g):' }),
+          bagWeightInp,
+          S.h('label', { for: 'bt-step1-bag-price-inp', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Price ($):' }),
+          bagPriceInp
+        ),
+        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:2px' },
           S.h('div', { style: 'display:inline-flex;gap:4px;flex-wrap:wrap' },
             [
               [250, 21, '250g \u00B7 $21'],
@@ -27927,11 +28204,13 @@ if (typeof window !== 'undefined') {
                 type: 'button',
                 class: 'ink-stamp',
                 'aria-selected': String(on),
-                style: 'padding:4px 7px;min-height:36px',
+                style: 'padding:4px 8px;min-height:36px',
                 text: bp[2],
                 onclick: function () {
                   curBagG = bp[0]; curBagPrice = bp[1];
-                  c.bag_weight_g = bp[0]; c.price = String(bp[1]);
+                  c.bag_weight_g = bp[0]; c.bagWeightG = bp[0]; c.price = String(bp[1]);
+                  bagWeightInp.value = String(bp[0]);
+                  bagPriceInp.value = String(bp[1]);
                   c._v64Touched = 'yes';
                   syncCostSeal();
                   syncLiveSummariesOnly();
@@ -27941,104 +28220,75 @@ if (typeof window !== 'undefined') {
             })
           ),
           sealCostEl
-        ),
-        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
-          S.h('button', {
-            type: 'button',
-            class: 'ink-stamp',
-            'aria-pressed': String(c.is_frozen === 'yes'),
-            style: 'min-height:36px',
-            text: c.is_frozen === 'yes' ? '-18C Cryo Tube: ON' : 'Cryo-Freeze (-18C)',
-            onclick: function () {
-              c.is_frozen = c.is_frozen === 'yes' ? '' : 'yes';
-              if (c.is_frozen === 'yes' && !c.frozen_date) c.frozen_date = S.isoDaysAgo(0);
-              c._v64Touched = 'yes';
-              var useDays = S.daysSinceIso(c.roast_date);
-              var nextBloomPauseS = (useDays != null && isFinite(useDays) && useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
-              if (a && a.brew) {
-                a.brew.bloomPauseS = nextBloomPauseS;
-                if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
-                  a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
-                }
-                if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
-                  a.brew.customPours[0].pauseS = nextBloomPauseS;
-                }
-              }
-              S.saveDraftSafe();
-              S.haptic('tick');
-              repaintAll();
-            }
-          }),
-          S.h('button', {
-            type: 'button',
-            class: 'ink-stamp',
-            style: 'min-height:36px',
-            text: ceUi.showDatePicker ? 'Hide Calendar' : 'Exact Roast Date',
-            onclick: function () {
-              ceUi.showDatePicker = !ceUi.showDatePicker;
-              repaintAll();
-            }
-          })
-        ),
-        calHost
-      );
-
-      var hangTagWrap = S.h('div', { class: 'bt-m2-hangtag-wrap' },
-        tabBar,
-        S.h('div', { class: 'kraft-tag bt-m2-hangtag-card' },
-          S.h('div', { class: 'bt-m2-hangtag-grommet', 'aria-hidden': 'true' }),
-          S.h('div', { class: 'kraft-stitched bt-m2-hangtag-inner' },
-            S.h('div', { class: 'bt-m2-id-grid' },
-              S.h('div', null,
-                S.h('div', { class: 'bt-m2-id-lbl', text: 'Roaster' }),
-                roasterInp
-              ),
-              S.h('div', null,
-                S.h('div', { class: 'bt-m2-id-lbl', text: 'Coffee Lot' }),
-                coffeeInp
-              )
-            ),
-            panes.notes,
-            panes.origin,
-            panes.fresh
-          )
         )
-      );
-      root.appendChild(hangTagWrap);
+      ));
 
-      /* ==================== ZONE 4: WALNUT BOTTOM SYNC BAR & PRIMARY CTA ==================== */
-      var syncTitleEl = S.h('strong', { id: 'bottom-sync-title', style: 'display:block;color:#F6DF9E' });
-      var syncSpecEl = S.h('span', { id: 'bottom-sync-spec', style: 'color:#DECBB0' });
+      /* ==================== ZONE 6: WALNUT BOTTOM SYNC BAR & CLEAR NEXT-STEP CTAs ==================== */
+      var syncTitleEl = S.h('strong', { id: 'bottom-sync-title', style: 'display:block;color:#F6DF9E;font-size:13.5px' });
+      var syncSpecEl = S.h('span', { id: 'bottom-sync-spec', style: 'color:#DECBB0;font-size:12px' });
       function updateWalnutSyncText() {
-        var stStop = ARCH_STOPS_11[curArchIdx];
-        var lotTxt = (c.name && c.nameUnsure !== 'yes') ? c.name : 'Active Bag';
+        var lotTxt = (c.name && c.nameUnsure !== 'yes') ? c.name : 'Active Coffee';
         var procTxt = (c.process || 'Washed');
         procTxt = procTxt.charAt(0).toUpperCase() + procTxt.slice(1);
-        var liveDays = S.daysSinceIso(c.roast_date);
-        var useDays = (liveDays != null && isFinite(liveDays)) ? Math.max(1, Math.min(42, Math.round(liveDays))) : curDays;
-        curDays = useDays;
-        var bloomS = (useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
+        var liveTempTxt = fmtBeanTemp((a && a.brew && a.brew.tempC) || 94);
+        var liveGrindTxt = (a && a.brew && a.brew.grind_setting) || 'Auto Grind';
+        var liveMethodTxt = String((a && a.brew && a.brew.method) || 'xbloom').toUpperCase();
+        var curDaysSync = S.daysSinceIso(c.roast_date);
+        var p0Pause = (a && a.brew && Array.isArray(a.brew.pours) && a.brew.pours[0] && +a.brew.pours[0].pauseS > 0) ? Math.round(+a.brew.pours[0].pauseS) : 0;
+        var bloomSecTxt = (curDaysSync != null && curDaysSync < 6 && c.is_frozen !== 'yes') ? '45s Bloom' : ((p0Pause > 0 ? p0Pause : 35) + 's Bloom');
         syncTitleEl.textContent = lotTxt + ' \u00B7 ' + procTxt;
-        syncSpecEl.textContent = stStop.tempF + '\u00B0F \u00B7 ' + bloomS + 's Bloom \u00B7 Step ' + stStop.step;
+        syncSpecEl.textContent = liveMethodTxt + ' \u00B7 ' + liveTempTxt + ' \u00B7 ' + liveGrindTxt + ' \u00B7 ' + bloomSecTxt;
       }
       updateWalnutSyncText();
       liveCardSyncFns.push(updateWalnutSyncText);
 
       ctaSubEl.textContent = formatActiveCoffeeSublabel(c);
-      root.appendChild(S.h('div', { class: 'walnut-deck bt-m2-walnut-sync', id: 'bt-ce-sticky-cta' },
-        S.h('div', { class: 'tnum', style: 'font-size:12.5px;min-width:0;flex:1' },
+      root.appendChild(S.h('div', { class: 'walnut-deck bt-m2-walnut-sync', id: 'bt-ce-sticky-cta', style: 'flex-wrap:wrap;gap:8px' },
+        S.h('div', { class: 'tnum', style: 'font-size:12.5px;min-width:140px;flex:1' },
           syncTitleEl,
           syncSpecEl
         ),
-        S.h('button', {
-          type: 'button',
-          class: 'copper-paddle bt-ce-cta-primary',
-          onclick: advanceToBrewer
-        },
-          S.h('span', { text: inSheet ? 'Save & Gear \u2192' : 'Dial Gear \u2192' }),
-          ctaSubEl
+        S.h('div', { style: 'display:inline-flex;gap:6px;flex-wrap:wrap' },
+          S.h('button', {
+            type: 'button',
+            class: 'copper-paddle bt-ce-cta-primary',
+            style: 'min-height:42px;padding:8px 13px;border-radius:11px;font-size:13px',
+            text: 'Choose Brewer & Gear \u2192',
+            onclick: advanceToBrewer
+          }),
+          S.h('button', {
+            type: 'button',
+            class: 'brass-pill',
+            style: 'min-height:42px;padding:8px 12px;border-radius:11px;font-size:13px',
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              c.answered = 'yes';
+              c._v64Touched = 'yes';
+              resynthesizeForBeanChange();
+              if (String(c.name || '').trim() || String(c.roaster || '').trim()) {
+                S.upsertStep1CoffeeToVault(c, a.brew);
+              }
+              S.haptic('snap');
+              S.saveDraftSafe();
+              if (inSheet) S.closeSheetSafe();
+              S.navGo('recipe');
+              S.rerenderSafe();
+            }
+          }, S.h('span', { text: 'See Brew Recipe \u2192' }))
         )
       ));
+
+      /* Honor deep-link to Roast Date from Recipe header ("+ Add Roast Date") */
+      if (a && a._focusRoastDateOnBeans) {
+        delete a._focusRoastDateOnBeans;
+        ceUi.highlightRoastDateAfterAi = true;
+        setTimeout(function () {
+          try {
+            var rdNode = document.getElementById('bt-step1-roast-date-card');
+            if (rdNode && typeof rdNode.scrollIntoView === 'function') rdNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } catch (_) {}
+        }, 60);
+      }
     }
 
     _activeStep1Hook = function () {
@@ -29492,7 +29742,7 @@ if (typeof window !== 'undefined') {
                   vaultUi.freshFreeze = vFreshDraft.is_frozen === 'yes';
                   vApplyBtn.textContent = vFreshDraft.dateUnsure
                     ? 'Use Unstamped Bag & Brew \u2192'
-                    : ('Use ' + (formatHumanIsoDate(vFreshDraft.roast_date) || 'Selected Date') + (vFreshDraft.is_frozen === 'yes' ? ' (-18 \u00B0C)' : '') + ' & Brew \u2192');
+                    : ('Use ' + (formatHumanIsoDate(vFreshDraft.roast_date) || 'Selected Date') + (vFreshDraft.is_frozen === 'yes' ? ' (0 \u00B0F)' : '') + ' & Brew \u2192');
                 }
               }),
               vApplyBtn
@@ -29534,7 +29784,7 @@ if (typeof window !== 'undefined') {
             rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Rest ' + Math.round(+rec.recommended_rest_days) + 'd' }));
           }
           if (isVaultRecFrozen(rec)) {
-            rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Frozen -18 \u00B0C' }));
+            rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Frozen 0 \u00B0F' }));
           }
           if (isVaultRecLocked(rec)) {
             rowChips.push(S.h('span', { class: 'bt-ce-badge is-good', text: 'Golden Locked' }));
@@ -29672,13 +29922,13 @@ if (typeof window !== 'undefined') {
       name: procKey || 'Washed',
       what: 'Post-harvest fruit removal and drying shape fruit brightness, sweetness, and bean porosity.',
       cup: 'Washed yields crisp clarity; Natural & Honey boost berry/stone-fruit sweetness and body.',
-      brew: 'More fermented or porous lots extract faster — Step 3 lowers water temp 1.2–2.5 °C to prevent harshness.'
+      brew: 'More fermented or porous lots extract faster — Step 3 lowers water temp 2\u20135 \u00B0F to prevent harshness.'
     };
     var roastKey = c.roast || 'light';
     var roastGuide = (typeof ROAST_GUIDE === 'object' && ROAST_GUIDE && ROAST_GUIDE[roastKey]) || {
       what: 'Roast development controls bean density, CO2 rest gas, and natural sugar browning.',
       cup: 'Lighter roasts highlight origin florals & fruit; medium-to-dark roasts emphasize caramel & cocoa.',
-      brew: 'Lighter dense beans love hotter water (94–98 °C); darker porous beans brew sweeter cooler (84–90 °C).'
+      brew: 'Lighter dense beans love hotter water (201\u2013208 \u00B0F); darker porous beans brew sweeter cooler (183\u2013194 \u00B0F).'
     };
     var fresh = computeSmrkeFreshnessStatus(c);
 
@@ -29851,7 +30101,7 @@ if (typeof window !== 'undefined') {
     /* PART 4: Brew Physics Strategy & Cup Expectations */
     var expBars = (exObj && Array.isArray(exObj.bars) && exObj.bars.length) ? exObj.bars : [
       { label: 'Acidity',   level: roastKey.indexOf('light') >= 0 ? 4 : roastKey.indexOf('dark') >= 0 ? 2 : 3, text: roastKey.indexOf('light') >= 0 ? 'Vibrant citrus & orchard sparkle' : 'Smooth, low-sharpness balance' },
-      { label: 'Sweetness', level: 4, text: 'Ripe caramel, cane sugar & fruit sweetness around 60 °C (140 °F)' },
+      { label: 'Sweetness', level: 4, text: 'Ripe caramel, cane sugar & fruit sweetness around 140 \u00B0F' },
       { label: 'Body',      level: procKey === 'natural' || procKey === 'wet-hulled' || roastKey.indexOf('dark') >= 0 ? 4 : 3, text: procKey === 'washed' ? 'Silky tea-clean clarity' : 'Plush, syrupy mouthfeel' }
     ];
 
@@ -29884,8 +30134,8 @@ if (typeof window !== 'undefined') {
         S.h('span', { class: 'bt-ce-eyebrow', text: 'How Your Bag Shapes Step 3 Recipe' }),
         S.h('span', { style: 'font-size:12.5px;color:var(--ink-secondary);line-height:1.42', text: simPreview && simPreview.tempC
           ? (lens === 'scientist'
-            ? ('Target Slurry: ' + Math.round(simPreview.tempC * 10) / 10 + ' °C · Target D50: ' + Math.round(simPreview.d50Um || 540) + ' µm · Ratio 1:' + (simPreview.ratio || 16.5))
-            : ('Water Temp: ' + Math.round(simPreview.tempC * 10) / 10 + ' °C (' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' °F) · Grind ~' + Math.round(simPreview.d50Um || 540) + ' µm · Brew Ratio 1:' + (simPreview.ratio || 16.5)))
+            ? ('Target Slurry: ' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' \u00B0F · Target D50: ' + Math.round(simPreview.d50Um || 540) + ' µm · Ratio 1:' + (simPreview.ratio || 16.5))
+            : ('Water Temp: ' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' \u00B0F · Grind ~' + Math.round(simPreview.d50Um || 540) + ' µm · Brew Ratio 1:' + (simPreview.ratio || 16.5)))
           : (procGuide.brew + ' ' + roastGuide.brew) })
       ),
       S.h('div', { class: 'bt-facts-journey' },
@@ -30377,6 +30627,9 @@ if (typeof window !== 'undefined') {
         breakdown: 'Includes portafilter pre-warm flush & group thermal stability'
       };
     }
+    var tgtTempDispK = rec
+      ? ((rec.tempF != null ? rec.tempF : Math.round((rec.tempC || 93) * 9 / 5 + 32)) + ' \u00B0F')
+      : '';
     if (mKey === 'aiden' || mKey === 'xbloom') {
       var tankG = brewWaterG + 40;
       return {
@@ -30387,7 +30640,7 @@ if (typeof window !== 'undefined') {
         totalKettleG: tankG,
         skipRinse: false,
         showSkipRinse: false,
-        headline: 'Fill Reservoir: ' + tankG + ' g',
+        headline: 'Fill Tank: ' + tankG + ' g' + (tgtTempDispK ? (' (Brews @ ' + tgtTempDispK + ')') : ''),
         breakdown: brewWaterG + ' g brew water + 40 g tank heel reserve'
       };
     }
@@ -30429,7 +30682,7 @@ if (typeof window !== 'undefined') {
       totalKettleG: totalKettleG,
       skipRinse: skipRinse,
       showSkipRinse: true,
-      headline: 'Heat ' + totalKettleG + ' g in Kettle',
+      headline: 'Heat ' + totalKettleG + ' g in Kettle' + (tgtTempDispK ? (' to ' + tgtTempDispK) : ''),
       breakdown: brewWaterG + ' g brew + ' + rinseAndWarmG + ' g ' + rinseLabel + ' + ' + evapAndHeelG + ' g steam & reserve'
     };
   }
@@ -30855,8 +31108,21 @@ if (typeof window !== 'undefined') {
       } catch (_) {}
     }
 
+    function playPrePourWarning() {
+      if (mode() === 'silent') return;
+      var e = ext();
+      if (e && typeof e.playPrePourWarning === 'function') {
+        try { e.playPrePourWarning(); return; } catch (_) {}
+      }
+      playToneFallback([392.00, 493.88], 0.14, 0.16, 'triangle', 0.11);
+    }
+
     function playCountdownPip(secLeft) {
       if (mode() === 'silent') return;
+      if (Math.round(+secLeft || 0) === 3) {
+        playPrePourWarning();
+        return;
+      }
       var e = ext();
       if (e && typeof e.playCountdownPip === 'function') {
         try { e.playCountdownPip(secLeft); return; } catch (_) {}
@@ -30871,7 +31137,35 @@ if (typeof window !== 'undefined') {
       if (e && typeof e.playStepChime === 'function') {
         try { e.playStepChime(); return; } catch (_) {}
       }
-      playToneFallback([880.0, 1318.51], 0.38, 0.14, 'sine', 0.04);
+      playToneFallback([523.25, 659.25, 783.99], 0.34, 0.14, 'sine', 0.02);
+    }
+
+    function playMidPourTick() {
+      if (mode() === 'silent') return;
+      var e = ext();
+      if (e && typeof e.playMidPourTick === 'function') {
+        try { e.playMidPourTick(); return; } catch (_) {}
+      }
+      playToneFallback([880.0], 0.08, 0.11, 'sine', 0);
+    }
+
+    function playProgressChime(pct) {
+      if (mode() === 'silent') return;
+      var e = ext();
+      if (e && typeof e.playProgressChime === 'function') {
+        try { e.playProgressChime(pct); return; } catch (_) {}
+      }
+      var f = (+pct >= 75) ? 783.99 : ((+pct >= 50) ? 659.25 : 587.33);
+      playToneFallback([f, f * 1.25], 0.14, 0.12, 'sine', 0.05);
+    }
+
+    function playTargetWeightPip() {
+      if (mode() === 'silent') return;
+      var e = ext();
+      if (e && typeof e.playTargetWeightPip === 'function') {
+        try { e.playTargetWeightPip(); return; } catch (_) {}
+      }
+      playToneFallback([1046.50, 1318.51], 0.11, 0.14, 'sine', 0.11);
     }
 
     function playFinishChord() {
@@ -30883,11 +31177,65 @@ if (typeof window !== 'undefined') {
       playToneFallback([523.25, 659.25, 783.99, 1046.50], 0.36, 0.14, 'sine', 0.085);
     }
 
+    function stopSpeech() {
+      var e = ext();
+      if (e && typeof e.stopSpeech === 'function') {
+        try { e.stopSpeech(); } catch (_) {}
+      } else {
+        try {
+          var cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+          var nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+          if (nativePlugin && typeof nativePlugin.stopSpeech === 'function') {
+            Promise.resolve(nativePlugin.stopSpeech()).catch(function () {});
+          }
+        } catch (_) {}
+        try {
+          if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.speechSynthesis.cancel === 'function') {
+            window.speechSynthesis.cancel();
+          }
+        } catch (_) {}
+      }
+    }
+
     function speak(text, opts) {
       var mNow = mode();
       if ((mNow !== 'voice' && mNow !== 'concise') || !text) return;
-      var btA = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
       var callOpts = Object.assign({}, opts || {}, { concise: mNow === 'concise' });
+      /* Live Brew Timer Spoken Pour & Gram Pacer: use native Android TTS / speechSynthesis cleanly — NEVER play Beanjamin MP3s! */
+      if (callOpts.timerPacer) {
+        var btPacer = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
+        if (btPacer && typeof btPacer.speak === 'function') {
+          try {
+            btPacer.speak(String(text), Object.assign({}, callOpts, { timerPacer: true, clipId: null }));
+            return;
+          } catch (_) {}
+        }
+        stopSpeech();
+        try {
+          var cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+          var nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+          if (nativePlugin && typeof nativePlugin.speakCue === 'function') {
+            Promise.resolve(nativePlugin.speakCue({
+              text: String(text),
+              queueMode: callOpts.queueMode || 'flush',
+              rate: (opts && opts.rate) || 1.0,
+              pitch: 1.0
+            })).catch(function () {});
+            return;
+          }
+        } catch (_) {}
+        try {
+          if (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function') {
+            window.speechSynthesis.cancel();
+            var pacerUtt = new window.SpeechSynthesisUtterance(String(text));
+            pacerUtt.rate = (opts && opts.rate) || 1.04;
+            pacerUtt.pitch = 1.0;
+            window.speechSynthesis.speak(pacerUtt);
+          }
+        } catch (_) {}
+        return;
+      }
+      var btA = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
       if (btA) {
         try {
           if (callOpts.clipId && typeof btA.speakCue === 'function') {
@@ -30917,9 +31265,17 @@ if (typeof window !== 'undefined') {
       } catch (_) {}
     }
 
-    function testSound() {
+    function testSound(opts) {
       unlock();
       if (mode() === 'silent') setMode('voice');
+      if (opts && opts.timerPacer) {
+        playStepChime();
+        var mTimer = mode();
+        if (mTimer === 'voice' || mTimer === 'concise') {
+          speak('Hands-free timer audio ready. Pour steadily to target grams.', { timerPacer: true, skipChime: true });
+        }
+        return;
+      }
       var e = ext();
       if (e && typeof e.testSound === 'function') {
         try { e.testSound(); return; } catch (_) {}
@@ -30935,9 +31291,15 @@ if (typeof window !== 'undefined') {
       mode: mode,
       setMode: setMode,
       unlock: unlock,
+      playPrePourWarning: playPrePourWarning,
       playCountdownPip: playCountdownPip,
       playStepChime: playStepChime,
+      playMidPourTick: playMidPourTick,
+      playProgressChime: playProgressChime,
+      playTargetWeightPip: playTargetWeightPip,
       playFinishChord: playFinishChord,
+      stop: stopSpeech,
+      stopSpeech: stopSpeech,
       speak: speak,
       testSound: testSound
     };
@@ -31041,7 +31403,7 @@ if (typeof window !== 'undefined') {
     ],
     aiden: [
       { id: 'aiden_declining',  label: 'Declining Temp Pulses', ratio: 16.5 },
-      { id: 'aiden_samo_bloom', label: '60 °C Samo Cool-Bloom', ratio: 16.5 },
+      { id: 'aiden_samo_bloom', label: '140\u00B0F Samo Cool-Bloom', ratio: 16.5 },
       { id: 'aiden_balanced',   label: 'Isothermal Sweet',      ratio: 16.0 },
       { id: 'aiden_flash_iced', label: 'Flash-Iced Over Ice',   ratio: 16.0, iced: true }
     ],
@@ -31054,7 +31416,7 @@ if (typeof window !== 'undefined') {
     ],
     aeropress: [
       { id: 'ap-standard',    label: 'Standard Upright',       ratio: 15.5 },
-      { id: 'ap-concentrate', label: 'Adler 85 °C Bypass',     ratio: 5.5, tempC: 85, d50Mult: 0.78 },
+      { id: 'ap-concentrate', label: 'Adler 185\u00B0F Bypass', ratio: 5.5, tempC: 85, d50Mult: 0.78 },
       { id: 'ap-inverted',    label: 'Inverted Full Steep',    ratio: 15.0 },
       { id: 'ap-prismo',      label: 'Prismo / Fellow Valve',  ratio: 4.5, filterId: 'metal-mesh-fine', d50Mult: 0.76 },
       { id: 'ap-gagne',       label: 'Gagne 9-Min Steep',      ratio: 16.0, d50Mult: 1.06 }
@@ -31073,7 +31435,7 @@ if (typeof window !== 'undefined') {
       { id: 'press-cup',  label: 'Single-Bowl Cupping Style', ratio: 18.18, d50Mult: 0.78 }
     ],
     siphon: [
-      { id: 'standard', label: '92 °C Globe + Bamboo Fold', ratio: 15.5 }
+      { id: 'standard', label: '198\u00B0F Globe + Bamboo Fold', ratio: 15.5 }
     ],
     espresso: [
       { id: 'esp-9bar',      label: '9-Bar Classic (1:2.2)',  ratio: 2.2, d50Um: 235 },
@@ -31092,15 +31454,15 @@ if (typeof window !== 'undefined') {
       { id: 'standard', label: 'Preheated Base + Tap Quench', ratio: 7.5 }
     ],
     turkish: [
-      { id: 'standard', label: '<94 °C Kaymak Rise + 60s Settle', ratio: 9.5 }
+      { id: 'standard', label: '<201\u00B0F Kaymak Rise + 60s Settle', ratio: 9.5 }
     ],
     phin: [
       { id: 'phin-suada', label: 'Ca Phe Sua Da (1:4.5)',  ratio: 4.5 },
       { id: 'phin-black', label: 'Specialty Black (1:6.0)',ratio: 6.0 }
     ],
     cold: [
-      { id: 'cold-rtd-4c',   label: '4 °C Fridge (18h)',   ratio: 11.0, tempC: 4 },
-      { id: 'cold-room-20c', label: '20 °C Counter (14h)', ratio: 11.0, tempC: 20 },
+      { id: 'cold-rtd-4c',   label: '39\u00B0F Fridge (18h)',   ratio: 11.0, tempC: 4 },
+      { id: 'cold-room-20c', label: '68\u00B0F Counter (14h)', ratio: 11.0, tempC: 20 },
       { id: 'cold-conc',     label: '1:5.5 Concentrate',   ratio: 5.5,  tempC: 4 }
     ],
     cold_drip: [
@@ -31111,7 +31473,7 @@ if (typeof window !== 'undefined') {
       { id: 'pod-ristretto', label: 'Short Espresso Pod', ratio: 4.8, tempC: 92 }
     ],
     instant: [
-      { id: 'standard', label: 'Specialty Dissolve (88 °C)', ratio: 45.0, tempC: 88 },
+      { id: 'standard', label: 'Specialty Dissolve (190\u00B0F)', ratio: 45.0, tempC: 88 },
       { id: 'instant-iced', label: 'Iced Flash Instant', ratio: 40.0, tempC: 18, iced: true }
     ]
   };
@@ -31237,9 +31599,9 @@ if (typeof window !== 'undefined') {
       subLabel: 'Soft / Typical / Hard',
       defaultKey: 'tap_regular',
       options: [
-        { key: 'tap_soft',    label: 'Soft Tap (Coastal / Mountain)', short: 'Soft Tap',    gh: 32,  kh: 20,  tds: 55,  category: 'everyday', groupKey: 'tap', waterType: 'tap_soft',    note: 'Low-buffer mountain/coastal tap — bright fruit & florals shine (-1 °C balance guard).' },
+        { key: 'tap_soft',    label: 'Soft Tap (Coastal / Mountain)', short: 'Soft Tap',    gh: 32,  kh: 20,  tds: 55,  category: 'everyday', groupKey: 'tap', waterType: 'tap_soft',    note: 'Low-buffer mountain/coastal tap — bright fruit & florals shine (-2 \u00B0F balance guard).' },
         { key: 'tap_regular', label: 'Regular Tap (Typical)',         short: 'Regular Tap', gh: 95,  kh: 65,  tds: 145, category: 'everyday', groupKey: 'tap', waterType: 'tap_regular', note: 'Balanced everyday municipal tap — gently rounds sharp acidity.' },
-        { key: 'tap_hard',    label: 'Hard Tap (Mineral / Scale)',    short: 'Hard Tap',    gh: 210, kh: 145, tds: 310, category: 'everyday', groupKey: 'tap', waterType: 'tap_hard',    note: 'High carbonate buffer softens bright fruit (+1 °C boost active; filtered or spring recommended for light roasts).' }
+        { key: 'tap_hard',    label: 'Hard Tap (Mineral / Scale)',    short: 'Hard Tap',    gh: 210, kh: 145, tds: 310, category: 'everyday', groupKey: 'tap', waterType: 'tap_hard',    note: 'High carbonate buffer softens bright fruit (+2 \u00B0F boost active; filtered or spring recommended for light roasts).' }
       ]
     },
     {
@@ -31249,7 +31611,7 @@ if (typeof window !== 'undefined') {
       defaultKey: 'filtered_pitcher',
       options: [
         { key: 'filtered_pitcher', label: 'Filtered Tap (Brita / Fridge / Carbon)', short: 'Brita / Fridge', gh: 70, kh: 45, tds: 105, category: 'everyday', groupKey: 'filtered', waterType: 'filtered_pitcher', note: 'Removes chlorine taste & softens hardness right into the specialty sweet spot.' },
-        { key: 'distilled-ro',     label: 'ZeroWater / RO / Distilled',             short: 'ZeroWater / RO', gh: 0,  kh: 0,  tds: 1,   category: 'everyday', groupKey: 'filtered', waterType: 'ro_zero',          note: '0 ppm ultra-pure base — bright/tart alone (-1 °C guard); ideal for DIY mineral drops or 2-bottle blends.' }
+        { key: 'distilled-ro',     label: 'ZeroWater / RO / Distilled',             short: 'ZeroWater / RO', gh: 0,  kh: 0,  tds: 1,   category: 'everyday', groupKey: 'filtered', waterType: 'ro_zero',          note: '0 ppm ultra-pure base — bright/tart alone (-2 \u00B0F guard); ideal for DIY mineral drops or 2-bottle blends.' }
       ]
     },
     {
@@ -31556,7 +31918,7 @@ if (typeof window !== 'undefined') {
   function computeDegassingBadge(coffee) {
     var c = coffee || {};
     if (c.is_frozen === 'yes' || c.is_frozen === true) {
-      return { text: 'Frozen -18 °C · Peak Locked (12.3x)', cls: 'is-sci', days: 7 };
+      return { text: 'Frozen 0\u00B0F · Peak Locked (12.3x)', cls: 'is-sci', days: 7 };
     }
     if (c.dateUnsure === 'yes' || c.dateUnsure === true || !c.roast_date) {
       return { text: 'Rested Baseline · 35s Bloom', cls: 'is-muted', days: 10 };
@@ -31890,10 +32252,21 @@ if (typeof window !== 'undefined') {
     return parts.join(' \u00B7 ');
   }
 
+  function localizeDialBannerTempText(txt) {
+    if (!txt) return '';
+    var s = String(txt).replace(/([+\-\u2212])\s*(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)(?=$|[\s,.;:)\/!?\u00B7])/g, function (_m, sign, num) {
+      return sign + Math.round(parseFloat(num) * 9 / 5) + '\u00B0F';
+    });
+    if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+      return window.localizeTempText(s, 'F');
+    }
+    return s;
+  }
+
   function formatDialAdaptationBanner(da) {
     if (!da || typeof da !== 'object' || da.locked || da.adapted === false || da.source === 'first_principles') return '';
-    if (da.summaryBanner && typeof da.summaryBanner === 'string') return da.summaryBanner;
-    if (da.summary && typeof da.summary === 'string') return da.summary;
+    if (da.summaryBanner && typeof da.summaryBanner === 'string') return localizeDialBannerTempText(da.summaryBanner);
+    if (da.summary && typeof da.summary === 'string') return localizeDialBannerTempText(da.summary);
     var tryStr = da.fromTry ? ('Try #' + da.fromTry) : 'last brew';
     var cues = [];
     if (da.stars != null && +da.stars > 0) cues.push((+da.stars) + '/5');
@@ -31908,7 +32281,7 @@ if (typeof window !== 'undefined') {
     } else if (da.headline || da.dial_change || da.reason) {
       moveStr = ': ' + (da.headline || da.dial_change || da.reason);
     }
-    return 'Adjusted from ' + tryStr + cueStr + moveStr;
+    return localizeDialBannerTempText('Adjusted from ' + tryStr + cueStr + moveStr);
   }
 
   function plainKitchenGrindWords(um) {
@@ -31975,7 +32348,10 @@ if (typeof window !== 'undefined') {
       .replace(/degassing\s+bloom/ig, 'Wet Grounds (Bloom)')
       .replace(/sweet(?:ness)?\s*pulse\s*\d*/ig, 'Main Spiral Pour')
       .replace(/(?:final\s*)?balance\s*pulse/ig, 'Final Center-Out Pour')
-      .replace(/@\s*(\d+(?:\.\d+)?)\s*([CF])\b/g, '@ $1\u00B0$2')
+      .replace(/@\s*(\d+(?:\.\d+)?)\s*\u00B0?\s*C\b/ig, function (_m, cNum) {
+        return '@ ' + Math.round(parseFloat(cNum) * 9 / 5 + 32) + '\u00B0F';
+      })
+      .replace(/@\s*(\d+(?:\.\d+)?)\s*F\b/g, '@ $1\u00B0F')
       || ('Step ' + (idx + 1));
   }
 
@@ -31999,21 +32375,8 @@ if (typeof window !== 'undefined') {
     }
     if (mObj.key === 'xbloom' && !a.brew.xbloomProfile && !a._hydratingXb) {
       a._hydratingXb = true;
-      var prevGUmE = +a.brew.grindUm || 0;
-      var prevGStepE = +a.brew.grindStep || 0;
-      var prevGSetE = a.brew.grind_setting || '';
       try {
         synthesizeScienceIntoApp(a, 'xbloom', { force: true, preserveBatch: true });
-        if (prevGUmE > 0) {
-          a.brew.grindUm = prevGUmE;
-          a.brew.grind_um = prevGUmE;
-        }
-        if (prevGStepE > 0) {
-          a.brew.grindStep = prevGStepE;
-          a.brew.grindClicks = prevGStepE;
-          if (prevGSetE) a.brew.grind_setting = prevGSetE;
-          if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = prevGStepE;
-        }
       } finally {
         delete a._hydratingXb;
       }
@@ -32055,6 +32418,25 @@ if (typeof window !== 'undefined') {
     }
 
     var gKey = getActiveGrinderKey(a);
+    var curCoffeeSig = [
+      a.coffee.id || '', a.coffee.name || '', a.coffee.roaster || '',
+      a.coffee.roast || '', a.coffee.process || '', a.coffee.roast_date || '', a.coffee.is_frozen || ''
+    ].join('|');
+    var inputChanged = !!(
+      (a.brew._lastSynthCoffeeSig && a.brew._lastSynthCoffeeSig !== curCoffeeSig) ||
+      (a.brew._lastSynthMethod && a.brew._lastSynthMethod !== mObj.key) ||
+      (a.brew._lastSynthGrinder && a.brew._lastSynthGrinder !== gKey)
+    );
+    var isManuallyEdited = !!(a.brew._manualDialMethod || a.brew._userCustomPours || (a.brew.customizedNote && opts.preserveBatch));
+    if (!isLocked && !opts.preserveExisting && (opts.force || inputChanged)) {
+      delete a.brew.xbloomProfile;
+      delete a.brew.aidenCustom;
+      if (!a.brew._userCustomPours) delete a.brew.customPours;
+      if (!isManuallyEdited) {
+        a.brew.dialAdaptation = null;
+        a.brew._savedDialedMethod = '';
+      }
+    }
     var altM = a.brew.altitudeM != null ? +a.brew.altitudeM : ((a.prefs && a.prefs.gear && a.prefs.gear.altitudeFt) ? (+a.prefs.gear.altitudeFt * 0.3048) : 0);
     var waterCfg = getActiveWaterConfig(a);
     var gearTh = getGearThermal(a);
@@ -32070,6 +32452,11 @@ if (typeof window !== 'undefined') {
     if (opts.force && !opts.preserveExisting) {
       delete a.brew.aidenCustom;
       delete a.brew.xbloomProfile;
+      if (!a.brew._userCustomPours) delete a.brew.customPours;
+      if (!isLocked) {
+        a.brew.dialAdaptation = null;
+        a.brew._savedDialedMethod = '';
+      }
       delete a.brew.hotWaterG;
       delete a.brew.iceG;
       resetLegacyAdjust(a);
@@ -32240,6 +32627,9 @@ if (typeof window !== 'undefined') {
       if (!isLocked) a.brew.grindStep = 0;
     }
     if (!opts.preserveExisting && !opts.preserveBatch) a.brew.customizedNote = '';
+    a.brew._lastSynthCoffeeSig = curCoffeeSig;
+    a.brew._lastSynthMethod = mObj.key;
+    a.brew._lastSynthGrinder = gKey;
     return runCurrentSynthesis(a);
   }
 
@@ -32612,38 +33002,18 @@ if (typeof window !== 'undefined') {
 
     var gMapped = mapGrinderClicks(um, gKey, mObj.key, a);
     var isXbKeyRun = (gKey === 'xbloom-studio' || gKey === 'xbloom-original');
-    var isXbExtremeRun = (
-      mObj.key === 'turkish' ||
-      mObj.key === 'cold' ||
-      mObj.key === 'cold_drip' ||
-      mObj.key === 'moka' ||
-      ((mObj.key === 'espresso' || mObj.key === 'lever_espresso') && !(+a.brew.grindStep >= 10 && +a.brew.grindStep <= 80))
-    );
-    if (isXbKeyRun && !isXbExtremeRun && +a.brew.grindStep >= 10 && +a.brew.grindStep <= 80) {
-      var xbStepSync = Math.round(+a.brew.grindStep);
-      a.brew.grindClicks = xbStepSync;
-      a.brew.grind_setting = 'Step ' + xbStepSync;
-      if (gMapped && typeof gMapped === 'object') {
-        gMapped = Object.assign({}, gMapped, {
-          short: 'Step ' + xbStepSync,
-          full: 'Step ' + xbStepSync,
-          clicks: xbStepSync
-        });
-      }
-    } else if (isXbKeyRun && (isXbExtremeRun || (gMapped && (gMapped.incompatible || gMapped.clamped)) || um < 180 || um > 1050)) {
+    if (gMapped && !gMapped.incompatible && !gMapped.clamped) {
+      a.brew.grind_setting = gMapped.short || gMapped.full || (Math.round(um) + ' \u00B5m');
+      a.brew.grindClicks = gMapped.clicks != null ? gMapped.clicks : 0;
+      a.brew.grindStep = (isXbKeyRun && gMapped.clicks != null && gMapped.clicks >= 1 && gMapped.clicks <= 80) ? Math.round(gMapped.clicks) : 0;
+    } else if (gMapped && (gMapped.incompatible || gMapped.clamped)) {
       var umCleanRun = Math.round(um) + ' \u00B5m';
       a.brew.grindClicks = 0;
-      a.brew.grind_setting = umCleanRun;
-      if (gMapped && typeof gMapped === 'object') {
-        gMapped = Object.assign({}, gMapped, {
-          short: umCleanRun,
-          full: umCleanRun,
-          clicks: null,
-          incompatible: true
-        });
-      }
+      a.brew.grindStep = 0;
+      a.brew.grind_setting = gMapped.incompatible ? umCleanRun : (gMapped.short || umCleanRun);
     } else {
-      a.brew.grind_setting = gMapped.short;
+      a.brew.grindStep = 0;
+      a.brew.grind_setting = Math.round(um) + ' \u00B5m';
     }
     a.brew.grinderKey = gKey;
     a.brew.grinderName = gObj ? (gObj.short || gObj.name) : '';
@@ -32762,9 +33132,11 @@ if (typeof window !== 'undefined') {
               ? 100
               : ((xp.temp === 'RT' || xp.temp === 'rt')
                 ? 22
-                : ((+xp.temp > 0 && isFinite(+xp.temp)) ? Math.round(+xp.temp) : Math.round(tempC)));
+                : ((+xp.temp > 0 && isFinite(+xp.temp)) ? Math.round(+xp.temp * 2) / 2 : Math.round(tempC * 2) / 2));
+            var normPTemp = (xp.temp !== 'BP' && xp.temp !== 'bp' && xp.temp !== 'RT' && xp.temp !== 'rt' && Math.abs(pTemp - tempC) <= 0.6) ? tempC : pTemp;
             var pPat = (xp.pattern === 'center' || xp.pattern === 'circular' || xp.pattern === 'spiral') ? xp.pattern : 'spiral';
             var pShake = !!xp.agitation && !xbC.agitationLockedOff && xp.agitation !== 'none';
+            var pTempStr = Math.round(normPTemp * 9 / 5 + 32) + '\u00B0F';
             xbCustomSynSteps.push({
               t: pStart,
               pourStartS: pStart,
@@ -32772,10 +33144,10 @@ if (typeof window !== 'undefined') {
               fromG: pFrom,
               targetG: xbCumMl,
               targetFlowGs: Math.round(pFlow * 10) / 10,
-              targetTempC: pTemp,
-              title: (xIdx === 0 ? 'Bloom' : ('Pour ' + (xIdx + 1))) + ' \u00B7 ' + pVol + ' mL @ ' + pTemp + '\u00B0C',
-              human: (xIdx === 0 ? 'Bloom ' : 'Pour ') + pVol + ' mL (' + pPat + ' @ ' + pTemp + ' \u00B0C, ' + (Math.round(pFlow * 10) / 10) + ' mL/s' + (pShake ? ', shake active' : '') + ') to ' + xbCumMl + ' g' + (pPause > 0 ? ', then pause ' + pPause + 's.' : '.'),
-              scientist: 'xBloom custom pour (' + pPat + ', ' + (Math.round(pFlow * 10) / 10) + ' mL/s) at ' + pTemp + ' \u00B0C' + (pShake ? ' + shaker agitation' : '') + '.'
+              targetTempC: normPTemp,
+              title: (xIdx === 0 ? 'Bloom' : ('Pour ' + (xIdx + 1))) + ' \u00B7 ' + pVol + ' mL @ ' + pTempStr,
+              human: (xIdx === 0 ? 'Bloom ' : 'Pour ') + pVol + ' mL (' + pPat + ' @ ' + pTempStr + ', ' + (Math.round(pFlow * 10) / 10) + ' mL/s' + (pShake ? ', shake active' : '') + ') to ' + xbCumMl + ' g' + (pPause > 0 ? ', then pause ' + pPause + 's.' : '.'),
+              scientist: 'xBloom pour (' + pPat + ', ' + (Math.round(pFlow * 10) / 10) + ' mL/s) at ' + pTempStr + (pShake ? ' + shaker agitation' : '') + '.'
             });
             xbCurT = hEnd;
           });
@@ -32853,14 +33225,16 @@ if (typeof window !== 'undefined') {
           var pPause = Math.max(0, Math.round(+cp.pauseS || 0));
           var pFrom = cmCumMl;
           cmCumMl += pVol;
-          var pTemp = (+cp.temp > 0 && isFinite(+cp.temp)) ? Math.round(+cp.temp) : Math.round(tempC);
+          var pTemp = (+cp.temp > 0 && isFinite(+cp.temp)) ? Math.round(+cp.temp * 2) / 2 : Math.round(tempC * 2) / 2;
+          var normCpTemp = Math.abs(pTemp - tempC) <= 0.6 ? tempC : pTemp;
           var pPat = cp.pattern || 'spiral';
           var pAgit = cp.agitationLabel || (cp.agitation ? 'Swirl' : 'Still');
+          var cpTempStr = Math.round(normCpTemp * 9 / 5 + 32) + '\u00B0F';
           customManualSynSteps.push({
             t: pStart, pourStartS: pStart, pourEndS: pEnd,
-            fromG: pFrom, targetG: cmCumMl, targetFlowGs: Math.round(pFlow * 10) / 10, targetTempC: pTemp,
-            title: (cp.name || (cIdx === 0 ? 'Bloom' : ('Pour ' + (cIdx + 1)))) + ' \u00B7 ' + pVol + ' mL @ ' + pTemp + '\u00B0C',
-            human: (cIdx === 0 ? 'Bloom ' : 'Pour ') + pVol + ' mL (' + pPat + ', ' + pAgit + ') to ' + cmCumMl + ' g' + (pPause > 0 ? ', then pause ' + pPause + 's.' : '.')
+            fromG: pFrom, targetG: cmCumMl, targetFlowGs: Math.round(pFlow * 10) / 10, targetTempC: normCpTemp,
+            title: (cp.name || (cIdx === 0 ? 'Bloom' : ('Pour ' + (cIdx + 1)))) + ' \u00B7 ' + pVol + ' mL @ ' + cpTempStr,
+            human: (cIdx === 0 ? 'Bloom ' : 'Pour ') + pVol + ' mL (' + pPat + ', ' + pAgit + ' @ ' + cpTempStr + ') to ' + cmCumMl + ' g' + (pPause > 0 ? ', then pause ' + pPause + 's.' : '.')
           });
           cmCurT = pEnd + pPause;
         });
@@ -32875,6 +33249,23 @@ if (typeof window !== 'undefined') {
       }
     }
 
+    var unifiedBaseTempF = Math.round(tempC * 9 / 5 + 32);
+    function unifyStepTempString(str, stepTempC) {
+      if (!str) return '';
+      var hasExplicitStep = stepTempC != null && isFinite(+stepTempC) && +stepTempC > 0;
+      var stepMatchesBase = !hasExplicitStep || Math.abs(+stepTempC - tempC) <= 0.6;
+      return String(str)
+        .replace(/(@\s*|at\s+)(\d+(?:\.\d+)?)\s*\u00B0?\s*C\b/ig, function (_m, pre, cStr) {
+          var cNum = parseFloat(cStr);
+          var fVal = Math.abs(cNum - tempC) <= 0.6 ? unifiedBaseTempF : Math.round(cNum * 9 / 5 + 32);
+          return pre + fVal + '\u00B0F';
+        })
+        .replace(/(@\s*|at\s+)(\d+(?:\.\d+)?)\s*\u00B0\s*F\b/ig, function (_m, pre, fStr) {
+          var fNum = parseFloat(fStr);
+          if (stepMatchesBase && Math.abs(fNum - unifiedBaseTempF) <= 1) return pre + unifiedBaseTempF + '\u00B0F';
+          return pre + Math.round(fNum) + '\u00B0F';
+        });
+    }
     var stepsSrc = xbCustomSynSteps || customManualSynSteps || (syn && Array.isArray(syn.steps) && syn.steps.length ? syn.steps : null);
     var rawSteps = [];
     if (stepsSrc && stepsSrc.length) {
@@ -32883,10 +33274,12 @@ if (typeof window !== 'undefined') {
         var nextSt = stepsSrc[idx + 1];
         var t0 = st.t != null ? +st.t : 0;
         var t1 = nextSt && nextSt.t != null ? +nextSt.t : Math.max(t0 + 15, totalSecs);
-        var cleanTitle = cleanStepLabelNoSlang(st.title || st.label, idx);
+        var rawTargetTempC = (st.targetTempC != null && isFinite(+st.targetTempC) && +st.targetTempC > 0) ? +st.targetTempC : null;
+        var normTargetTempC = rawTargetTempC != null ? (Math.abs(rawTargetTempC - tempC) <= 0.6 ? tempC : rawTargetTempC) : null;
+        var cleanTitle = unifyStepTempString(cleanStepLabelNoSlang(st.title || st.label, idx), normTargetTempC);
         var tgt = st.targetG != null ? Math.round(+st.targetG) : hotPourG;
         var sG = st.fromG != null ? Math.round(+st.fromG) : (prevSt && prevSt.targetG != null ? Math.round(+prevSt.targetG) : 0);
-        var hum = String(st.human || '').replace(/->/g, '\u2192').replace(/sweet\s*pulse/ig, 'main pour').replace(/(\d+)\s*-\s*(\d+)/g, '$1\u2013$2');
+        var hum = unifyStepTempString(String(st.human || '').replace(/->/g, '\u2192').replace(/sweet\s*pulse/ig, 'main pour').replace(/(\d+)\s*-\s*(\d+)/g, '$1\u2013$2'), normTargetTempC);
         var spoken = tgt > 0 && idx < stepsSrc.length - 1
           ? (cleanTitle.split('\u2192')[0].trim() + '. Pour steadily to ' + tgt + ' grams.')
           : (cleanTitle.split('\u2192')[0].trim() + '. ' + hum.split('.')[0] + '.');
@@ -32899,7 +33292,7 @@ if (typeof window !== 'undefined') {
           endG: tgt,
           targetG: tgt,
           targetFlowGs: st.targetFlowGs != null ? +st.targetFlowGs : null,
-          targetTempC: (st.targetTempC != null && isFinite(+st.targetTempC) && +st.targetTempC > 0) ? +st.targetTempC : null,
+          targetTempC: normTargetTempC,
           title: cleanTitle,
           human: hum || ('Target ' + tgt + ' g' + (isIced && idx === 0 ? ' (' + iceG + ' g ice in server below)' : '.')),
           say: spoken,
@@ -33008,9 +33401,8 @@ if (typeof window !== 'undefined') {
   }
 
   /* ==================== v7.4 STEP 3: RECIPE INTELLIGENCE CHIPS + UNDER-RECIPE BLEND SPLITTER ==================== */
-  function fmtTempForPrefs(a, tC) {
-    var useF = !(a && a.prefs && a.prefs.tempUnit === 'C');
-    return useF ? (Math.round(+tC * 9 / 5 + 32) + ' \u00B0F') : ((Math.round(+tC * 2) / 2) + ' \u00B0C');
+  function fmtTempForPrefs(_a, tC) {
+    return Math.round(+tC * 9 / 5 + 32) + ' \u00B0F';
   }
 
   function buildRecipeIntelTagList(a, rec) {
@@ -33045,8 +33437,12 @@ if (typeof window !== 'undefined') {
       }
       if (/warm-?up|brewer\s*warm|thermal/i.test(s)) {
         hasWarmTag = true;
-        var mDeg = s.match(/\+?\s*(\d+(?:\.\d+)?)\s*\u00B0?\s*C/i);
-        push(mDeg ? ('+' + mDeg[1] + ' \u00B0C ' + matLbl + ' Warmup') : s,
+        var mDegC = s.match(/\+?\s*(\d+(?:\.\d+)?)\s*\u00B0?\s*C\b/i);
+        var mDegF = s.match(/\+?\s*(\d+(?:\.\d+)?)\s*\u00B0?\s*F\b/i);
+        var warmLbl = mDegF
+          ? ('+' + Math.round(parseFloat(mDegF[1])) + ' \u00B0F ' + matLbl + ' Warmup')
+          : (mDegC ? ('+' + Math.round(parseFloat(mDegC[1]) * 9 / 5) + ' \u00B0F ' + matLbl + ' Warmup') : s);
+        push(warmLbl,
           'Thick ' + matLbl.toLowerCase() + ' brewer walls soak up heat from the slurry (more when not pre-rinsed), so the kettle runs slightly hotter to keep extraction steady.',
           'is-temp');
         return;
@@ -33081,7 +33477,7 @@ if (typeof window !== 'undefined') {
     }
     if (!hasWarmTag && rec && rec.preheat === 'none' && (rec.brewerMaterial === 'ceramic' || rec.brewerMaterial === 'glass' || rec.brewerMaterial === 'metal') &&
       !(rec.method && rec.method.outRatio)) {
-      push(matLbl + ' \u00B7 Cold Brewer Start', 'You start with a cold, dry ' + matLbl.toLowerCase() + ' brewer \u2014 a quick hot rinse keeps the slurry from losing 2\u20134 \u00B0C.', 'is-temp');
+      push(matLbl + ' \u00B7 Cold Brewer Start', 'You start with a cold, dry ' + matLbl.toLowerCase() + ' brewer \u2014 a quick hot rinse keeps the slurry from losing 4\u20137 \u00B0F.', 'is-temp');
     }
     if (rec && rec.isBlend && rec.blendBreakdown) {
       var bd = rec.blendBreakdown;
@@ -33550,7 +33946,7 @@ if (typeof window !== 'undefined') {
       bt1Uri: bt1Res ? bt1Res.uri : '',
       shareUrl: shareUrl,
       qrSvg: qrSvg,
-      summary: (payload.r ? payload.r + ' — ' : '') + payload.n + ' · ' + rec.method.label + ' ' + rec.doseG + 'g : ' + rec.waterG + 'g (1:' + rec.ratio + ') @ ' + rec.tempC + ' °C · ' + rec.grindMap.short
+      summary: (payload.r ? payload.r + ' — ' : '') + payload.n + ' · ' + rec.method.label + ' ' + rec.doseG + 'g : ' + rec.waterG + 'g (1:' + rec.ratio + ') @ ' + rec.tempF + ' \u00B0F · ' + rec.grindMap.short
     };
   }
 
@@ -33959,30 +34355,13 @@ if (typeof window !== 'undefined') {
       } else {
         synthesizeScienceIntoApp(a, canonKey, { force: !isRecipeLockedFor(a, canonKey) });
       }
-      if (!a.brew._userSelectedGrinder && getActiveGrinderKey(a) === 'xbloom-studio' && !hasActiveDial) {
-        var isExtM = (canonKey === 'turkish' || canonKey === 'cold' || canonKey === 'cold_drip' || canonKey === 'moka');
-        if (isExtM) {
-          a.brew.grindStep = 0;
-          a.brew.grindClicks = 0;
-          if (!a.brew.grind_setting || /^Step\s+\d+$/i.test(a.brew.grind_setting)) {
-            a.brew.grind_setting = Math.round(+a.brew.grindUm || 90) + ' um';
-          }
-        } else {
-          var stepTarget = canonKey === 'espresso' ? 14 : (canonKey === 'chemex' ? 54 : Math.max(10, Math.min(80, Math.round(((+a.brew.grindUm || 580) - 140) / 10.5))));
-          a.brew.grindStep = stepTarget;
-          a.brew.grindClicks = stepTarget;
-          a.brew.grind_setting = 'Step ' + stepTarget;
-          if (canonKey === 'espresso' || canonKey === 'chemex') {
-            a.brew.grindUm = Math.round(140 + stepTarget * 10.5);
-            a.brew.grind_um = a.brew.grindUm;
-          }
-        }
-      }
-      if (canonKey === 'espresso' && !sameCanon && !hasActiveDial && !isRecipeLockedFor(a, 'espresso') && (!a.brew.style || a.brew.style === 'esp-9bar')) {
-        a.brew.dose = 18;
-        a.brew.ratio = 2.2;
-        a.brew.water = 40;
-        syncBrewUnitAliases(a.brew);
+      if (a.brew && !hasActiveDial) {
+        var gkSyncM = getActiveGrinderKey(a);
+        var gmSyncM = mapGrinderClicks(+a.brew.grindUm || 580, gkSyncM, canonKey, a);
+        var isXbSyncM = (gkSyncM === 'xbloom-studio' || gkSyncM === 'xbloom-original');
+        a.brew.grindClicks = (gmSyncM && !gmSyncM.incompatible && !gmSyncM.clamped && gmSyncM.clicks != null) ? gmSyncM.clicks : 0;
+        a.brew.grindStep = (isXbSyncM && a.brew.grindClicks >= 1 && a.brew.grindClicks <= 80) ? Math.round(a.brew.grindClicks) : 0;
+        a.brew.grind_setting = (gmSyncM && !gmSyncM.incompatible && gmSyncM.short) ? gmSyncM.short : (Math.round(+a.brew.grindUm || 580) + ' \u00B5m');
       }
       haptic('snap');
       saveDraft();
@@ -34045,7 +34424,7 @@ if (typeof window !== 'undefined') {
       synthesizeScienceIntoApp(a, curMethodObj.key, {
         keepFilter: true,
         preserveBatch: !isXbSwitch || !!(a.brew && a.brew.customizedNote),
-        force: wasForcedEspStep14 ? !isRecipeLockedFor(a, curMethodObj.key) : (isXbSwitch ? !isRecipeLockedFor(a, curMethodObj.key) : false)
+        force: true
       });
       if (isNonXbGrinder && a.brew) {
         a.brew.grindStep = 0;
@@ -34285,29 +34664,26 @@ if (typeof window !== 'undefined') {
       : null;
     var isEspDial = curMethodObj.key === 'espresso' || curMethodObj.key === 'lever_espresso';
     var isEspSoupDial = isEspDial && (a.brew.style === 'esp-soup' || a.brew.style === 'lever-soup');
+    var isXbDialGrinder = (curGrinder.key === 'xbloom-studio' || curGrinder.key === 'xbloom-original');
     var dialMinUm = (mPhysDial && Array.isArray(mPhysDial.um) && mPhysDial.um.length >= 2)
-      ? Math.min(+mPhysDial.um[0], curMethodObj.key === 'turkish' ? 55 : (isEspDial ? 130 : +mPhysDial.um[0]))
-      : (curMethodObj.key === 'turkish' ? 55 : (isEspDial ? 130 : 245));
+      ? Math.min(+mPhysDial.um[0], curMethodObj.key === 'turkish' ? 55 : (isEspDial ? 130 : (curGrinder.key === 'xbloom-studio' ? 275 : +mPhysDial.um[0])))
+      : (curMethodObj.key === 'turkish' ? 55 : (isEspDial ? 130 : 275));
     var dialMaxUm = isEspDial
       ? (isEspSoupDial ? 600 : 420)
-      : ((mPhysDial && Array.isArray(mPhysDial.um) && mPhysDial.um.length >= 2)
-          ? Math.max(+mPhysDial.um[1], curMethodObj.key === 'cold' ? 1450 : +mPhysDial.um[1])
-          : 1450);
+      : (isXbDialGrinder
+          ? 1050
+          : ((mPhysDial && Array.isArray(mPhysDial.um) && mPhysDial.um.length >= 2)
+              ? Math.max(+mPhysDial.um[1], curMethodObj.key === 'cold' ? 1450 : +mPhysDial.um[1])
+              : 1450));
     var curUm = Math.max(55, Math.min(1450, Math.round(+a.brew.grindUm || +recPreview.d50Um || 580)));
-    var isExtremeDialMethod = (
-      curMethodObj.key === 'turkish' ||
-      curMethodObj.key === 'cold' ||
-      curMethodObj.key === 'cold_drip' ||
-      curMethodObj.key === 'moka'
-    );
-    var useXbSteppedDial = (curGrinder.key === 'xbloom-studio' && !isExtremeDialMethod && curUm >= 245 && curUm <= 980);
-    var maxDialStep = isEspDial ? Math.min(80, Math.floor((dialMaxUm - 140) / 10.5)) : 80;
-    var curDialStep = useXbSteppedDial
-      ? ((+a.brew.grindStep >= 10 && +a.brew.grindStep <= maxDialStep)
-          ? Math.round(+a.brew.grindStep)
-          : Math.max(10, Math.min(maxDialStep, Math.round((curUm - 140) / 10.5))))
-      : 0;
     var curXbRpm = (a.brew && a.brew.xbloomProfile && a.brew.xbloomProfile.rpm) ? a.brew.xbloomProfile.rpm : (a.brew.xbRpm || 70);
+    function umFromRealGrinderStep(gKeyArg, stepVal) {
+      if (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function') {
+        var inv = window.micronsForGrinderSetting(gKeyArg, stepVal);
+        if (inv && isFinite(+inv) && +inv > 40) return Math.round(+inv);
+      }
+      return curUm;
+    }
 
     var brewerFamLbl = dom('div', {
       id: 'brewer-family-lbl',
@@ -34350,9 +34726,9 @@ if (typeof window !== 'undefined') {
       svgEl('polygon', { points: '165,28 158,43 172,43', fill: '#C84B31', stroke: '#2B1B10', 'stroke-width': '1.8' }),
       svgEl('circle', { cx: '165', cy: '39', r: '2.4', fill: '#FFF3C8' })
     ]);
-    var dialUnitLbl = svgEl('text', { id: 'dial-unit-lbl', x: '165', y: '71', 'text-anchor': 'middle', fill: '#6E523B', 'font-size': '11', 'font-weight': '700' });
-    var dialMainVal = svgEl('text', { id: 'dial-main-val', x: '165', y: '95', 'text-anchor': 'middle', fill: '#2B1B10', 'font-size': '25', 'font-weight': '700', class: 'font-roaster tnum' });
-    var dialMicronVal = svgEl('text', { id: 'dial-micron-val', x: '165', y: '111', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', class: 'tnum' });
+    var dialUnitLbl = svgEl('text', { id: 'dial-unit-lbl', x: '165', y: '68', 'text-anchor': 'middle', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700' });
+    var dialMainVal = svgEl('text', { id: 'dial-main-val', x: '165', y: '91', 'text-anchor': 'middle', fill: '#2B1B10', 'font-size': '25', 'font-weight': '700', class: 'font-roaster tnum' });
+    var dialMicronVal = svgEl('text', { id: 'dial-micron-val', x: '165', y: '106', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '9.0', 'font-weight': '700', class: 'tnum' });
 
     var fineLugGroup = svgEl('g', { style: 'cursor:pointer', role: 'button', 'aria-label': '\u2212 Fine' }, [
       svgEl('rect', { x: '8', y: '70', width: '56', height: '33', rx: '10', fill: 'url(#m2BrassRim)', stroke: '#3A220D', 'stroke-width': '1.8' }),
@@ -34391,67 +34767,63 @@ if (typeof window !== 'undefined') {
       svgEl('circle', { cx: '165', cy: '87', r: '80', fill: 'url(#m2BrassRim)', stroke: '#2B1B10', 'stroke-width': '2.4' }),
       svgEl('circle', { cx: '165', cy: '87', r: '71', fill: 'url(#m2PorcelainFace)', stroke: '#7A5522', 'stroke-width': '1.6' }),
       grinderTicksLayer,
-      svgEl('circle', { cx: '165', cy: '87', r: '52', fill: 'url(#m2BrassRim)', stroke: '#3B230B', 'stroke-width': '2' }),
-      svgEl('circle', { cx: '165', cy: '87', r: '45', fill: 'url(#m2PorcelainFace)', stroke: '#8B6429', 'stroke-width': '1.4' }),
+      svgEl('circle', { cx: '165', cy: '87', r: '53', fill: 'url(#m2BrassRim)', stroke: '#3B230B', 'stroke-width': '2' }),
+      svgEl('circle', { cx: '165', cy: '87', r: '47', fill: 'url(#m2PorcelainFace)', stroke: '#8B6429', 'stroke-width': '1.4' }),
       grinderPointer,
       dialUnitLbl,
       dialMainVal,
       dialMicronVal
     ]);
 
-    function paintGrinderDial(stepOrUmVal, persist) {
-      var gmNow;
-      var deg;
-      if (useXbSteppedDial) {
-        curDialStep = Math.max(10, Math.min(maxDialStep, Math.round(stepOrUmVal)));
-        curUm = Math.round(140 + curDialStep * 10.5);
-        deg = -135 + ((curDialStep - 10) / Math.max(1, maxDialStep - 10)) * 270;
-        grinderPointer.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 165 87)');
-        gmNow = mapGrinderClicks(curUm, curGrinder.key, curMethodObj.key, a);
-        dialUnitLbl.textContent = 'Step';
-        dialMainVal.textContent = String(curDialStep);
-        dialMicronVal.textContent = curUm + ' um \u00B7 ' + curXbRpm + ' RPM';
+    function paintGrinderDial(umVal, persist) {
+      curUm = Math.max(dialMinUm, Math.min(dialMaxUm, Math.round(umVal)));
+      var umSpan = Math.max(40, dialMaxUm - dialMinUm);
+      var deg = -135 + ((curUm - dialMinUm) / umSpan) * 270;
+      grinderPointer.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 165 87)');
+      var gmNow = mapGrinderClicks(curUm, curGrinder.key, curMethodObj.key, a);
+      if (gmNow && !gmNow.incompatible && gmNow.short) {
+        var shortTxt = String(gmNow.short || '').trim();
+        var unitTxt = gmNow.unit || 'Setting';
+        var valTxt = shortTxt.replace(/^(?:Setting|Step|Dial|Mark|Ring)\s+/i, '').replace(/\s*clicks?$/i, '').trim() || String(gmNow.clicks != null ? gmNow.clicks : curUm);
+        if (/^Setting\s+/i.test(shortTxt)) unitTxt = 'Setting';
+        else if (/^Step\s+/i.test(shortTxt)) unitTxt = 'Step';
+        else if (/^Dial\s+/i.test(shortTxt)) unitTxt = 'Dial';
+        else if (/^Mark\s+/i.test(shortTxt)) unitTxt = 'Mark';
+        else if (/^Ring\s+/i.test(shortTxt)) unitTxt = 'Ring';
+        else if (/clicks?$/i.test(shortTxt)) unitTxt = 'Clicks';
+        dialUnitLbl.textContent = unitTxt;
+        dialMainVal.textContent = valTxt.length > 9 ? shortTxt.slice(0, 9) : valTxt;
+        dialMainVal.setAttribute('font-size', valTxt.length > 5 ? '17' : '24');
       } else {
-        curUm = Math.max(dialMinUm, Math.min(dialMaxUm, Math.round(stepOrUmVal)));
-        var umSpan = Math.max(40, dialMaxUm - dialMinUm);
-        deg = -135 + ((curUm - dialMinUm) / umSpan) * 270;
-        grinderPointer.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' 165 87)');
-        gmNow = mapGrinderClicks(curUm, curGrinder.key, curMethodObj.key, a);
-        if (gmNow && !gmNow.incompatible && !gmNow.clamped && gmNow.clicks != null) {
-          dialUnitLbl.textContent = gmNow.unit || 'Clicks';
-          dialMainVal.textContent = String(gmNow.clicks);
-        } else {
-          dialUnitLbl.textContent = 'Microns';
-          dialMainVal.textContent = String(curUm);
-        }
-        dialMicronVal.textContent = curUm + ' um' + (curGrinder.key === 'xbloom-studio' ? (' \u00B7 ' + curXbRpm + ' RPM') : '');
+        dialUnitLbl.textContent = gmNow && gmNow.incompatible ? 'Outside Range' : 'Microns';
+        dialMainVal.textContent = String(curUm);
+        dialMainVal.setAttribute('font-size', '22');
       }
+      dialMicronVal.textContent = curUm + ' \u00B5m' + (curGrinder.key === 'xbloom-studio' ? (' \u00B7 ' + curXbRpm + ' RPM') : '');
       if (persist) {
         a.brew.grindUm = curUm;
         a.brew.grind_um = curUm;
         a.brew._manualDialMethod = curMethodObj.key;
         a.brew._manualDialVariant = a.brew.methodVariant || '';
-        if (useXbSteppedDial) {
-          a.brew.grindStep = curDialStep;
-          a.brew.grindClicks = curDialStep;
-          a.brew.grind_setting = 'Step ' + curDialStep;
-          if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = curDialStep;
-          a.brew.customizedNote = 'Burr Dial Step ' + curDialStep + ' (~' + curUm + ' um)';
-        } else {
-          a.brew.grindStep = 0;
-          a.brew.grindClicks = (gmNow && !gmNow.incompatible && !gmNow.clamped && gmNow.clicks != null) ? gmNow.clicks : 0;
-          a.brew.grind_setting = (gmNow && !gmNow.incompatible && !gmNow.clamped && (gmNow.full || gmNow.short)) ? (gmNow.full || gmNow.short) : (curUm + ' um');
-          a.brew.customizedNote = 'Burr Dial ' + a.brew.grind_setting + ' (~' + curUm + ' um)';
+        var realClicks = (gmNow && !gmNow.incompatible && !gmNow.clamped && gmNow.clicks != null) ? gmNow.clicks : 0;
+        a.brew.grindClicks = realClicks;
+        a.brew.grindStep = (isXbDialGrinder && realClicks >= 1 && realClicks <= 80) ? Math.round(realClicks) : 0;
+        a.brew.grind_setting = (gmNow && !gmNow.incompatible && (gmNow.short || gmNow.full)) ? (gmNow.short || gmNow.full) : (curUm + ' \u00B5m');
+        if (a.brew.xbloomProfile && isXbDialGrinder && a.brew.grindStep > 0) {
+          a.brew.xbloomProfile.grindStep = a.brew.grindStep;
+          a.brew.xbloomProfile.d50Um = curUm;
         }
+        a.brew.customizedNote = 'Burr Dial ' + a.brew.grind_setting + ' (~' + curUm + ' \u00B5m)';
         synthesizeScienceIntoApp(a, curMethodObj.key, { preserveExisting: true, preserveBatch: true, keepFilter: true });
         saveDraft();
       }
     }
-    paintGrinderDial(useXbSteppedDial ? curDialStep : curUm, false);
+    paintGrinderDial(curUm, false);
 
     function dialNudgeStepUm() {
       var gmN = mapGrinderClicks(curUm, curGrinder.key, curMethodObj.key, a);
-      var base = (gmN && !gmN.incompatible && gmN.stepUm > 0) ? Math.round(+gmN.stepUm) : (curMethodObj.key === 'turkish' ? 5 : (isEspDial ? 10 : 21));
+      var base = (gmN && !gmN.incompatible && gmN.stepUm > 0) ? Math.round(+gmN.stepUm) : (curMethodObj.key === 'turkish' ? 5 : (isEspDial ? 10 : 18));
+      if (isXbDialGrinder && !isEspDial) return Math.max(18, base * 2);
       return Math.max(4, base);
     }
 
@@ -34459,33 +34831,13 @@ if (typeof window !== 'undefined') {
     fineLugGroup.addEventListener('click', function (ev) {
       if (ev.stopPropagation) ev.stopPropagation();
       haptic('tick');
-      if (useXbSteppedDial) {
-        if (isEspDial && curDialStep - 2 < 10) {
-          useXbSteppedDial = false;
-          paintGrinderDial(Math.max(dialMinUm, curUm - 21), true);
-        } else {
-          paintGrinderDial(curDialStep - 2, true);
-        }
-      } else {
-        paintGrinderDial(curUm - dialNudgeStepUm(), true);
-      }
+      paintGrinderDial(curUm - dialNudgeStepUm(), true);
     });
     coarseLugGroup.addEventListener('pointerdown', function (ev) { if (ev.stopPropagation) ev.stopPropagation(); });
     coarseLugGroup.addEventListener('click', function (ev) {
       if (ev.stopPropagation) ev.stopPropagation();
       haptic('tick');
-      if (useXbSteppedDial) {
-        paintGrinderDial(Math.min(maxDialStep, curDialStep + 2), true);
-      } else {
-        var nextUm = Math.min(dialMaxUm, curUm + dialNudgeStepUm());
-        if (curGrinder.key === 'xbloom-studio' && !isExtremeDialMethod && nextUm >= 245 && nextUm <= 980) {
-          useXbSteppedDial = true;
-          var nextStep = Math.max(10, Math.min(maxDialStep, Math.round((nextUm - 140) / 10.5)));
-          paintGrinderDial(nextStep, true);
-        } else {
-          paintGrinderDial(nextUm, true);
-        }
-      }
+      paintGrinderDial(curUm + dialNudgeStepUm(), true);
     });
 
     bindScrub(brassGrinderSvg, function (nx, ny) {
@@ -34495,20 +34847,8 @@ if (typeof window !== 'undefined') {
       var deg = Math.atan2(y, x) * 180 / Math.PI + 90;
       if (deg > 180) deg -= 360;
       deg = Math.max(-135, Math.min(135, deg));
-      if (useXbSteppedDial) {
-        var st = Math.round(10 + ((deg + 135) / 270) * (maxDialStep - 10));
-        paintGrinderDial(st, false);
-      } else {
-        var uVal = Math.round(dialMinUm + ((deg + 135) / 270) * (dialMaxUm - dialMinUm));
-        if (curGrinder.key === 'xbloom-studio' && !isExtremeDialMethod && uVal >= 245 && uVal <= 980) {
-          var stDrag = Math.max(10, Math.min(maxDialStep, Math.round((uVal - 140) / 10.5)));
-          useXbSteppedDial = true;
-          paintGrinderDial(stDrag, false);
-          useXbSteppedDial = false;
-        } else {
-          paintGrinderDial(uVal, false);
-        }
-      }
+      var uVal = Math.round(dialMinUm + ((deg + 135) / 270) * (dialMaxUm - dialMinUm));
+      paintGrinderDial(uVal, false);
     }, function (nx, ny) {
       var x = nx * 330 - 165;
       var y = ny * 180 - 87;
@@ -34516,19 +34856,8 @@ if (typeof window !== 'undefined') {
         var deg = Math.atan2(y, x) * 180 / Math.PI + 90;
         if (deg > 180) deg -= 360;
         deg = Math.max(-135, Math.min(135, deg));
-        if (useXbSteppedDial) {
-          var st = Math.round(10 + ((deg + 135) / 270) * (maxDialStep - 10));
-          paintGrinderDial(st, true);
-        } else {
-          var uVal = Math.round(dialMinUm + ((deg + 135) / 270) * (dialMaxUm - dialMinUm));
-          if (curGrinder.key === 'xbloom-studio' && !isExtremeDialMethod && uVal >= 245 && uVal <= 980) {
-            useXbSteppedDial = true;
-            var stCommit = Math.max(10, Math.min(maxDialStep, Math.round((uVal - 140) / 10.5)));
-            paintGrinderDial(stCommit, true);
-          } else {
-            paintGrinderDial(uVal, true);
-          }
-        }
+        var uVal = Math.round(dialMinUm + ((deg + 135) / 270) * (dialMaxUm - dialMinUm));
+        paintGrinderDial(uVal, true);
         haptic('tick');
       }
     });
@@ -34619,7 +34948,7 @@ if (typeof window !== 'undefined') {
         a.brew.xbRpm = nextRpm;
         if (a.brew.xbloomProfile) a.brew.xbloomProfile.rpm = nextRpm;
         bleRpmTxt.textContent = 'Auto-Grind ON \u00B7 ' + nextRpm + ' RPM \u00B7 Pre-Rinse';
-        paintGrinderDial(useXbSteppedDial ? curDialStep : curUm, false);
+        paintGrinderDial(curUm, false);
         saveDraft();
         saySt('xBloom burr speed set to ' + nextRpm + ' RPM! Lower RPM yields cleaner florals.', { speak: true });
       }
@@ -34784,8 +35113,8 @@ if (typeof window !== 'undefined') {
       dom('button', {
         type: 'button',
         class: 'copper-paddle',
-        style: 'width:100%;padding:11px 14px;font-size:14px',
-        text: 'Sculpt Multi-Pour Carafe \u2192',
+        style: 'width:100%;padding:12px 14px;font-size:14.5px',
+        text: 'See My Brew Recipe \u2192',
         onclick: function () {
           haptic('snap');
           goBrewStep('brew');
@@ -34863,9 +35192,9 @@ if (typeof window !== 'undefined') {
 
   var SAS_DOSE = { 1: 7.0, 2: 8.2, 3: 9.3, 4: 10.4, 5: 11.2 };
   var PHILIPS_TEMP_STEPS_3 = [
-    { step: 1, label: 'Low 88 °C',  tempC: 88, tempF: 190 },
-    { step: 2, label: 'Med 91 °C',  tempC: 91, tempF: 196 },
-    { step: 3, label: 'High 93 °C', tempC: 93, tempF: 199 }
+    { step: 1, label: 'Low 190 \u00B0F',  tempC: 88, tempF: 190 },
+    { step: 2, label: 'Med 196 \u00B0F',  tempC: 91, tempF: 196 },
+    { step: 3, label: 'High 199 \u00B0F', tempC: 93, tempF: 199 }
   ];
 
   function getPhilipsRoster() {
@@ -35050,7 +35379,7 @@ if (typeof window !== 'undefined') {
         crema:          'Full European cup with plush golden crema cap.',
         aulait:         'Equal coffee and warm milk for mellow morning comfort.',
         travelmug:      'Full travel-tumbler pour calibrated for steady warmth.',
-        icedcoffee:     '76 °C cool pulse locks sweetness over ice without bite.',
+        icedcoffee:     '169 \u00B0F cool pulse locks sweetness over ice without bite.',
         icedlatte:      'Chilled milk + cool-pulse shot keeps caramel notes crisp.',
         icedamericano:  'Crisp bypass over ice highlights sparkling citrus notes.',
         icedespresso:   'Concentrated chilled shot with bright aromatic lift.',
@@ -35156,16 +35485,16 @@ if (typeof window !== 'undefined') {
         })
       ));
 
-      /* 3B. 3-Step Global Menu Temperature (Low 88 °C · Med 91 °C · High 93 °C, or Auto Cool Pulse ~76 °C on Iced) */
+      /* 3B. 3-Step Global Menu Temperature (Low 190 °F · Med 196 °F · High 199 °F, or Auto Cool Pulse ~169 °F on Iced) */
       wrap.appendChild(dom('div', { class: 'bt-ph-temp-box', 'data-ph-temp-selector': '1' },
         dom('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
           dom('div', { style: 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap' },
-            dom('b', { style: 'font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:#FAD398', text: 'Menu Temp (Low 88 °C · Med 91 °C · High 93 °C)' }),
+            dom('b', { style: 'font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;color:#FAD398', text: 'Menu Temp (Low 190 \u00B0F · Med 196 \u00B0F · High 199 \u00B0F)' }),
             makeWhyPill('temp', '? Why', { dark: true })
           ),
           d.iced
-            ? dom('span', { class: 'bt-ph-iced-badge', text: 'Auto Cool Pulse (~76 °C / 169 °F)' })
-            : dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E8DDD2;font-weight:700', text: 'Active: ' + snap.tempC + ' °C (' + snap.tempF + ' °F)' })
+            ? dom('span', { class: 'bt-ph-iced-badge', text: 'Auto Cool Pulse (~169 \u00B0F)' })
+            : dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E8DDD2;font-weight:700', text: 'Active: ' + snap.tempF + ' \u00B0F' })
         ),
         dom('div', { class: 'bt-ph-temp-grid', role: 'radiogroup', 'aria-label': 'Philips 5500 Menu Temperature' },
           PHILIPS_TEMP_STEPS_3.map(function (ts) {
@@ -35295,8 +35624,8 @@ if (typeof window !== 'undefined') {
           dom('div', { style: 'font-size:0.78rem;font-weight:800;color:#8DF0C0', text: 'LatteGo Foam Science: Lactose-Free 3.09x Natural Sweetness' }),
           dom('p', {
             style: 'font-size:0.75rem;color:#E8DDD2;margin:0;line-height:1.38',
-            text: 'Chilled 4 °C lactose-free dairy splits lactose into glucose + galactose for 3.09x natural sweetness with 0 g added syrup and dense LatteGo microfoam.' +
-              (d.iced ? ' On Iced Milk drinks, Steam-Venturi dispenses warm froth onto ~150 g ice (or pour 4 °C milk over ice + pull Iced Espresso).' : '')
+            text: 'Chilled 39 \u00B0F lactose-free dairy splits lactose into glucose + galactose for 3.09x natural sweetness with 0 g added syrup and dense LatteGo microfoam.' +
+              (d.iced ? ' On Iced Milk drinks, Steam-Venturi dispenses warm froth onto ~150 g ice (or pour 39 \u00B0F milk over ice + pull Iced Espresso).' : '')
           })
         ));
       }
@@ -35458,7 +35787,7 @@ if (typeof window !== 'undefined') {
         pathD += (idx === 0 ? 'M ' + x0.toFixed(1) + ' ' + y.toFixed(1) : ' L ' + x0.toFixed(1) + ' ' + y.toFixed(1)) + ' L ' + x1.toFixed(1) + ' ' + y.toFixed(1);
         circleNodes.push(
           dom('circle', { cx: cx.toFixed(1), cy: y.toFixed(1), r: '9', fill: '#E8844A', stroke: '#FFFDF9', 'stroke-width': '2.2' }),
-          dom('text', { x: cx.toFixed(1), y: (y - 13).toFixed(1), 'text-anchor': 'middle', 'font-size': '9.5', 'font-weight': '800', fill: '#F6EFE6', text: (idx === 0 ? 'Bloom ' : 'P' + idx + ' ') + tc.toFixed(1) + '°C' })
+          dom('text', { x: cx.toFixed(1), y: (y - 13).toFixed(1), 'text-anchor': 'middle', 'font-size': '9.5', 'font-weight': '800', fill: '#F6EFE6', text: (idx === 0 ? 'Bloom ' : 'P' + idx + ' ') + Math.round(tc * 9 / 5 + 32) + '\u00B0F' })
         );
       });
 
@@ -35466,7 +35795,7 @@ if (typeof window !== 'undefined') {
         var yr = yTemp(tRef);
         return dom('g', { 'aria-hidden': 'true' },
           dom('line', { x1: String(L), y1: yr.toFixed(1), x2: String(R), y2: yr.toFixed(1), stroke: 'rgba(246,239,230,0.16)', 'stroke-dasharray': '3 3', 'stroke-width': '1' }),
-          dom('text', { x: String(L - 4), y: (yr + 3).toFixed(1), 'text-anchor': 'end', 'font-size': '8.5', 'font-weight': '700', fill: 'rgba(246,239,230,0.72)', text: tRef + '°' })
+          dom('text', { x: String(L - 4), y: (yr + 3).toFixed(1), 'text-anchor': 'end', 'font-size': '8.5', 'font-weight': '700', fill: 'rgba(246,239,230,0.72)', text: Math.round(tRef * 9 / 5 + 32) + '°' })
         );
       });
 
@@ -35479,7 +35808,7 @@ if (typeof window !== 'undefined') {
         yGridNodes,
         dom('path', { d: pathD, fill: 'none', stroke: '#F0A35E', 'stroke-width': '3', 'stroke-linecap': 'round' }),
         circleNodes,
-        dom('text', { x: String((L + R) * 0.5), y: String(H - 6), 'text-anchor': 'middle', 'font-size': '8.6', 'font-weight': '700', fill: 'rgba(246,239,230,0.78)', text: 'Tap any pulse bar up/down to set water temp (58\u201399 \u00B0C)' })
+        dom('text', { x: String((L + R) * 0.5), y: String(H - 6), 'text-anchor': 'middle', 'font-size': '8.6', 'font-weight': '700', fill: 'rgba(246,239,230,0.78)', text: 'Tap any pulse bar up/down to set water temp (136\u2013210 \u00B0F)' })
       );
 
       svgEl.addEventListener('pointerdown', function (ev) {
@@ -35513,16 +35842,17 @@ if (typeof window !== 'undefined') {
         )
       ));
 
+      var fmtAidenT = function (cVal) { return Math.round(cVal * 9 / 5 + 32) + ' \u00B0F'; };
       card.appendChild(dom('div', { class: 'bt-recipe-6grid' },
         dom('div', { class: 'bt-spec-tile-v62', style: 'min-height:72px' },
           dom('span', { class: 'bt-spec-head-row' }, dom('span', { class: 'bt-spec-lbl', text: 'Bloom Ratio & Time' }), makeWhyPill('time', '? Why')),
           dom('b', { class: 'bt-spec-primary is-compact', text: '1:' + bloomRatio + ' · ' + bloomSecs + 's' }),
-          dom('span', { class: 'bt-spec-sub', text: 'Bloom @ ' + bloomTempC + ' °C (' + Math.round(bloomTempC * 9 / 5 + 32) + ' °F)' })
+          dom('span', { class: 'bt-spec-sub', text: 'Bloom @ ' + fmtAidenT(bloomTempC) })
         ),
         dom('div', { class: 'bt-spec-tile-v62', style: 'min-height:72px' },
           dom('span', { class: 'bt-spec-head-row' }, dom('span', { class: 'bt-spec-lbl', text: 'Pulses & Interval' }), makeWhyPill('temp', '? Why')),
           dom('b', { class: 'bt-spec-primary is-compact', text: pulseTemps.length + ' Pulses · ' + pulseIntervalS + 's' }),
-          dom('span', { class: 'bt-spec-sub', text: pulseTemps.map(function (t) { return t + '°C'; }).join(' \u2192 ') })
+          dom('span', { class: 'bt-spec-sub', text: pulseTemps.map(function (t) { return fmtAidenT(t); }).join(' \u2192 ') })
         ),
         dom('div', { class: 'bt-spec-tile-v62', style: 'min-height:72px' },
           dom('span', { class: 'bt-spec-head-row' }, dom('span', { class: 'bt-spec-lbl', text: 'Showerhead Selector' }), makeWhyPill('grind', '? Why')),
@@ -35540,11 +35870,11 @@ if (typeof window !== 'undefined') {
         dom('button', {
           type: 'button', class: 'bt-chip-v6 bt-chip-soft',
           'aria-pressed': String(a.brew.style === 'aiden_samo_bloom' || bloomTempC === 60),
-          text: '60 °C Samo Bloom',
+          text: fmtAidenT(60) + ' Samo Bloom',
           onclick: function () {
             ac.bloomTempC = 60;
             a.brew.style = 'aiden_samo_bloom';
-            a.brew.customizedNote = '60 °C Samo Bloom';
+            a.brew.customizedNote = fmtAidenT(60) + ' Samo Bloom';
             haptic('tick');
             saveDraft();
             repaint();
@@ -35590,7 +35920,7 @@ if (typeof window !== 'undefined') {
     var liveBadgeEl = dom('span', { class: 'bt-badge-v62 is-good', id: 'bt-xbloom-live-badge' });
     var connDotEl = dom('span', { style: 'width:9px;height:9px;border-radius:999px;display:inline-block;flex-shrink:0;background:#D48A3B' });
     var connHeadlineEl = dom('strong', { style: 'font-size:0.84rem;color:#FFF6EC;white-space:normal;overflow-wrap:anywhere', text: 'xBloom Bluetooth: Not Connected' });
-    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.42;white-space:normal;overflow-wrap:anywhere', text: 'Close the official xBloom phone app first, then tap Pair xBloom.' });
+    var connSubEl = dom('span', { class: 'bt-num', style: 'font-size:0.75rem;color:#E6CCB5;line-height:1.42;white-space:normal;overflow-wrap:anywhere', text: 'Tap Pair xBloom to connect and arm recipes over Bluetooth.' });
     var connDiagBoxEl = dom('div', {
       id: 'bt-xbloom-diag-box',
       style: 'display:none;flex-direction:column;gap:5px;width:100%;max-width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;background:rgba(232,121,49,0.14);border:1px solid rgba(232,121,49,0.42);white-space:normal;overflow-wrap:anywhere'
@@ -35611,7 +35941,7 @@ if (typeof window !== 'undefined') {
       var capC = (bleRefC && typeof bleRefC.capabilities === 'function') ? (bleRefC.capabilities() || {}) : {};
       var bldId = (typeof _getLocalBuildId === 'function' && _getLocalBuildId()) || 'dev';
       var logTxt = [
-        'BeanTelligence v8.1.6 (' + bldId + ') xBloom BLE Diagnostics',
+        'BeanTelligence v8.1.7 (' + bldId + ') xBloom BLE Diagnostics',
         'platform=' + (capC.platformLabel || 'unknown') + ' supported=' + !!capC.supported + ' ua=' + (capC.userAgentSummary || 'unknown'),
         'connected=' + !!stC.xbloomConnected + ' connecting=' + !!stC.xbloomConnecting + ' phase=' + (stC.xbloomConnectPhase || 'idle'),
         'handshake=' + !!stC.xbloomHandshakeOk + ' writeReady=' + !!stC.xbloomWriteReady + ' notifyMode=' + (stC.xbloomNotifyMode || 'none') + ' stage=' + (stC.xbloomStage || 'idle') + ' activeGatt=' + (stC.xbloomActiveGattLabel || 'none') + ' writeMode=' + (stC.xbloomWriteMode || 'without-response') + ' attProbe=' + (stC.xbloomAttProbe || 'none'),
@@ -35642,6 +35972,40 @@ if (typeof window !== 'undefined') {
       showToast('Copied xBloom BLE log to clipboard.');
     }
 
+    var _xbTroubleshootOpen = false;
+    var troubleshootChevronEl = dom('span', { text: '\u25B8' });
+    var troubleshootBodyWrapEl = dom('div', {
+      id: 'bt-xbloom-troubleshoot-body',
+      hidden: true,
+      style: 'display:none;margin-top:6px'
+    });
+    var troubleshootToggleBtn = dom('button', {
+      type: 'button',
+      id: 'bt-xbloom-troubleshoot-toggle',
+      style: 'display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:0;cursor:pointer;font-size:0.74rem;font-weight:700;color:#E6CCB5;text-align:left',
+      'aria-expanded': 'false',
+      'aria-controls': 'bt-xbloom-troubleshoot-body',
+      onclick: function () {
+        _xbTroubleshootOpen = !_xbTroubleshootOpen;
+        troubleshootToggleBtn.setAttribute('aria-expanded', String(_xbTroubleshootOpen));
+        troubleshootChevronEl.textContent = _xbTroubleshootOpen ? '\u25BE' : '\u25B8';
+        troubleshootBodyWrapEl.hidden = !_xbTroubleshootOpen;
+        troubleshootBodyWrapEl.style.display = _xbTroubleshootOpen ? 'block' : 'none';
+        troubleshootBodyWrapEl.textContent = '';
+        if (_xbTroubleshootOpen) {
+          troubleshootBodyWrapEl.appendChild(dom('p', {
+            class: 'bt-num',
+            style: 'font-size:0.74rem;color:#D8BEA6;line-height:1.42;margin:0;white-space:normal;overflow-wrap:anywhere',
+            text: '1) Android Settings -> Apps -> xBloom -> Force stop (and close xBloom on any nearby phone/tablet). 2) Check your Notification Shade for any silent XBLOOM "Pairing request", and Forget XBLOOM under Connected devices if saved. 3) Power-cycle xBloom 10s, toggle phone Bluetooth OFF 5s / ON, wake machine on Home screen, and tap Pair xBloom.'
+          }));
+        }
+        haptic('tick');
+      }
+    }, dom('span', { text: 'Pairing troubleshooting & Bluetooth help' }), troubleshootChevronEl);
+    var troubleshootAccEl = dom('div', {
+      id: 'bt-xbloom-troubleshoot-accordion',
+      style: 'display:none;width:100%;box-sizing:border-box;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,0.04);border:1px solid rgba(232,121,49,0.24)'
+    }, troubleshootToggleBtn, troubleshootBodyWrapEl);
     var copyDiagBtnEl = dom('button', {
       type: 'button',
       id: 'bt-xbloom-copy-diag-btn',
@@ -35717,6 +36081,7 @@ if (typeof window !== 'undefined') {
         else if (diagSvcs.length) metaBits.push(diagSvcs[0]);
         if (st.xbloomErrorText) metaBits.push(st.xbloomErrorText);
         connSubEl.textContent = metaBits.join(' \u00B7 ');
+        troubleshootAccEl.style.display = 'none';
         var connErrMsg = st.xbloomErrorText || lastErr;
         if (connErrMsg) {
           connDiagMsgEl.textContent = 'BLE Diagnostic: ' + connErrMsg;
@@ -35740,6 +36105,7 @@ if (typeof window !== 'undefined') {
         connDotEl.style.boxShadow = '0 0 8px rgba(59,199,243,0.85)';
         connHeadlineEl.textContent = 'Connecting to xBloom...';
         connSubEl.textContent = connectPhase || 'Step 1/4: Select XBLOOM in your browser Bluetooth popup and click Pair.';
+        troubleshootAccEl.style.display = 'none';
         if (diagLog.length) {
           connDiagMsgEl.textContent = 'Live BLE Setup Trace:';
           connDiagTraceEl.textContent = diagLog.slice(-5).join(' \u2192 ');
@@ -35759,12 +36125,15 @@ if (typeof window !== 'undefined') {
         if (cap && cap.isIOS && !cap.isBluefy) {
           connHeadlineEl.textContent = 'xBloom Bluetooth: Open in Bluefy Required on iPhone/iPad';
           connSubEl.textContent = 'Apple Safari hides Web Bluetooth on iOS. Tap "Open in Bluefy" below (free iOS BLE browser) or connect from Chrome/Edge on Windows, Mac, or Android.';
+          troubleshootAccEl.style.display = 'none';
         } else if (cap && cap.supported === false) {
           connHeadlineEl.textContent = 'xBloom Bluetooth: WebBLE Unavailable in This Browser';
           connSubEl.textContent = 'Open this page in Chrome, Edge, Brave, or Android Chrome over HTTPS (or Bluefy on iOS) for direct Bluetooth control.';
+          troubleshootAccEl.style.display = 'none';
         } else {
-        connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
-        connSubEl.textContent = '1) Android Settings -> Apps -> xBloom -> Force stop (and close xBloom on any nearby phone/tablet). 2) Check your Notification Shade for any silent XBLOOM "Pairing request", and Forget XBLOOM under Connected devices if saved. 3) Power-cycle xBloom 10s, toggle phone Bluetooth OFF 5s / ON, wake machine on Home screen, and tap Pair xBloom.';
+          connHeadlineEl.textContent = 'xBloom Bluetooth: Not Connected';
+          connSubEl.textContent = 'Tap Pair xBloom to connect and arm recipes over Bluetooth.';
+          troubleshootAccEl.style.display = 'block';
         }
         if (lastErr) {
           connDiagMsgEl.textContent = 'Last BLE Attempt: ' + lastErr;
@@ -35809,6 +36178,7 @@ if (typeof window !== 'undefined') {
       }
     }
     function speakXBloomBeanjamin(clipId, fallbackTxt) {
+      if (a && String(a.brewStep || '').toLowerCase() === 'timer') return;
       try {
         var aud = (typeof window !== 'undefined' && window.BTAudio) ? window.BTAudio : null;
         if (aud && typeof aud.speakCue === 'function') {
@@ -35822,7 +36192,6 @@ if (typeof window !== 'undefined') {
       _xbStartDidNav = true;
       _xbStartPending = false;
       haptic('snap');
-      speakXBloomBeanjamin('xbloom_brew_start', 'xBloom brew started!');
       showToast('xBloom brew started! Opening Live Timer...');
       if (typeof goBrewStep === 'function') {
         _timerSession.stopped = false;
@@ -35885,10 +36254,10 @@ if (typeof window !== 'undefined') {
         opcode: curXbPreGround ? 0x44 : 0x41,
         grindStep: curXbPreGround ? 0xFE : undefined,
         pours: [
-          { volumeMl: Math.round(totalMl * 0.20), temp: Math.round(a.brew.tempC || 94), pattern: 'spiral', agitation: true, pauseS: 32 },
-          { volumeMl: Math.round(totalMl * 0.28), temp: Math.round(a.brew.tempC || 94), pattern: 'spiral', agitation: false, pauseS: 18 },
-          { volumeMl: Math.round(totalMl * 0.28), temp: Math.max(85, Math.round((a.brew.tempC || 94) - 2)), pattern: 'circular', agitation: false, pauseS: 16 },
-          { volumeMl: totalMl - Math.round(totalMl * 0.20) - Math.round(totalMl * 0.28) * 2, temp: Math.max(84, Math.round((a.brew.tempC || 94) - 3)), pattern: 'center', agitation: false, pauseS: 0 }
+          { volumeMl: Math.round(totalMl * 0.20), temp: Math.round((+a.brew.tempC || 93.5) * 2) / 2, pattern: 'spiral', agitation: true, pauseS: 32 },
+          { volumeMl: Math.round(totalMl * 0.28), temp: Math.round((+a.brew.tempC || 93.5) * 2) / 2, pattern: 'spiral', agitation: false, pauseS: 18 },
+          { volumeMl: Math.round(totalMl * 0.28), temp: Math.max(85, Math.round(((+a.brew.tempC || 93.5) - 2) * 2) / 2), pattern: 'circular', agitation: false, pauseS: 16 },
+          { volumeMl: totalMl - Math.round(totalMl * 0.20) - Math.round(totalMl * 0.28) * 2, temp: Math.max(84, Math.round(((+a.brew.tempC || 93.5) - 3) * 2) / 2), pattern: 'center', agitation: false, pauseS: 0 }
         ]
       };
       var xb = a.brew.xbloomProfile;
@@ -35945,9 +36314,9 @@ if (typeof window !== 'undefined') {
       var fmtXbTemp = function (tc) {
         var cVal = xbTempToC(tc, 93);
         if (tc === 'RT' || tc === 'rt') {
-          return tempUnit === 'C' ? '22 °C (RT)' : '72 °F (RT)';
+          return '72 \u00B0F (RT)';
         }
-        return tempUnit === 'C' ? (cVal + ' °C') : (Math.round(cVal * 9 / 5 + 32) + ' °F');
+        return Math.round(cVal * 9 / 5 + 32) + ' \u00B0F';
       };
       syncXBloomLiveStatus();
 
@@ -36180,6 +36549,170 @@ if (typeof window !== 'undefined') {
         }).catch(function () {});
       }
 
+      var buildCurrentXBloomBlePayload = function () {
+        return {
+          model: xb.model || 'studio',
+          doseG: +a.brew.dose || 15,
+          ratio: +xb.ratio || +a.brew.ratio || 16,
+          preGround: !xb.grinderOn,
+          wholeBean: !!xb.grinderOn,
+          grinderOn: !!xb.grinderOn,
+          useExternalGrinder: !!xb.useExternalGrinder,
+          opcode: xb.grinderOn ? 0x41 : 0x44,
+          grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
+          grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
+          agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
+          vessel: xb.vessel || 'omni2',
+          pours: xb.pours
+        };
+      };
+
+      inFlightRowEl.textContent = '';
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-pause-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (!ble) return;
+          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+          var isPaused = String(st.xbloomStage || '').toLowerCase() === 'paused';
+          var fn = isPaused ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
+          if (typeof fn === 'function') {
+            Promise.resolve(fn.call(ble)).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              speakXBloomBeanjamin(isPaused ? 'xbloom_resumed' : 'xbloom_paused', isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
+              showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('pause', 14), pauseResumeTxtEl));
+
+      inFlightRowEl.appendChild(dom('button', {
+        type: 'button',
+        id: 'bt-xbloom-stop-ble-btn',
+        class: 'bt-chip-v6 bt-chip-soft',
+        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
+        onclick: function () {
+          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+          if (ble && typeof ble.stopXBloomBrew === 'function') {
+            Promise.resolve(ble.stopXBloomBrew()).then(function () {
+              haptic('tick');
+              syncXBloomLiveStatus();
+              speakXBloomBeanjamin('xbloom_stopped', 'Stopped xBloom brew.');
+              showToast('Stopped xBloom brew.');
+            }).catch(function (err) {
+              if (err && err.message) showToast(err.message);
+            });
+          }
+        }
+      }, ico('stop-square', 14), dom('span', { text: 'Stop / Cancel xBloom' })));
+
+      var curTotalMl = xb.pours.reduce(function (s, p) { return s + (+p.volumeMl || 0); }, 0);
+      var primaryActionsWrapEl = dom('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:2px' },
+        dom('div', { style: 'display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:wrap' },
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-send-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--copper',
+            onclick: function () {
+              if (_xbPushPending) return;
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (ble && typeof ble.sendXBloomRecipe === 'function') {
+                setXBloomPushBusy(true);
+                var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                if (curSt.xbloomConnecting) {
+                  setXBloomPushBusy(false);
+                  showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
+                  return;
+                }
+                var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
+                  ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
+                  : Promise.resolve(curSt);
+                Promise.resolve(ensureConn).then(function () {
+                  var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                  if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
+                    throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 recipe push aborted.');
+                  }
+                  return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+                }).then(function (res) {
+                  syncXBloomLiveStatus();
+                  if (res && res.ok === false) {
+                    showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
+                  } else {
+                    haptic('snap');
+                    speakXBloomBeanjamin('xbloom_beamed', 'Recipe beamed and armed on xBloom!');
+                    showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
+                  }
+                }).catch(function (err) {
+                  syncXBloomLiveStatus();
+                  showToast((err && err.message) ? err.message : ((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile ready (' + Math.round(curTotalMl) + ' mL).'));
+                }).finally(function () {
+                  setXBloomPushBusy(false);
+                });
+              } else {
+                showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile ready (' + Math.round(curTotalMl) + ' mL).');
+              }
+            }
+          }, ico('ble-wave', 16), sendBtnTxtEl),
+          dom('button', {
+            type: 'button',
+            id: 'bt-xbloom-start-ble-btn',
+            class: 'bt-tactile-btn bt-tactile-btn--emerald',
+            onclick: function () {
+              if (_xbStartPending) return;
+              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
+              var xbPayload = buildCurrentXBloomBlePayload();
+              if (!ble || typeof ble.startXBloomBrew !== 'function') {
+                showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
+                return;
+              }
+              _xbStartPending = true;
+              _xbStartDidNav = false;
+              var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+              if (curSt.xbloomConnecting) {
+                _xbStartPending = false;
+                showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
+                return;
+              }
+              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive && typeof ble.connectXBloom === 'function')
+                ? ble.connectXBloom()
+                : Promise.resolve(curSt);
+              Promise.resolve(ensureConn).then(function () {
+                var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
+                if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
+                  throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 brew start aborted.');
+                }
+                return ble.startXBloomBrew(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
+              }).then(function (res) {
+                if (card.isConnected) syncXBloomLiveStatus();
+                if (!res || res.ok === false) {
+                  _xbStartPending = false;
+                  _xbStartDidNav = false;
+                  showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom could not start \u2014 check water tank & Standby screen.');
+                  return;
+                }
+                _xbStartPending = false;
+                if (!_xbStartDidNav) {
+                  openTimerOnXBloomStart();
+                }
+              }).catch(function (err) {
+                _xbStartPending = false;
+                _xbStartDidNav = false;
+                if (card.isConnected) syncXBloomLiveStatus();
+                showToast((err && err.message) ? err.message : 'xBloom start cancelled or refused.');
+              });
+            }
+          }, ico('play', 16), startBtnTxtEl)
+        ),
+        inFlightRowEl
+      );
+
       card.appendChild(dom('div', {
         id: 'bt-xbloom-conn-bar',
         style: 'display:flex;flex-direction:column;align-items:stretch;gap:8px;white-space:normal;width:100%;max-width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:8px;border-radius:12px;background:rgba(16,9,6,0.55);border:1px solid rgba(232,121,49,0.28)'
@@ -36188,8 +36721,9 @@ if (typeof window !== 'undefined') {
           dom('div', { style: 'display:flex;align-items:center;gap:7px;min-width:0;white-space:normal' }, connDotEl, connHeadlineEl),
           connSubEl
         ),
-        connDiagBoxEl,
-        pairBtnWrapEl
+        pairBtnWrapEl,
+        primaryActionsWrapEl,
+        connDiagBoxEl
       ));
       syncXBloomLiveStatus();
 
@@ -36371,175 +36905,12 @@ if (typeof window !== 'undefined') {
       ));
 
       /* 3. Tactile Pour Layers Note (spreadsheet #bt-xbloom-pour-table removed; use Carafe & Pour Sculptor above) */
-      var curTotalMl = xb.pours.reduce(function (s, p) { return s + (+p.volumeMl || 0); }, 0);
       card.appendChild(dom('div', { class: 'bt-card-hd', style: 'margin:8px 0;padding:8px 12px;border-radius:10px;background:rgba(250,242,228,0.08);border:1px solid rgba(250,242,228,0.18)' },
         dom('span', { class: 'bt-kicker', style: 'color:#FAF2E4', text: xb.pours.length + ' Carafe Layers - ' + Math.round(curTotalMl) + ' mL total' }),
         dom('span', { style: 'font-size:0.75rem;color:#E6CCB5', text: 'Tap any layer in the Borosilicate Carafe above to sculpt volume, temp, stream & agitation' })
       ));
-
-      /* 4. Direct Bluetooth Push (Arm) + Start Brew + Pause/Stop Controls */
-      var buildCurrentXBloomBlePayload = function () {
-        return {
-          model: xb.model || 'studio',
-          doseG: +a.brew.dose || 15,
-          ratio: +xb.ratio || +a.brew.ratio || 16,
-          preGround: !xb.grinderOn,
-          wholeBean: !!xb.grinderOn,
-          grinderOn: !!xb.grinderOn,
-          useExternalGrinder: !!xb.useExternalGrinder,
-          opcode: xb.grinderOn ? 0x41 : 0x44,
-          grindStep: xb.grinderOn ? omniMap.clicks : 0xFE,
-          grindRpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-          rpm: xb.grinderOn ? (isOrigXb ? 85 : xb.rpm) : 0,
-          agitationLockedOff: !!(xb.agitationLockedOff || xb.vessel === 'third_party'),
-          vessel: xb.vessel || 'omni2',
-          pours: xb.pours
-        };
-      };
-
-      inFlightRowEl.textContent = '';
-      inFlightRowEl.appendChild(dom('button', {
-        type: 'button',
-        id: 'bt-xbloom-pause-ble-btn',
-        class: 'bt-chip-v6 bt-chip-soft',
-        onclick: function () {
-          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-          if (!ble) return;
-          var st = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-          var isPaused = String(st.xbloomStage || '').toLowerCase() === 'paused';
-          var fn = isPaused ? ble.resumeXBloomBrew : ble.pauseXBloomBrew;
-          if (typeof fn === 'function') {
-            Promise.resolve(fn.call(ble)).then(function () {
-              haptic('tick');
-              syncXBloomLiveStatus();
-              speakXBloomBeanjamin(isPaused ? 'xbloom_resumed' : 'xbloom_paused', isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
-              showToast(isPaused ? 'Resumed xBloom brew.' : 'Paused xBloom brew.');
-            }).catch(function (err) {
-              if (err && err.message) showToast(err.message);
-            });
-          }
-        }
-      }, ico('pause', 14), pauseResumeTxtEl));
-
-      inFlightRowEl.appendChild(dom('button', {
-        type: 'button',
-        id: 'bt-xbloom-stop-ble-btn',
-        class: 'bt-chip-v6 bt-chip-soft',
-        style: 'border-color:rgba(225,75,123,0.45);color:#FFD6E0',
-        onclick: function () {
-          var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-          if (ble && typeof ble.stopXBloomBrew === 'function') {
-            Promise.resolve(ble.stopXBloomBrew()).then(function () {
-              haptic('tick');
-              syncXBloomLiveStatus();
-              speakXBloomBeanjamin('xbloom_stopped', 'Stopped xBloom brew.');
-              showToast('Stopped xBloom brew.');
-            }).catch(function (err) {
-              if (err && err.message) showToast(err.message);
-            });
-          }
-        }
-      }, ico('stop-square', 14), dom('span', { text: 'Stop / Cancel xBloom' })));
-
-      card.appendChild(dom('div', { style: 'display:flex;flex-direction:column;gap:8px;margin-top:6px' },
-        dom('div', { style: 'display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap' },
-          dom('button', {
-            type: 'button',
-            id: 'bt-xbloom-send-ble-btn',
-            class: 'bt-tactile-btn bt-tactile-btn--copper',
-            onclick: function () {
-              if (_xbPushPending) return;
-              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-              var xbPayload = buildCurrentXBloomBlePayload();
-              if (ble && typeof ble.sendXBloomRecipe === 'function') {
-                setXBloomPushBusy(true);
-                var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-                if (curSt.xbloomConnecting) {
-                  setXBloomPushBusy(false);
-                  showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
-                  return;
-                }
-                var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive)
-                  ? (typeof ble.connectXBloom === 'function' ? ble.connectXBloom() : (typeof ble.connectMachine === 'function' ? ble.connectMachine() : Promise.resolve()))
-                  : Promise.resolve(curSt);
-                Promise.resolve(ensureConn).then(function () {
-                  var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-                  if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
-                    throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 recipe push aborted.');
-                  }
-                  return ble.sendXBloomRecipe(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
-                }).then(function (res) {
-                  syncXBloomLiveStatus();
-                  if (res && res.ok === false) {
-                    showToast((ble.getState && ble.getState().lastStatusText) || 'xBloom did not acknowledge recipe \u2014 wake machine on Standby screen & close official xBloom app.');
-                  } else {
-                    haptic('snap');
-                    speakXBloomBeanjamin('xbloom_beamed', 'Recipe beamed and armed on xBloom!');
-                    showToast('Pushed & armed ' + xb.pours.length + '-pour recipe on ' + (isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' \u2014 tap Start xBloom Brew!');
-                  }
-                }).catch(function (err) {
-                  syncXBloomLiveStatus();
-                  showToast((err && err.message) ? err.message : ((isOrigXb ? 'xBloom Original' : 'xBloom Studio') + ' profile ready (' + Math.round(curTotalMl) + ' mL).'));
-                }).finally(function () {
-                  setXBloomPushBusy(false);
-                });
-              } else {
-                showToast((isOrigXb ? 'xBloom Original ' : 'xBloom Studio ') + xb.pours.length + '-pour profile ready (' + Math.round(curTotalMl) + ' mL).');
-              }
-            }
-          }, ico('ble-wave', 16), sendBtnTxtEl),
-          dom('button', {
-            type: 'button',
-            id: 'bt-xbloom-start-ble-btn',
-            class: 'bt-tactile-btn bt-tactile-btn--emerald',
-            onclick: function () {
-              if (_xbStartPending) return;
-              var ble = (typeof window !== 'undefined' && window.BTBle) ? window.BTBle : null;
-              var xbPayload = buildCurrentXBloomBlePayload();
-              if (!ble || typeof ble.startXBloomBrew !== 'function') {
-                showToast('Web Bluetooth unavailable here \u2014 open in Chrome, Edge, or Bluefy on iOS.');
-                return;
-              }
-              _xbStartPending = true;
-              _xbStartDidNav = false;
-              var curSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-              if (curSt.xbloomConnecting) {
-                _xbStartPending = false;
-                showToast('xBloom Bluetooth setup is still in progress \u2014 wait a moment.');
-                return;
-              }
-              var ensureConn = (!curSt.xbloomConnected && !curSt.simulatorActive && typeof ble.connectXBloom === 'function')
-                ? ble.connectXBloom()
-                : Promise.resolve(curSt);
-              Promise.resolve(ensureConn).then(function () {
-                var postConnSt = (typeof ble.getState === 'function') ? (ble.getState() || {}) : {};
-                if (!postConnSt.xbloomConnected && !postConnSt.simulatorActive) {
-                  throw new Error(postConnSt.xbloomLastError || 'xBloom Bluetooth link is blocked \u2014 brew start aborted.');
-                }
-                return ble.startXBloomBrew(xbPayload, { preGround: !xb.grinderOn, wholeBean: !!xb.grinderOn });
-              }).then(function (res) {
-                if (card.isConnected) syncXBloomLiveStatus();
-                if (!res || res.ok === false) {
-                  _xbStartPending = false;
-                  _xbStartDidNav = false;
-                  showToast((res && res.reason) || (ble.getState && ble.getState().lastStatusText) || 'xBloom could not start \u2014 check water tank & Standby screen.');
-                  return;
-                }
-                _xbStartPending = false;
-                if (!_xbStartDidNav) {
-                  openTimerOnXBloomStart();
-                }
-              }).catch(function (err) {
-                _xbStartPending = false;
-                _xbStartDidNav = false;
-                if (card.isConnected) syncXBloomLiveStatus();
-                showToast((err && err.message) ? err.message : 'xBloom start cancelled or refused.');
-              });
-            }
-          }, ico('play', 16), startBtnTxtEl)
-        ),
-        inFlightRowEl
-      ));
+      /* 4. Collapsed Bluetooth Troubleshooting Accordion below all actions & machine settings */
+      card.appendChild(troubleshootAccEl);
       syncXBloomLiveStatus();
     }
 
@@ -36626,7 +36997,8 @@ if (typeof window !== 'undefined') {
     var rec = runCurrentSynthesis(a);
     var isPhilips = rec.method.key === 'philips5500';
     var phSnap = isPhilips ? computePhilipsSnap(a) : null;
-    var tempUnit = (a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
+    var tempUnit = 'F';
+    if (a.prefs) a.prefs.tempUnit = 'F';
     var roasterGuide = (a.coffee && (a.coffee.roasterGuide || a.coffee.roasterBrewGuide || a.coffee.roaster_brew_guide)) || null;
     var _isSentinelTxt = function (s) {
       return !s || /^(unknown|n\/?a|none|don'?t know|--|\u2014)$/i.test(String(s).trim());
@@ -36634,24 +37006,12 @@ if (typeof window !== 'undefined') {
     var cleanRoaster = (a.coffee && !_isSentinelTxt(a.coffee.roaster)) ? String(a.coffee.roaster).trim() : '';
     var cleanName = (a.coffee && !_isSentinelTxt(a.coffee.name)) ? String(a.coffee.name).trim() : '';
     var cTitle = cleanName
-      ? ((cleanRoaster ? cleanRoaster + ' · ' : '') + cleanName)
-      : (cleanRoaster || 'Science-Synthesized Baseline');
+      ? ((cleanRoaster ? cleanRoaster + ' \u00B7 ' : '') + cleanName)
+      : (cleanRoaster || ((rec.method.short || rec.method.label) + ' Brew Recipe'));
 
     /* 1. Prepare Context Strip & Banners (mounted cleanly below #bt-step3-studio-stage so Drum Trio + Carafe sit above the fold) */
     var step3Water = resolveActiveWaterObj(a);
-    var step3TempUnitBtn = dom('button', {
-      type: 'button',
-      id: 'bt-step3-temp-unit-btn',
-      class: 'bt-chip-v6 bt-num no-print',
-      style: 'min-height:36px;padding:0 11px;font-weight:800;white-space:nowrap',
-      title: 'Toggle Fahrenheit / Celsius',
-      onclick: function () {
-        a.prefs.tempUnit = tempUnit === 'F' ? 'C' : 'F';
-        haptic('tick');
-        saveDraft();
-        rerender();
-      }
-    }, dom('span', { text: tempUnit === 'F' ? 'Temp: °F' : 'Temp: °C' }));
+    var step3TempUnitBtn = null;
 
     var step3CoffeeSummary = formatCoffeeAttrSummary(a.coffee);
     var step3RemInfo = resolveCoffeeRemainingInfo(a.coffee, rec.doseG, findVaultCoffeeMatch(a.coffee));
@@ -36706,7 +37066,7 @@ if (typeof window !== 'undefined') {
       style: 'padding:8px 12px;border-radius:12px;background:var(--accent-soft, rgba(27,77,56,0.08));border:1px solid rgba(27,77,56,0.28);display:flex;flex-direction:column;gap:2px;font-size:0.78rem;line-height:1.35'
     },
       dom('b', { style: 'color:var(--accent)', text: dialAdaptText }),
-      dialAdapt.reason && dialAdaptText.indexOf(dialAdapt.reason) < 0 ? dom('span', { style: 'color:var(--ink-secondary)', text: dialAdapt.reason }) : null
+      dialAdapt.reason && dialAdaptText.indexOf(localizeDialBannerTempText(dialAdapt.reason)) < 0 ? dom('span', { style: 'color:var(--ink-secondary)', text: localizeDialBannerTempText(dialAdapt.reason) }) : null
     ) : null;
 
     /* Customized / Locked Banner */
@@ -36744,9 +37104,9 @@ if (typeof window !== 'undefined') {
     var tempValShown = isPhilips
       ? (tempUnit === 'F' ? phSnap.tempF : phSnap.tempC)
       : (tempUnit === 'F' ? rec.tempF : rec.tempC);
-    var tempAltShown = isPhilips
-      ? (tempUnit === 'F' ? phSnap.tempC + ' °C' : 'Celsius (°C)')
-      : (tempUnit === 'F' ? rec.tempC + ' °C' : 'Celsius (°C)');
+    var tempAltShown = (rec.method.key === 'xbloom' || rec.method.key === 'aiden' || isPhilips)
+      ? 'Machine water target'
+      : 'Target kettle temp';
 
     var grindPrimary = isPhilips
       ? ('Notch ' + a.brew.machine.hopperStep + '/12')
@@ -36791,7 +37151,7 @@ if (typeof window !== 'undefined') {
 
     function tempUnitDisplay(tempCVal) {
       var c = Math.max(4, Math.min(100, Math.round((+tempCVal || 93) * 2) / 2));
-      return tempUnit === 'F' ? (Math.round(c * 9 / 5 + 32) + '\u00B0F') : (c + '\u00B0C');
+      return Math.round(c * 9 / 5 + 32) + '\u00B0F';
     }
 
     function getEditablePoursList() {
@@ -36804,10 +37164,16 @@ if (typeof window !== 'undefined') {
       if (a.brew) {
         a.brew.bloomPauseS = isFreshBloomS3 ? 45 : 35;
       }
+      var xbBaseTempC = Math.round((rec.tempC || 93) * 2) / 2;
       if (mKeyS3 === 'xbloom' && a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours.length) {
         if (!a.brew.xbloomProfile.customPours && a.brew.xbloomProfile.pours[0]) {
           if (isFreshBloomS3) a.brew.xbloomProfile.pours[0].pauseS = 45;
           else if (a.brew.xbloomProfile.pours[0].pauseS === 45) a.brew.xbloomProfile.pours[0].pauseS = 35;
+        }
+        if (!a.brew.xbloomProfile.customPours) {
+          a.brew.xbloomProfile.pours.forEach(function (xp0) {
+            if (xp0 && +xp0.temp > 0 && Math.abs(+xp0.temp - xbBaseTempC) <= 0.6) xp0.temp = xbBaseTempC;
+          });
         }
         return a.brew.xbloomProfile.pours;
       }
@@ -36830,7 +37196,7 @@ if (typeof window !== 'undefined') {
         derived.push({
           name: (idx === 0 || /bloom/i.test(String(st.title || ''))) ? 'Bloom' : (POUR_NAMES[derived.length] || ('Pour ' + (derived.length + 1))),
           volumeMl: delta,
-          temp: (+st.targetTempC > 0 && isFinite(+st.targetTempC)) ? Math.round(+st.targetTempC) : Math.round(rec.tempC || 93),
+          temp: (+st.targetTempC > 0 && isFinite(+st.targetTempC)) ? Math.round(+st.targetTempC * 2) / 2 : Math.round((rec.tempC || 93) * 2) / 2,
           pattern: derived.length % 2 === 0 ? 'spiral' : 'center',
           agitation: derived.length === 0 ? 'before' : (derived.length === 1 ? 'after' : 'none'),
           agitationLabel: derived.length === 0 ? 'Swirl' : (derived.length === 1 ? 'Rao Spin' : 'Still'),
@@ -36842,17 +37208,17 @@ if (typeof window !== 'undefined') {
         var hotTot = Math.max(30, Math.round(rec.hotPourG || rec.waterG || 250));
         if (rec.method.outRatio || mKeyS3 === 'espresso' || mKeyS3 === 'aeropress' || mKeyS3 === 'press') {
           derived = [
-            { name: 'Pre-Infuse', volumeMl: Math.max(15, Math.round(hotTot * 0.25)), temp: Math.round(rec.tempC || 93), pattern: 'center', agitation: 'none', agitationLabel: 'Still', pauseS: 8, flowRateMls: 3.0 },
-            { name: 'Main Body',  volumeMl: Math.max(15, hotTot - Math.max(15, Math.round(hotTot * 0.25))), temp: Math.round(rec.tempC || 93), pattern: 'spiral', agitation: 'before', agitationLabel: 'Swirl', pauseS: 15, flowRateMls: 3.2 }
+            { name: 'Pre-Infuse', volumeMl: Math.max(15, Math.round(hotTot * 0.25)), temp: Math.round((rec.tempC || 93) * 2) / 2, pattern: 'center', agitation: 'none', agitationLabel: 'Still', pauseS: 8, flowRateMls: 3.0 },
+            { name: 'Main Body',  volumeMl: Math.max(15, hotTot - Math.max(15, Math.round(hotTot * 0.25))), temp: Math.round((rec.tempC || 93) * 2) / 2, pattern: 'spiral', agitation: 'before', agitationLabel: 'Swirl', pauseS: 15, flowRateMls: 3.2 }
           ];
         } else {
           var bl = Math.max(30, Math.min(80, Math.round((rec.doseG || 15) * 3)));
           var rem = Math.max(30, hotTot - bl);
           var p2 = Math.round(rem * 0.55);
           derived = [
-            { name: 'Bloom',         volumeMl: bl, temp: Math.round(rec.tempC || 93), pattern: 'spiral', agitation: 'before', agitationLabel: 'Swirl', pauseS: isFreshBloomS3 ? 45 : 35, flowRateMls: 3.3 },
-            { name: 'Sweet Core',    volumeMl: p2, temp: Math.max(85, Math.round(rec.tempC || 93) - 1), pattern: 'spiral', agitation: 'after', agitationLabel: 'Rao Spin', pauseS: 25, flowRateMls: 3.2 },
-            { name: 'Velvet Finish', volumeMl: Math.max(20, rem - p2), temp: Math.max(82, Math.round(rec.tempC || 93) - 3), pattern: 'center', agitation: 'none', agitationLabel: 'Still', pauseS: 20, flowRateMls: 3.0 }
+            { name: 'Bloom',         volumeMl: bl, temp: Math.round((rec.tempC || 93) * 2) / 2, pattern: 'spiral', agitation: 'before', agitationLabel: 'Swirl', pauseS: isFreshBloomS3 ? 45 : 35, flowRateMls: 3.3 },
+            { name: 'Sweet Core',    volumeMl: p2, temp: Math.max(85, Math.round(((rec.tempC || 93) - 1) * 2) / 2), pattern: 'spiral', agitation: 'after', agitationLabel: 'Rao Spin', pauseS: 25, flowRateMls: 3.2 },
+            { name: 'Velvet Finish', volumeMl: Math.max(20, rem - p2), temp: Math.max(82, Math.round(((rec.tempC || 93) - 3) * 2) / 2), pattern: 'center', agitation: 'none', agitationLabel: 'Still', pauseS: 20, flowRateMls: 3.0 }
           ];
         }
       }
@@ -37220,7 +37586,7 @@ if (typeof window !== 'undefined') {
       S.bindPointerScrub(sculptTempSvg, function (nx) {
         var curP = livePours[a._step3SelPour];
         if (!curP) return;
-        curP.temp = Math.max(85, Math.min(100, Math.round(85 + nx * 15)));
+        curP.temp = Math.max(85, Math.min(100, Math.round((85 + nx * 15) * 2) / 2));
         renderCarafeSvgLive();
         syncSculptReadouts();
       }, function () {
@@ -37251,7 +37617,7 @@ if (typeof window !== 'undefined') {
               livePours.push({
                 name: POUR_NAMES[idx] || ('Pour ' + (idx + 1)),
                 volumeMl: 55,
-                temp: Math.max(85, Math.round(rec.tempC || 93) - 2),
+                temp: Math.max(85, Math.round(((rec.tempC || 93) - 2) * 2) / 2),
                 pattern: 'center',
                 agitation: 'none',
                 agitationLabel: 'Still',
@@ -37446,7 +37812,7 @@ if (typeof window !== 'undefined') {
           }
           delete a.brew.aidenCustom;
           resetLegacyAdjust(a);
-          a.brew.customizedNote = 'Roaster Guide (' + a.brew.dose + 'g : ' + a.brew.water + 'g @ ' + a.brew.tempC + ' °C)';
+          a.brew.customizedNote = 'Roaster Guide (' + a.brew.dose + 'g : ' + a.brew.water + 'g @ ' + a.brew.tempF + ' \u00B0F)';
           haptic('celebrate');
           saveDraft();
           showToast('Applied Published Roaster Brew Guide!');
@@ -37523,8 +37889,9 @@ if (typeof window !== 'undefined') {
       stageEl._kettleBleCleanup = null;
     }
     var kettleBleBtn = null;
-    if (!isPhilips && rec.method.key !== 'cold' && rec.method.key !== 'cold_drip') {
-      var tempDisplay = tempUnit === 'F' ? (rec.tempF + ' \u00B0F') : (rec.tempC + ' \u00B0C');
+    var isSelfHeatingMachine = /^(xbloom|aiden|philips5500|espresso|lever_espresso|drip|pod|cold|cold_drip)$/i.test(rec.method.key);
+    if (!isSelfHeatingMachine) {
+      var tempDisplay = rec.tempF + ' \u00B0F';
       var kettleBleTxtEl = dom('span', { text: 'Pair BLE Kettle' });
       kettleBleBtn = dom('button', {
         type: 'button',
@@ -37573,7 +37940,8 @@ if (typeof window !== 'undefined') {
           var liveC = (st.kettleTempC != null && isFinite(+st.kettleTempC) && +st.kettleTempC > 0)
             ? Math.round(+st.kettleTempC)
             : Math.round(rec.tempC);
-          kettleBleTxtEl.textContent = 'Kettle ' + liveC + '\u00B0C \u00B7 Push Target';
+          var liveDispK = Math.round(liveC * 9 / 5 + 32) + '\u00B0F';
+          kettleBleTxtEl.textContent = 'Kettle ' + liveDispK + ' \u00B7 Push Target';
           kettleBleBtn.className = 'bt-chip-v6 bt-chip-accent is-active no-print';
         } else {
           kettleBleTxtEl.textContent = 'Pair BLE Kettle';
@@ -37629,18 +37997,230 @@ if (typeof window !== 'undefined') {
           { factor: 'Thermal Match', summary: 'Water temp set to ' + fmtTempForPrefs(a, rec.tempC) + ' for this roast and process.' },
           { factor: 'Grind Flow', summary: rec.plainGrind + ' balances sweetness without clogging.' }
         ];
+    var locStepTxt = function (txt) {
+      if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+        return window.localizeTempText(txt, tempUnit);
+      }
+      return String(txt || '');
+    };
+    var hasRoastDateS3 = !!(a.coffee && (a.coffee.roast_date || a.coffee.is_frozen === 'yes'));
+    var xbArchLine = (rec.method.key === 'xbloom' && a.brew && a.brew.xbloomProfile && a.brew.xbloomProfile.architectureLabel)
+      ? (a.brew.xbloomProfile.architectureLabel + (a.brew.xbloomProfile.grindRpm ? (' \u00B7 ' + a.brew.xbloomProfile.grindRpm + ' RPM') : ''))
+      : '';
+
+    /* TOP HERO CARD: Active Coffee + Edit/Date Shortcuts + 6 Scannable Brew Numbers + Kettle Fill */
+    var activeBannerEl = dom('section', { class: 'kraft-tag', id: 'bt-step3-active-banner', style: 'padding:12px;display:flex;flex-direction:column;gap:8px' },
+      dom('div', { style: 'display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        dom('div', { style: 'min-width:0;flex:1 1 170px' },
+          dom('div', { style: 'font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#7A4820', text: (rec.method.short || rec.method.label) + (xbArchLine ? (' \u00B7 ' + xbArchLine) : '') }),
+          dom('div', { class: 'font-roaster', style: 'font-size:18px;font-weight:700;color:#2B1B10;line-height:1.18', text: cTitle }),
+          step3CoffeeSummary ? dom('div', { style: 'font-size:12px;color:#5A4230;margin-top:2px;line-height:1.3', text: locStepTxt(step3CoffeeSummary) }) : null
+        ),
+        dom('div', { class: 'no-print', style: 'display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center' },
+          dom('button', {
+            type: 'button',
+            id: 'bt-step3-edit-coffee-btn',
+            class: 'ink-stamp',
+            style: 'min-height:34px;padding:4px 9px;font-size:11.5px',
+            text: 'Edit Coffee',
+            onclick: function () { haptic('tick'); goBrewStep('beans'); }
+          }),
+          !hasRoastDateS3 ? dom('button', {
+            type: 'button',
+            id: 'bt-step3-add-date-btn',
+            class: 'brass-pill',
+            style: 'min-height:34px;padding:4px 9px;font-size:11.5px;border-radius:10px',
+            text: '+ Add Roast Date',
+            onclick: function () { a._focusRoastDateOnBeans = true; haptic('tick'); goBrewStep('beans'); }
+          }) : null,
+          step3TempUnitBtn
+        )
+      ),
+      dom('div', {
+        id: 'bt-step3-6tiles',
+        style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px'
+      },
+        dom('div', { style: 'background:rgba(43,27,16,0.92);color:#FAF2E4;border-radius:12px;padding:8px 6px;text-align:center' },
+          dom('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;color:#DFC49C', text: 'Coffee Dose' }),
+          dom('div', { class: 'tnum', style: 'font-size:17px;font-weight:800;margin:2px 0', text: doseDisp[0] + doseDisp[1] }),
+          dom('div', { style: 'display:inline-flex;gap:6px;margin-top:2px' },
+            dom('button', { type: 'button', class: 'bt-m2-drum-btn', style: 'min-width:28px;min-height:26px;font-size:13px', 'aria-label': 'Decrease dose', text: '-', onclick: function () { adjustDoseStep(-0.5); } }),
+            dom('button', { type: 'button', class: 'bt-m2-drum-btn', style: 'min-width:28px;min-height:26px;font-size:13px', 'aria-label': 'Increase dose', text: '+', onclick: function () { adjustDoseStep(0.5); } })
+          )
+        ),
+        dom('div', { style: 'background:rgba(43,27,16,0.92);color:#FAF2E4;border-radius:12px;padding:8px 6px;text-align:center' },
+          dom('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;color:#DFC49C', text: rec.method.outRatio ? 'Yield' : 'Brew Water' }),
+          dom('div', { class: 'tnum', style: 'font-size:17px;font-weight:800;margin:2px 0', text: waterDisp[0] + waterDisp[1] }),
+          dom('div', { style: 'font-size:10.5px;color:#A8DEC4;font-weight:700', text: rec.isIced ? ('Hot + ' + (rec.iceG || 0) + 'g ice') : 'Hot Brew' })
+        ),
+        dom('div', { style: 'background:rgba(43,27,16,0.92);color:#FAF2E4;border-radius:12px;padding:8px 6px;text-align:center' },
+          dom('div', { style: 'font-size:10.5px;font-weight:700;text-transform:uppercase;color:#DFC49C', text: 'Ratio' }),
+          dom('div', { class: 'tnum', style: 'font-size:17px;font-weight:800;margin:2px 0', text: '1:' + Number(rec.ratio || 16).toFixed(1) }),
+          dom('div', { style: 'display:inline-flex;gap:6px;margin-top:2px' },
+            dom('button', { type: 'button', class: 'bt-m2-drum-btn', style: 'min-width:28px;min-height:26px;font-size:13px', 'aria-label': 'Stronger ratio', text: '-', onclick: function () { adjustRatioStep(-0.5); } }),
+            dom('button', { type: 'button', class: 'bt-m2-drum-btn', style: 'min-width:28px;min-height:26px;font-size:13px', 'aria-label': 'Lighter ratio', text: '+', onclick: function () { adjustRatioStep(0.5); } })
+          )
+        ),
+        dom('div', { style: 'background:rgba(200,75,49,0.14);border:1.5px solid rgba(200,75,49,0.42);border-radius:12px;padding:8px 6px;text-align:center' },
+          dom('div', { style: 'font-size:10.5px;font-weight:800;text-transform:uppercase;color:#942F1B', text: 'Water Temp' }),
+          dom('div', { class: 'tnum', style: 'font-size:19px;font-weight:800;color:#2B1B10;margin:2px 0', text: tempValShown + '\u00B0' + tempUnit }),
+          dom('div', { style: 'font-size:10.5px;color:#5A4230;font-weight:600', text: rec.method.key === 'cold' ? 'Cold Steep' : 'Kettle Target' })
+        ),
+        dom('div', { style: 'background:rgba(31,110,80,0.12);border:1.5px solid rgba(31,110,80,0.38);border-radius:12px;padding:8px 6px;text-align:center;cursor:pointer', onclick: function () { openSheet('tune-recipe', { tab: 'grind' }, { title: 'Fine-Tune Grind Setting', detent: 'full' }); } },
+          dom('div', { style: 'font-size:10.5px;font-weight:800;text-transform:uppercase;color:#14573B', text: 'Grind Size' }),
+          dom('div', { class: 'tnum', style: 'font-size:16px;font-weight:800;color:#2B1B10;margin:2px 0;line-height:1.15', text: grindPrimary }),
+          dom('div', { style: 'font-size:10.5px;color:#3F5A48;font-weight:600;line-height:1.25;overflow-wrap:anywhere', text: (rec.grinder.short || rec.grinder.name) })
+        ),
+        dom('div', { style: 'background:rgba(215,170,80,0.18);border:1.5px solid rgba(154,109,34,0.38);border-radius:12px;padding:8px 6px;text-align:center' },
+          dom('div', { style: 'font-size:10.5px;font-weight:800;text-transform:uppercase;color:#6B4710', text: 'Target Time' }),
+          dom('div', { class: 'tnum', style: 'font-size:18px;font-weight:800;color:#2B1B10;margin:2px 0', text: timePrimary }),
+          dom('div', { style: 'font-size:10.5px;color:#5A4230;font-weight:600', text: rec.steps.length + ' brew steps' })
+        )
+      ),
+      kettleWarmHero,
+      dom('div', { class: 'no-print', style: 'display:flex;gap:7px;flex-wrap:wrap' },
+        dom('button', {
+          type: 'button',
+          class: 'copper-paddle',
+          style: 'flex:1 1 160px;min-height:44px;padding:9px 14px;border-radius:12px;font-size:14px',
+          text: mKeyS3 === 'xbloom' ? 'Start Live Timer \u2192' : 'Start Guided Brew Timer \u2192',
+          onclick: function () {
+            AudioCoach.unlock();
+            haptic('snap');
+            a._autoStartTimerOnEnter = true;
+            goBrewStep('timer');
+          }
+        }),
+        dom('button', {
+          type: 'button',
+          class: 'brass-pill',
+          style: 'min-height:44px;padding:9px 12px;border-radius:12px;font-size:13px',
+          text: 'Fine-Tune',
+          onclick: function () { haptic('tick'); openSheet('tune-recipe', { tab: 'grind' }, { title: 'Fine-Tune Recipe', detent: 'full' }); }
+        }),
+        dom('button', {
+          type: 'button',
+          class: 'ink-stamp',
+          style: 'min-height:44px;padding:9px 11px;border-radius:12px;font-size:12.5px',
+          text: 'Brewer',
+          onclick: function () { haptic('tick'); goBrewStep('method'); }
+        })
+      )
+    );
+
+    stageEl.appendChild(activeBannerEl);
+    if (step3DialAdaptBannerEl) stageEl.appendChild(step3DialAdaptBannerEl);
+    if (step3LockedBannerEl) stageEl.appendChild(step3LockedBannerEl);
+
+    /* 2. Smart Machine Native Console RIGHT BELOW THE RECIPE TILES (zero hunting!) */
+    if (isPhilips) {
+      stageEl.appendChild(buildPhilips5500ConsoleCard(a, function () { saveDraft(); rerender(); }));
+      stageEl.appendChild(buildStickyCtaBar({
+        id: 'bt-philips-finish-cta',
+        copper: true,
+        label: 'Log Philips Brew & Rate This Cup \u2192',
+        sub: phSnap.drink.label + ' \u00B7 ' + phSnap.doseG + ' g \u00B7 ' + phSnap.totalMl + ' mL \u00B7 ' + phSnap.tempF + ' \u00B0F',
+        secondaryLabel: 'Start Timer',
+        secondaryIcon: 'clock',
+        onSecondary: function () { AudioCoach.unlock(); goBrewStep('timer'); },
+        onClick: function () {
+          var finalSnap = computePhilipsSnap(a);
+          var alreadyPre = !!(a.brew._preDeducted || (a.cupBrew && a.cupBrew._bagDeducted));
+          if (!alreadyPre) a.attempt = (a.attempt || 0) + 1;
+          a.cupBrew = {
+            method: 'Philips 5500 LatteGo', key: 'philips5500', machine: true,
+            coffeeId: (a.coffee && (a.coffee.id || a.coffee.coffee_id)) ? String(a.coffee.id || a.coffee.coffee_id) : '',
+            coffeeName: (a.coffee && (a.coffee.name || a.coffee.coffee_name)) ? String(a.coffee.name || a.coffee.coffee_name) : '',
+            coffeeRoaster: (a.coffee && a.coffee.roaster) ? String(a.coffee.roaster) : '',
+            style: finalSnap.drink.v, dose: finalSnap.doseG, water: finalSnap.totalMl, ratio: a.brew.ratio,
+            temp_c: finalSnap.tempC, temp_f: finalSnap.tempF, grind_um: finalSnap.grindUm, grind_setting: a.brew.grind_setting,
+            time_s: finalSnap.timeS, actual_s: finalSnap.timeS, actualSecs: finalSnap.timeS, out_g: finalSnap.totalMl, yield_g: finalSnap.totalMl,
+            attempt: a.attempt, _bagDeducted: alreadyPre
+          };
+          if (!alreadyPre && finalSnap.doseG > 0 && a.coffee && a.coffee.name && typeof window !== 'undefined' && window.BTStorage && typeof window.BTStorage.deductBagGrams === 'function') {
+            try {
+              var phUndo = window.BTStorage.deductBagGrams(a.coffee, finalSnap.doseG, { silent: true });
+              if (typeof phUndo === 'function') {
+                a.brew._preDeducted = true; a.cupBrew._bagDeducted = true;
+                showToast('Logged Philips ' + finalSnap.drink.label + ' & deducted ' + finalSnap.doseG + ' g', {
+                  actionLabel: 'Undo',
+                  onAction: function () { a.brew._preDeducted = false; a.cupBrew._bagDeducted = false; return phUndo(); }
+                });
+              }
+            } catch (_) {}
+          }
+          getCupState().brewFinishedAtMs = Date.now();
+          if (a.brew.machine && a.brew.machine.sasRemaining > 0) a.brew.machine.sasRemaining--;
+          saveDraft(); haptic('celebrate'); goBrewStep('review');
+        }
+      }));
+      return;
+    }
+
+    /* 2. Exact Step-by-Step Pour Schedule RIGHT BELOW HERO (exact step + cumulative grams, temps in °F) */
+    stageEl.appendChild(dom('section', { class: 'bt-card-v6', id: 'bt-step3-pour-schedule' },
+      dom('div', { class: 'bt-card-hd' },
+        dom('span', { class: 'bt-kicker', text: 'Step-by-Step Pour Plan (Exact Amounts & Timing)' }),
+        dom('span', { style: 'font-size:0.75rem;color:var(--ink-muted)', text: rec.steps.length + ' steps \u00B7 ' + Math.round(rec.hotPourG || rec.waterG) + ' g brew water' })
+      ),
+      dom('div', { class: 'bt-pour-schedule' },
+        rec.steps.map(function (s, sIdx) {
+          var cue = computePourAgitationCue(s, sIdx, rec.steps.length, {
+            a: a, rec: rec, coffee: a.coffee, methodKey: rec.method.key, styleId: a.brew.style, steps: rec.steps
+          });
+          var prevSG = s.startG != null ? Math.round(+s.startG) : (sIdx > 0 && rec.steps[sIdx - 1] ? Math.round(+rec.steps[sIdx - 1].targetG || 0) : 0);
+          var cumSG = Math.round(+s.targetG || 0);
+          var addSG = Math.max(0, cumSG - prevSG);
+          var gramBadgeTxt = addSG > 0
+            ? ('+' + addSG + ' g \u00B7 ' + cumSG + ' g total')
+            : (cumSG + ' g total');
+          return dom('div', { class: 'bt-pour-row', style: 'align-items:start' },
+            dom('span', {
+              class: 'bt-pour-time',
+              style: 'align-self:start;padding:3px 6px;border-radius:8px;background:var(--surface);border:1px solid var(--line);text-align:center;line-height:1.2',
+              text: fmtClock(s.t, false)
+            }),
+            dom('div', { style: 'min-width:0;display:flex;flex-direction:column;gap:4px' },
+              dom('b', { style: 'font-size:0.86rem;display:block;color:var(--ink)', text: locStepTxt(s.title) }),
+              dom('span', { style: 'font-size:0.78rem;color:var(--ink-secondary);line-height:1.36;display:block', text: locStepTxt(s.human) }),
+              dom('div', { class: 'bt-agitation-row' },
+                dom('div', { class: 'bt-pour-posture-meta', text: cue.stream + ' \u00B7 ' + cue.agit })
+              )
+            ),
+            dom('span', { class: 'bt-pour-g bt-num', style: 'white-space:nowrap', text: gramBadgeTxt })
+          );
+        })
+      )
+    ));
+
+    /* 3. Smart Machine Native Console RIGHT BELOW POUR PLAN */
+    if (rec.method.key === 'aiden') {
+      stageEl.appendChild(buildFellowAidenConsoleCard(a, rec, function () { saveDraft(); rerenderKeepScroll(); }));
+    } else if (rec.method.key === 'xbloom') {
+      stageEl.appendChild(buildXBloomConsoleCard(a, rec, function () { saveDraft(); rerenderKeepScroll(); }));
+    }
+
+    /* 4. Interactive Pour Sculptor (Customize Individual Pours, Temp Curve & Splits) */
+    stageEl.appendChild(dom('section', { class: 'bt-m2-studio-stage bt-recipe-hero-plaque', id: 'bt-step3-studio-stage' },
+      drumTrioEl,
+      carafeCardEl,
+      launchBarEl
+    ));
+    stageEl.appendChild(step3ContextStripEl);
+
+    /* 5. Brew Science, Why These Numbers, Style Presets & Share Tools (100% preserved) */
     var ahaCardsRow = dom('div', { class: 'bt-aha-grid no-print', id: 'bt-step3-aha-cards' },
       coreExplList.map(function (ex) {
         if (!ex) return null;
         if (typeof ex === 'string') {
           return dom('div', { class: 'bt-aha-card' },
             dom('b', { class: 'bt-aha-title', text: 'Aha! Insight' }),
-            dom('span', { class: 'bt-aha-body', text: ex })
+            dom('span', { class: 'bt-aha-body', text: locStepTxt(ex) })
           );
         }
-        var headTxt = String(ex.title || ex.factor || ex.key || 'Aha! Insight');
+        var headTxt = locStepTxt(String(ex.title || ex.factor || ex.key || 'Aha! Insight'));
         var rawBody = (diff === 'expert' && ex.scientist) ? ex.scientist : (ex.human || ex.plain || ex.summary || ex.reason || ex.detail || ex.text || ex.deltaLabel || '');
-        var bodyTxt = typeof rawBody === 'string' ? rawBody : '';
+        var bodyTxt = typeof rawBody === 'string' ? locStepTxt(rawBody) : '';
         return dom('div', { class: 'bt-aha-card' },
           dom('b', { class: 'bt-aha-title', text: headTxt }),
           bodyTxt ? dom('span', { class: 'bt-aha-body', text: bodyTxt }) : null
@@ -37648,17 +38228,7 @@ if (typeof window !== 'undefined') {
       })
     );
 
-    stageEl.appendChild(dom('section', { class: 'bt-m2-studio-stage bt-recipe-hero-plaque', id: 'bt-step3-studio-stage' },
-      drumTrioEl,
-      carafeCardEl,
-      launchBarEl
-    ));
-    stageEl.appendChild(step3ContextStripEl);
-    if (step3DialAdaptBannerEl) stageEl.appendChild(step3DialAdaptBannerEl);
-    if (step3LockedBannerEl) stageEl.appendChild(step3LockedBannerEl);
-
     stageEl.appendChild(dom('section', { class: 'bt-card-v6 bt-espresso-plaque bt-recipe-hero-plaque' },
-      kettleWarmHero,
       step3FieldHelpRow,
       step3LiveSimStrip,
       step3BlendCard,
@@ -37676,149 +38246,6 @@ if (typeof window !== 'undefined') {
         } catch (_) {}
       }, 60);
     }
-
-    /* 5. Smart Machine Native Consoles when selected */
-    if (isPhilips) {
-      stageEl.appendChild(buildPhilips5500ConsoleCard(a, function () { saveDraft(); rerender(); }));
-      stageEl.appendChild(buildStickyCtaBar({
-        id: 'bt-philips-finish-cta',
-        copper: true,
-        label: 'Log Philips Brew & Rate This Cup \u2192',
-        sub: phSnap.drink.label + ' · ' + phSnap.doseG + ' g · ' + phSnap.totalMl + ' mL · ' + (tempUnit === 'F' ? phSnap.tempF + ' °F' : phSnap.tempC + ' °C'),
-        secondaryLabel: 'Start Timer',
-        secondaryIcon: 'clock',
-        onSecondary: function () { AudioCoach.unlock(); goBrewStep('timer'); },
-        onClick: function () {
-          var finalSnap = computePhilipsSnap(a);
-          var alreadyPre = !!(a.brew._preDeducted || (a.cupBrew && a.cupBrew._bagDeducted));
-          if (!alreadyPre) a.attempt = (a.attempt || 0) + 1;
-          a.cupBrew = {
-            method: 'Philips 5500 LatteGo',
-            key: 'philips5500',
-            machine: true,
-            coffeeId: (a.coffee && (a.coffee.id || a.coffee.coffee_id)) ? String(a.coffee.id || a.coffee.coffee_id) : '',
-            coffeeName: (a.coffee && (a.coffee.name || a.coffee.coffee_name)) ? String(a.coffee.name || a.coffee.coffee_name) : '',
-            coffeeRoaster: (a.coffee && a.coffee.roaster) ? String(a.coffee.roaster) : '',
-            style: finalSnap.drink.v,
-            dose: finalSnap.doseG,
-            water: finalSnap.totalMl,
-            ratio: a.brew.ratio,
-            temp_c: finalSnap.tempC,
-            temp_f: finalSnap.tempF,
-            grind_um: finalSnap.grindUm,
-            grind_setting: a.brew.grind_setting,
-            time_s: finalSnap.timeS,
-            actual_s: finalSnap.timeS,
-            actualSecs: finalSnap.timeS,
-            out_g: finalSnap.totalMl,
-            yield_g: finalSnap.totalMl,
-            attempt: a.attempt,
-            _bagDeducted: alreadyPre
-          };
-          if (!alreadyPre && finalSnap.doseG > 0 && a.coffee && a.coffee.name && typeof window !== 'undefined' && window.BTStorage && typeof window.BTStorage.deductBagGrams === 'function') {
-            try {
-              var phUndo = window.BTStorage.deductBagGrams(a.coffee, finalSnap.doseG, { silent: true });
-              if (typeof phUndo === 'function') {
-                a.brew._preDeducted = true;
-                a.cupBrew._bagDeducted = true;
-                showToast('Logged Philips ' + finalSnap.drink.label + ' & deducted ' + finalSnap.doseG + ' g', {
-                  actionLabel: 'Undo',
-                  onAction: function () { a.brew._preDeducted = false; a.cupBrew._bagDeducted = false; return phUndo(); }
-                });
-              }
-            } catch (_) {}
-          }
-          getCupState().brewFinishedAtMs = Date.now();
-          if (a.brew.machine && a.brew.machine.sasRemaining > 0) a.brew.machine.sasRemaining--;
-          saveDraft();
-          haptic('celebrate');
-          goBrewStep('review');
-        }
-      }));
-      return;
-    }
-
-    if (rec.method.key === 'aiden') {
-      stageEl.appendChild(buildFellowAidenConsoleCard(a, rec, function () { saveDraft(); rerenderKeepScroll(); }));
-    } else if (rec.method.key === 'xbloom') {
-      stageEl.appendChild(buildXBloomConsoleCard(a, rec, function () { saveDraft(); rerenderKeepScroll(); }));
-    }
-
-    /* 6. Plain-English Pour Schedule List (with Spout Height & Anti-Channeling Technique) */
-    stageEl.appendChild(dom('section', { class: 'bt-card-v6', id: 'bt-step3-pour-schedule' },
-      dom('div', { class: 'bt-card-hd' },
-        dom('span', { class: 'bt-kicker', text: 'Plain-English Pour Schedule & Anti-Channeling' }),
-        dom('span', { style: 'font-size:0.75rem;color:var(--ink-muted)', text: rec.steps.length + ' guided steps' })
-      ),
-      dom('div', { class: 'bt-pour-schedule' },
-        rec.steps.map(function (s, sIdx) {
-          var cue = computePourAgitationCue(s, sIdx, rec.steps.length, {
-            a: a,
-            rec: rec,
-            coffee: a.coffee,
-            methodKey: rec.method.key,
-            styleId: a.brew.style,
-            steps: rec.steps
-          });
-          return dom('div', { class: 'bt-pour-row', style: 'align-items:start' },
-            dom('span', {
-              class: 'bt-pour-time',
-              style: 'align-self:start;padding:3px 6px;border-radius:8px;background:var(--surface);border:1px solid var(--line);text-align:center;line-height:1.2',
-              text: fmtClock(s.t, false)
-            }),
-            dom('div', { style: 'min-width:0;display:flex;flex-direction:column;gap:4px' },
-              dom('b', { style: 'font-size:0.86rem;display:block;color:var(--ink)', text: s.title }),
-              dom('span', { style: 'font-size:0.78rem;color:var(--ink-secondary);line-height:1.36;display:block', text: s.human }),
-              dom('div', { class: 'bt-agitation-row' },
-                dom('div', {
-                  class: 'bt-pour-posture-meta',
-                  style: 'display:flex;flex-wrap:wrap;gap:5px;align-items:center'
-                },
-                  dom('span', {
-                    class: 'bt-agitation-pill is-' + cue.tone,
-                    text: 'Height ' + cue.height
-                  }),
-                  dom('span', {
-                    class: 'bt-agitation-pill',
-                    text: 'Flow: ' + cue.pattern
-                  }),
-                  dom('span', {
-                    class: 'bt-agitation-pill',
-                    text: 'Swirl / Agitation: ' + cue.disturbance
-                  }),
-                  (s.targetTempC > 0) ? dom('span', {
-                    class: 'bt-timer-temp-cue bt-step3-temp-cue',
-                    title: 'Step-down temperature: let the kettle cool (or add a splash of room-temp water) before this pour',
-                    text: (s.targetTempC < rec.tempC - 0.4 ? 'Pour Cooler \u2192 ' : 'Pour at ') + fmtTempForPrefs(a, s.targetTempC)
-                  }) : null
-                ),
-                dom('span', { class: 'bt-agitation-guide', text: 'Why: ' + (cue.scienceWhy || cue.guide) })
-              ),
-              lens === 'scientist' && s.scientist ? dom('span', { style: 'font-size:0.75rem;color:var(--science);display:block;margin-top:1px', text: s.scientist }) : null
-            ),
-            dom('span', { class: 'bt-pour-gram', style: 'align-self:start', text: s.targetG + ' g' })
-          );
-        })
-      )
-    ));
-
-    /* 7. Sticky Thumb-Zone CTA -> Unlock BTTimerAudio synchronously & go to Step 4 Timer */
-    stageEl.appendChild(buildStickyCtaBar({
-      id: 'bt-recipe-start-timer-cta',
-      label: 'Start Guided Brew Timer \u2192',
-      sub: fmtClock(rec.totalSecs, false) + ' · Audible Voice & 3-2-1 Chimes',
-      secondaryLabel: 'Skip \u2192 Review',
-      onSecondary: function () {
-        if (a.brew) a.brew.measuredBeverageG = null;
-        recordFinishedCupBrew(a, rec, rec.totalSecs, rec.yieldMl, false);
-        goBrewStep('review');
-      },
-      onClick: function () {
-        AudioCoach.unlock();
-        haptic('snap');
-        goBrewStep('timer');
-      }
-    }));
   }
 
   /* ==================== 9. STEP 4: AUDIBLE & SPOKEN KITCHEN CHRONOGRAPH ('timer') ==================== */
@@ -37855,6 +38282,8 @@ if (typeof window !== 'undefined') {
     lastStepIdx: -1,
     lastPipKey: '',
     midSpoken: {},
+    midPourTicked: {},
+    progressChimes: {},
     spokenGramBuckets: {},
     pourReachedSpoken: {},
     drawdownBuckets: {},
@@ -38002,6 +38431,7 @@ if (typeof window !== 'undefined') {
       _activeStep4BleEvtCleanup = null;
     }
     requestTimerWakeLock(false);
+    AudioCoach.stopSpeech();
     if (resetClock) {
       _timerSession.stopped = false;
       _timerSession.actualStoppedS = null;
@@ -38012,6 +38442,8 @@ if (typeof window !== 'undefined') {
       _timerSession.lastStepIdx = -1;
       _timerSession.lastPipKey = '';
       _timerSession.midSpoken = {};
+      _timerSession.midPourTicked = {};
+      _timerSession.progressChimes = {};
       _timerSession.spokenGramBuckets = {};
       _timerSession.pourReachedSpoken = {};
       _timerSession.drawdownBuckets = {};
@@ -38222,6 +38654,12 @@ if (typeof window !== 'undefined') {
     }
     ensureBrewState(a);
     var rec = runCurrentSynthesis(a);
+    var timerTempUnit = (a && a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
+    var locTimerTxt = function (txt) {
+      return (typeof window !== 'undefined' && typeof window.localizeTempText === 'function')
+        ? window.localizeTempText(txt, timerTempUnit)
+        : String(txt || '');
+    };
     var curBrewSig = [
       (a.coffee && a.coffee.id) || '',
       (a.coffee && a.coffee.roaster) || '',
@@ -38356,10 +38794,10 @@ if (typeof window !== 'undefined') {
     /* 1. Collapsible Sound, Voice & Scale Card (#bt-timer-audio-card) + Inline Audio Cycle Pill (#bt-timer-audio-cycle-pill) */
     var curAudioMode = AudioCoach.mode();
     var audioMetaMap = {
-      voice:   { full: 'Voice: Witty', short: 'Voice: Witty', ico: 'voice-sound' },
-      concise: { full: 'Voice: 6-AM',  short: 'Voice: 6-AM',  ico: 'voice-sound' },
-      chimes:  { full: 'Chimes',       short: 'Chimes',       ico: 'bell' },
-      silent:  { full: 'Muted',        short: 'Muted',        ico: 'volume-mute' }
+      voice:   { full: 'Voice: Witty + Chimes', short: 'Voice + Chimes', ico: 'voice-sound' },
+      concise: { full: 'Voice: 6-AM + Chimes',  short: 'Voice + Chimes', ico: 'voice-sound' },
+      chimes:  { full: 'Chimes Only',           short: 'Chimes Only',    ico: 'bell' },
+      silent:  { full: 'Muted',                 short: 'Muted',          ico: 'volume-mute' }
     };
     var curAudioMeta = audioMetaMap[curAudioMode] || audioMetaMap.voice;
     var wakeBadgeTxt = dom('span', { text: isWakeLockActive() ? 'Wake ON' : 'Wake' });
@@ -38372,7 +38810,8 @@ if (typeof window !== 'undefined') {
       _timerSession.lastSpokenCue = text;
       _timerSession.lastAudioNote = text;
       if (audioNoteEl) audioNoteEl.textContent = text;
-      AudioCoach.speak(text, opts);
+      /* Live Timer ALWAYS uses hands-free dynamic spoken gram/time pacer — never canned Beanjamin loops */
+      AudioCoach.speak(text, Object.assign({}, opts || {}, { timerPacer: true, clipId: null }));
       return true;
     }
 
@@ -38387,17 +38826,18 @@ if (typeof window !== 'undefined') {
         if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
         AudioCoach.unlock();
         var curNow = AudioCoach.mode();
-        var nextMode = curNow === 'voice' ? 'concise' : (curNow === 'concise' ? 'chimes' : (curNow === 'chimes' ? 'silent' : 'voice'));
+        var nextMode = (curNow === 'voice' || curNow === 'concise') ? 'chimes' : (curNow === 'chimes' ? 'silent' : 'voice');
         AudioCoach.setMode(nextMode);
         curAudioMode = AudioCoach.mode();
         curAudioMeta = audioMetaMap[curAudioMode] || audioMetaMap.voice;
         audioCycleBtn.setAttribute('data-audio-mode', curAudioMode);
         audioCycleBtn.setAttribute('aria-label', 'Cycle timer audio mode (' + curAudioMeta.full + ')');
         audioCycleTxtEl.textContent = curAudioMeta.full;
-        audioToggleLblEl.textContent = curAudioMeta.short + ' · Audio';
+        audioToggleLblEl.textContent = 'Sound & Scale';
         _timerSession.lastAudioNote = curAudioMeta.full + ' active';
         audioNoteEl.textContent = _timerSession.lastAudioNote;
-        if (curAudioMode !== 'silent') AudioCoach.playStepChime();
+        if (curAudioMode === 'silent') AudioCoach.stopSpeech();
+        else AudioCoach.playStepChime();
         haptic('tick');
       }
     }, ico(curAudioMeta.ico, 14), audioCycleTxtEl);
@@ -38430,7 +38870,7 @@ if (typeof window !== 'undefined') {
         _timerSession.spokenGramBuckets = {};
         saveDraft();
         curAudioMeta = audioMetaMap[AudioCoach.mode()] || audioMetaMap.voice;
-        audioToggleLblEl.textContent = (winW < 540 ? curAudioMeta.short : curAudioMeta.full) + ' · Sound';
+        audioToggleLblEl.textContent = 'Sound & Scale';
         if (nextSec > 0) {
           var nowApprox5 = Math.round(computeGhostTargetAt(_timerSession.elapsedS, rec, bestLockedBrew) / 5) * 5;
           speakGramCoach('Spoken grams every ' + nextSec + ' seconds.' + (_timerSession.elapsedS > 1 ? (' Currently around ' + nowApprox5 + ' grams.') : ''));
@@ -38581,7 +39021,7 @@ if (typeof window !== 'undefined') {
     var audioChevronEl = dom('span', { class: 'bt-collapse-chev', text: isAudioCollapsed ? '\u25BE' : '\u25B4' });
     var audioToggleLblEl = dom('span', {
       class: 'bt-timer-audio-sum-txt',
-      text: (winW < 540 ? curAudioMeta.short : curAudioMeta.full) + ' · Sound'
+      text: 'Sound & Scale'
     });
     var audioToggleBtn = dom('button', {
       type: 'button',
@@ -38608,19 +39048,19 @@ if (typeof window !== 'undefined') {
     },
       dom('div', { class: 'bt-seg-bar', role: 'group', 'aria-label': 'Kitchen Timer Audio Mode' },
         [
-          ['voice',   'Voice: Witty', 'voice-sound'],
-          ['concise', 'Voice: 6-AM',  'voice-sound'],
-          ['chimes',  'Chimes',       'bell'],
-          ['silent',  'Muted',        'volume-mute']
+          ['voice',   'Voice + Chimes', 'voice-sound'],
+          ['chimes',  'Chimes Only',    'bell'],
+          ['silent',  'Mute',           'volume-mute']
         ].map(function (m) {
-          var active = curAudioMode === m[0];
+          var active = (m[0] === 'voice') ? (curAudioMode === 'voice' || curAudioMode === 'concise') : (curAudioMode === m[0]);
           return dom('button', {
             type: 'button',
             'aria-pressed': String(active),
             onclick: function () {
               AudioCoach.unlock();
               AudioCoach.setMode(m[0]);
-              if (m[0] !== 'silent') AudioCoach.playStepChime();
+              if (m[0] === 'silent') AudioCoach.stopSpeech();
+              else AudioCoach.playStepChime();
               _timerSession.lastAudioNote = m[1] + ' active';
               rerender();
             }
@@ -38641,7 +39081,7 @@ if (typeof window !== 'undefined') {
             id: 'bt-timer-test-sound-btn',
             title: 'Test Sound',
             onclick: function () {
-              AudioCoach.testSound();
+              AudioCoach.testSound({ timerPacer: true });
               _timerSession.lastAudioNote = 'Sound verified (chime + voice)';
               audioNoteEl.textContent = _timerSession.lastAudioNote;
               showToast('Timer audio verified \u2014 ready to pour!');
@@ -38873,9 +39313,6 @@ if (typeof window !== 'undefined') {
     var orbLiquidEl = dom('div', { class: 'bt-orb-liquid is-empty', style: '--orb-fill:0%' },
       dom('div', { class: 'bt-orb-meniscus' })
     );
-    var orbCoachSlot = (typeof window !== 'undefined' && window.BTBeanjaminAnim && typeof window.BTBeanjaminAnim.el === 'function')
-      ? window.BTBeanjaminAnim.el('pour', { size: 54, medallion: true, label: 'Beanjamin pouring cue' })
-      : null;
 
     var giantHeroEl = dom('div', { class: 'bt-timer-giant-hero bt-hero-stage bt-timer-orb-stage', id: 'bt-timer-giant-hero' },
       dom('div', { class: 'bt-timer-giant-topline' },
@@ -38908,16 +39345,7 @@ if (typeof window !== 'undefined') {
               )
             )
           )
-        ),
-        orbCoachSlot ? dom('div', { class: 'bt-timer-orb-coach' },
-          orbCoachSlot,
-          dom('span', { class: 'bt-soundwave-bars', 'aria-hidden': 'true' },
-            dom('i', { class: 'bt-soundwave-bar' }),
-            dom('i', { class: 'bt-soundwave-bar' }),
-            dom('i', { class: 'bt-soundwave-bar' }),
-            dom('i', { class: 'bt-soundwave-bar' })
-          )
-        ) : null
+        )
       ),
       overtimeBadgeEl
     );
@@ -39462,10 +39890,10 @@ if (typeof window !== 'undefined') {
       var xbS4IsOrig = xbS4.model === 'original';
       var xbS4GrindMap = mapGrinderClicks(a.brew.grindUm, xbS4IsOrig ? 'xbloom-original' : 'xbloom-studio', 'xbloom', a);
       var xbS4Pours = Array.isArray(xbS4.pours) ? xbS4.pours : [];
-      var xbTempUnit = (a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
       var xbPoursLine = xbS4Pours.map(function (p, i) {
-        var cVal4 = (p.temp === 'BP' || p.temp === 'bp') ? 100 : ((p.temp === 'RT' || p.temp === 'rt') ? 22 : ((+p.temp > 0 && isFinite(+p.temp)) ? Math.round(+p.temp) : 93));
-        var tStr = xbTempUnit === 'C' ? (cVal4 + '\u00B0C') : (Math.round(cVal4 * 9 / 5 + 32) + '\u00B0F');
+        var cVal4 = (p.temp === 'BP' || p.temp === 'bp') ? 100 : ((p.temp === 'RT' || p.temp === 'rt') ? 22 : ((+p.temp > 0 && isFinite(+p.temp)) ? Math.round(+p.temp * 2) / 2 : 93));
+        var dispC4 = (p.temp !== 'BP' && p.temp !== 'bp' && p.temp !== 'RT' && p.temp !== 'rt' && Math.abs(cVal4 - rec.tempC) <= 0.6) ? rec.tempC : cVal4;
+        var tStr = Math.round(dispC4 * 9 / 5 + 32) + '\u00B0F';
         if (p.temp === 'RT' || p.temp === 'rt') tStr += ' (RT)';
         return (i === 0 ? 'Bloom ' : ('P' + (i + 1) + ' ')) + Math.round(+p.volumeMl || 0) + ' mL @ ' + tStr;
       }).join(' \u00B7 ');
@@ -39803,8 +40231,7 @@ if (typeof window !== 'undefined') {
     var kineticsPhaseLblEl = dom('span', { style: 'color:#982E17', id: 'kinetics-phase-lbl', text: 'Bright Fruit Acids' });
     var kineticsWaveSvgEl = S4.svgEl ? S4.svgEl('svg', { id: 'kinetics-wave-svg', viewBox: '0 0 310 88', width: '310', height: '88', style: 'display:block;width:100%;height:auto;cursor:ew-resize;touch-action:none;margin-bottom:8px', role: 'slider', 'aria-label': 'Scrub brew time along 3-wave extraction curve' }) : null;
     var sipTempLblEl = dom('span', { style: 'color:var(--jade)', id: 'sip-temp-lbl' });
-    var sipTempUnit = (a.prefs && a.prefs.tempUnit === 'C');
-    sipTempLblEl.textContent = sipTempUnit ? 'Carafe 72\u00B0C \u2192 Peak Flavor @ 60\u00B0C (2m 40s)' : 'Carafe 162\u00B0F \u2192 Peak Sweet @ 140\u00B0F (2m 40s)';
+    sipTempLblEl.textContent = 'Carafe 162\u00B0F \u2192 Peak Sweet @ 140\u00B0F (2m 40s)';
     var goldenSipSvg = S4.svgEl ? S4.svgEl('svg', { viewBox: '0 0 310 26', width: '310', height: '26', style: 'display:block;width:100%;height:auto', role: 'img', 'aria-label': 'Golden-Sip Cooling Curve 140 degrees sweet zone' }) : null;
     if (goldenSipSvg) {
       goldenSipSvg.innerHTML = '<defs><linearGradient id="sipGradChrono" x1="0" y1="0" x2="1" y2="0">'
@@ -39813,7 +40240,7 @@ if (typeof window !== 'undefined') {
         + '<rect x="6" y="7" width="298" height="11" rx="5.5" fill="#E6D8C0" stroke="#4D3118" stroke-width="1.4"/>'
         + '<rect x="6" y="7" width="298" height="11" rx="5.5" fill="url(#sipGradChrono)" opacity="0.82"/>'
         + '<rect x="192" y="3" width="58" height="19" rx="5" fill="rgba(31,110,80,0.88)" stroke="#1F6E50" stroke-width="2"/>'
-        + '<text x="221" y="16" text-anchor="middle" fill="#FFFDF7" font-size="9.2" font-weight="700">' + (sipTempUnit ? '60\u00B0C SWEET' : '140\u00B0F SWEET') + '</text>';
+        + '<text x="221" y="16" text-anchor="middle" fill="#FFFDF7" font-size="9.2" font-weight="700">140\u00B0F SWEET</text>';
     }
     if (kineticsWaveSvgEl && S4.bindPointerScrub) {
       S4.bindPointerScrub(kineticsWaveSvgEl, function (nx) {
@@ -39828,8 +40255,6 @@ if (typeof window !== 'undefined') {
         syncTimerDom();
       }, function () {
         syncTimerSaveToApp(a, true);
-        var elRound = Math.round(_timerSession.elapsedS);
-        if (S4.sayStudio) S4.sayStudio('Scrubbed timer to ' + fmtClock(elRound, false) + '.', { speak: false });
       });
     }
     var kineticsGoldenCard = dom('div', { class: 'kraft-tag', style: 'padding:10px 11px', id: 'bt-step4-kinetics-card' },
@@ -39967,17 +40392,17 @@ if (typeof window !== 'undefined') {
         activeStepCard
       )
     );
+    container.appendChild(dialCardEl);
     container.appendChild(dom('section', { class: 'bt-m2-studio-stage', id: 'bt-step4-pocket-stage' },
       pocketChronoCard,
       kineticsGoldenCard
     ));
-    container.appendChild(dialCardEl);
     if (!isMobileStage && wavesCard) {
       container.appendChild(wavesCard);
     }
 
     /* 5. Collapsible All Pour Steps Jump Card (#bt-timer-steps-card — collapsed by default on <640px mobile) */
-    var stickyHost = dom('div', { style: 'display:contents' });
+    var stickyHost = dom('div', { id: 'bt-timer-sticky-host', style: 'width:100%;order:5' });
 
     var allStepsBodyEl = dom('div', {
       class: 'bt-pour-schedule',
@@ -40113,40 +40538,29 @@ if (typeof window !== 'undefined') {
       _timerSession.waves.thetaB = 1 - (1 - (_timerSession.waves.thetaB || 0)) * Math.exp(-kB * dt);
     }
 
-    function resolveTimerStepClipId(stCue, idx, totalSteps) {
-      var titleL = String((stCue && (stCue.title || stCue.say)) || '').toLowerCase();
-      if (/bloom/.test(titleL) || idx === 0) return 'bloom';
-      if (/swirl/.test(titleL)) return 'swirl';
-      if (/drawdown|drain|steep|hold|wait/.test(titleL)) return 'drawdown';
-      if (/final|last/.test(titleL) || idx === totalSteps - 1) return 'final_pour';
-      if (/second|pour\s*2/.test(titleL) || idx === 1) return 'second_pour';
-      return 'pour';
-    }
-
     function triggerStepCuesIfNeeded(idx) {
       if (_timerSession.lastStepIdx === idx || !steps[idx]) return;
       _timerSession.lastStepIdx = idx;
       AudioCoach.playStepChime();
       var stCue = steps[idx];
-      var stepClipId = resolveTimerStepClipId(stCue, idx, steps.length);
       var prevCueG = stCue.startG != null ? +stCue.startG : (idx > 0 && steps[idx - 1] ? (+steps[idx - 1].targetG || 0) : 0);
       var tgtCueG = Math.round(stCue.targetG != null ? +stCue.targetG : rec.hotPourG);
-      var deltaCueG = tgtCueG - prevCueG;
-      var agitCue = computePourAgitationCue(stCue, idx, steps.length, {
-        a: a, rec: rec, coffee: a.coffee, methodKey: rec.method.key, styleId: a.brew.style, steps: steps
-      });
+      var deltaCueG = Math.max(0, tgtCueG - prevCueG);
       var tempSpeech = '';
       if (+stCue.targetTempC > 0 && +stCue.targetTempC < rec.tempC - 0.4) {
-        var useFSp = !(a.prefs && a.prefs.tempUnit === 'C');
-        tempSpeech = ' Pour cooler now, about ' + (useFSp ? Math.round(+stCue.targetTempC * 9 / 5 + 32) : Math.round(+stCue.targetTempC)) + ' degrees.';
+        tempSpeech = ' at ' + Math.round(+stCue.targetTempC * 9 / 5 + 32) + ' degrees';
       }
+      var cleanTitleSp = String(stCue.title || ('Pour ' + (idx + 1))).split('\u00B7')[0].trim();
+      var isBloomCue = idx === 0 || /bloom|wet/i.test(cleanTitleSp);
+      var stepSpeech = deltaCueG > 1
+        ? (isBloomCue
+          ? ('Bloom: pour ' + deltaCueG + ' grams' + tempSpeech)
+          : ('Pour ' + deltaCueG + ' grams to ' + tgtCueG + ' total' + tempSpeech))
+        : (cleanTitleSp + '. Hold at ' + tgtCueG + ' grams and let it draw down.');
       if (gramCalloutSec > 0 && AudioCoach.mode() !== 'silent') {
-        var stepSpeech = deltaCueG > 1
-          ? ('Step ' + (idx + 1) + ', ' + stCue.title + '. Pour to about ' + tgtCueG + ' grams. ' + agitCue.spoken)
-          : ('Step ' + (idx + 1) + ', ' + stCue.title + '. Hold at about ' + tgtCueG + ' grams. ' + agitCue.spoken);
-        speakGramCoach(stepSpeech + tempSpeech, { clipId: stepClipId, skipChime: true });
+        speakGramCoach(stepSpeech, { timerPacer: true, skipChime: true, queueMode: 'flush' });
       } else {
-        AudioCoach.speak((stCue.say || ('Pour steadily to ' + tgtCueG + ' grams.')) + ' ' + agitCue.spoken + tempSpeech, { clipId: stepClipId, skipChime: true });
+        AudioCoach.speak(stepSpeech, { timerPacer: true, skipChime: true, queueMode: 'flush' });
       }
       haptic('snap');
     }
@@ -40184,6 +40598,7 @@ if (typeof window !== 'undefined') {
         _timerSession.pourReachedSpoken[activeIdx] = 1;
         var curBucketSkip = Math.floor(elS / gramCalloutSec);
         if (curBucketSkip >= 1) _timerSession.spokenGramBuckets[curBucketSkip] = 1;
+        AudioCoach.playTargetWeightPip();
         speakGramCoach('About ' + Math.round(tgtGP) + ' grams reached \u2014 hold and let drain.');
         return;
       }
@@ -40334,7 +40749,7 @@ if (typeof window !== 'undefined') {
       giantPhaseEl.style.lineHeight = '1.25';
       giantPhaseEl.textContent = _timerSession.stopped
         ? ('Brew Stopped · Target ' + fmtClock(totalTargetS, false))
-        : (isOvertime ? ('Overtime +' + fmtClock(overSec, false) + ' · Tap Stop When Drained') : ('Step ' + (curIdx + 1) + '/' + Math.max(1, steps.length) + ' · ' + curSt.title));
+        : (isOvertime ? ('Overtime +' + fmtClock(overSec, false) + ' · Tap Stop When Drained') : ('Step ' + (curIdx + 1) + '/' + Math.max(1, steps.length) + ' · ' + locTimerTxt(curSt.title)));
       giantPhaseEl.classList.toggle('is-overtime', isOvertime && !_timerSession.stopped);
       giantWeightEl.textContent = Math.round(shownWeight) + ' / ' + Math.round(rec.hotPourG) + ' g · ' + fmtClock(totalTargetS, false);
       giantFlowEl.textContent = shownFlowLbl;
@@ -40421,7 +40836,7 @@ if (typeof window !== 'undefined') {
           flowLabel: shownFlowLbl,
           tachLabel: shownFlowLbl,
           pressureBar: _timerSession.pressureBar,
-          phaseLabel: isOvertime ? ('Overtime +' + fmtClock(overSec, false)) : curSt.title,
+          phaseLabel: isOvertime ? ('Overtime +' + fmtClock(overSec, false)) : locTimerTxt(curSt.title),
           tempCue: (!_timerSession.stopped && !isOvertime && curSt && +curSt.targetTempC > 0)
             ? ('\u2193 ' + fmtTempForPrefs(a, +curSt.targetTempC))
             : '',
@@ -40466,14 +40881,14 @@ if (typeof window !== 'undefined') {
 
       stepKickerEl.textContent = 'STEP ' + (curIdx + 1) + ' OF ' + Math.max(1, steps.length) +
         (_timerSession.stopped ? ' · STOPPED' : (isOvertime ? ' · OVERTIME DRAWDOWN' : ''));
-      stepCollapsedSumEl.textContent = '· ' + (isOvertime && !_timerSession.stopped ? ('Overtime +' + fmtClock(overSec, false)) : curSt.title);
+      stepCollapsedSumEl.textContent = '· ' + (isOvertime && !_timerSession.stopped ? ('Overtime +' + fmtClock(overSec, false)) : locTimerTxt(curSt.title));
       stepTargetEl.textContent = 'Target ' + (curSt.targetG || rec.hotPourG) + ' g';
       stepTitleEl.textContent = isOvertime && !_timerSession.stopped
         ? 'Overtime Drawdown (+' + fmtClock(overSec, false) + ')'
-        : curSt.title;
+        : locTimerTxt(curSt.title);
       stepSayEl.textContent = isOvertime && !_timerSession.stopped
         ? 'Past target time — tap Stop Brew (Done) the moment your bed finishes draining.'
-        : (curSt.human || curSt.say || '');
+        : locTimerTxt(curSt.human || curSt.say || '');
 
       var liveAgitCue = _timerSession.stopped
         ? { tone: 'gentle', badge: 'Brew Complete · Do Not Disturb Bed', guide: 'Tap Finish & Rate This Cup when ready.' }
@@ -40511,7 +40926,7 @@ if (typeof window !== 'undefined') {
 
       /* v7.4 Live Mid-Brew Flow Coach (only with connected/simulated scale) */
       syncFlowCoach(elS, ghostG, (_timerSession.realScaleConnected || _timerSession.simOn) && !isReconnectingScale, isOvertime);
-      stepNextNameEl.textContent = nextSt ? ('Up next: ' + nextSt.title + ' (' + nextSt.targetG + ' g)') : 'When bed is flat: tap Stop Brew (Done)';
+      stepNextNameEl.textContent = nextSt ? ('Up next: ' + locTimerTxt(nextSt.title) + ' (' + nextSt.targetG + ' g)') : 'When bed is flat: tap Stop Brew (Done)';
       stepCountdownEl.textContent = _timerSession.stopped
         ? ('Locked at ' + fmtClock(elS, false))
         : (isOvertime ? ('+' + fmtClock(overSec, false) + ' overtime') : ((nextSt ? 'Next in ' : 'Target in ') + fmtClock(remToNext, false)));
@@ -40655,11 +41070,35 @@ if (typeof window !== 'undefined') {
       var activeIdx = currentStepIndex(_timerSession.elapsedS);
       triggerStepCuesIfNeeded(activeIdx);
 
+      /* 2B. 50% Mid-Pour Tick & 25/50/75% Chimes-Only Total Progress Chimes */
+      var activeSt = steps[activeIdx];
+      if (activeSt) {
+        var st0Tick = activeSt.t || 0;
+        var st1Tick = Math.max(st0Tick + 4, activeSt.endS || totalTargetS);
+        var prevGTick = activeSt.startG != null ? +activeSt.startG : (activeIdx > 0 && steps[activeIdx - 1] ? (+steps[activeIdx - 1].targetG || 0) : 0);
+        var tgtGTick = activeSt.targetG != null ? +activeSt.targetG : rec.hotPourG;
+        var pourWinTick = (activeSt.pourEndS != null && activeSt.pourEndS > st0Tick + 2 && activeSt.pourEndS < st1Tick)
+          ? (activeSt.pourEndS - st0Tick)
+          : Math.max(4, (st1Tick - st0Tick) * 0.65);
+        if ((tgtGTick - prevGTick) > 1 && _timerSession.elapsedS >= st0Tick + pourWinTick * 0.5 && !_timerSession.midPourTicked[activeIdx]) {
+          _timerSession.midPourTicked[activeIdx] = 1;
+          AudioCoach.playMidPourTick();
+        }
+      }
+      if (AudioCoach.mode() === 'chimes') {
+        var totPct = Math.round((computeGhostTargetAt(_timerSession.elapsedS, rec, bestLockedBrew) / Math.max(1, rec.hotPourG)) * 100);
+        [25, 50, 75].forEach(function (ms) {
+          if (totPct >= ms && !_timerSession.progressChimes[ms]) {
+            _timerSession.progressChimes[ms] = 1;
+            AudioCoach.playProgressChime(ms);
+          }
+        });
+      }
+
       /* 3. Hands-Free Spoken Approx-Gram Checkpoints (Every 10s / 15s, Pour Target Reached, & 20s Drawdown) */
       evaluateSpokenGramCues(_timerSession.elapsedS, activeIdx);
 
       /* 3B. Fallback Mid-Step Voice Prompt only when Spoken ~Grams callouts are Off */
-      var activeSt = steps[activeIdx];
       if (gramCalloutSec <= 0 && activeSt) {
         var dur = (activeSt.endS || totalTargetS) - (activeSt.t || 0);
         var midAt = (activeSt.t || 0) + dur * 0.5;
@@ -40668,8 +41107,8 @@ if (typeof window !== 'undefined') {
           var remMid = Math.max(5, Math.round((activeSt.endS || totalTargetS) - _timerSession.elapsedS));
           AudioCoach.speak(activeIdx === steps.length - 1
             ? ('Halfway through drawdown. ' + remMid + ' seconds remaining.')
-            : ('Steady pace toward ' + activeSt.targetG + ' grams. Next step in ' + remMid + ' seconds.'), {
-            clipId: activeIdx === steps.length - 1 ? 'drawdown' : 'pour',
+            : ('You should be around ' + Math.round((+activeSt.startG || 0) + ((+activeSt.targetG || 0) - (+activeSt.startG || 0)) * 0.5) + ' grams, heading to ' + activeSt.targetG + ' grams.'), {
+            timerPacer: true,
             skipChime: true
           });
         }
@@ -40682,9 +41121,9 @@ if (typeof window !== 'undefined') {
         _timerSession.finishFired = true;
         AudioCoach.playFinishChord();
         if (gramCalloutSec > 0 && AudioCoach.mode() !== 'silent') {
-          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
+          speakGramCoach('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.', { timerPacer: true, skipChime: true });
         } else {
-          AudioCoach.speak('Target time reached. Tap Stop Brew as soon as your coffee bed finishes draining.', { clipId: 'timer_target_reached', skipChime: true });
+          AudioCoach.speak('Target time reached at ' + Math.round(rec.hotPourG) + ' grams. Tap Stop Brew as soon as your coffee bed finishes draining.', { timerPacer: true, skipChime: true });
         }
         haptic('celebrate');
         paintDynamicStickyBar();
@@ -40709,6 +41148,7 @@ if (typeof window !== 'undefined') {
       _timerSession.flowGs = 0;
       _timerSession.emaFlowGs = 0;
       requestTimerWakeLock(false);
+      AudioCoach.stopSpeech();
       a.brew.actualSecs = actualStoppedS;
       a.brew.actualFromTimer = true;
       var measStopG = computeTimerMeasuredBeverageG(rec);
@@ -40746,6 +41186,7 @@ if (typeof window !== 'undefined') {
         }
         _timerSession.startedAtMs = 0;
         _timerSession.flowGs = 0;
+        AudioCoach.stopSpeech();
         if (_timerSession.rafId) {
           _caf(_timerSession.rafId);
           _timerSession.rafId = 0;
@@ -41241,10 +41682,13 @@ if (typeof window !== 'undefined') {
                 onclick: function () {
                   a.brew.grindUm = Math.max(80, Math.round(rec.d50Um - stepUm));
                   a.brew.grind_um = a.brew.grindUm;
-                  a.brew.grindStep = Math.max(10, Math.min(80, Math.round((a.brew.grindUm - 140) / 10.5)));
+                  var gmFiner = mapGrinderClicks(a.brew.grindUm, rec.grinderKey, rec.method.key, a);
+                  a.brew.grindClicks = (gmFiner && !gmFiner.incompatible && gmFiner.clicks != null) ? gmFiner.clicks : 0;
+                  a.brew.grindStep = ((rec.grinderKey === 'xbloom-studio' || rec.grinderKey === 'xbloom-original') && a.brew.grindClicks >= 1 && a.brew.grindClicks <= 80) ? Math.round(a.brew.grindClicks) : 0;
+                  if (a.brew.xbloomProfile && a.brew.grindStep > 0) { a.brew.xbloomProfile.grindStep = a.brew.grindStep; a.brew.xbloomProfile.d50Um = a.brew.grindUm; }
                   a.brew._manualDialMethod = rec.method.key;
                   a.brew._manualDialVariant = a.brew.methodVariant || '';
-                  a.brew.customizedNote = 'Grind finer (' + mapGrinderClicks(a.brew.grindUm, rec.grinderKey, rec.method.key, a).short + ')';
+                  a.brew.customizedNote = 'Grind finer (' + gmFiner.short + ')';
                   haptic('tick'); saveDraft(); rerender(); paintSheet();
                 }
               }),
@@ -41260,10 +41704,13 @@ if (typeof window !== 'undefined') {
                 onclick: function () {
                   a.brew.grindUm = Math.min(1250, Math.round(rec.d50Um + stepUm));
                   a.brew.grind_um = a.brew.grindUm;
-                  a.brew.grindStep = Math.max(10, Math.min(80, Math.round((a.brew.grindUm - 140) / 10.5)));
+                  var gmCoarser = mapGrinderClicks(a.brew.grindUm, rec.grinderKey, rec.method.key, a);
+                  a.brew.grindClicks = (gmCoarser && !gmCoarser.incompatible && gmCoarser.clicks != null) ? gmCoarser.clicks : 0;
+                  a.brew.grindStep = ((rec.grinderKey === 'xbloom-studio' || rec.grinderKey === 'xbloom-original') && a.brew.grindClicks >= 1 && a.brew.grindClicks <= 80) ? Math.round(a.brew.grindClicks) : 0;
+                  if (a.brew.xbloomProfile && a.brew.grindStep > 0) { a.brew.xbloomProfile.grindStep = a.brew.grindStep; a.brew.xbloomProfile.d50Um = a.brew.grindUm; }
                   a.brew._manualDialMethod = rec.method.key;
                   a.brew._manualDialVariant = a.brew.methodVariant || '';
-                  a.brew.customizedNote = 'Grind coarser (' + mapGrinderClicks(a.brew.grindUm, rec.grinderKey, rec.method.key, a).short + ')';
+                  a.brew.customizedNote = 'Grind coarser (' + gmCoarser.short + ')';
                   haptic('tick'); saveDraft(); rerender(); paintSheet();
                 }
               })
@@ -41312,7 +41759,8 @@ if (typeof window !== 'undefined') {
             )
           ));
         } else {
-          var tUnit = a.prefs.tempUnit === 'C' ? 'C' : 'F';
+          var tUnit = 'F';
+          a.prefs.tempUnit = 'F';
           var isColdMeth = (rec.method.key === 'cold' || rec.method.key === 'cold_drip');
           var altMTemp = a.brew.altitudeM != null ? +a.brew.altitudeM : ((a.prefs && a.prefs.gear && a.prefs.gear.altitudeFt) ? (+a.prefs.gear.altitudeFt * 0.3048) : 0);
           var localBoilC = Math.max(82, Math.min(100, +(100 - 0.00335 * Math.max(0, altMTemp)).toFixed(1)));
@@ -41339,43 +41787,33 @@ if (typeof window !== 'undefined') {
             a.brew.tempC = nextC;
             a.brew.tempF = nextF;
             if (a.brew.tempComp && !isColdMeth && Math.abs(appliedDeltaC) >= 0.1) {
-              /* Keep Extraction Steady: proportional strictly to actual applied deltaTempC (~8 um per 1°C) */
+              /* Keep Extraction Steady: proportional strictly to actual applied deltaTempC (~8 um per 1 deg C) */
               var deltaUmApplied = Math.round(appliedDeltaC * 8);
               a.brew.grindUm = Math.max(120, Math.min(1250, Math.round((+a.brew.grindUm || 550) + deltaUmApplied)));
               a.brew.grind_um = a.brew.grindUm;
             }
             delete a.brew.aidenCustom;
             resetLegacyAdjust(a);
-            a.brew.customizedNote = (tUnit === 'F' ? (nextF + ' °F (' + (+nextC.toFixed(1)) + ' °C)') : (nextC + ' °C (' + nextF + ' °F)')) + (a.brew.tempComp && !isColdMeth ? ' · Keep Extraction Steady' : '');
+            a.brew.customizedNote = nextF + ' \u00B0F' + (a.brew.tempComp && !isColdMeth ? ' \u00B7 Keep Extraction Steady' : '');
             haptic('tick'); saveDraft(); rerender(); paintSheet();
           }
 
           host.appendChild(dom('div', { style: 'display:flex;flex-direction:column;gap:12px' },
-            dom('div', { class: 'bt-seg-bar' },
-              dom('button', {
-                type: 'button', 'aria-pressed': String(tUnit === 'F'), text: 'Fahrenheit (°F)',
-                onclick: function () { a.prefs.tempUnit = 'F'; haptic('tick'); saveDraft(); rerender(); paintSheet(); }
-              }),
-              dom('button', {
-                type: 'button', 'aria-pressed': String(tUnit === 'C'), text: 'Celsius (°C)',
-                onclick: function () { a.prefs.tempUnit = 'C'; haptic('tick'); saveDraft(); rerender(); paintSheet(); }
-              })
-            ),
             dom('div', { class: 'bt-tune-stepper-row' },
               dom('button', {
-                type: 'button', class: 'bt-nudge-btn', text: tUnit === 'F' ? '-1°F' : '-1°C',
+                type: 'button', class: 'bt-nudge-btn', text: '-1\u00B0F',
                 onclick: function () { nudgeWaterTemp(-1); }
               }),
               dom('div', { style: 'text-align:center' },
-                dom('span', { class: 'bt-kicker', text: isColdMeth ? 'Steep Water Temp (2–25 °C)' : ('Kettle Setpoint (Boil Cap ' + (tUnit === 'F' ? (tempMaxF + ' °F') : (localBoilC + ' °C')) + ')') }),
+                dom('span', { class: 'bt-kicker', text: isColdMeth ? 'Steep Water Temp (36\u201377 \u00B0F)' : ('Kettle Setpoint (Boil Cap ' + tempMaxF + ' \u00B0F)') }),
                 dom('b', {
                   class: 'bt-num',
                   style: 'display:block;font-size:1.3rem;margin-top:2px',
-                  text: tUnit === 'F' ? (rec.tempF + ' °F · ' + (+rec.tempC.toFixed(1)) + ' °C') : (Math.round(rec.tempC) + ' °C · ' + rec.tempF + ' °F')
+                  text: rec.tempF + ' \u00B0F'
                 })
               ),
               dom('button', {
-                type: 'button', class: 'bt-nudge-btn', text: tUnit === 'F' ? '+1°F' : '+1°C',
+                type: 'button', class: 'bt-nudge-btn', text: '+1\u00B0F',
                 onclick: function () { nudgeWaterTemp(1); }
               })
             ),
@@ -41448,7 +41886,7 @@ if (typeof window !== 'undefined') {
             dom('span', { class: 'bt-badge-v62 is-sci', text: getExperienceLens() === 'scientist' ? 'Darcy-D32 Translated' : 'Auto-Matched to Your Grinder' })
           ),
           dom('b', { style: 'font-size:1rem', text: (dec.coffee.roaster ? dec.coffee.roaster + ' — ' : '') + (dec.coffee.name || 'Shared Coffee') }),
-          dom('div', { class: 'bt-num', style: 'font-size:0.86rem;font-weight:700', text: mObj.label + ' · ' + dec.doseG + ' g : ' + dec.waterG + ' g (1:' + dec.ratio + ') · ' + dec.tempC + ' °C' }),
+          dom('div', { class: 'bt-num', style: 'font-size:0.86rem;font-weight:700', text: mObj.label + ' \u00B7 ' + dec.doseG + ' g : ' + dec.waterG + ' g (1:' + dec.ratio + ') \u00B7 ' + Math.round(dec.tempC * 9 / 5 + 32) + ' \u00B0F' }),
           dom('div', { style: 'padding:8px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:0.8rem' },
             dom('div', null, 'Friend\'s Grind: ', dom('b', { class: 'bt-num', text: dec.senderSetting + ' (' + dec.senderGrinder + ')' })),
             dom('div', { class: 'bt-primary-ink', style: 'font-weight:800;margin-top:3px' },
@@ -41626,8 +42064,7 @@ if (typeof window !== 'undefined') {
         var rawTgtTemp = (tr && isFinite(+tr.tempC) && +tr.tempC > 0) ? +tr.tempC : (tgtIsCold ? 4 : (tgtObj.tempC || a.brew.tempC || 93));
         var tgtTemp = tgtIsCold ? Math.max(2, Math.min(25, rawTgtTemp)) : Math.max(75, Math.min(100, rawTgtTemp));
         var tgtTempF = Math.round(tgtTemp * 9 / 5 + 32);
-        var twinUnit = (a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
-        var twinTempLabel = twinUnit === 'F' ? (tgtTempF + ' °F (' + tgtTemp + ' °C)') : (tgtTemp + ' °C (' + tgtTempF + ' °F)');
+        var twinTempLabel = tgtTempF + ' \u00B0F';
         var gDisp = mapGrinderClicks(tgtUm, getActiveGrinderKey(a), targetKey, a);
 
         host.appendChild(dom('div', { style: 'display:flex;flex-direction:column;gap:12px' },
@@ -41950,12 +42387,12 @@ if (typeof window !== 'undefined') {
             icon: 'thermometer',
             kicker: 'Core Synthesis · Thermal Extraction',
             title: 'Water Temperature',
-            badge: tempC.toFixed(1) + ' °C / ' + tempF + ' °F',
+            badge: tempF + ' \u00B0F',
             plain: isCold
-              ? ('Cold immersion at ' + tempC.toFixed(0) + ' °C (' + tempF + ' °F) preserves sweet aromatics while holding back harsh late bitters.')
-              : ('Synthesized directly by the BeanTelligence physics engine at ' + tempC.toFixed(1) + ' °C (' + tempF + ' °F) for ' + roastLabel + ' (' + procLabel + ') on ' + rec.method.label + '.'),
+              ? ('Cold immersion at ' + tempF + ' \u00B0F preserves sweet aromatics while holding back harsh late bitters.')
+              : ('Synthesized directly by the BeanTelligence physics engine at ' + tempF + ' \u00B0F for ' + roastLabel + ' (' + procLabel + ') on ' + rec.method.label + '.'),
             ledger: makeLedgerRows(findCoreExps(/temp|thermal|roast|elev|proc|warm/).concat([
-              { label: 'Core Synthesized Water Target', sub: roastLabel + ' · ' + procLabel + ' · ' + elevLabel, val: tempC.toFixed(1) + ' °C (' + tempF + ' °F)', total: true }
+              { label: 'Core Synthesized Water Target', sub: roastLabel + ' · ' + procLabel + ' · ' + elevLabel, val: tempF + ' \u00B0F', total: true }
             ])),
             cite: 'BTCoreV6 Physics Engine · Arrhenius Extraction Kinetics',
             ctaLabel: 'Tune Temp \u2192',
@@ -42083,7 +42520,7 @@ if (typeof window !== 'undefined') {
           }) : dom('div', { class: 'bt-card-v6 bt-card-well', style: 'gap:6px' },
             dom('span', { class: 'bt-kicker', text: 'Pre-Brew Kitchen Checklist' }),
             dom('div', { style: 'font-size:0.8rem;line-height:1.48;color:var(--ink)' },
-              dom('div', null, '1. Heat at least ', dom('b', { class: 'bt-num', text: rec.kettleG + ' g' }), ' water to ', dom('b', { class: 'bt-num', text: tempF + ' °F (' + tempC.toFixed(1) + ' °C)' }), '.'),
+              dom('div', null, '1. Heat at least ', dom('b', { class: 'bt-num', text: rec.kettleG + ' g' }), ' water to ', dom('b', { class: 'bt-num', text: tempF + ' \u00B0F' }), '.'),
               rec.usesPaper ? dom('div', null, '2. Rinse paper filter with ~50 g hot water to warm brewer & discard rinse water.') : null,
               dom('div', null, '3. Weigh ', dom('b', { class: 'bt-num', text: doseG + ' g' }), ' beans, grind at ', dom('b', { class: 'bt-num', text: grindHeadline }), ', level bed, and tare scale to 0.0 g.')
             )
@@ -42593,7 +43030,7 @@ var BTTasteCellarShared = (function () {
         tabSegments: { brew: 'studio', cellar: 'shelf' },
         coffee: { id: 'cf_1', name: '', roaster: '', roast: 'light', process: 'washed', roast_date: '', bag_notes: '' },
         brew: { method: 'v60', dose: 15, water: 250, ratio: 16.7, tempF: 200, tempC: 93, grindUm: 550, grinderKey: 'comandante_c40' },
-        prefs: { tempUnit: 'C', toolModes: { refractometer: 'optional', scale: 'optional' }, gear: {} }
+        prefs: { tempUnit: 'F', toolModes: { refractometer: 'optional', scale: 'optional' }, gear: {} }
       };
       return window._btFallbackApp;
     }
@@ -42990,7 +43427,7 @@ var BTTasteCellarShared = (function () {
       : clamp(Math.round(((tPourFinish - tempC) / Math.max(1, tPourFinish - 61.5)) * 100), 6, 99);
 
     var lidTip = (vKey === 'travel_mug' && !cfg.lidOff && tempC > 63.0)
-      ? 'Sealed travel mug traps >65 \u00B0C heat for 20+ min \u2014 switch to Travel Mug Lid Off to cool 3\u00D7 faster!'
+      ? 'Sealed travel mug traps >149 \u00B0F heat for 20+ min \u2014 switch to Travel Mug Lid Off to cool 3\u00D7 faster!'
       : '';
     return {
       tempC: tempC,
@@ -43522,8 +43959,7 @@ if (typeof window !== 'undefined') {
       flowTone = 'slow';
     }
 
-    var useFNow = !(a && a.prefs && a.prefs.tempUnit === 'C');
-    var tempDisp = useFNow ? (Math.round(tempC * 9 / 5 + 32) + ' \u00B0F') : (tempC + ' \u00B0C');
+    var tempDisp = Math.round(tempC * 9 / 5 + 32) + ' \u00B0F';
     var summaryBadge = methodLabel + ' \u00B7 ' + doseG + 'g:' + Math.round(waterG) + 'g \u00B7 ' +
       (actualS > 0 && targetS <= 1200
         ? (S.fmtMmSs(actualS) + ' (Target ' + S.fmtMmSs(targetS) + ')')
@@ -43726,25 +44162,25 @@ if (typeof window !== 'undefined') {
     var scienceWhy = '';
 
     if (sym === 'strong') {
-      primaryHeadline = 'Add +' + bypassG + ' g of 80 \u00B0C (176 \u00B0F) hot water right into your mug (' + mugG + ' \u2192 ' + (mugG + bypassG) + ' g)';
+      primaryHeadline = 'Add +' + bypassG + ' g of 176 \u00B0F hot water right into your mug (' + mugG + ' \u2192 ' + (mugG + bypassG) + ' g)';
       secondaryHeadline = 'Opens hidden stone-fruit & caramel aromatics immediately without changing extraction.';
-      scienceWhy = 'Exact mass-balance dilution lowers beverage concentration toward ' + tgtTds.toFixed(2) + '% TDS while warm 80 \u00B0C water preserves volatile esters.';
+      scienceWhy = 'Exact mass-balance dilution lowers beverage concentration toward ' + tgtTds.toFixed(2) + '% TDS while warm 176 \u00B0F water preserves volatile esters.';
     } else if (sym === 'bitter') {
-      primaryHeadline = 'Add ' + salineDrops + ' drop' + (salineDrops === 1 ? '' : 's') + ' of 20% saline (~' + saltMg + ' mg salt, 1 tiny knife-tip pinch) OR +' + bypassG + ' g of 80 \u00B0C water';
+      primaryHeadline = 'Add ' + salineDrops + ' drop' + (salineDrops === 1 ? '' : 's') + ' of 20% saline (~' + saltMg + ' mg salt, 1 tiny knife-tip pinch) OR +' + bypassG + ' g of 176 \u00B0F water';
       secondaryHeadline = 'Blocks bitter taste receptors by ~45% and brings forward natural sweetness without tasting salty.';
       scienceWhy = 'Sub-threshold Na+ ions (0.02% w/v, Breslin & Beauchamp 1997 Nature) allosterically inhibit peripheral TAS2R bitter transduction.';
     } else if (sym === 'dry' || sym === 'astringent') {
-      primaryHeadline = 'Stir in +' + milkG + ' g warm 60 \u00B0C milk / barista oat (or +' + bypassG + ' g 80 \u00B0C water + ' + Math.max(1, salineDrops - 1) + ' saline drops)';
+      primaryHeadline = 'Stir in +' + milkG + ' g warm 140 \u00B0F milk / barista oat (or +' + bypassG + ' g 176 \u00B0F water + ' + Math.max(1, salineDrops - 1) + ' saline drops)';
       secondaryHeadline = 'Milk proteins immediately bind tongue-drying tannins so the finish turns silky.';
       scienceWhy = 'Casein/oat globulins chelate high-MW chlorogenic polyphenol oligomers before they precipitate salivary PRPs (Siebert 1999).';
     } else if (sym === 'sour') {
-      primaryHeadline = 'Let cool to 55 \u00B0C + add ' + Math.max(1, salineDrops - 1) + ' drop' + (salineDrops <= 2 ? '' : 's') + ' 20% saline (~' + Math.round(saltMg * 0.8) + ' mg salt)';
+      primaryHeadline = 'Let cool to 131 \u00B0F + add ' + Math.max(1, salineDrops - 1) + ' drop' + (salineDrops <= 2 ? '' : 's') + ' 20% saline (~' + Math.round(saltMg * 0.8) + ' mg salt)';
       secondaryHeadline = 'Rounds sharp tangy edges and boosts perceived ripe-fruit sweetness in the cup.';
-      scienceWhy = 'TRPM5 sweet channels peak near 55 \u00B0C while trace Na+ rounds sour-bitter edge contrast.';
+      scienceWhy = 'TRPM5 sweet channels peak near 131 \u00B0F while trace Na+ rounds sour-bitter edge contrast.';
     } else {
-      primaryHeadline = 'Enjoy at 56\u201358 \u00B0C as a delicate tea-like cup (or top with a 15 g concentrated shot)';
+      primaryHeadline = 'Enjoy at 133\u2013136 \u00B0F as a delicate tea-like cup (or top with a 15 g concentrated shot)';
       secondaryHeadline = 'You cannot boil water out of a light cup without cooking aromatics \u2014 let floral & fruit notes shine as it cools!';
-      scienceWhy = 'Retronasal floral terpenes (linalool, geraniol) remain clearest at lower TDS when sipped at 55\u201358 \u00B0C.';
+      scienceWhy = 'Retronasal floral terpenes (linalool, geraniol) remain clearest at lower TDS when sipped at 131\u2013136 \u00B0F.';
     }
 
     if (extRes && extRes.headline && !primaryHeadline) primaryHeadline = extRes.headline;
@@ -43769,28 +44205,35 @@ if (typeof window !== 'undefined') {
     if (core && core.mass && typeof core.mass.evaluateR2SampleReadiness === 'function') {
       try {
         var r = core.mass.evaluateR2SampleReadiness(sampleTempC, 23.0);
-        if (r && r.badgeText) return r;
+        if (r && r.badgeText) {
+          if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+            r.badgeText = window.localizeTempText(r.badgeText, 'F');
+            if (r.why) r.why = window.localizeTempText(r.why, 'F');
+          }
+          return r;
+        }
       } catch (_) {}
     }
     var tc = Math.round((parseFloat(sampleTempC) || 23.5) * 10) / 10;
+    var tf = Math.round((tc * 9 / 5 + 32) * 10) / 10;
     if (tc >= 18.0 && tc <= 29.0) {
       return {
         ok: true, tempC: tc, status: 'ideal', ready: true,
-        badgeText: 'Sample Temp Ideal (' + tc.toFixed(1) + ' \u00B0C \u00B7 Ready to Read)',
+        badgeText: 'Sample Temp Ideal (' + tf.toFixed(1) + ' \u00B0F \u00B7 Ready to Read)',
         why: 'Room-temp sample prevents evaporation drift on the prism.'
       };
     }
     if (tc > 29.0) {
       return {
         ok: true, tempC: tc, status: 'too_warm', ready: false,
-        badgeText: 'Sample Warm (' + tc.toFixed(1) + ' \u00B0C) \u2014 Stir 15s in Metal Spoon First',
-        why: 'Hot drops (>30 \u00B0C) evaporate on the prism and inflate %TDS.'
+        badgeText: 'Sample Warm (' + tf.toFixed(1) + ' \u00B0F) \u2014 Stir 15s in Metal Spoon First',
+        why: 'Hot drops (>86 \u00B0F) evaporate on the prism and inflate %TDS.'
       };
     }
     return {
       ok: true, tempC: tc, status: 'too_cold', ready: false,
-      badgeText: 'Sample Chilled (' + tc.toFixed(1) + ' \u00B0C) \u2014 Let Warm 10s on Prism',
-      why: 'Cold drops (<18 \u00B0C) risk room humidity condensation.'
+      badgeText: 'Sample Chilled (' + tf.toFixed(1) + ' \u00B0F) \u2014 Let Warm 10s on Prism',
+      why: 'Cold drops (<64 \u00B0F) risk room humidity condensation.'
     };
   }
 
@@ -44006,7 +44449,7 @@ if (typeof window !== 'undefined') {
     var mk = String(methodKey || '').toLowerCase();
     var isEsp = (mk === 'espresso' || mk === 'lever_espresso');
     var isCold = (mk === 'cold' || mk === 'cold_drip');
-    var minPhys = mk === 'turkish' ? 55 : (isEsp ? 130 : (mk === 'moka' ? 280 : (isCold ? 680 : 250)));
+    var minPhys = mk === 'turkish' ? 55 : (isEsp ? 130 : (mk === 'moka' ? 280 : (isCold ? 680 : 275)));
     var maxPhys = mk === 'turkish' ? 130 : (isEsp ? 420 : (mk === 'moka' ? 500 : 1450));
     var defaultUm = mk === 'turkish' ? 90 : (isEsp ? 230 : (mk === 'moka' ? 360 : (isCold ? 1120 : 580)));
     var fallbackStepUm = mk === 'turkish' ? 10 : (isEsp ? 18 : (mk === 'moka' ? 20 : 32));
@@ -44277,18 +44720,18 @@ if (typeof window !== 'undefined') {
           tabuPivotReason = 'Smart Dial Memory (Skipping Past Dip): Pivoted axis instead of repeating a failed move.';
         }
         if (coreDiag.steppedThermalSpilloverC) {
-          thermalSpilloverNote = 'Fine-Tune Between Grinder Clicks: paired with ' + nextTempC + ' \u00B0C water so extraction lands in the sweet spot.';
+          thermalSpilloverNote = 'Fine-Tune Between Grinder Clicks: paired with ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F water so extraction lands in the sweet spot.';
         }
         if (coreDiag.primaryActionHuman) {
           var cleanHeadline = String(coreDiag.primaryActionHuman).replace(/^\s*\[[^\]]+\]\s*/, '').replace(/\.$/, '').trim();
-          var useFHl = !(a && a.prefs && a.prefs.tempUnit === 'C');
-          if (useFHl) {
-            cleanHeadline = cleanHeadline
-              .replace(/\+\s*Temp\s*([+-]?\d+(?:\.\d+)?)\s*\u00B0?C\s*\((?:->|\u2192)\s*(\d+(?:\.\d+)?)\s*\u00B0?C\)/gi, function (_, dC, tC) {
-                var dF = Math.round(+dC * 9 / 5);
-                var tF = Math.round(+tC * 9 / 5 + 32);
-                return '+ Water ' + (dF > 0 ? '+' : '') + dF + ' \u00B0F (\u2192 ' + tF + ' \u00B0F)';
-              });
+          cleanHeadline = cleanHeadline
+            .replace(/\+\s*Temp\s*([+-]?\d+(?:\.\d+)?)\s*\u00B0?C\s*\((?:->|\u2192)\s*(\d+(?:\.\d+)?)\s*\u00B0?C\)/gi, function (_, dC, tC) {
+              var dF = Math.round(+dC * 9 / 5);
+              var tF = Math.round(+tC * 9 / 5 + 32);
+              return '+ Water ' + (dF > 0 ? '+' : '') + dF + ' \u00B0F (\u2192 ' + tF + ' \u00B0F)';
+            });
+          if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+            cleanHeadline = window.localizeTempText(cleanHeadline, 'F');
           }
           if (lens !== 'scientist') {
             cleanHeadline = cleanHeadline.replace(/,\s*[+-]?\d+\s*(?:um|\u00B5m)/gi, '');
@@ -44296,13 +44739,14 @@ if (typeof window !== 'undefined') {
           headline = cleanHeadline || String(coreDiag.primaryActionHuman);
         } else if (primaryLever === 'grind') {
           var gCoreNext = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
+          var nextTempFDisp = Math.round(nextTempC * 9 / 5 + 32);
           if (gInfo.curClicks != null && gCoreNext.clicks != null && !gCoreNext.incompatible) {
             var dCl = Math.max(1, Math.abs(Math.round((nextUm - curUm) / Math.max(1, gInfo.umPerStep))));
             headline = 'Move ' + gInfo.grinderLabel + ' ' + dCl + ' ' + (dCl === 1 ? gInfo.unit.replace(/s$/, '') : gInfo.unit) + ' ' + (nextUm < curUm ? 'finer' : 'coarser') +
-              ' (' + gInfo.curClicks + ' \u2192 ' + gCoreNext.clicks + ')' + (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              ' (' + gInfo.curClicks + ' \u2192 ' + gCoreNext.clicks + ')' + (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempFDisp + ' \u00B0F') : '');
           } else {
             headline = 'Grind ' + (nextUm < curUm ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' +
-              (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempFDisp + ' \u00B0F') : '');
           }
         }
       }
@@ -44344,7 +44788,8 @@ if (typeof window !== 'undefined') {
             primaryLever = 'temp_pivot';
             var dT = wantFiner ? Math.min(3.0, Math.round((1.5 + Math.abs(mx) * 2.0) * 2) / 2) : -Math.min(3.0, Math.round((1.5 + Math.abs(mx) * 2.0) * 2) / 2);
             nextTempC = clamp(curTempC + dT, minTempC, maxTempC);
-            headline = (dT > 0 ? 'Raise' : 'Lower') + ' Water Temp ' + (dT > 0 ? '+' : '') + dT + ' \u00B0C (' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C) \u00B7 Keep ' + gInfo.grinderLabel + ' steady';
+            var dTF = Math.round(dT * 9 / 5);
+            headline = (dT > 0 ? 'Raise' : 'Lower') + ' Water Temp ' + (dTF > 0 ? '+' : '') + dTF + ' \u00B0F (' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F) \u00B7 Keep ' + gInfo.grinderLabel + ' steady';
           } else {
             primaryLever = 'ratio_pivot';
             var dR = wantFiner ? (isEsp ? 0.25 : 0.8) : (isEsp ? -0.25 : -0.8);
@@ -44358,7 +44803,7 @@ if (typeof window !== 'undefined') {
           nextTempC = clamp(curTempC + dTPg, minTempC, maxTempC);
           headline = isColdMethod
             ? ('Pre-Ground Cold Fix: ' + (wantFiner ? 'Steep 2h longer' : 'Steep 2h shorter'))
-            : ('Pre-Ground Fix: ' + (dTPg > 0 ? 'Raise' : 'Lower') + ' Water ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C + ' + (wantFiner ? '45s bloom stir' : 'calm single pour'));
+            : ('Pre-Ground Fix: ' + (dTPg > 0 ? 'Raise' : 'Lower') + ' Water ' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F + ' + (wantFiner ? '45s bloom stir' : 'calm single pour'));
         } else {
           primaryLever = 'grind';
           var maxSpan = isEsp ? 46 : 150;
@@ -44375,10 +44820,11 @@ if (typeof window !== 'undefined') {
             var spillOnlyT = clamp(Math.round((-0.092 * rawDeltaUm) * 2) / 2, -2.5, 2.5);
             if (Math.abs(spillOnlyT) < 1.0) spillOnlyT = wantFiner ? 1.5 : -1.5;
             nextTempC = clamp(curTempC + spillOnlyT, minTempC, maxTempC);
+            var spillOnlyF = Math.round(spillOnlyT * 9 / 5);
             thermalSpilloverNote = lens === 'scientist'
-              ? ('Fine-Tune Between Grinder Clicks: 1 click (' + gInfo.umPerStep + ' \u00B5m) exceeds ideal ' + Math.abs(Math.round(rawDeltaUm)) + ' \u00B5m micro-tweak \u2014 shifting kettle ' + (spillOnlyT > 0 ? '+' : '') + spillOnlyT + ' \u00B0C instead.')
-              : ('Fine-Tune Between Grinder Clicks: 1 click would be too big a jump here, so nudging water temp ' + (spillOnlyT > 0 ? '+' : '') + spillOnlyT + ' \u00B0C instead!');
-            headline = 'Keep ' + gInfo.grinderLabel + ' at ' + gInfo.curDisplay + ' & ' + (spillOnlyT > 0 ? 'raise' : 'lower') + ' water ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C';
+              ? ('Fine-Tune Between Grinder Clicks: 1 click (' + gInfo.umPerStep + ' \u00B5m) exceeds ideal ' + Math.abs(Math.round(rawDeltaUm)) + ' \u00B5m micro-tweak \u2014 shifting kettle ' + (spillOnlyF > 0 ? '+' : '') + spillOnlyF + ' \u00B0F instead.')
+              : ('Fine-Tune Between Grinder Clicks: 1 click would be too big a jump here, so nudging water temp ' + (spillOnlyF > 0 ? '+' : '') + spillOnlyF + ' \u00B0F instead!');
+            headline = 'Keep ' + gInfo.grinderLabel + ' at ' + gInfo.curDisplay + ' & ' + (spillOnlyT > 0 ? 'raise' : 'lower') + ' water ' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F';
           } else {
             if (rawClicks === 0) rawClicks = wantFiner ? -1 : 1;
             var mBoundsGr = getMethodGrindBounds(methodKey);
@@ -44388,21 +44834,22 @@ if (typeof window !== 'undefined') {
               var spillT = clamp(Math.round((-0.092 * residualUm) * 2) / 2, -2.0, 2.0);
               if (Math.abs(spillT) >= 0.5) {
                 nextTempC = clamp(curTempC + spillT, minTempC, maxTempC);
+                var spillF = Math.round(spillT * 9 / 5);
+                var nextFSpill = Math.round(nextTempC * 9 / 5 + 32);
                 thermalSpilloverNote = lens === 'scientist'
-                  ? ('Fine-Tune Between Grinder Clicks: paired with ' + (spillT > 0 ? '+' : '') + spillT + ' \u00B0C (' + nextTempC + ' \u00B0C) to balance ' + Math.round(Math.abs(residualUm)) + ' \u00B5m step residual.')
-                  : ('Fine-Tune Between Grinder Clicks: paired with ' + nextTempC + ' \u00B0C water so the grind step lands right in the sweet spot.');
+                  ? ('Fine-Tune Between Grinder Clicks: paired with ' + (spillF > 0 ? '+' : '') + spillF + ' \u00B0F (' + nextFSpill + ' \u00B0F) to balance ' + Math.round(Math.abs(residualUm)) + ' \u00B5m step residual.')
+                  : ('Fine-Tune Between Grinder Clicks: paired with ' + nextFSpill + ' \u00B0F water so the grind step lands right in the sweet spot.');
               }
             }
             var gNext = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
+            var nextWaterFStr = nextTempC !== curTempC ? (' \u00B7 Water ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F') : '';
             if (gInfo.curClicks != null && gNext.clicks != null && !gNext.incompatible) {
               var absCl = Math.abs(rawClicks);
               var unitSing = absCl === 1 ? gInfo.unit.replace(/s$/, '') : gInfo.unit;
               headline = 'Move ' + gInfo.grinderLabel + ' ' + absCl + ' ' + unitSing + ' ' + (rawClicks < 0 ? 'finer' : 'coarser') +
-                ' (' + gInfo.curClicks + ' \u2192 ' + gNext.clicks + ')' +
-                (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+                ' (' + gInfo.curClicks + ' \u2192 ' + gNext.clicks + ')' + nextWaterFStr;
             } else {
-              headline = 'Grind ' + (rawClicks < 0 ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' +
-                (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              headline = 'Grind ' + (rawClicks < 0 ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' + nextWaterFStr;
             }
           }
         }
@@ -44465,8 +44912,10 @@ if (typeof window !== 'undefined') {
     if (dBitterPct < 0) cfDeltaParts.push('\u2212' + Math.abs(dBitterPct) + '% dry bitterness');
     if (!cfDeltaParts.length && !isBalanced) cfDeltaParts.push('smoother body & cleaner finish');
 
+    var curTempFOut = Math.round(curTempC * 9 / 5 + 32);
+    var nextTempFOut = Math.round(nextTempC * 9 / 5 + 32);
     var counterfactualLine = isBalanced
-      ? ('Try #' + tryNum + ' hit the Sweet Bullseye (' + effStars.toFixed(2) + '/5) \u00B7 Recipe ' + doseG + ' g : ' + waterG + ' g (' + gInfo.curDisplay + ', ' + curTempC + ' \u00B0C).')
+      ? ('Try #' + tryNum + ' hit the Sweet Bullseye (' + effStars.toFixed(2) + '/5) \u00B7 Recipe ' + doseG + ' g : ' + waterG + ' g (' + gInfo.curDisplay + ', ' + curTempFOut + ' \u00B0F).')
       : ('Try #' + tryNum + ' \u2192 Try #' + nextTryNum + ' Forecast: Expected ' + cfDeltaParts.join(', ') + (flowNoteInRx ? (' \u00B7 ' + flowNoteInRx) : ''));
 
     var nextDisp = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
@@ -44500,7 +44949,7 @@ if (typeof window !== 'undefined') {
     }
 
     var xrayLine = 'D50 ' + curUm + ' \u2192 ' + nextUm + ' \u00B5m \u00B7 Ratio 1:' + curRatio + ' \u2192 1:' + nextRatio +
-      ' \u00B7 Temp ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C' +
+      ' \u00B7 Temp ' + curTempFOut + ' \u2192 ' + nextTempFOut + ' \u00B0F' +
       (actualS > 0 ? (' \u00B7 Time ' + actualS + 's/' + targetS + 's') : '') +
       (dEyPct ? (' \u00B7 \u0394EY ' + (dEyPct > 0 ? '+' : '') + dEyPct + '%') : '') +
       (dTdsPct ? (' \u00B7 \u0394TDS ' + (dTdsPct > 0 ? '+' : '') + dTdsPct + '%') : '');
@@ -44622,26 +45071,31 @@ if (typeof window !== 'undefined') {
           ? (symDoc === 'sour' || symDoc === 'bitter' || symDoc === 'dry' || symDoc === 'astringent' || grindMovedDoc || headlineLeakDoc)
           : (symDoc === 'dry' || symDoc === 'astringent' || grindMovedDoc || headlineLeakDoc);
         if (shouldSnapXb) {
-          var curStepDoc = (a.brew && +a.brew.grindStep >= 10 && +a.brew.grindStep <= 80)
+          var mapXbDoc = (typeof window !== 'undefined' && window.BTCoreV6 && window.BTCoreV6.psd && typeof window.BTCoreV6.psd.mapMicronsToGrinder === 'function')
+            ? window.BTCoreV6.psd.mapMicronsToGrinder : null;
+          var invXbDoc = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+            ? window.micronsForGrinderSetting : null;
+          var curStepMap = mapXbDoc ? mapXbDoc(curUmDoc || 580, 'xbloom-studio', null, curMethod) : null;
+          var curStepDoc = (a.brew && +a.brew.grindStep >= 1 && +a.brew.grindStep <= 80)
             ? Math.round(+a.brew.grindStep)
-            : Math.max(10, Math.min(80, Math.round(((curUmDoc || 580) - 140) / 10.5)));
+            : ((curStepMap && curStepMap.clicks != null) ? Math.round(curStepMap.clicks) : 43);
+          var rawNextMap = mapXbDoc ? mapXbDoc(rawNextUmInit || curUmDoc || 580, 'xbloom-studio', null, curMethod) : null;
+          var rawNextStep = (rawNextMap && rawNextMap.clicks != null) ? Math.round(rawNextMap.clicks) : curStepDoc;
           if (opts.forceXbThreeStep && (symDoc === 'sour' || symDoc === 'bitter' || symDoc === 'dry' || symDoc === 'astringent')) {
             forcedStepDoc = symDoc === 'sour'
-              ? Math.max(12, curStepDoc - 3)
-              : Math.min(78, curStepDoc + 3);
+              ? Math.max(1, curStepDoc - 3)
+              : Math.min(80, curStepDoc + 3);
           } else if (symDoc === 'dry' || symDoc === 'astringent') {
-            var rawDryStep = Math.round((rawNextUmInit - 140) / 10.5);
-            forcedStepDoc = Math.min(78, Math.max(curStepDoc + 1, rawDryStep));
-            if (curStepDoc >= 78) forcedStepDoc = 78;
+            forcedStepDoc = Math.min(80, Math.max(curStepDoc + 1, rawNextStep));
           } else {
-            forcedStepDoc = Math.max(12, Math.min(78, Math.round((rawNextUmInit - 140) / 10.5)));
+            forcedStepDoc = Math.max(1, Math.min(80, rawNextStep));
             if (forcedStepDoc === curStepDoc && Math.abs(rawNextUmInit - (curUmDoc || 580)) >= 5) {
               forcedStepDoc = rawNextUmInit < (curUmDoc || 580)
-                ? Math.max(12, curStepDoc - 1)
-                : Math.min(78, curStepDoc + 1);
+                ? Math.max(1, curStepDoc - 1)
+                : Math.min(80, curStepDoc + 1);
             }
           }
-          var nextUmDoc = Math.round(140 + forcedStepDoc * 10.5);
+          var nextUmDoc = (invXbDoc && invXbDoc('xbloom-studio', forcedStepDoc)) ? Math.round(invXbDoc('xbloom-studio', forcedStepDoc)) : Math.round(rawNextUmInit || curUmDoc || 580);
           rxDoctor.nextRecipe = rxDoctor.nextRecipe || {
             methodKey: curMethod,
             doseG: doseNow,
@@ -44653,13 +45107,13 @@ if (typeof window !== 'undefined') {
           rxDoctor.nextRecipe.grindUm = nextUmDoc;
           rxDoctor.nextRecipe.d50Um = nextUmDoc;
           rxDoctor.nextRecipe.grindClicks = forcedStepDoc;
-          rxDoctor.nextRecipe.grindSetting = 'Step ' + forcedStepDoc;
+          rxDoctor.nextRecipe.grindSetting = 'Setting ' + forcedStepDoc;
           rxDoctor.nextRecipe.incompatible = false;
           var dStepDoc = Math.abs(forcedStepDoc - curStepDoc);
           if (symDoc !== 'weak' || grindMovedDoc || headlineLeakDoc) {
             rxDoctor.headline = dStepDoc > 0
-              ? ('Grind ' + dStepDoc + ' ' + (dStepDoc === 1 ? 'step' : 'steps') + ' ' + (forcedStepDoc < curStepDoc ? 'finer' : 'coarser') + ' (Step ' + curStepDoc + ' \u2192 Step ' + forcedStepDoc + ')')
-              : ('Hold grind at Step ' + forcedStepDoc + ' (' + nextUmDoc + ' \u00B5m)');
+              ? ('Grind ' + dStepDoc + ' ' + (dStepDoc === 1 ? 'step' : 'steps') + ' ' + (forcedStepDoc < curStepDoc ? 'finer' : 'coarser') + ' (Setting ' + curStepDoc + ' \u2192 Setting ' + forcedStepDoc + ')')
+              : ('Hold grind at Setting ' + forcedStepDoc + ' (' + nextUmDoc + ' \u00B5m)');
           }
         }
       } else {
@@ -44788,15 +45242,12 @@ if (typeof window !== 'undefined') {
     }
 
     if (Math.abs((+nxt.tempC || 0) - (+cur.tempC || 0)) >= 0.4) {
-      var aPref = S.getApp();
-      var useF = !(aPref && aPref.prefs && aPref.prefs.tempUnit === 'C');
-      var dTemp = Math.round((nxt.tempC - cur.tempC) * 10) / 10;
       var dTempF = Math.round((nxt.tempC * 9 / 5 + 32) - (cur.tempC * 9 / 5 + 32));
       rows.push({
         label: 'Water',
-        before: useF ? (Math.round(cur.tempC * 9 / 5 + 32) + '\u00B0F') : (cur.tempC + '\u00B0C'),
-        after: useF ? (Math.round(nxt.tempC * 9 / 5 + 32) + '\u00B0F') : (nxt.tempC + '\u00B0C'),
-        delta: useF ? ((dTempF > 0 ? '+' : '') + dTempF + '\u00B0F') : ((dTemp > 0 ? '+' : '') + dTemp + '\u00B0C')
+        before: Math.round(cur.tempC * 9 / 5 + 32) + '\u00B0F',
+        after: Math.round(nxt.tempC * 9 / 5 + 32) + '\u00B0F',
+        delta: (dTempF > 0 ? '+' : '') + dTempF + '\u00B0F'
       });
     }
 
@@ -46819,8 +47270,8 @@ if (typeof window !== 'undefined') {
         ),
         S.h('div', { class: 'bt-tc-guide-grid' },
           S.h('div', { class: 'bt-tc-guide-step' },
-            S.h('b', { text: '1. Let It Cool Near 60 \u00B0C (140 \u00B0F)' }),
-            S.h('span', { text: 'Piping-hot coffee (>70 \u00B0C) numbs sweetness and tastes extra bitter. Sip again warm for real fruit & caramel.' })
+            S.h('b', { text: '1. Let It Cool Near 140 \u00B0F' }),
+            S.h('span', { text: 'Piping-hot coffee (>158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again warm for real fruit & caramel.' })
           ),
           S.h('div', { class: 'bt-tc-guide-step' },
             S.h('b', { text: '2. Rate Beans & Tap the Bullseye' }),
@@ -46860,19 +47311,23 @@ if (typeof window !== 'undefined') {
         lidOff: tSt.lidOff
       });
 
+      var sweetTargetLbl = '140 \u00B0F';
+      function fmtCoolTemp(gs) {
+        return Math.round(gs.tempF) + ' \u00B0F';
+      }
       function formatCoolingLine(gs) {
         if (gs.secsToGolden > 0) {
-          return 'Ready for Sweet Sip in ' + gs.countdownMmSs + ' \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) now';
+          return 'Ready for Sweet Sip in ' + gs.countdownMmSs + ' \u00B7 Est. ~' + fmtCoolTemp(gs) + ' now';
         }
         if (gs.inGoldenSipWindow) {
-          return 'Sweet Sip Ready Now! (00:00) \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) \u2014 Peak Flavor';
+          return 'Sweet Sip Ready Now! (00:00) \u00B7 Est. ~' + fmtCoolTemp(gs) + ' \u2014 Peak Flavor';
         }
-        return 'Warm Clarity Window (00:00) \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) \u2014 Bright Notes Open';
+        return 'Warm Clarity Window (00:00) \u00B7 Est. ~' + fmtCoolTemp(gs) + ' \u2014 Bright Notes Open';
       }
 
       var liveCountdownTxt = S.h('div', { class: 'bt-tc-cool-clock-txt', text: formatCoolingLine(gsInit) });
       var liveProgressFill = S.h('i', { style: 'width:' + gsInit.progressPct + '%' });
-      var liveLidTipEl = S.h('div', { class: 'bt-tc-sub', style: 'font-size:0.77rem;color:var(--warn);margin:0', hidden: !gsInit.lidTip, text: gsInit.lidTip });
+      var liveLidTipEl = S.h('div', { class: 'bt-tc-sub', style: 'font-size:0.77rem;color:var(--warn);margin:0', hidden: !gsInit.lidTip, text: (typeof window.localizeTempText === 'function') ? window.localizeTempText(gsInit.lidTip, 'F') : gsInit.lidTip });
       var liveCoolBar = S.h('div', { class: 'bt-tc-cool-livebar' + (gsInit.inGoldenSipWindow ? ' is-ready' : '') },
         S.h('div', { class: 'bt-tc-row-between' },
           liveCountdownTxt,
@@ -46895,7 +47350,7 @@ if (typeof window !== 'undefined') {
       var slimCoolingLabel = S.h('span', {
         class: 'mono bt-tc-cooling-label',
         style: 'font-size:0.78rem;font-weight:700;color:var(--ink-secondary);min-width:0;flex:1 1 165px;white-space:normal;line-height:1.3',
-        text: 'Cup Cooling: ~' + gsInit.tempC.toFixed(0) + ' \u00B0C \u00B7 ' + (gsInit.secsToGolden > 0 ? (gsInit.countdownMmSs + ' to 60 \u00B0C') : '60 \u00B0C Sweet Sip Ready')
+        text: 'Cup Cooling: ~' + fmtCoolTemp(gsInit) + ' \u00B7 ' + (gsInit.secsToGolden > 0 ? (gsInit.countdownMmSs + ' to ' + sweetTargetLbl) : (sweetTargetLbl + ' Sweet Sip Ready'))
       });
 
       if (tSt.coolingCardCollapsed) {
@@ -46912,7 +47367,7 @@ if (typeof window !== 'undefined') {
                 if (tSt.bell60On) S.ringGoldenSipBell();
                 paintAll();
               }
-            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? '60 \u00B0C' : 'Muted' })),
+            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? sweetTargetLbl : 'Muted' })),
             S.h('button', {
               type: 'button',
               id: 'bt-step5-cooling-expand-btn',
@@ -46927,7 +47382,7 @@ if (typeof window !== 'undefined') {
         gsCard.appendChild(S.h('div', { class: 'bt-tc-row-between' },
           S.h('div', null,
             S.h('div', { class: 'bt-tc-kicker', text: 'Optional Cup Cooling Countdown' }),
-            S.h('b', { style: 'font-size:0.98rem', text: 'Cup Cooling Timer \u2014 Best Flavor at 60 \u00B0C (140 \u00B0F)' })
+            S.h('b', { style: 'font-size:0.98rem', text: 'Cup Cooling Timer \u2014 Best Flavor at ' + sweetTargetLbl })
           ),
           S.h('div', { class: 'bt-tc-pill-wrap' },
             S.h('button', {
@@ -46939,7 +47394,7 @@ if (typeof window !== 'undefined') {
                 if (tSt.bell60On) S.ringGoldenSipBell();
                 paintAll();
               }
-            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? '60 \u00B0C Chime: ON' : '60 \u00B0C Chime: OFF' })),
+            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? (sweetTargetLbl + ' Chime: ON') : (sweetTargetLbl + ' Chime: OFF') })),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-soft',
@@ -46957,7 +47412,7 @@ if (typeof window !== 'undefined') {
 
         gsCard.appendChild(S.h('p', {
           class: 'bt-tc-trait-desc',
-          text: 'Hot coffee (>70 \u00B0C / 158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again around 60 \u00B0C (140 \u00B0F) when natural fruit & caramel open up.'
+          text: 'Hot coffee (>158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again around 140 \u00B0F when natural fruit & caramel open up.'
         }));
         gsCard.appendChild(liveCoolBar);
 
@@ -47004,7 +47459,7 @@ if (typeof window !== 'undefined') {
         }
         var elNow = st.brewFinishedAtMs ? Math.max(0, (Date.now() - st.brewFinishedAtMs) / 1000) : 0;
         var curGs = S.computeGoldenSipState({ vesselKey: tSt.vessel, bevMassG: tSt.bevOutG, elapsedS: elNow, lidOff: tSt.lidOff });
-        slimCoolingLabel.textContent = 'Cup Cooling: ~' + curGs.tempC.toFixed(0) + ' \u00B0C \u00B7 ' + (curGs.secsToGolden > 0 ? (curGs.countdownMmSs + ' to 60 \u00B0C') : '60 \u00B0C Sweet Sip Ready');
+        slimCoolingLabel.textContent = 'Cup Cooling: ~' + fmtCoolTemp(curGs) + ' \u00B7 ' + (curGs.secsToGolden > 0 ? (curGs.countdownMmSs + ' to ' + sweetTargetLbl) : (sweetTargetLbl + ' Sweet Sip Ready'));
         liveCountdownTxt.textContent = formatCoolingLine(curGs);
         liveProgressFill.style.width = curGs.progressPct + '%';
         liveCoolBar.classList.toggle('is-ready', !!curGs.inGoldenSipWindow);
@@ -47060,7 +47515,7 @@ if (typeof window !== 'undefined') {
               ? '<rect x="15" y="' + Math.max(13, 83 - mugFillPct - topUpPct) + '" width="78" height="' + topUpPct + '" rx="5" fill="rgba(43,131,184,0.42)"/>'
               : '') +
             '<text x="118" y="34" font-size="13" font-weight="800" fill="var(--ink)">In Mug: ' + tSt.rescueMugG + ' g</text>' +
-            '<text x="118" y="54" font-size="12" font-weight="700" fill="var(--good)">+' + rescueSol.bypassWaterG + ' g @ 80 \u00B0C OR ' + rescueSol.salineDrops20Pct + ' saline drops</text>' +
+            '<text x="118" y="54" font-size="12" font-weight="700" fill="var(--good)">+' + rescueSol.bypassWaterG + ' g @ 176 \u00B0F OR ' + rescueSol.salineDrops20Pct + ' saline drops</text>' +
             '<text x="118" y="74" font-size="12" fill="var(--ink-muted)">(~' + rescueSol.saltMg + ' mg tiny pinch of salt)</text>' +
             '</svg>';
 
@@ -47198,10 +47653,21 @@ if (typeof window !== 'undefined') {
       var starDescPill = S.h('span', {
         class: 'bt-tc-star-desc-pill' + (tSt.hasUserRated ? ' is-rated' : ''),
         id: 'bt-step5-star-desc',
+        style: 'font-size:13px;font-weight:800',
         text: tSt.hasUserRated
-          ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars))
-          : 'Tap beans (0.5\u20135.0)'
+          ? (tSt.stars.toFixed(1) + ' / 5 \u00B7 ' + starTierWord(tSt.stars))
+          : 'Tap stars to rate (1\u20135)'
       });
+
+      function makeStarBtnSvg(mode, idx) {
+        var fillCol = mode === 'full' ? '#D98B26' : (mode === 'half' ? 'url(#btHalfStarGrad' + idx + ')' : 'none');
+        var strokeCol = (mode === 'full' || mode === 'half') ? '#B8731E' : '#A08B75';
+        var gid = 'btHalfStarGrad' + idx;
+        return '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="display:block">'
+          + (mode === 'half' ? ('<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="0"><stop offset="50%" stop-color="#D98B26"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>') : '')
+          + '<path d="M12 2.4l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.2l-5.8 3.1 1.1-6.5L2.6 9.2l6.5-.9L12 2.4z" fill="' + fillCol + '" stroke="' + strokeCol + '" stroke-width="1.9" stroke-linejoin="round"/>'
+          + '</svg>';
+      }
 
       var starButtons = [];
       function syncStarBarDom() {
@@ -47212,7 +47678,11 @@ if (typeof window !== 'undefined') {
           var isHalf = !isFull && curS >= starNum - 0.65;
           sb.className = 'bt-tc-star-btn' + (isFull ? ' is-filled' : (isHalf ? ' is-half' : ''));
           sb.setAttribute('aria-pressed', String(curS >= starNum - 0.65));
-          sb.style.opacity = (isFull || isHalf) ? '1' : '0.38';
+          sb.style.color = isFull ? '#D98B26' : (isHalf ? '#E5A94C' : '#B8A896');
+          sb.style.background = isFull ? 'rgba(217,139,38,0.16)' : (isHalf ? 'rgba(217,139,38,0.08)' : 'rgba(255,252,245,0.85)');
+          sb.style.borderColor = (isFull || isHalf) ? '#B8731E' : 'rgba(90,58,28,0.28)';
+          sb.style.opacity = '1';
+          sb.innerHTML = makeStarBtnSvg(isFull ? 'full' : (isHalf ? 'half' : 'empty'), idx);
         });
       }
 
@@ -47231,29 +47701,30 @@ if (typeof window !== 'undefined') {
       function syncRatingVisuals() {
         if (ratedStatusBadge) {
           ratedStatusBadge.className = 'bt-tc-badge ' + (tSt.hasUserRated ? 'is-good' : 'is-gold');
-          ratedStatusBadge.textContent = tSt.hasUserRated ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars)) : 'Fast 10s Review';
+          ratedStatusBadge.textContent = tSt.hasUserRated ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars)) : 'Tap Stars to Rate';
         }
         starDescPill.className = 'bt-tc-star-desc-pill' + (tSt.hasUserRated ? ' is-rated' : '');
         starDescPill.textContent = tSt.hasUserRated
-          ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars))
-          : 'Tap beans (0.5\u20135.0)';
+          ? (tSt.stars.toFixed(1) + ' / 5 \u00B7 ' + starTierWord(tSt.stars))
+          : 'Tap stars to rate (1\u20135)';
         syncStarBarDom();
       }
 
-      var starsGroup = S.h('div', { id: 'bean-rating-row', class: 'bt-tc-stars-group bt-m2-bean-rating-row', role: 'radiogroup', 'aria-label': 'Bean Star Rating 0.5 to 5.0' });
+      var starsGroup = S.h('div', { id: 'bean-rating-row', class: 'bt-tc-stars-group bt-m2-bean-rating-row', role: 'radiogroup', 'aria-label': 'Cup Star Rating 0.5 to 5.0', style: 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%' });
       [1, 2, 3, 4, 5].forEach(function (starNum) {
         var btn = S.h('button', {
           type: 'button',
           class: 'bt-tc-star-btn',
           'data-star-val': String(starNum),
           'aria-label': 'Rate ' + starNum + ' stars (tap again for half star)',
+          style: 'min-height:44px;font-size:24px;line-height:1;border-radius:11px;border:1.5px solid rgba(90,58,28,0.28);cursor:pointer;display:flex;align-items:center;justify-content:center',
           onclick: function () {
             var cur = tSt.hasUserRated ? (+tSt.stars || 0) : 0;
             var next = Math.abs(cur - starNum) < 0.05 ? Math.max(0.5, starNum - 0.5) : starNum;
             S.haptic(next >= 4.5 ? 'celebrate' : 'snap');
             applyStarRatingInPlace(next, true);
           }
-        }, S.iconEl('bean-star', { size: 20 }));
+        });
         starButtons.push(btn);
         starsGroup.appendChild(btn);
       });
@@ -47281,49 +47752,45 @@ if (typeof window !== 'undefined') {
         }
       });
 
-      var fineTuneGroup = S.h('div', { class: 'bt-tc-finetune-group bt-m2-taste-finetune-row' },
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-min-btn',
-          'aria-label': 'Set 0.5 star minimum rating',
-          text: '0.5 min',
-          onclick: function () {
-            S.haptic('tick');
-            applyStarRatingInPlace(0.5, true);
-          }
-        }),
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-minus-btn',
-          'aria-label': 'Decrease rating by 0.5 stars',
-          text: '-0.5',
-          onclick: function () {
-            var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
-            S.haptic('tick');
-            applyStarRatingInPlace(Math.max(0.5, base - 0.5), true);
-          }
-        }),
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-plus-btn',
-          'aria-label': 'Increase rating by 0.5 stars',
-          text: '+0.5',
-          onclick: function () {
-            var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
-            S.haptic('tick');
-            applyStarRatingInPlace(Math.min(5.0, base + 0.5), true);
-          }
-        }),
-        starDescPill,
+      var fineTuneGroup = S.h('div', { class: 'bt-tc-finetune-group bt-m2-taste-finetune-row', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:4px' },
+        S.h('div', { style: 'display:inline-flex;gap:6px;align-items:center' },
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-finetune-btn',
+            id: 'bt-step5-star-minus-btn',
+            'aria-label': 'Decrease rating by 0.5 stars',
+            style: 'min-height:36px;padding:4px 11px;font-weight:800',
+            text: '\u2212 0.5 Stars',
+            onclick: function () {
+              var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
+              S.haptic('tick');
+              applyStarRatingInPlace(Math.max(0.5, base - 0.5), true);
+            }
+          }),
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-finetune-btn',
+            id: 'bt-step5-star-plus-btn',
+            'aria-label': 'Increase rating by 0.5 stars',
+            style: 'min-height:36px;padding:4px 11px;font-weight:800',
+            text: '+ 0.5 Stars',
+            onclick: function () {
+              var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
+              S.haptic('tick');
+              applyStarRatingInPlace(Math.min(5.0, base + 0.5), true);
+            }
+          })
+        ),
         notMyStyleBtn
       );
 
-      var starBarEl = S.h('div', { class: 'bt-tc-star-bar-wrap bt-step5-star-compact', id: 'bt-step5-star-bar' },
-        S.h('span', { style: 'font-size:12px;font-weight:700;color:var(--kraft-ink-sec,#5A4230);white-space:nowrap;flex-shrink:0', text: 'Rate your cup:' }),
-        starsGroup
+      var starBarEl = S.h('div', { class: 'bt-tc-star-bar-wrap bt-step5-star-compact', id: 'bt-step5-star-bar', style: 'display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:12px;background:rgba(255,252,244,0.75);border:1.5px solid rgba(90,58,28,0.2);margin-bottom:8px' },
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+          S.h('span', { class: 'font-roaster', style: 'font-size:15.5px;font-weight:700;color:#2B1B10', text: '1. Grade This Cup' }),
+          starDescPill
+        ),
+        starsGroup,
+        fineTuneGroup
       );
 
       var curMethod = flowInfo.methodKey;
@@ -47470,9 +47937,9 @@ if (typeof window !== 'undefined') {
             : '';
           var liveR2MetaParts = ['DiFluid R2 Connected \u00B7 Auto-Sync Active'];
           if (bleLive.lastTempC != null && isFinite(+bleLive.lastTempC) && +bleLive.lastTempC > 0) {
-            liveR2MetaParts.push((+bleLive.lastTempC).toFixed(1) + ' \u00B0C');
+            liveR2MetaParts.push((+bleLive.lastTempC * 9 / 5 + 32).toFixed(1) + ' \u00B0F');
           } else if (tSt.r2TempC != null && isFinite(+tSt.r2TempC) && +tSt.r2TempC > 0) {
-            liveR2MetaParts.push((+tSt.r2TempC).toFixed(1) + ' \u00B0C');
+            liveR2MetaParts.push((+tSt.r2TempC * 9 / 5 + 32).toFixed(1) + ' \u00B0F');
           }
           if (bleLive.refractometerBatteryPct != null && isFinite(+bleLive.refractometerBatteryPct) && +bleLive.refractometerBatteryPct >= 0) {
             liveR2MetaParts.push(Math.round(+bleLive.refractometerBatteryPct) + '%');
@@ -47522,8 +47989,8 @@ if (typeof window !== 'undefined') {
             }
           }, S.iconEl('ble-wave', { size: 18 }), S.h('span', { 'data-scale-mug-txt': '1', text: scaleMugBtnLabel }));
 
-          var useFR2 = !(a && a.prefs && a.prefs.tempUnit === 'C');
-          var r2DispTempVal = useFR2 ? Math.round((tSt.r2TempC * 9 / 5 + 32) * 10) / 10 : Math.round(tSt.r2TempC * 10) / 10;
+          var useFR2 = true;
+          var r2DispTempVal = Math.round((tSt.r2TempC * 9 / 5 + 32) * 10) / 10;
 
           r2Host = S.h('div', { class: 'bt-tc-r2-card', id: 'bt-step5-r2-card' },
             S.h('div', { class: 'bt-tc-row-between' },
@@ -47603,15 +48070,15 @@ if (typeof window !== 'undefined') {
                 scaleMugBtn
               ),
               S.h('label', { style: 'display:flex;flex-direction:column;gap:4px;font-size:0.76rem;font-weight:700' },
-                S.h('span', { text: useFR2 ? 'Drop Temp (\u00B0F)' : 'Drop Temp (\u00B0C)' }),
+                S.h('span', { text: 'Drop Temp (\u00B0F)' }),
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
                   S.h('input', {
                     type: 'number',
                     id: 'bt-step5-r2-temp-input',
                     inputmode: 'decimal',
                     step: '0.5',
-                    min: useFR2 ? '50' : '10',
-                    max: useFR2 ? '167' : '75',
+                    min: '50',
+                    max: '167',
                     value: String(r2DispTempVal),
                     onchange: function (e) {
                       var rawT = parseFloat(e.target.value);
@@ -48224,8 +48691,8 @@ if (typeof window !== 'undefined') {
           var nextBtnDocRes = computeDoctorBtnPrescription(tSt);
           var nextBtnDoc = nextBtnDocRes.rx;
           doctorFixBtn.textContent = lockGoldDoc
-            ? 'Gold Standard Locked! ->'
-            : (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe ->' : ('Apply Doctor Fix: ' + nextBtnDoc.headline + ' ->'));
+            ? 'Gold Standard Locked! \u2192'
+            : (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe \u2192' : ('Apply Doctor Fix: ' + nextBtnDoc.headline + ' \u2192'));
           S.toastSafe(lockGoldDoc
             ? ('Locked Gold Standard recipe for ' + resolveStep5CoffeeLabel().name + '.')
             : ('Applied Doctor fix: ' + (rxDoctor.headline || 'Next-cup recipe updated') + '.'));
@@ -48278,7 +48745,7 @@ if (typeof window !== 'undefined') {
             + '<text x="10" y="108" fill="#6E523B" font-size="9" font-weight="700">1.10%</text>';
         }
         var rxDocNow = computeDoctorBtnPrescription(tSt).rx;
-        doctorFixBtn.textContent = (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe ->' : ('Apply Doctor Fix: ' + rxDocNow.headline + ' ->'));
+        doctorFixBtn.textContent = (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe \u2192' : ('Apply Doctor Fix: ' + rxDocNow.headline + ' \u2192'));
       }
 
       if (scaControlSvg && S5.bindPointerScrub) {
@@ -48509,7 +48976,9 @@ if (typeof window !== 'undefined') {
       var tasteTabBtns = [];
       var paneScaEl = S.h('div', { id: 'ttab-pane-sca', hidden: tSt.m2TasteTab !== 'sca' },
         starBarEl,
+        S.h('div', { class: 'font-roaster', style: 'font-size:15px;font-weight:700;color:#2B1B10;margin:4px 0 5px', text: '2. How Did It Taste?' }),
         verdictRow5,
+        S.h('div', { style: 'margin:10px 0 12px' }, doctorFixBtn),
         S.h('div', { class: 'sage-plaque bt-m2-sage-gauge' },
           S.h('div', { style: 'display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#243025;flex-wrap:wrap;gap:6px', class: 'mono' },
             S.h('span', { text: 'Extraction Balance' }),
@@ -48521,9 +48990,7 @@ if (typeof window !== 'undefined') {
           S.h('span', { text: 'SCA Control Map (Tap or scrub to plot R2 TDS)' }),
           scaTrailLbl
         ),
-        scaControlSvg,
-        doctorFixBtn,
-        fineTuneGroup
+        scaControlSvg
       );
       var paneWheelEl = S.h('div', { id: 'ttab-pane-wheel', hidden: tSt.m2TasteTab !== 'wheel' },
         S.h('div', { class: 'sage-plaque bt-m2-wheel-frame' },
@@ -48851,7 +49318,7 @@ if (typeof window !== 'undefined') {
       if (sym === 'balanced') sym = 'great';
       var isSweet = (sym === 'great' || rx.inGoldZone);
       var cName = resolveCoffeeTitle();
-      var useF = !(a && a.prefs && a.prefs.tempUnit === 'C');
+      var useF = true;
       var freshInfo = bagCheck145(a.coffee || {});
       var waterFirstNote = applyWaterFirst145(a, sym);
       var storage = (typeof window !== 'undefined' && window.BTStorage) ? window.BTStorage : null;
@@ -49062,7 +49529,7 @@ if (typeof window !== 'undefined') {
               S.h('span', { text: 'Philips 5500 Dial: ' + (rx.philipsFix.summary || JSON.stringify(rx.philipsFix)) })
             ) : null,
             (rx.xbloomFix && !rx.isExternalGrinder && rx.curRecipe && rx.curRecipe.methodKey === 'xbloom') ? S.h('div', { class: 'bt-tc-tabu-banner', style: 'margin-top:6px' },
-              S.h('span', { text: 'xBloom Micro-Adjust: ' + (rx.xbloomFix.summary || ('Temp ' + (rx.xbloomFix.tempC || rx.nextRecipe.tempC) + ' \u00B0C')) })
+              S.h('span', { text: 'xBloom Micro-Adjust: ' + ((typeof window.localizeTempText === 'function') ? window.localizeTempText(rx.xbloomFix.summary || ('Temp ' + Math.round(((rx.xbloomFix.tempC || rx.nextRecipe.tempC || 93) * 9 / 5 + 32)) + ' \u00B0F'), 'F') : (rx.xbloomFix.summary || ('Temp ' + Math.round(((rx.xbloomFix.tempC || rx.nextRecipe.tempC || 93) * 9 / 5 + 32)) + ' \u00B0F'))) })
             ) : null
           )
         )
@@ -49080,7 +49547,7 @@ if (typeof window !== 'undefined') {
           S.h('div', {
             class: 'mono',
             style: 'font-size:0.86rem;font-weight:700',
-            text: (rx.curRecipe.doseG + 'g : ' + Math.round(rx.curRecipe.waterG) + 'g (1:' + rx.curRecipe.ratio + ') \u00B7 ' + (useF ? (rx.curRecipe.tempF + '\u00B0F') : (rx.curRecipe.tempC + '\u00B0C')) + ' \u00B7 ' + (rx.curRecipe.grindSetting || (rx.curRecipe.grindUm + ' \u00B5m')))
+            text: (rx.curRecipe.doseG + 'g : ' + Math.round(rx.curRecipe.waterG) + 'g (1:' + rx.curRecipe.ratio + ') \u00B7 ' + (rx.curRecipe.tempF + '\u00B0F') + ' \u00B7 ' + (rx.curRecipe.grindSetting || (rx.curRecipe.grindUm + ' \u00B5m')))
           })
         ));
       }
@@ -49217,7 +49684,7 @@ if (typeof window !== 'undefined') {
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' }, ovGrindIn)
               ),
               S.h('label', { class: 'bt-actual-log-field' },
-                S.h('span', { text: 'Water Temp (' + (useF ? '100\u2013212 \u00B0F' : '4\u2013100 \u00B0C') + ')' }),
+                S.h('span', { text: 'Water Temp (100\u2013212 \u00B0F)' }),
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' }, ovTempIn)
               ),
               S.h('label', { class: 'bt-actual-log-field' },
@@ -49530,12 +49997,12 @@ if (typeof window !== 'undefined') {
         chips: ['Peak Window']
       },
       shelf_freezer: {
-        title: 'Freezer Vault (-18 C)',
+        title: 'Freezer Vault (0 \u00B0F)',
         pose: 'detective',
         look: 'Open the Freezer Vault drawer on any bag card to freeze or pull a dose.',
         say: 'Freezing slows staling roughly 12x so peak flavor lasts months.',
         why: 'Keep sealed while thawing so room-temperature moisture never condenses onto cold beans.',
-        script: 'Got three bags open at once? Freeze the extras at -18 C to pause staling about 12x slower — just keep the bag sealed while it warms up!',
+        script: 'Got three bags open at once? Freeze the extras at 0 \u00B0F to pause staling about 12x slower — just keep the bag sealed while it warms up!',
         beginnerScript: 'Tap Freeze Bag Now to keep extra beans tasting fresh for weeks.',
         expertScript: 'Applies Arrhenius 12.3x slowdown factor from frozen_date and computes mass-scaled sealed thaw time.',
         chips: ['Freeze Bag Now']
@@ -50457,7 +50924,7 @@ if (typeof window !== 'undefined') {
       var sT = parseFloat(tp.startTempC != null ? tp.startTempC : tp.start_c);
       var eT = parseFloat(tp.tailTempC != null ? tp.tailTempC : (tp.endTempC != null ? tp.endTempC : tp.tail_c));
       if (isFinite(sT) && sT > 0 && isFinite(eT) && eT > 0) {
-        tempProfileLabel = Math.round(sT) + ' \u2192 ' + Math.round(eT) + ' \u00B0C' + (tp.type === 'step-down' ? ' (Step-Down)' : '');
+        tempProfileLabel = Math.round(sT * 9 / 5 + 32) + ' \u2192 ' + Math.round(eT * 9 / 5 + 32) + ' \u00B0F' + (tp.type === 'step-down' ? ' (Step-Down)' : '');
       }
     } else if (typeof tp === 'string' && tp.trim()) {
       tempProfileLabel = tp.trim();
@@ -50552,7 +51019,9 @@ if (typeof window !== 'undefined') {
       }
     }
     if (nTempC > 0) {
-      diffs.push((bTempC > 0 && bTempC !== nTempC) ? (bTempC + ' \u2192 ' + nTempC + '\u00B0C') : (nTempC + '\u00B0C'));
+      var bTempF = bTempC > 0 ? Math.round(bTempC * 9 / 5 + 32) : 0;
+      var nTempF = Math.round(nTempC * 9 / 5 + 32);
+      diffs.push((bTempF > 0 && bTempF !== nTempF) ? (bTempF + ' \u2192 ' + nTempF + '\u00B0F') : (nTempF + '\u00B0F'));
     }
     if (nRatio > 0) {
       diffs.push((bRatio > 0 && Math.abs(bRatio - nRatio) >= 0.05) ? ('1:' + bRatio + ' \u2192 1:' + nRatio) : ('1:' + nRatio));
@@ -50561,8 +51030,8 @@ if (typeof window !== 'undefined') {
       diffs.push((bAgit && bAgit !== nAgit) ? (bAgit + ' \u2192 ' + nAgit + ' agitation') : (nAgit + ' agitation'));
     }
 
-    var brewedParts = [bGrind, bTempC > 0 ? (bTempC + '\u00B0C') : '', bRatio > 0 ? ('1:' + bRatio) : ''].filter(Boolean);
-    var nextParts = [nGrind, nTempC > 0 ? (nTempC + '\u00B0C') : '', nRatio > 0 ? ('1:' + nRatio) : '', nAgit].filter(Boolean);
+    var brewedParts = [bGrind, bTempC > 0 ? (Math.round(bTempC * 9 / 5 + 32) + '\u00B0F') : '', bRatio > 0 ? ('1:' + bRatio) : ''].filter(Boolean);
+    var nextParts = [nGrind, nTempC > 0 ? (Math.round(nTempC * 9 / 5 + 32) + '\u00B0F') : '', nRatio > 0 ? ('1:' + nRatio) : '', nAgit].filter(Boolean);
 
     return {
       hasRec: true,
@@ -50919,8 +51388,8 @@ if (typeof window !== 'undefined') {
       var origIdx = hiddenCount + relIdx;
       var tryNum = (+tr.brew_attempt > 0) ? Math.round(+tr.brew_attempt) : (origIdx + 1);
       var clicksTxt = unneutCellar(tr.brew_grind_setting || '') || (+tr.brew_grind_target_um > 0 ? (+tr.brew_grind_target_um + ' \u00B5m') : '');
-      var tempC = +tr.brew_temp_c > 0 ? Math.round(+tr.brew_temp_c) : (+tr.brew_temp_f > 0 ? Math.round((+tr.brew_temp_f - 32) * 5 / 9) : 0);
-      var tempTxt = tempC > 0 ? (tempC + '\u00B0C') : '';
+      var tempFNode = +tr.brew_temp_f > 0 ? Math.round(+tr.brew_temp_f) : (+tr.brew_temp_c > 0 ? Math.round(+tr.brew_temp_c * 9 / 5 + 32) : 0);
+      var tempTxt = tempFNode > 0 ? (tempFNode + '\u00B0F') : '';
       var tdsEyTxt = tr.brew_tds_pct ? (tr.brew_tds_pct + '% TDS' + (tr.brew_ey_pct ? (' / ' + tr.brew_ey_pct + '% EY') : '')) : '';
       var starsVal = parseFloat(tr.my_rating_stars) || 0;
       var scaVal = parseFloat(tr.total_score) || 0;
@@ -51024,12 +51493,12 @@ if (typeof window !== 'undefined') {
           var cName = unneutCellar(r.coffee_name || '') || 'Golden Brew';
           var rName = unneutCellar(r.roaster || '');
           var goldBlend = extractRowBlendInfo(r);
-          var tempC = +r.brew_temp_c > 0 ? Math.round(+r.brew_temp_c) : (+r.brew_temp_f > 0 ? Math.round((+r.brew_temp_f - 32) * 5 / 9) : 0);
+          var tempFGold = +r.brew_temp_f > 0 ? Math.round(+r.brew_temp_f) : (+r.brew_temp_c > 0 ? Math.round(+r.brew_temp_c * 9 / 5 + 32) : 0);
           var specs = [
             S.humanMethodName(r.brew_method),
             (r.brew_dose_g && r.brew_water_g) ? (r.brew_dose_g + 'g:' + r.brew_water_g + 'g') : '',
             unneutCellar(r.brew_grind_setting || '') || (r.brew_grind_target_um ? (r.brew_grind_target_um + ' \u00B5m') : ''),
-            tempC > 0 ? (tempC + '\u00B0C') : ''
+            tempFGold > 0 ? (tempFGold + '\u00B0F') : ''
           ].filter(Boolean).join(' \u00B7 ');
           return S.h('article', {
             class: 'bt-tc-well bt-golden-showcase-item',
@@ -51946,7 +52415,8 @@ if (typeof window !== 'undefined') {
     var svgSubLine = blendInfo.isBlend
       ? blendInfo.pillText
       : [cOrigin, cProc, cRoast].filter(Boolean).join(' \u00B7 ');
-    var svgTempDisp = v74Meta.tempProfileLabel || (tempC + ' \u00B0C');
+    var tempFCard = Math.round(tempC * 9 / 5 + 32);
+    var svgTempDisp = v74Meta.tempProfileLabel || (tempFCard + ' \u00B0F');
     var svgFooterLine = blendInfo.isBlend
       ? ('Blend: ' + blendInfo.detailLine.slice(0, 58))
       : (notes ? ('Notes: ' + notes.slice(0, 56)) : '');
@@ -51982,7 +52452,7 @@ if (typeof window !== 'undefined') {
         originLine: [cOrigin, cProc, cRoast].filter(Boolean).join(' \u00B7 '),
         methodLabel: S.humanMethodName(method),
         recipeLine: doseG + ' g \u2192 ' + waterG + ' g (1:' + ratio + ')',
-        grindTempLine: gSet + ' (~' + um + ' \u00B5m) \u00B7 ' + (v74Meta.tempProfileLabel || (tempC + ' \u00B0C')),
+        grindTempLine: gSet + ' (~' + um + ' \u00B5m) \u00B7 ' + (v74Meta.tempProfileLabel || (tempFCard + ' \u00B0F')),
         stars: stars,
         isLocked: !!(rowOrBag && (rowOrBag.dial_locked === 'yes' || rowOrBag.dial_locked === '1')),
         notes: notes,
@@ -52021,12 +52491,13 @@ if (typeof window !== 'undefined') {
       var ncWater = 240;
       var ncRatio = Math.round((ncWater / Math.max(1, ncDose)) * 10) / 10;
       var ncTemp = kind === 'matcha' ? 78 : (kind === 'hotchoc' ? 68 : (kind === 'tea' ? 88 : 94));
+      var ncTempF = Math.round(ncTemp * 9 / 5 + 32);
       var ncMilk = (drinkObj && drinkObj.milk && drinkObj.milk !== 'none') ? drinkObj.milk : (kind === 'tea' ? 'none' : 'oat');
       var ncSteps = kind === 'matcha'
-        ? ('Sift ' + ncDose + ' g ceremonial matcha into 60 mL water @ ' + ncTemp + ' \u00B0C, whisk briskly in a W-motion 20s, and pour over ' + (isIced ? ('ice + 180 mL cold ' + ncMilk + ' milk.') : ('180 mL silky 60 \u00B0C ' + ncMilk + ' milk.')))
+        ? ('Sift ' + ncDose + ' g ceremonial matcha into 60 mL water @ ' + ncTempF + ' \u00B0F, whisk briskly in a W-motion 20s, and pour over ' + (isIced ? ('ice + 180 mL cold ' + ncMilk + ' milk.') : ('180 mL silky 140 \u00B0F ' + ncMilk + ' milk.')))
         : (kind === 'hotchoc'
-          ? ('Whisk ' + ncDose + ' g shaved dark chocolate into 60 mL hot water @ ' + ncTemp + ' \u00B0C until glossy, then fold in 180 mL steamed ' + ncMilk + ' milk.')
-          : ('Steep ' + ncDose + ' g ' + (kind === 'chai' ? 'spiced chai' : 'loose-leaf tea') + ' in ' + ncWater + ' mL @ ' + ncTemp + ' \u00B0C for 4 min' + (ncMilk !== 'none' ? (' and top with warm ' + ncMilk + ' milk.') : '.')));
+          ? ('Whisk ' + ncDose + ' g shaved dark chocolate into 60 mL hot water @ ' + ncTempF + ' \u00B0F until glossy, then fold in 180 mL steamed ' + ncMilk + ' milk.')
+          : ('Steep ' + ncDose + ' g ' + (kind === 'chai' ? 'spiced chai' : 'loose-leaf tea') + ' in ' + ncWater + ' mL @ ' + ncTempF + ' \u00B0F for 4 min' + (ncMilk !== 'none' ? (' and top with warm ' + ncMilk + ' milk.') : '.')));
       var ncCost = kind === 'matcha' ? 1.45 : (kind === 'hotchoc' ? 1.15 : 0.75);
       return {
         isNonCoffee: true,
@@ -52099,8 +52570,8 @@ if (typeof window !== 'undefined') {
       tempC = 94;
       grindUm = isIced ? 480 : 545;
       stepsLine = isIced
-        ? ('Brew ' + doseG + ' g coffee with 155 g @ 94 \u00B0C directly onto 95 g carafe ice.')
-        : ('Pour ' + doseG + ' g : ' + waterG + ' g @ 94 \u00B0C in 3 gentle spirals.');
+        ? ('Brew ' + doseG + ' g coffee with 155 g @ 201 \u00B0F directly onto 95 g carafe ice.')
+        : ('Pour ' + doseG + ' g : ' + waterG + ' g @ 201 \u00B0F in 3 gentle spirals.');
     } else if (isCold) {
       methodKey = 'cold';
       brewerLabel = 'Home Cold Brew Concentrate';
@@ -52119,7 +52590,7 @@ if (typeof window !== 'undefined') {
       tempC = 93;
       grindUm = 235;
       var milkTxt = (drinkObj && drinkObj.milk && drinkObj.milk !== 'none')
-        ? (isIced ? (' + pour over 110 g ice & 140 g cold ' + drinkObj.milk + ' milk') : (' + 130 g silky 60 \u00B0C ' + drinkObj.milk + ' microfoam'))
+        ? (isIced ? (' + pour over 110 g ice & 140 g cold ' + drinkObj.milk + ' milk') : (' + 130 g silky 140 \u00B0F ' + drinkObj.milk + ' microfoam'))
         : '';
       stepsLine = 'Pull ' + doseG + ' g \u2192 ' + waterG + ' g shot (~28s)' + milkTxt + '.';
     } else if (hasPhilips) {
@@ -52139,7 +52610,7 @@ if (typeof window !== 'undefined') {
       ratio = 3.2;
       tempC = 95;
       grindUm = 360;
-      stepsLine = 'Steep ' + doseG + ' g fine coffee in 60 g @ 95 \u00B0C for 75s (stir 10s, press gently) + ' + (isIced ? '120 g cold milk over ice.' : '125 g warm 60 \u00B0C frothed milk.');
+      stepsLine = 'Steep ' + doseG + ' g fine coffee in 60 g @ 203 \u00B0F for 75s (stir 10s, press gently) + ' + (isIced ? '120 g cold milk over ice.' : '125 g warm 140 \u00B0F frothed milk.');
     }
 
     var gMapped = '';
@@ -52803,7 +53274,7 @@ if (typeof window !== 'undefined') {
         },
           S.h('span', { style: 'display:inline-flex;align-items:center;gap:6px' },
             S.iconEl('cryo-snowflake', { size: 16 }),
-            S.h('span', { text: 'Freezer Vault (-18 \u00B0C \u00B7 12\u00D7 Slower Aging \u00B7 Freeze / Pull Dose)' })
+            S.h('span', { text: 'Freezer Vault (0 \u00B0F \u00B7 12\u00D7 Slower Aging \u00B7 Freeze / Pull Dose)' })
           ),
           S.h('span', { class: 'mono', style: 'font-size:0.78rem', text: 'Open +' })
         );
@@ -52825,7 +53296,7 @@ if (typeof window !== 'undefined') {
 
         cryoBlock = S.h('div', { class: 'bt-tc-well' },
           S.h('div', { class: 'bt-tc-row-between' },
-            S.h('b', { style: 'font-size:0.875rem;color:var(--science)', text: lens === 'scientist' ? 'Freezer Calendar (-18 \u00B0C \u00B7 Arrhenius 12.3\u00D7 Slowdown)' : 'Freezer Calendar (-18 \u00B0C \u00B7 12\u00D7 Slower Aging)' }),
+            S.h('b', { style: 'font-size:0.875rem;color:var(--science)', text: lens === 'scientist' ? 'Freezer Calendar (0 \u00B0F \u00B7 Arrhenius 12.3\u00D7 Slowdown)' : 'Freezer Calendar (0 \u00B0F \u00B7 12\u00D7 Slower Aging)' }),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-soft',
@@ -52905,10 +53376,10 @@ if (typeof window !== 'undefined') {
                   a.coffee.frozen_date = nextFrzDate;
                   S.saveDraftSafe();
                 }
-                S.toastSafe(nextFrz ? 'Bag marked Frozen at -18 \u00B0C (12\u00D7 slower aging)!' : 'Moved bag back to counter shelf');
+                S.toastSafe(nextFrz ? 'Bag marked Frozen at 0 \u00B0F (12\u00D7 slower aging)!' : 'Moved bag back to counter shelf');
                 repaint();
               }
-            }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: ev.isFrozen ? 'Frozen at -18 \u00B0C' : 'Freeze Bag Now' })),
+            }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: ev.isFrozen ? 'Frozen at 0 \u00B0F' : 'Freeze Bag Now' })),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-copper bt-pull-dose-btn' + (ev.isEmpty ? ' is-disabled' : ''),
@@ -53137,14 +53608,14 @@ if (typeof window !== 'undefined') {
               navigateToHomeRecipe();
             }
           }, icon3d('brew', { size: 17 }), S.h('span', { text: bagGuardArmed ? 'Confirm Switch \u2192' : 'Brew Again \u2192' })),
-          bag._priceIdx >= 0 ? S.h('button', {
+          S.h('button', {
             type: 'button',
             class: 'bt-tc-pill is-soft',
             text: 'Edit Bag',
             onclick: function () {
               ui.seg = 'prices';
               if (a.tabSegments) a.tabSegments.cellar = 'prices';
-              ui.priceEditIdx = bag._priceIdx;
+              ui.priceEditIdx = bag._priceIdx >= 0 ? bag._priceIdx : -1;
               ui.priceAddOpen = true;
               var pd = ui.priceDraft;
               pd.coffee = bag.coffee || '';
@@ -53164,7 +53635,7 @@ if (typeof window !== 'undefined') {
               pd.elevation_m = cardElev || '';
               repaint();
             }
-          }) : null,
+          }),
           S.h('button', {
             type: 'button',
             class: 'bt-tc-pill is-soft',
@@ -54062,7 +54533,7 @@ if (typeof window !== 'undefined') {
       var cVal = +r.brew_temp_c > 0 ? +r.brew_temp_c : (+r.brew_temp_f > 0 ? ((+r.brew_temp_f - 32) * 5 / 9) : null);
       if (cVal == null || !isFinite(cVal)) return { disp: '\u2014', cmp: '\u2014' };
       var normC = Math.round(cVal);
-      var disp = tempPref === 'F' ? (Math.round(normC * 9 / 5 + 32) + ' \u00B0F') : (normC + ' \u00B0C');
+      var disp = Math.round(normC * 9 / 5 + 32) + ' \u00B0F';
       return { disp: disp, cmp: 'c:' + normC };
     }
 
@@ -56782,18 +57253,11 @@ if (typeof window !== 'undefined') {
     var v74Meta = extractRowV74Meta(r);
     var detailNextRec = !isLocked ? extractRowRecommendation(r) : { hasRec: false };
 
-    var aDet = S.getApp();
-    var detTempUnit = (aDet && aDet.prefs && aDet.prefs.tempUnit === 'F') ? 'F' : 'C';
     var detTempC = parseFloat(r.brew_temp_c);
     var detTempF = parseFloat(r.brew_temp_f);
     var detTempStr = '';
-    if (detTempUnit === 'F') {
-      if (isFinite(detTempF) && detTempF > 0) detTempStr = detTempF + ' \u00B0F';
-      else if (isFinite(detTempC) && detTempC > 0) detTempStr = Math.round(detTempC * 9 / 5 + 32) + ' \u00B0F';
-    } else {
-      if (isFinite(detTempC) && detTempC > 0) detTempStr = detTempC + ' \u00B0C';
-      else if (isFinite(detTempF) && detTempF > 0) detTempStr = Math.round((detTempF - 32) * 5 / 9) + ' \u00B0C';
-    }
+    if (isFinite(detTempF) && detTempF > 0) detTempStr = detTempF + ' \u00B0F';
+    else if (isFinite(detTempC) && detTempC > 0) detTempStr = Math.round(detTempC * 9 / 5 + 32) + ' \u00B0F';
 
     var kvPairs = [
       ['Date', r.cupping_date],
@@ -56973,31 +57437,25 @@ if (typeof window !== 'undefined') {
     var storage = (typeof window !== 'undefined' && window.BTStorage) ? window.BTStorage : null;
     var un = function (v) { return typeof unneutralize === 'function' ? unneutralize(v || '') : String(v || ''); };
 
-    var aEd = S.getApp();
-    var tempPref = (aEd && aEd.prefs && aEd.prefs.tempUnit === 'F') ? 'F' : 'C';
+    var tempPref = 'F';
 
     var editTab = payload.tab || 'tasting';
     var baseEdit = (typeof tastingEditFromRow === 'function') ? tastingEditFromRow(r) : {
+      cupping_date: r.cupping_date || r.brew_date || '',
       brew: { dose: r.brew_dose_g || '15', water: r.brew_water_g || '250', temp_f: r.brew_temp_f || '200', actual_s: r.brew_actual_time_s || '', out_g: r.brew_out_g || '', tds: r.brew_tds_pct || '' },
       notes: un(r.general_notes),
       quick: { stars: parseFloat(r.my_rating_stars) || 4.25, makeAgain: r.make_again || 'yes', sym: r.fix_symptom || '' }
     };
+    if (baseEdit.cupping_date == null) baseEdit.cupping_date = r.cupping_date || r.brew_date || '';
     if (!baseEdit.brew) baseEdit.brew = {};
     if (!baseEdit.quick) baseEdit.quick = { stars: '', makeAgain: 'yes', sym: '' };
 
     var tempEdited = false;
     var tempDisplayVal = '';
-    if (tempPref === 'C') {
-      var initC = parseFloat(r.brew_temp_c);
-      var initF = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
-      if (isFinite(initC) && initC > 0) tempDisplayVal = String(initC);
-      else if (isFinite(initF) && initF > 0) tempDisplayVal = String(Math.round(((initF - 32) * 5 / 9) * 10) / 10);
-    } else {
-      var initF2 = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
-      var initC2 = parseFloat(r.brew_temp_c);
-      if (isFinite(initF2) && initF2 > 0) tempDisplayVal = String(initF2);
-      else if (isFinite(initC2) && initC2 > 0) tempDisplayVal = String(Math.round((initC2 * 9 / 5 + 32) * 10) / 10);
-    }
+    var initF2 = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
+    var initC2 = parseFloat(r.brew_temp_c);
+    if (isFinite(initF2) && initF2 > 0) tempDisplayVal = String(initF2);
+    else if (isFinite(initC2) && initC2 > 0) tempDisplayVal = String(Math.round((initC2 * 9 / 5 + 32) * 10) / 10);
 
     var rowAdMeta = readRowAdapMetaSafe(r) || {};
     var rowCe = (rowAdMeta && rowAdMeta.coffee_extra) || {};
@@ -57074,10 +57532,24 @@ if (typeof window !== 'undefined') {
         updateLiveEy();
 
         container.appendChild(S.h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px' },
+          S.h('label', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
+            S.h('span', { text: 'Brew Date' }),
+            S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
+              S.h('input', {
+                type: 'date',
+                id: 'bt-edit-cupping-date',
+                max: S.isoDaysAgo(0),
+                value: String(baseEdit.cupping_date || '').slice(0, 10),
+                'aria-label': 'Brew date',
+                oninput: function (e) { baseEdit.cupping_date = e.target.value; },
+                onchange: function (e) { baseEdit.cupping_date = e.target.value; }
+              })
+            )
+          ),
           [
             ['Dose (g)', 'dose'],
             ['Water (g)', 'water'],
-            [tempPref === 'C' ? 'Temp (\u00B0C)' : 'Temp (\u00B0F)', '_temp'],
+            ['Temp (\u00B0F)', '_temp'],
             ['Actual Time (s)', 'actual_s'],
             ['Mug Yield (g)', 'out_g'],
             ['Strength (%TDS)', 'tds']
@@ -57096,19 +57568,7 @@ if (typeof window !== 'undefined') {
                     if (isTempField) {
                       tempEdited = true;
                       tempDisplayVal = valStr;
-                      var tTrim = valStr.trim();
-                      if (tempPref === 'C') {
-                        if (tTrim === '') {
-                          baseEdit.brew.temp_f = '';
-                        } else {
-                          var cNum = parseFloat(tTrim);
-                          if (isFinite(cNum) && cNum >= 0 && cNum <= 100) {
-                            baseEdit.brew.temp_f = String(Math.round((cNum * 9 / 5 + 32) * 10) / 10);
-                          }
-                        }
-                      } else {
-                        baseEdit.brew.temp_f = tTrim;
-                      }
+                      baseEdit.brew.temp_f = valStr.trim();
                     } else {
                       baseEdit.brew[fd[1]] = valStr;
                       updateLiveEy();
@@ -57197,17 +57657,17 @@ if (typeof window !== 'undefined') {
             style: 'flex:1 1 200px;width:auto',
             onclick: function () {
               if (storage && typeof storage.commitTastingEdit === 'function') {
-                if (tempPref === 'C' && tempEdited) {
+                if (tempEdited) {
                   var rawTempStr = String(tempDisplayVal || '').trim();
                   if (rawTempStr === '') {
                     baseEdit.brew.temp_f = '';
                   } else {
-                    var cVal = parseFloat(rawTempStr);
-                    if (!isFinite(cVal) || !/^\d+(\.\d+)?$/.test(rawTempStr) || cVal < 0 || cVal > 100) {
-                      S.toastSafe('The temperature needs a number from 0 to 100 \u00B0C.');
+                    var fVal = parseFloat(rawTempStr);
+                    if (!isFinite(fVal) || !/^\d+(\.\d+)?$/.test(rawTempStr) || fVal < 32 || fVal > 212) {
+                      S.toastSafe('The temperature needs a number from 32 to 212 \u00B0F.');
                       return;
                     }
-                    baseEdit.brew.temp_f = String(Math.round((cVal * 9 / 5 + 32) * 10) / 10);
+                    baseEdit.brew.temp_f = String(Math.round(fVal * 10) / 10);
                   }
                 }
                 var preEditInvSnap = captureInventorySnapshot();
@@ -57374,9 +57834,11 @@ if (typeof window !== 'undefined') {
               S.h('span', { text: cf[0] }),
               S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
                 S.h('input', {
-                  type: 'text',
-                  value: coffeeEdit[cf[1]] || '',
-                  oninput: function (e) { coffeeEdit[cf[1]] = e.target.value; }
+                  type: cf[1] === 'roast_date' ? 'date' : 'text',
+                  id: cf[1] === 'roast_date' ? 'bt-edit-roast-date' : undefined,
+                  value: cf[1] === 'roast_date' ? String(coffeeEdit[cf[1]] || '').slice(0, 10) : (coffeeEdit[cf[1]] || ''),
+                  oninput: function (e) { coffeeEdit[cf[1]] = e.target.value; },
+                  onchange: function (e) { coffeeEdit[cf[1]] = e.target.value; }
                 })
               )
             );
@@ -57782,7 +58244,7 @@ if (typeof window !== 'undefined') {
       return base;
     }
 
-    var sec = S.h('section', { id: 'mob-cafe', class: 'bt-mob-cafe-station', 'aria-label': 'Out at a Caf\u00E9 & -18\u00B0C Cellar' });
+    var sec = S.h('section', { id: 'mob-cafe', class: 'bt-mob-cafe-station', 'aria-label': 'Out at a Caf\u00E9 & 0\u00B0F Cellar' });
 
     /* 1. Floating Honey-Oak Café Tray (4 Gouache Drinks + +13 Menu) */
     var drawerEl = S.h('div', { id: 'all-drinks-drawer', hidden: !ui.cafeDrawerOpen });
@@ -57906,7 +58368,7 @@ if (typeof window !== 'undefined') {
       [
         { key: 'order', label: '5-Sec Order' },
         { key: 'passport', label: 'Passport & $' },
-        { key: 'vault', label: '-18\u00B0C Cellar' }
+        { key: 'vault', label: '0\u00B0F Cellar' }
       ].map(function (tb) {
         var btn = S.h('button', {
           type: 'button',
@@ -58166,7 +58628,7 @@ if (typeof window !== 'undefined') {
     var tubeCountLbl = (14 + userFrozenCount) + ' Frozen 15g Tubes' + (userFrozenCount ? (' (+' + userFrozenCount + ' Shelf Bag' + (userFrozenCount === 1 ? '' : 's') + ')') : '');
 
     paneVault.appendChild(S.h('div', { class: 'tnum bt-cafe-vault-head' },
-      S.h('span', { text: '-18\u00B0C Single-Dose Glass Vault' }),
+      S.h('span', { text: '0\u00B0F Single-Dose Glass Vault' }),
       S.h('span', { id: 'vault-tube-lbl', class: 'bt-cafe-vault-lbl', text: tubeCountLbl })
     ));
 
@@ -58184,26 +58646,38 @@ if (typeof window !== 'undefined') {
             });
             var a = S.getApp();
             a.coffee = a.coffee || {};
-            a.coffee.name = v.lot + ' (-18\u00B0C)';
+            a.coffee.name = v.lot + ' (0\u00B0F)';
             a.coffee.is_frozen = 'yes';
             a.coffee.frozen_date = S.isoDaysAgo(14);
             a.brew = a.brew || {};
+            delete a.brew.xbloomProfile;
+            delete a.brew.customPours;
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+              window.BTBrewStudio.synthesizeForApp(a, a.brew.method || 'xbloom', { force: true });
+            }
+            var activeGKey = (a.brew && a.brew.grinderKey) || 'xbloom-studio';
+            var stepUm = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+              ? Math.round(+window.micronsForGrinderSetting(activeGKey, v.step) || 0)
+              : 0;
+            if (!(stepUm > 40)) stepUm = Math.round(350 + (v.step - 20) * 12);
             a.brew.grindStep = v.step;
-            a.brew.grindUm = Math.round(140 + v.step * 10.5);
-            a.brew.grind_um = a.brew.grindUm;
             a.brew.grindClicks = v.step;
+            a.brew.grindUm = stepUm;
+            a.brew.grind_um = stepUm;
             a.brew.grind_setting = 'Step ' + v.step;
-            if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = v.step;
+            a.brew._manualDialMethod = a.brew.method || 'xbloom';
+            if (a.brew.xbloomProfile) {
+              a.brew.xbloomProfile.grindStep = v.step;
+              a.brew.xbloomProfile.d50Um = stepUm;
+            }
             var tagCoffeeEl = document.getElementById('tag-coffee');
             if (tagCoffeeEl) {
               if ('value' in tagCoffeeEl) tagCoffeeEl.value = a.coffee.name;
               else tagCoffeeEl.textContent = a.coffee.name;
             }
-            var dialValEl = document.getElementById('dial-main-val');
-            if (dialValEl) dialValEl.textContent = String(v.step);
             S.saveDraftSafe();
-            S.toastSafe('Pulled 15g -18\u00B0C tube of ' + v.lot + ' (Step ' + v.step + ')');
-            speakStation6Cue('Pulled a 15g minus 18 Celsius tube of ' + v.lot + '! Set dial to Step ' + v.step + ' — grind straight from frozen.', 'shelf_freezer');
+            S.toastSafe('Pulled 15g 0\u00B0F tube of ' + v.lot + ' (' + (a.brew.grind_setting || 'dialed') + ')');
+            speakStation6Cue('Pulled a frozen tube of ' + v.lot + '! Recipe tuned for frozen grinding.', 'shelf_freezer');
             S.navGo('gear');
           }
         },
@@ -58222,7 +58696,7 @@ if (typeof window !== 'undefined') {
         type: 'button',
         class: 'ink-stamp bt-cafe-myth-btn',
         onclick: function () {
-          speakStation6Cue('True! Brittle minus 18 Celsius beans shatter into tighter unimodal particles with about 18 percent fewer bitter fines — never thaw before grinding!', 'shelf_freezer');
+          speakStation6Cue('True! Brittle 0 Fahrenheit beans shatter into tighter unimodal particles with about 18 percent fewer bitter fines — never thaw before grinding!', 'shelf_freezer');
           S.haptic('tick');
         }
       }, S.h('strong', { text: 'Myth #1 \u00B7 Grind Straight From Frozen?' }), S.h('span', { text: ' \u00B7 Cuts fines ~18%; never thaw first!' })),
@@ -58596,8 +59070,7 @@ if (typeof window !== 'undefined') {
   }
 
   function getPrefTempUnit() {
-    const a = getApp();
-    return (a && a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
+    return 'F';
   }
 
   function cToF(c) {
@@ -58606,7 +59079,7 @@ if (typeof window !== 'undefined') {
 
   function fmtTempPref(c, dec) {
     const d = dec != null ? dec : 1;
-    return getPrefTempUnit() === 'F' ? (cToF(c).toFixed(d) + ' °F') : (Number(c).toFixed(d) + ' °C');
+    return cToF(c).toFixed(d) + ' °F';
   }
 
   function fmtGrinderUnit(unit, val) {
@@ -59463,16 +59936,15 @@ if (typeof window !== 'undefined') {
   function evaluateR2SampleTemp(tempC) {
     const t = clamp(Number.isFinite(+tempC) ? +tempC : 23.4, 2, 95, 23.4);
     const tf = +(t * 9 / 5 + 32).toFixed(1);
-    const isF = getPrefTempUnit() === 'F';
-    const dispT = isF ? (tf.toFixed(1) + ' °F') : (t.toFixed(1) + ' °C');
-    const idealRng = isF ? '68–77 °F (20–25 °C)' : '20–25 °C';
+    const dispT = tf.toFixed(1) + ' °F';
+    const idealRng = '68–77 °F';
     if (t >= 18.0 && t <= 29.0) {
       return {
         state: 'ideal',
         tempC: +t.toFixed(1),
         tempF: tf,
         badgeText: 'Prism Temp Ideal (' + dispT + ')',
-        detail: 'Ideal 20–25 °C (68–77 °F) window locked — zero dn/dT prism gradient or micro-drop evaporation drift.'
+        detail: 'Ideal 68–77 °F window locked — zero dn/dT prism gradient or micro-drop evaporation drift.'
       };
     }
     if (t > 29.0) {
@@ -59481,7 +59953,7 @@ if (typeof window !== 'undefined') {
         tempC: +t.toFixed(1),
         tempF: tf,
         badgeText: 'Sample Too Warm (' + dispT + ') — Metal-Spoon Cool to ' + idealRng + ' to Avoid Evaporation Drift',
-        detail: 'Piping-hot drops (>32–60 °C) create sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS!'
+        detail: 'Piping-hot drops (>90–140 °F) create sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS!'
       };
     }
     return {
@@ -59489,7 +59961,7 @@ if (typeof window !== 'undefined') {
       tempC: +t.toFixed(1),
       tempF: tf,
       badgeText: 'Sample Chilled (' + dispT + ') — Equilibrate Toward ' + idealRng + ' Prism Temp',
-      detail: 'Let chilled sample sit 15s on room-temp prism (±2 °C equilibrium) before locking optical shadowline.'
+      detail: 'Let chilled sample sit 15s on room-temp prism (±4 °F equilibrium) before locking optical shadowline.'
     };
   }
 
@@ -59542,14 +60014,14 @@ if (typeof window !== 'undefined') {
       why = isScienceXray()
         ? (t80 + ' bypass lowers polyphenol concentration immediately without scalding aromatics, while ~' + actualNaclMg + ' mg Na+ selectively blocks TAS2R bitter receptors (Breslin & Beauchamp, Nature 1997) so natural sweetness pops.')
         : ('A warm splash of ' + t80 + ' water opens up heavy bitterness without cooking delicate aromas, while a tiny pinch of salt (~' + actualNaclMg + ' mg) naturally mutes bitter taste buds so caramel sweetness comes forward.');
-      nextBrewFix = 'Next cup: grind 1–2 clicks coarser, drop kettle -2 °C (-4 °F), or pull dripper 15s earlier.';
+      nextBrewFix = 'Next cup: grind 1–2 clicks coarser, drop kettle -4 °F, or pull dripper 15s earlier.';
     } else if (symptom === 'sour') {
       actualBypassG = 0;
       actualDrops = Math.max(1, saline20Drops - 1);
       actualNaclMg = Math.max(2, Math.round(naclMg * 0.7));
       headline = 'Cool cup to ' + tSweetWin + ' + add ' + actualDrops + ' drops 20% saline (~' + actualNaclMg + ' mg salt)' + (milkOk ? (' or ' + warmMilk60CG + ' g ' + t60 + ' milk') : '');
       why = 'Letting the cup cool to ' + tSweetWin + ' unlocks your tongue\'s natural sweetness, and a tiny touch of salt softens sharp lemony edges.' + (isScienceXray() && bicarb5PctDrops ? (' Scientist option: ' + bicarb5PctDrops + ' micro-drop(s) 5% baking soda solution neutralizes ~0.15 pH units (never exceed 3 drops or soapy sodium forms).') : '');
-      nextBrewFix = 'Next cup: grind 1–2 clicks finer, raise kettle +2 °C (+4 °F), or extend bloom to 45s.';
+      nextBrewFix = 'Next cup: grind 1–2 clicks finer, raise kettle +4 °F, or extend bloom to 45s.';
     } else if (symptom === 'strong') {
       actualBypassG = Math.max(minBypass, bypass80CG || Math.round(mugG * 0.14));
       actualDrops = 0;
@@ -60511,10 +60983,10 @@ if (typeof window !== 'undefined') {
     }, ic('info-circle', { size: 14 }), guideBtnSpan);
 
     const guideCard = domH('div', { class: 'bt-r2-guide-card', hidden: true },
-      domH('strong', { text: 'DiFluid R2 Optical Precision & Spoon-Chill Protocol (20\u201325 \u00B0C / 68\u201377 \u00B0F)' }),
+      domH('strong', { text: 'DiFluid R2 Optical Precision & Spoon-Chill Protocol (68\u201377 \u00B0F)' }),
       domH('ul', { class: 'bt-r2-guide-list' },
-        domH('li', { text: 'Ideal Sample Temp (20\u201325 \u00B0C / 68\u201377 \u00B0F, within \u00B12 \u00B0C of room/prism): Piping-hot drops (>32\u201360 \u00B0C) cause sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop flash evaporation that falsely inflates %TDS!' }),
-        domH('li', { text: '15\u201320s Metal-Spoon Chill: Stir 3\u20135 mL in a room-temp metal spoon for 15\u201320s (cools 75 \u00B0C \u2192 ~24 \u00B0C with zero evaporation), zero prism with 20\u201325 \u00B0C distilled water, apply 3\u20134 drops, and wait 5\u201310s for prism lock.' }),
+        domH('li', { text: 'Ideal Sample Temp (68\u201377 \u00B0F, within \u00B14 \u00B0F of room/prism): Piping-hot drops (>90\u2013140 \u00B0F) cause sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop flash evaporation that falsely inflates %TDS!' }),
+        domH('li', { text: '15\u201320s Metal-Spoon Chill: Stir 3\u20135 mL in a room-temp metal spoon for 15\u201320s (cools 167 \u00B0F \u2192 ~75 \u00B0F with zero evaporation), zero prism with 68\u201377 \u00B0F distilled water, apply 3\u20134 drops, and wait 5\u201310s for prism lock.' }),
         domH('li', { text: 'Espresso & Immersion Syringe Filter: Pass espresso or French press/AeroPress samples through a 0.22\u20130.45 um syringe filter so suspended fines and lipids do not scatter the CCD shadowline.' })
       ),
       o.onCoolSim ? domH('div', { class: 'bt-lab-btn-row' },
@@ -61507,7 +61979,7 @@ if (typeof window !== 'undefined') {
           CK.haptic('sweetSpotLock');
           refreshBenchLive();
         }
-      }, 'Sim R2 (23.4 \u00B0C)')
+      }, 'Sim R2 (74.1 \u00B0F)')
     );
     const r2ConnectedRow = domH('div', { class: 'bt-lab-btn-row', hidden: true },
       domH('button', {
@@ -61563,7 +62035,7 @@ if (typeof window !== 'undefined') {
         '), ',
         labAbbr('Brix', 'Sugar-scale optical reading from the prism'),
         ' & ',
-        labAbbr('nD20', 'Refractive Index at 20 °C — raw light bending reading'),
+        labAbbr('nD20', 'Refractive Index at 68 °F — raw light bending reading'),
         ' and auto-fills Studio 1 & Step 5.'
       ),
       r2Readout.el,
@@ -61741,7 +62213,7 @@ if (typeof window !== 'undefined') {
             runBleAsync(b.setKettleTemp(targetC, true), 'Kettle target');
           }
           CK.haptic('snap');
-          notify('Pushed ' + targetC + ' \u00B0C (' + targetF + ' \u00B0F) target to Stagg EKG+ Kettle.');
+          notify('Pushed ' + targetF + ' \u00B0F target to Stagg EKG+ Kettle.');
         }
       }, ic('kettle-gooseneck', { size: 14 }), kettlePushLbl),
       domH('button', {
@@ -63098,13 +63570,13 @@ if (typeof window !== 'undefined') {
             flat_chalky: {
               short: 'H2: Water Alkalinity / Sip Temp / Lipids',
               prob: 0.91,
-              human: 'Bulk extraction succeeded, so flat/chalky notes point to water buffer (' + Math.round(khNow) + ' ppm KH), >65 °C sip masking, or aged lipids. Blend RO water toward ~40 ppm KH and sip at 55–62 °C.',
+              human: 'Bulk extraction succeeded, so flat/chalky notes point to water buffer (' + Math.round(khNow) + ' ppm KH), >149 °F sip masking, or aged lipids. Blend RO water toward ~40 ppm KH and sip at 131–144 °F.',
               sci: 'nD20 is blind to bicarbonate acid neutralization (HA + HCO3- -> A- + H2CO3) and TRPM5 thermal gating.'
             },
             not_my_style: {
               short: 'H4: Bean / Process Style Mismatch',
               prob: 0.98,
-              human: 'Clean physical extraction — this bean\'s ferment/roast style simply isn\'t your preference. Protecting your extraction targets; try -3 °C + 15 g hot bypass to soften.',
+              human: 'Clean physical extraction — this bean\'s ferment/roast style simply isn\'t your preference. Protecting your extraction targets; try -5 °F + 15 g hot bypass to soften.',
               sci: 'Separates cultivar/process volatile preference vector from physical extraction target (TDS*, EY*).'
             }
           }[s.sensoryTag];
@@ -63168,8 +63640,8 @@ if (typeof window !== 'undefined') {
       if (isScienceXray() || s.measTds > 0) {
         let diagExtra = '';
         if (s.measTds > 0 && s.measTempC > 29) {
-          const idealWin = getPrefTempUnit() === 'F' ? '68–77 °F (20–25 °C)' : '20–25 °C';
-          diagExtra = '  ·  Thermal Guard: Sample ' + fmtTempPref(s.measTempC, 1) + ' (>29 °C; cool to ' + idealWin + ' for ±0.02% ATC)';
+          const idealWin = '68–77 °F';
+          diagExtra = '  ·  Thermal Guard: Sample ' + fmtTempPref(s.measTempC, 1) + ' (>84 °F; cool to ' + idealWin + ' for ±0.02% ATC)';
         } else if ((s.sensoryTag === 'drying' || s.sensoryTag === 'sour_bitter') && s.targetEy >= 17.5 && s.targetEy <= 22.5) {
           diagExtra = '  ·  Channeling Trap Detected: Fast channels (>26% EY) + dry clumps (<14% EY) average to mid EY \u2192 go 1 step coarser & calmer pour!';
         }
@@ -63446,7 +63918,7 @@ if (typeof window !== 'undefined') {
 
     const ndPill = CK.buildSliderStepperPair({
       label: 'nD20',
-      title: 'Refractive Index at 20 °C — raw optical light-bending reading (pure water = 1.3330)',
+      title: 'Refractive Index at 68 °F — raw optical light-bending reading (pure water = 1.3330)',
       value: s.measNd,
       min: 1.3330,
       max: 1.3680,
@@ -63495,7 +63967,7 @@ if (typeof window !== 'undefined') {
 
     tempSamplePill = CK.buildSliderStepperPair({
       label: 'R2 Temp',
-      title: 'Coffee drop temperature on your refractometer prism — cool to 20–25 °C (68–77 °F) before reading',
+      title: 'Coffee drop temperature on your refractometer prism — cool to 68–77 °F before reading',
       value: s.measTempC,
       min: 10.0,
       max: 65.0,
@@ -63514,7 +63986,7 @@ if (typeof window !== 'undefined') {
       title: 'Touch-to-Brew Sweet-Spot Control Chart',
       whatItDoes: 'Maps Cup Strength (%TDS) against Extraction Yield (%EY) with SCA Classic Zone + your Personal Sweet Island.',
       howToUse: 'Tap anywhere on the chart (or pick Tea-Like, Juicy, or Syrupy) and press Brew Aiming Here to load your recipe!',
-      proTip: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (20–25 °C / 68–77 °F) before reading DiFluid R2 to prevent evaporation drift!'
+      proTip: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (68–77 °F) before reading DiFluid R2 to prevent evaporation drift!'
     });
 
     const aimBtn = domH('button', {
@@ -63625,7 +64097,7 @@ if (typeof window !== 'undefined') {
       if (conn) {
         const metaParts = ['DiFluid R2 Connected \u00B7 Auto-Sync Active'];
         if (stNow.lastTempC != null && Number.isFinite(+stNow.lastTempC) && +stNow.lastTempC > 0) {
-          metaParts.push((+stNow.lastTempC).toFixed(1) + ' \u00B0C');
+          metaParts.push(fmtTempPref(+stNow.lastTempC, 1));
         }
         if (stNow.refractometerBatteryPct != null && Number.isFinite(+stNow.refractometerBatteryPct) && +stNow.refractometerBatteryPct >= 0) {
           metaParts.push(Math.round(+stNow.refractometerBatteryPct) + '%');
@@ -63706,7 +64178,7 @@ if (typeof window !== 'undefined') {
         ', ',
         labAbbr('Brix', 'Sugar-scale reading (°Bx) from standard handheld refractometers; coffee %TDS ≈ 0.85 × Brix'),
         ', or raw ',
-        labAbbr('nD20', 'Refractive Index at 20 °C — exact light-bending value on the prism'),
+        labAbbr('nD20', 'Refractive Index at 68 °F — exact light-bending value on the prism'),
         ' reading to plot your actual cup on the chart and diagnose channeling if the number disagrees with taste.'
       ]),
       domH('div', { class: 'bt-lab-inline-inputs' },
@@ -64459,7 +64931,7 @@ if (typeof window !== 'undefined') {
     const matPills = [
       { k: 'plastic', lbl: 'Plastic V60 (51 J/K)', tip: 'Low thermal mass — absorbs very little heat from your brew slurry' },
       { k: 'glass', lbl: 'Glass (100 J/K)', tip: 'Medium thermal mass — give a quick hot rinse before brewing' },
-      { k: 'ceramic', lbl: 'Ceramic (177 J/K)', tip: 'High thermal mass — steals 4–6 °C if not preheated with hot water' },
+      { k: 'ceramic', lbl: 'Ceramic (177 J/K)', tip: 'High thermal mass — steals 7–11 °F if not preheated with hot water' },
       { k: 'vacuum', lbl: 'Vacuum SS (14 J/K)', tip: 'Insulated steel — holds slurry heat steady throughout drawdown' }
     ].map(function (m) {
       return domH('button', {
@@ -64482,7 +64954,7 @@ if (typeof window !== 'undefined') {
 
     const prePills = [
       { k: 'cold', lbl: 'Cold Dripper', tip: 'Room-temp unheated dripper — steals heat from the bloom' },
-      { k: 'warm', lbl: 'Tap Warm', tip: 'Rinsed with warm tap water (~35 °C) — halves heat loss' },
+      { k: 'warm', lbl: 'Tap Warm', tip: 'Rinsed with warm tap water (~95 °F) — halves heat loss' },
       { k: 'boiling', lbl: 'Boiling Rinse', tip: 'Preheated with boiling kettle water — preserves maximum slurry heat' }
     ].map(function (pr) {
       return domH('button', {
@@ -64507,7 +64979,7 @@ if (typeof window !== 'undefined') {
       title: 'Live 3-Wave Extraction Telemetry',
       whatItDoes: 'Simulates early Acids, mid Sugars, and late Bitters kinetics alongside slurry temperature T_slurry(t).',
       howToUse: 'Drag the diamond pour knots to reshape bloom & pulse timing, or scrub left/right to inspect any second.',
-      proTip: 'Toggle Cold Ceramic vs Boiling Plastic V60 to watch dripper thermal mass steal or preserve 4–6 °C of heat!'
+      proTip: 'Toggle Cold Ceramic vs Boiling Plastic V60 to watch dripper thermal mass steal or preserve 7–11 °F of heat!'
     });
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
@@ -64547,11 +65019,9 @@ if (typeof window !== 'undefined') {
         max: 100,
         step: 0.5,
         decimals: 1,
-        unit: '°C',
+        unit: '°F',
         formatValue: function (v) {
-          return getPrefTempUnit() === 'F'
-            ? (Number(v).toFixed(1) + ' °C · ' + cToF(v).toFixed(1) + ' °F')
-            : (Number(v).toFixed(1) + ' °C');
+          return cToF(v).toFixed(0) + ' °F';
         },
         compact: true,
         onChange: function (v) { w.kettleC = v; renderWaveCanvasAndOverlay(); }
@@ -64572,7 +65042,7 @@ if (typeof window !== 'undefined') {
     card.appendChild(stage);
     card.appendChild(buildAxisCaption([
       { kicker: 'X-Axis (Brew Time)', text: 'Left: 0:00 Bloom (Acids) \u2192 Mid: Main Pour (Sugars) \u2192 Right: Final Drain (Bitters)' },
-      { kicker: 'Y-Axis', text: 'Top: Pour Weight (g) & Slurry Temp (°C) · Bottom Band: Pour Flow Rate (g/s)' }
+      { kicker: 'Y-Axis', text: 'Top: Pour Weight (g) & Slurry Temp (°F) · Bottom Band: Pour Flow Rate (g/s)' }
     ], { ariaLabel: '3-Wave Chart Axis Guide' }));
     card.appendChild(domH('div', { class: 'bt-cutoff-scrubber-box' },
       domH('div', { class: 'bt-cutoff-head' },
@@ -64718,7 +65188,7 @@ if (typeof window !== 'undefined') {
     const symptoms = [
       { k: 'bitter', lbl: 'Too Bitter / Harsh', tip: 'Cup tastes dry, roasty, or harsh — calculates exact hot bypass water & saline drops to calm bitterness' },
       { k: 'sour', lbl: 'Too Sour / Sharp', tip: 'Cup tastes sharp, lemony, or under-extracted — calculates gentle cooling/saline & next-brew finer grind' },
-      { k: 'strong', lbl: 'Too Strong / Heavy', tip: 'Cup tastes syrupy or overly intense — calculates exact 80 °C hot water dilution to hit balanced %TDS' },
+      { k: 'strong', lbl: 'Too Strong / Heavy', tip: 'Cup tastes syrupy or overly intense — calculates exact 176 °F hot water dilution to hit balanced %TDS' },
       { k: 'sour_bitter', lbl: 'Sour + Bitter (Channeled)', tip: 'Both sharp and drying at once from uneven water channeling — balances the mug now and fixes pour agitation' },
       { k: 'weak', lbl: 'Too Weak / Watery', tip: 'Cup tastes thin or hollow — avoids adding water and guides cooling + tighter ratio next brew' }
     ];
@@ -64903,7 +65373,7 @@ if (typeof window !== 'undefined') {
           domH('p', {
             class: 'bt-lab-sub',
             text: isScienceXray()
-              ? '80 °C bypass dilution + 20% culinary saline TAS2R bitter blocker (~44 mg NaCl) + 60 °C milk chelation'
+              ? '176 °F bypass dilution + 20% culinary saline TAS2R bitter blocker (~44 mg NaCl) + 140 °F milk chelation'
               : 'Fix an overly bitter, sour, or strong cup right in your mug using a splash of hot water, a tiny pinch of salt, or warm milk'
           })
         )
@@ -66950,7 +67420,7 @@ if (typeof window !== 'undefined') {
         readoutBanner.appendChild(domH('p', {
           class: 'bt-studio-xray-line num-tab',
           text: (vs.flashOn ? ('Melted: ' + fl.meltedIceG + 'g · Unmelted Cubes: ' + fl.remIceG + 'g (only melted ice dilutes %TDS!)  ·  ') : '') +
-            (vs.paragonOn ? ('Paragon 48g Phase-Change Core chills early 40% extract by -' + fl.paragonDropC + ' °C (+' + fl.esterBoostPct + '% volatile esters)  ·  ') : '') +
+            (vs.paragonOn ? ('Paragon 48g Phase-Change Core chills early 40% extract by -' + Math.round(fl.paragonDropC * 9 / 5) + ' °F (+' + fl.esterBoostPct + '% volatile esters)  ·  ') : '') +
             'Darcy Bed-Depth Factor = ' + darcyScale.toFixed(2) + 'x'
         }));
       }
@@ -66979,12 +67449,12 @@ if (typeof window !== 'undefined') {
 
     /* Static Milk Steaming Lab skeleton + persistent vernier pills (prevents pill teardown mid-drag!) */
     const milkTypeDefs = [
-      { k: 'dairy', lbl: 'Whole Dairy (' + fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) + ')', tip: 'Peak natural lactose sweetness at 55–65 °C; proteins scald and taste cooked above 68 °C' },
+      { k: 'dairy', lbl: 'Whole Dairy (' + fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) + ')', tip: 'Peak natural lactose sweetness at 131–149 °F; proteins scald and taste cooked above 154 °F' },
       { k: 'lactose_free', lbl: 'Lactose-Free (3.1x Sweet)', tip: 'Enzymatically split into glucose + galactose — tastes ~3× sweeter with zero added sugar' },
       { k: 'eisbock', lbl: 'Freeze-Distilled Eisbock', tip: 'Freeze milk and thaw half to concentrate natural fats, protein, and lactose for competition lattes' },
-      { k: 'oat', lbl: 'Barista Oat', tip: 'Creamy maltose sweetness; keep <=56 °C with bright light-roast espresso to avoid curdling' },
-      { k: 'almond', lbl: 'Almond', tip: 'Nutty & light-bodied; steam gently <=56 °C and temper into espresso to prevent splitting' },
-      { k: 'soy', lbl: 'Soy', tip: 'Rich plant protein foam; sensitive to high acidity above 58 °C' }
+      { k: 'oat', lbl: 'Barista Oat', tip: 'Creamy maltose sweetness; keep <=133 °F with bright light-roast espresso to avoid curdling' },
+      { k: 'almond', lbl: 'Almond', tip: 'Nutty & light-bodied; steam gently <=133 °F and temper into espresso to prevent splitting' },
+      { k: 'soy', lbl: 'Soy', tip: 'Rich plant protein foam; sensitive to high acidity above 136 °F' }
     ];
     const milkTypeBtns = milkTypeDefs.map(function (m) {
       return domH('button', {
@@ -67009,7 +67479,7 @@ if (typeof window !== 'undefined') {
     });
     const steamTempPill = CK.buildSliderStepperPair({
       label: 'Steam Temp',
-      title: 'Stop-steaming pitcher temperature — 55–65 °C is peak sweetness; 68 °C+ denatures whey protein and scalds milk',
+      title: 'Stop-steaming pitcher temperature — 131–149 °F is peak sweetness; 154 °F+ denatures whey protein and scalds milk',
       value: vs.steamTempC,
       min: 45,
       max: 78,
@@ -67044,7 +67514,7 @@ if (typeof window !== 'undefined') {
       'Compare dairy vs plant milk sweetness & foaming heat. Dairy tastes sweetest at ',
       domH('strong', { text: fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) }),
       '; steaming past ',
-      labAbbr(fmtTempPref(68, 0) + '+ Denaturation', 'Above 68 °C / 154 °F, milk whey proteins irreversibly unfold, releasing cooked/egg-like sulfur notes and collapsing silky microfoam'),
+      labAbbr(fmtTempPref(68, 0) + '+ Denaturation', 'Above 154 °F, milk whey proteins irreversibly unfold, releasing cooked/egg-like sulfur notes and collapsing silky microfoam'),
       ' scalds milk flat (and curdles oat/almond/soy in bright light-roast coffee above ' + fmtTempPref(58, 0) + ').'
     ]));
     milkBanner.appendChild(domH('div', { class: 'bt-lab-chip-row' }, milkTypeBtns));
@@ -67267,7 +67737,7 @@ if (typeof window !== 'undefined') {
       title: 'Vessel Meniscus, Flash-Ice & Milk Steaming Lab',
       whatItDoes: 'Calculates exact liquid in your mug, Japanese Flash-Iced ice-to-hot-water split, Paragon chilling, and milk steaming sweetness.',
       howToUse: 'Drag the liquid line up or down directly on the carafe; toggle Flash-Iced, Paragon Sphere, or Milk types.',
-      proTip: 'Steaming plant milk for bright light-roast espresso? Check the curdle warning and <=56 °C cooler steam fix!'
+      proTip: 'Steaming plant milk for bright light-roast espresso? Check the curdle warning and <=133 °F cooler steam fix!'
     });
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
@@ -67286,7 +67756,7 @@ if (typeof window !== 'undefined') {
       '. Toggle ',
       domH('strong', { text: 'Flash-Iced' }),
       ' to split total brew water into hot pour + ice cubes (',
-      labAbbr('% Ice Share', 'Percent of total brew water placed as solid ice in the carafe — ~35–42% chills coffee to 0 °C without watering it down'),
+      labAbbr('% Ice Share', 'Percent of total brew water placed as solid ice in the carafe — ~35–42% chills coffee to 32 °F without watering it down'),
       ') and check how much ice melts.'
     ]));
     card.appendChild(vesselHow.panel);
@@ -67879,7 +68349,7 @@ if (typeof window !== 'undefined') {
       });
 
       const scorchMsg = delta >= 12
-        ? ('High Radial Gradient (Delta ' + deltaSigned + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -1.5 \u00B0C to avoid bitterness.')
+        ? ('High Radial Gradient (Delta ' + deltaSigned + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -3 \u00B0F to avoid bitterness.')
         : (delta < 0
           ? ('Inverted Core Gradient (Delta ' + deltaSigned + '): Ground interior reads darker than bean surface.')
           : (delta <= 6 ? ('Uniform Convective Core (Delta ' + deltaSigned + ' <= 6): Even cellular solubility from rim to center.') : ('Balanced Drum Development (Delta ' + deltaSigned + ').')));
@@ -67899,17 +68369,17 @@ if (typeof window !== 'undefined') {
       const recBrewTemp = rf.groundG >= 80 ? 95 : (rf.groundG >= 65 ? 93 : (rf.groundG >= 52 ? 90 : 87));
       if (delta >= 12) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): bean exterior roasted much darker than the inside. Brew gentler (~' + (recBrewTemp - 2) + ' \u00B0C).',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): bean exterior roasted much darker than the inside. Brew gentler (~' + fmtTempPref(recBrewTemp - 2, 0) + ').',
           'warn'
         );
       } else if (delta < 0) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): re-check whole-bean vs ground scan or start around ' + recBrewTemp + ' \u00B0C.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): re-check whole-bean vs ground scan or start around ' + fmtTempPref(recBrewTemp, 0) + '.',
           'warn'
         );
       } else {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): start your kettle near ' + recBrewTemp + ' \u00B0C.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): start your kettle near ' + fmtTempPref(recBrewTemp, 0) + '.',
           'good'
         );
       }
@@ -68117,7 +68587,7 @@ if (typeof window !== 'undefined') {
     const frSvg = CK.svgEl('svg', {
       viewBox: '0 0 460 264',
       class: 'bt-chart-svg bt-fresh-svg',
-      'aria-label': 'Arrhenius -18C Cryo-Vault Freshness and Remaining Grams Curve'
+      'aria-label': 'Arrhenius 0F Cryo-Vault Freshness and Remaining Grams Curve'
     });
     const frG = CK.svgEl('g');
     frSvg.appendChild(frG);
@@ -68246,7 +68716,7 @@ if (typeof window !== 'undefined') {
 
       const flbl = CK.svgEl('text', { x: '230', y: (FP.B + 36).toFixed(1), 'text-anchor': 'middle', class: 'bt-chart-tick' });
       flbl.textContent = (rf.freezeOn && rf.daysToday > rf.freezeDay)
-        ? ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Freezer Age ' + tEffToday.toFixed(1) + 'd (-18 \u00B0C)')
+        ? ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Freezer Age ' + tEffToday.toFixed(1) + 'd (0 \u00B0F)')
         : ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Room-Temp Aging');
       frG.appendChild(flbl);
 
@@ -68310,7 +68780,7 @@ if (typeof window !== 'undefined') {
             onMove: function (p) {
               rf.freezeDay = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 1, 45, rf.freezeDay));
               redrawFreshness();
-              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (-18C 12.3x slower)' };
+              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (0F 12.3x slower)' };
             }
           },
           {
@@ -68345,17 +68815,17 @@ if (typeof window !== 'undefined') {
         rf.freezeOn = !rf.freezeOn;
         freezeCurveBtn.classList.toggle('is-active', !!rf.freezeOn);
         freezeCurveBtn.setAttribute('aria-pressed', String(!!rf.freezeOn));
-        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF';
+        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (0 °F)' : 'Freeze Curve OFF';
         CK.haptic('tick');
         redrawFreshness();
       }
-    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF' }));
+    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (0 °F)' : 'Freeze Curve OFF' }));
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
         ic('calc-freshness', { size: 24 }),
         domH('div', null,
-          domH('h3', { text: 'Bean Freshness & Freezer Calendar (-18 \u00B0C \u00B7 12x Slower Aging)' }),
+          domH('h3', { text: 'Bean Freshness & Freezer Calendar (0 \u00B0F \u00B7 12x Slower Aging)' }),
           domH('p', { class: 'bt-lab-sub', text: 'Track peak rest windows and remaining grams across your My Beans shelf' })
         )
       ),
@@ -70099,7 +70569,7 @@ if (typeof window !== 'undefined') {
     { id: 'ratio', category: 'calculators', title: 'Ratio & Dose', sub: 'Solve beans, water, mug yield & retention', icon: 'calc-ratio', helpKey: 'ratio', build: buildRatio4AndYieldLabCard },
     { id: 'yield', category: 'calculators', title: 'Cup Yield & Flash-Iced', sub: 'Carafe volume & ice-melt dilution math', icon: 'calc-yield', helpKey: 'yield', build: buildStudioVesselAlchemist },
     { id: 'cost', category: 'calculators', title: 'Cost & 2-Bag Compare', sub: 'g / oz / lb $/100g, $/cup & gear ROI', icon: 'calc-cost', helpKey: 'cost', build: buildBagCompareAndRoiCard },
-    { id: 'freshness', category: 'calculators', title: 'Bean Freshness Calendar', sub: 'Peak rest dates & -18 \u00B0C freezer timeline', icon: 'calc-freshness', helpKey: 'freshness', build: buildFreshnessCalendarCard },
+    { id: 'freshness', category: 'calculators', title: 'Bean Freshness Calendar', sub: 'Peak rest dates & 0 \u00B0F freezer timeline', icon: 'calc-freshness', helpKey: 'freshness', build: buildFreshnessCalendarCard },
     { id: 'caffeine', category: 'calculators', title: 'Daily Caffeine & Cutoff', sub: 'Alertness curve & Last Safe Sip before bed', icon: 'calc-caffeine', helpKey: 'caffeine', build: buildStudioCircadianCaffeine },
     { id: 'grinder', category: 'calculators', title: 'Grinder Click Converter', sub: 'Translate settings across 52 grinders + 3 preground', icon: 'grinder-burr', helpKey: 'grinder', build: buildGrinderTranslatorCard },
     /* Category 2: Tasting & Brew Helpers */
@@ -70862,11 +71332,11 @@ if (typeof window !== 'undefined') {
     'Forest Floor': { mol: 'Geosmin & 1-Octen-3-ol', shortMol: 'Geosmin', formula: 'C12H22O', threshold: '0.004 ug/L', plain: 'Damp mossy-earth aroma typical of traditional wet-hulled Indonesian coffees.', origin: 'Terpenoid soil/drying-bed microflora volatiles' },
     'Leather': { mol: 'p-Cresol & 4-Ethylphenol', shortMol: '4-Ethylphenol', formula: 'C8H10O', threshold: '4.0 ug/L', plain: 'Savory warm-leather depth in dark roasts & aged/monsooned lots.', origin: 'Pyrolytic alkylphenols formed at high roast temperatures' },
     'Malt': { mol: '2-Methylbutanal & 3-Methylbutanal', shortMol: '3-Methylbutanal', formula: 'C5H10O', threshold: '0.4 ug/L', plain: 'Toasted malted-barley cereal sweetness in medium-roast Arabica.', origin: 'Strecker degradation of isoleucine & leucine' },
-    'Toasted Bread': { mol: '2-Acetyl-1-pyrroline & 2-Acetylpyrazine', shortMol: '2-Acetylpyrazine', formula: 'C6H6N2O', threshold: '0.1 ug/L', plain: 'Warm bakery-crust aroma formed early in Maillard browning.', origin: 'Proline-sugar Maillard reaction around 165–190 °C' },
+    'Toasted Bread': { mol: '2-Acetyl-1-pyrroline & 2-Acetylpyrazine', shortMol: '2-Acetylpyrazine', formula: 'C6H6N2O', threshold: '0.1 ug/L', plain: 'Warm bakery-crust aroma formed early in Maillard browning.', origin: 'Proline-sugar Maillard reaction around 330–375 °F' },
     'Pipe Tobacco': { mol: 'beta-Damascenone & 2-Ethyl-3-methylpyrazine', shortMol: 'Alkylpyrazine', formula: 'C7H10N2', threshold: '0.8 ug/L', plain: 'Sweet cured-leaf & cocoa warmth in Cuban & Indonesian dark-medium lots.', origin: 'Late-Maillard pyrazines paired with carotenoid lactones' },
     'Fresh Roast': { mol: '2-Furfurylthiol (FFT)', shortMol: '2-Furfurylthiol', formula: 'C5H6OS', threshold: '0.01 ug/L', plain: 'Classic freshly-ground coffee shop aroma.', origin: 'Signature roasted-coffee impact thiol; oxidizes fastest in unsealed bags' },
     'Roasted Coffee': { mol: '2-Furfurylthiol (FFT)', shortMol: '2-Furfurylthiol', formula: 'C5H6OS', threshold: '0.01 ug/L', plain: 'Deep unmistakable freshly-roasted coffee backbone.', origin: 'Primary sulfur-furan coffee impact odorant formed during roasting' },
-    'Smoky': { mol: 'Guaiacol & 4-Ethylguaiacol', shortMol: 'Guaiacol', formula: 'C7H8O2', threshold: '1.6 ug/L', plain: 'Campfire / dark-roast char note.', origin: 'Lignin pyrolysis past second crack (>224 °C)' }
+    'Smoky': { mol: 'Guaiacol & 4-Ethylguaiacol', shortMol: 'Guaiacol', formula: 'C7H8O2', threshold: '1.6 ug/L', plain: 'Campfire / dark-roast char note.', origin: 'Lignin pyrolysis past second crack (>435 °F)' }
   };
 
   const GCO_MOLECULES_LOW = Object.create(null);
@@ -72039,7 +72509,7 @@ if (typeof window !== 'undefined') {
       r.cupping_date || r.brew_date || '',
       ratioStr,
       grindStr,
-      tempC > 0 ? (tempC + '\u00B0C') : '',
+      tempC > 0 ? (Math.round(tempC * 9 / 5 + 32) + '\u00B0F') : '',
       tdsEy
     ].filter(Boolean).join(' \u00B7 ');
 
@@ -72117,9 +72587,9 @@ if (typeof window !== 'undefined') {
         key: 'brightness',
         title: 'Brightness vs Smoothness',
         opts: [
-          { k: 'bright', lbl: 'Bright & Juicy', steer: '+1\u20132\u00B0C hotter water & lighter-roast extraction to highlight citrus/berry acidity' },
+          { k: 'bright', lbl: 'Bright & Juicy', steer: '+2\u20134\u00B0F hotter water & lighter-roast extraction to highlight citrus/berry acidity' },
           { k: 'balanced', lbl: 'Balanced Sweet', steer: 'Standard balanced temperature & ratio for clean caramel-fruit harmony' },
-          { k: 'smooth', lbl: 'Smooth & Cozy', steer: '\u22122\u00B0C cooler water & slightly coarser grind to round off sharp acidity' }
+          { k: 'smooth', lbl: 'Smooth & Cozy', steer: '\u22124\u00B0F cooler water & slightly coarser grind to round off sharp acidity' }
         ]
       },
       {
@@ -72384,7 +72854,7 @@ if (typeof window !== 'undefined') {
                 'Try #' + (idx + 1),
                 formatMethodHuman(cp.method),
                 cp.grind || '',
-                cp.tempC > 0 ? (cp.tempC + '\u00B0C') : '',
+                cp.tempC > 0 ? (Math.round(cp.tempC * 9 / 5 + 32) + '\u00B0F') : '',
                 cp.ratio > 0 ? ('1:' + cp.ratio) : '',
                 cp.tds > 0 ? (cp.tds + '% TDS' + (cp.ey > 0 ? (' / ' + cp.ey + '% EY') : '')) : ''
               ].filter(Boolean).join(' \u00B7 ');
@@ -73501,7 +73971,7 @@ if (typeof window !== 'undefined') {
           st.avgSca > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgSca + ' SCA' }) : null,
           st.tdsN > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgTds + '% TDS' }) : null,
           st.eyN > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgEy + '% EY' }) : null,
-          st.avgTempC > 0 ? domH('span', { class: 'bt-tc-badge is-soft num-tab', text: 'Avg ' + st.avgTempC + '\u00B0C' }) : null,
+          st.avgTempC > 0 ? domH('span', { class: 'bt-tc-badge is-soft num-tab', text: 'Avg ' + Math.round(st.avgTempC * 9 / 5 + 32) + '\u00B0F' }) : null,
           st.topNotes.length ? domH('span', { class: 'bt-tc-badge is-soft', text: 'Notes: ' + st.topNotes.slice(0, 3).join(', ') }) : null
         ),
         domH('div', { class: 'bt-drill-cup-list' },
@@ -76567,7 +77037,7 @@ if (typeof window !== 'undefined') {
     {
       id: 'm2-terroir', num: 2, title: 'Global Terroir & 52-Origin Bean Belt', tier: 'nuanced_research',
       sub: 'Altitude vs latitude maturation kinetics, soil chemistry & Great Lakes IPMP defect',
-      body: 'Cool night maturation (16–21 °C) slows cherry development, increasing seed density and organic acid balance — achieved at 1,500–2,200 masl near the equator or 300–900 masl under oceanic trade winds.'
+      body: 'Cool night maturation (61–70 °F) slows cherry development, increasing seed density and organic acid balance — achieved at 1,500–2,200 masl near the equator or 300–900 masl under oceanic trade winds.'
     },
     {
       id: 'm3-processing', num: 3, title: 'Post-Harvest Processing & All 4 Decaf Chemistries', tier: 'verified_science',
@@ -76576,8 +77046,8 @@ if (typeof window !== 'undefined') {
     },
     {
       id: 'm4-roasting', num: 4, title: 'Roasting Physics, Bitter Chemistry & Cryo-Vault', tier: 'verified_science',
-      sub: 'Maillard, Strecker, Hofmann CGA lactones vs phenylindanes, NMP & -18 °C Arrhenius kinetics',
-      body: 'Caffeine contributes only ~10–15% of bitterness; light-medium roasts form pleasant chlorogenic acid lactones, whereas dark roasts degrade them into harsh phenylindanes (Blumberg, Frank & Hofmann 2010). Storing airtight at -18 °C slows staling 12.3x (Smrke et al. 2018).'
+      sub: 'Maillard, Strecker, Hofmann CGA lactones vs phenylindanes, NMP & 0 °F Arrhenius kinetics',
+      body: 'Caffeine contributes only ~10–15% of bitterness; light-medium roasts form pleasant chlorogenic acid lactones, whereas dark roasts degrade them into harsh phenylindanes (Blumberg, Frank & Hofmann 2010). Storing airtight at 0 °F slows staling 12.3x (Smrke et al. 2018).'
     },
     {
       id: 'm5-extraction', num: 5, title: 'Extraction Kinetics, Darcy Flow & Water Chemistry', tier: 'verified_science',
@@ -76591,8 +77061,8 @@ if (typeof window !== 'undefined') {
     },
     {
       id: 'm7-sensory', num: 7, title: 'Sensory Neurogastronomy & Calibration Flights', tier: 'verified_science',
-      sub: 'Retronasal aroma sweetness, 70 \u2192 42 °C cup cooling & modern SCA Cupping',
-      body: 'Above 65 °C heat masks flavor; consumer hedonic liking peaks near 55–62 °C (Ristenpart et al. 2022), while cooling toward 50–35 °C sharpens TRPM5 sweet signaling and fruit ester clarity (Talavera et al. 2005).'
+      sub: 'Retronasal aroma sweetness, 158 \u2192 108 °F cup cooling & modern SCA Cupping',
+      body: 'Above 149 °F heat masks flavor; consumer hedonic liking peaks near 131–144 °F (Ristenpart et al. 2022), while cooling toward 122–95 °F sharpens TRPM5 sweet signaling and fruit ester clarity (Talavera et al. 2005).'
     }
   ];
 
@@ -76604,18 +77074,18 @@ if (typeof window !== 'undefined') {
     { id: 'altitude', title: '5. Altitude, Latitude & Bean Density', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Cooler night maturation slows fruit ripening, packing denser cell walls and vibrant brightness — modulated by latitude and trade winds.'] },
     { id: 'origin', title: '6. Does Country Matter?', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Origin is a strong statistical clue to cup character, though individual farms, cultivars, and processing still vary widely.'] },
     { id: 'roasting', title: '7. What Roasting Does', rate: 'A', epistemicTier: 'verified_science', paras: ['Light-to-medium roasts build Maillard aromatics and pleasant CGA lactones; dark roasts degrade lactones into harsher phenylindanes.'] },
-    { id: 'taste', title: '8. Sour, Bitter, Sweet & Cooling', rate: 'A', epistemicTier: 'verified_science', paras: ['Black coffee (<0.05% sugar) tastes sweet via retronasal aroma (OISE); hedonic liking peaks near 55–62 °C (Ristenpart 2022) and TRPM5 sweet signaling sharpens across 50–35 °C (Talavera 2005).'] },
+    { id: 'taste', title: '8. Sour, Bitter, Sweet & Cooling', rate: 'A', epistemicTier: 'verified_science', paras: ['Black coffee (<0.05% sugar) tastes sweet via retronasal aroma (OISE); hedonic liking peaks near 131–144 °F (Ristenpart 2022) and TRPM5 sweet signaling sharpens across 122–95 °F (Talavera 2005).'] },
     { id: 'caffeine', title: '9. Caffeine: Weight vs. Scoop', rate: 'A', epistemicTier: 'verified_science', paras: ['By weight, light and dark Arabica carry nearly identical caffeine (~1.1–1.2%); by scoop, denser light beans pack ~10–15% more weight.'] },
     { id: 'decaf', title: '10. How Decaf Works (All 4 Methods)', rate: 'A', epistemicTier: 'verified_science', paras: ['Modern decaffeination removes 97–99.9% of caffeine while preserving polyphenols; porous decaf grinds +5% coarser on filter and -5.5% finer on espresso.'] },
     { id: 'grind', title: '11. Grinding, Static & Freezing', rate: 'A', epistemicTier: 'verified_science', paras: ['Finer grinding multiplies surface area while micro-fines (<100 um) govern flow; ~0.1 mL RDT water per 20g quenches static clumping.'] },
     { id: 'extraction', title: '12. Strength (TDS) and Extraction (EY)', rate: 'A', epistemicTier: 'verified_science', paras: ['Strength (%TDS) is beverage concentration; Extraction Yield (%EY) is the dry bean fraction dissolved (acids \u2192 sugars \u2192 bitters).'] },
-    { id: 'temperature', title: '13. Hot, But How Hot?', rate: 'A', epistemicTier: 'verified_science', paras: ['Hotter brew water (93–96 °C) speeds extraction of dense light roasts; cooler water (86–90 °C) slows late bitter extraction in dark roasts.'] },
+    { id: 'temperature', title: '13. Hot, But How Hot?', rate: 'A', epistemicTier: 'verified_science', paras: ['Hotter brew water (199–205 °F) speeds extraction of dense light roasts; cooler water (187–194 °F) slows late bitter extraction in dark roasts.'] },
     { id: 'fresh', title: '14. Why Fresh Matters', rate: 'A', epistemicTier: 'verified_science', paras: ['Up to 75% of trapped CO2 vents during grinding and the first 90 seconds; darker roasts release more CO2 than light roasts.'] },
     { id: 'rest', title: '15. How Long to Rest', rate: 'C', epistemicTier: 'active_research', paras: ['Post-roast degassing rest windows vary by roast porosity and brew method and remain active sensory research plus roaster convention.'] },
     { id: 'storage', title: '16. Keeping Beans Fresh', rate: 'A', epistemicTier: 'verified_science', paras: ['Oxygen, heat, moisture, and pre-grinding accelerate staling; keep whole beans in an opaque valve bag or airtight canister and grind fresh.'] },
     { id: 'freeze', title: '17. Freezing Tips', rate: 'B', epistemicTier: 'craft_best_practice', paras: ['Freezing whole beans for 9 weeks kept aroma markedly closer to fresh in Cotter & Hopfer (2018); thawing sealed prevents condensation.'] },
     { id: 'water', title: '18. Water Is Most of It', rate: 'A', epistemicTier: 'verified_science', paras: ['Mg2+ and Ca2+ aid extraction while bicarbonate alkalinity (target ~40–70 mg/L CaCO3) buffers sharp acids without flattening fruit brightness.'] },
-    { id: 'cold', title: '19. Cold Brew Is Not Iced Coffee', rate: 'A', epistemicTier: 'verified_science', paras: ['Cold steeping leaves behind high-activation-energy bitter/rubbery roast compounds that extract at 92 °C, yielding a rounder, more floral-sweet profile.'] }
+    { id: 'cold', title: '19. Cold Brew Is Not Iced Coffee', rate: 'A', epistemicTier: 'verified_science', paras: ['Cold steeping leaves behind high-activation-energy bitter/rubbery roast compounds that extract at 198 °F, yielding a rounder, more floral-sweet profile.'] }
   ];
 
   const LESSON_QUIZ_BY_ID = {
@@ -76641,7 +77111,7 @@ if (typeof window !== 'undefined') {
     },
     altitude: {
       q: 'Why can coffee grown at ~600 m in Hawaii Kona ripen like 1,800 m equatorial coffee?',
-      opts: ['Altitude is a proxy for cool maturation nights (16–21 °C), which latitude and oceanic trade winds shift', 'Island volcanoes double atmospheric pressure', 'Low elevation always produces sweeter beans'],
+      opts: ['Altitude is a proxy for cool maturation nights (61–70 °F), which latitude and oceanic trade winds shift', 'Island volcanoes double atmospheric pressure', 'Low elevation always produces sweeter beans'],
       ans: 0
     },
     origin: {
@@ -76656,7 +77126,7 @@ if (typeof window !== 'undefined') {
     },
     taste: {
       q: 'How do drinking temperature and aroma shape perceived sweetness in black coffee (<0.05% sugar)?',
-      opts: ['Cooling creates new sucrose in the mug', 'Hedonic liking peaks near 55–62 °C (Ristenpart) while cooling through 50–35 °C sharpens TRPM5 sweet signaling & retronasal aroma (OISE)', 'Coffee tastes sweetest piping hot above 75 °C'],
+      opts: ['Cooling creates new sucrose in the mug', 'Hedonic liking peaks near 131–144 °F (Ristenpart) while cooling through 122–95 °F sharpens TRPM5 sweet signaling & retronasal aroma (OISE)', 'Coffee tastes sweetest piping hot above 167 °F'],
       ans: 1
     },
     caffeine: {
@@ -76666,7 +77136,7 @@ if (typeof window !== 'undefined') {
     },
     decaf: {
       q: 'Why does porous decaf coffee invert grind strategy between gravity filter and 9-bar espresso?',
-      opts: ['Brittle fines slow paper filters (+5% coarser), while low-CO2 pucks flow fast under 9 bar (-5.5% finer)', 'Decaf must always be ground coarser on every brewer', 'Decaf cannot extract above 85 °C'],
+      opts: ['Brittle fines slow paper filters (+5% coarser), while low-CO2 pucks flow fast under 9 bar (-5.5% finer)', 'Decaf must always be ground coarser on every brewer', 'Decaf cannot extract above 185 °F'],
       ans: 0
     },
     grind: {
@@ -76681,7 +77151,7 @@ if (typeof window !== 'undefined') {
     },
     temperature: {
       q: 'In a fixed-grind home brew, how does hotter vs. cooler brew water change extraction?',
-      opts: ['Boiling water burns roasted coffee grounds', 'Hotter water (93–96 °C) speeds extraction of dense light roasts; cooler water (86–90 °C) slows late bitter extraction in dark roasts', 'Water temperature never changes extraction rate'],
+      opts: ['Boiling water burns roasted coffee grounds', 'Hotter water (199–205 °F) speeds extraction of dense light roasts; cooler water (187–194 °F) slows late bitter extraction in dark roasts', 'Water temperature never changes extraction rate'],
       ans: 1
     },
     fresh: {
@@ -76711,7 +77181,7 @@ if (typeof window !== 'undefined') {
     },
     cold: {
       q: 'Why does cold-steeped coffee taste less bitter and less sour than hot coffee chilled over ice at matched strength?',
-      opts: ['Ice melts only bitter molecules', 'High-activation-energy bitter/rubbery roast compounds extract readily at 92 °C but poorly at 4–22 °C', 'Cold water extracts twice as much citric acid'],
+      opts: ['Ice melts only bitter molecules', 'High-activation-energy bitter/rubbery roast compounds extract readily at 198 °F but poorly at 39–72 °F', 'Cold water extracts twice as much citric acid'],
       ans: 1
     },
     /* Fallback ID aliases for resilience */
@@ -76743,13 +77213,13 @@ if (typeof window !== 'undefined') {
   }
 
   const FALLBACK_FOLK_8 = [
-    { id: 'temp-taste', claim: 'Boiling water burns light-roast coffee grounds.', tier: 'not', verdict: 'Myth Debunked: Roasted beans survived 200–220 °C in the roaster; slurry temperature in an open dripper stays 89–95 °C even with 100 °C kettle water.', app: 'BeanTelligence models actual open-CV slurry temperature and caps kettle setpoints safely below local elevation boiling.', cite: 'Batali, Ristenpart & Guinard (2020), Sci. Rep. 10:16450', doi: 'https://doi.org/10.1038/s41598-020-73341-4' },
+    { id: 'temp-taste', claim: 'Boiling water burns light-roast coffee grounds.', tier: 'not', verdict: 'Myth Debunked: Roasted beans survived 392–428 °F in the roaster; slurry temperature in an open dripper stays 192–203 °F even with 212 °F kettle water.', app: 'BeanTelligence models actual open-CV slurry temperature and caps kettle setpoints safely below local elevation boiling.', cite: 'Batali, Ristenpart & Guinard (2020), Sci. Rep. 10:16450', doi: 'https://doi.org/10.1038/s41598-020-73341-4' },
     { id: 'zone-18-22', claim: '18 to 22% extraction is a strict universal law for everyone.', tier: 'not', verdict: 'Historical 1950s Lockhart convention — modern UC Davis consumer trials show drinkers split across multiple sweet spots.', app: 'BeanTelligence builds your personal 2D KDE Sweet-Spot Island from your own 4.0+ rated cups.', cite: 'Cotter et al. (2021), J. Food Sci. 86:194', doi: 'https://doi.org/10.1111/1750-3841.15561' },
     { id: 'rdt-static', claim: 'RDT water spritzing is merely cosmetic for static chaff.', tier: 'solid', verdict: 'Solid Science: 0.1 mL/20g quenches tribocharging, prevents fine-clump aggregates, and increases espresso consistency.', app: 'Covered in Module 5 & Espresso puck diagnostics.', cite: 'Mendez Harper & Hendon (2023), Matter 6:4408', doi: 'https://doi.org/10.1016/j.matt.2023.11.005' },
     { id: 'cortisol-90', claim: 'Everyone must delay morning coffee 90 minutes for cortisol.', tier: 'not', verdict: 'Unproven internet lore: No RCT demonstrates a 90-minute wait prevents afternoon fatigue; pushing caffeine later risks deep N3 sleep.', app: 'Models 24h Borbely Process C/S & Gardiner 2023 SWS bedtime cutoffs.', cite: 'Gardiner et al. (2023), Sleep Med. Rev. 69:101764', doi: 'https://doi.org/10.1016/j.smrv.2023.101764' },
-    { id: 'serve-hot', claim: 'Black coffee tastes sweetest when served piping hot (>70 °C).', tier: 'not', verdict: 'Contradicted by 3,186 consumer tastings (Ristenpart et al. 2022: hedonic optimum ~55–62 °C) and TRPM5 thermal taste biophysics (35–50 °C sweet sensitivity; Talavera et al. 2005).', app: 'Golden Sip Clock tracks 70 \u2192 58 \u2192 42 °C sensory unlocking.', cite: 'Ristenpart, Cotter & Guinard (2022), Sci. Rep. 12:20621', doi: 'https://doi.org/10.1038/s41598-022-23904-4' },
+    { id: 'serve-hot', claim: 'Black coffee tastes sweetest when served piping hot (>158 °F).', tier: 'not', verdict: 'Contradicted by 3,186 consumer tastings (Ristenpart et al. 2022: hedonic optimum ~131–144 °F) and TRPM5 thermal taste biophysics (95–122 °F sweet sensitivity; Talavera et al. 2005).', app: 'Golden Sip Clock tracks 158 \u2192 136 \u2192 108 °F sensory unlocking.', cite: 'Ristenpart, Cotter & Guinard (2022), Sci. Rep. 12:20621', doi: 'https://doi.org/10.1038/s41598-022-23904-4' },
     { id: 'decaf-chem', claim: 'Decaf coffee lacks antioxidants and microbiome benefits.', tier: 'not', verdict: 'Debunked: Chlorogenic polyphenols remain intact, driving near-identical Lawsonibacter enrichment and cardiometabolic benefits.', app: 'First-class decaf hydraulic & residual caffeine (0.40 mg/g) support.', cite: 'Manghi et al. (2024), Nat. Microbiol. 9:3120', doi: 'https://doi.org/10.1038/s41564-024-01858-9' },
-    { id: 'cold-grind', claim: 'Grinding frozen beans from -18 °C alters particle size distribution.', tier: 'solid', verdict: 'Solid Science: Cryogenic brittle fracture narrows PSD span and shifts median size slightly finer at fixed burr gap.', app: 'Cryo-Vault applies automatic +12 um coarser frozen-grind offset.', cite: 'Uman, Colonna-Dashwood & Hendon (2016), Sci. Rep. 6:24483', doi: 'https://doi.org/10.1038/srep24483' },
+    { id: 'cold-grind', claim: 'Grinding frozen beans from 0 °F alters particle size distribution.', tier: 'solid', verdict: 'Solid Science: Cryogenic brittle fracture narrows PSD span and shifts median size slightly finer at fixed burr gap.', app: 'Cryo-Vault applies automatic +12 um coarser frozen-grind offset.', cite: 'Uman, Colonna-Dashwood & Hendon (2016), Sci. Rep. 6:24483', doi: 'https://doi.org/10.1038/srep24483' },
     { id: 'dark-stomach', claim: 'Light roast is always gentler on stomach acid than dark roast.', tier: 'not', verdict: 'Darker roasts form 2–3x more N-methylpyridinium (NMP), which downregulates gastric parietal proton secretion.', app: 'Explained in Module 6 & Glossary.', cite: 'Rubach, Hofmann & Somoza (2014), Mol. Nutr. Food Res.', doi: 'https://doi.org/10.1002/mnfr.201300890' }
   ];
 
@@ -76759,7 +77229,7 @@ if (typeof window !== 'undefined') {
     { term: 'Darcy-Kozeny Law', cat: 'Brewing & Physics', def: 'Fluid percolation equation governing flow through a porous coffee bed; permeability scales with Sauter mean diameter squared.' },
     { term: 'Astringency', cat: 'Tasting & Sensory', def: 'Tactile dry sandpaper sensation caused when polyphenols precipitate lubricating salivary proline-rich proteins — distinct from bitter taste.' },
     { term: 'Retronasal Olfaction (OISE)', cat: 'Tasting & Sensory', def: 'Aroma volatiles rising behind the soft palate on exhale that create perceived sweetness in <0.05%-sugar black coffee.' },
-    { term: 'TRPM5 Channel', cat: 'Tasting & Sensory', def: 'Thermosensitive taste-bud cation channel that boosts sweet perception across warm temperatures (~35–50 °C, below the 55–62 °C hedonic optimum).' },
+    { term: 'TRPM5 Channel', cat: 'Tasting & Sensory', def: 'Thermosensitive taste-bud cation channel that boosts sweet perception across warm temperatures (~95–122 °F, below the 131–144 °F hedonic optimum).' },
     { term: 'Chlorogenic Acid Lactones', cat: 'Roasting & Freshness', def: 'Pleasant coffee-bitter compounds formed in light-to-medium roasting before degrading into harsh phenylindanes in dark roasts.' },
     { term: 'Cafestol & Kahweol', cat: 'Water & Chemistry', def: 'Lipid-soluble coffee diterpenes that raise serum LDL cholesterol in unfiltered brews; paper filters trap 95–99%.' },
     { term: 'Alkalinity (KH)', cat: 'Water & Chemistry', def: 'Proton-buffering capacity in brew water (target 30–65 ppm as CaCO3); excess KH flattens lively fruit acids.' },
@@ -77402,7 +77872,7 @@ if (typeof window !== 'undefined') {
         { k: 'sour', lbl: 'Sour / Under-Extracted (Grind Finer Next Brew)' },
         { k: 'bitter', lbl: 'Bitter / Over-Extracted (Grind Coarser)' }
       ],
-      winMsg: 'Eureka! Immediate jaw-watering salivation is Sour fruit acid — grind 1–2 clicks finer or brew +2 °C hotter next cup.',
+      winMsg: 'Eureka! Immediate jaw-watering salivation is Sour fruit acid — grind 1–2 clicks finer or brew +4 °F hotter next cup.',
       loseMsg: 'Tricky one! Jaw-watering zip is actually Sour (Cup 1 Lemon). Bitter builds slowly at the back of your tongue with zero salivation.'
     },
     {
@@ -77946,7 +78416,7 @@ if (typeof window !== 'undefined') {
                 : {
                   mood: 'sympathetic',
                   title: 'Blind Tasting Is Humbling!',
-                  speech: 'You picked ' + oddDotsLabel(dotsNum) + ', while Brew B was under ' + oddDotsLabel(tri.oddDots) + '. Let the cups cool toward 55–42 °C where differences pop loudest!'
+                  speech: 'You picked ' + oddDotsLabel(dotsNum) + ', while Brew B was under ' + oddDotsLabel(tri.oddDots) + '. Let the cups cool toward 131–108 °F where differences pop loudest!'
                 };
               CK.haptic(hit ? 'celebrate' : 'snap');
               rerenderAcademyTab();

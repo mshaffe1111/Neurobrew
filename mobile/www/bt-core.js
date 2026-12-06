@@ -1010,6 +1010,7 @@ function coffeeEditFromRow(o){
 }
 
 const TASTING_EDIT_COLUMNS = [
+  'cupping_date', 'days_since_roast',
   'brew_dose_g', 'brew_water_g', 'brew_ratio', 'brew_temp_f', 'brew_temp_c', 'brew_actual_time_s', 'brew_out_g', 'brew_tds_pct', 'brew_ey_pct',
   'brew_style', 'brew_ey_total_pct',
   'general_notes', 'my_rating_stars', 'make_again', 'fix_symptom',
@@ -1028,6 +1029,7 @@ function tastingEditFromRow(o){
   const hasCva = o.mode === 'single_cup' || o.score_kind === CVA_KIND || cv.sections.some(s => s.final != null);
   if (hasCva) cv.sections.forEach(s => { scores[s.key] = s.final == null ? '' : s.final; });
   return {
+    cupping_date:_btValidIsoDate(o.cupping_date) ? o.cupping_date : '',
     brew:{ dose:num('brew_dose_g'), water:num('brew_water_g'), temp_f:num('brew_temp_f'), actual_s:num('brew_actual_time_s'), out_g:num('brew_out_g'), tds:num('brew_tds_pct'), style:unneutralize(o.brew_style || ''), ey_total:num('brew_ey_total_pct') },
     notes:unneutralize(o.general_notes || ''),
     quick:{ stars:validStars(o.my_rating_stars) || '', makeAgain:q.makeAgain, areas:Object.assign({}, q.areas), sym:String(o.fix_symptom || '').trim() },
@@ -1068,6 +1070,22 @@ function applyTastingEdit(header, rows, idx, edit){
   const next = {};
   const set = (k, v) => { if ((cur[k] || '') !== v) next[k] = v; };
   const val = k => (k in next ? next[k] : (cur[k] || ''));
+  const hasCdTop = 'cupping_date' in edit;
+  const hasCdBrew = !!(edit.brew && 'cupping_date' in edit.brew);
+  if (hasCdTop || hasCdBrew){
+    const rawCd = String((hasCdTop ? edit.cupping_date : edit.brew.cupping_date) == null ? '' : (hasCdTop ? edit.cupping_date : edit.brew.cupping_date)).trim();
+    if (rawCd !== '' && !_btValidIsoDate(rawCd)) return { error:'The brew date needs a valid YYYY-MM-DD date.' };
+    set('cupping_date', rawCd);
+    if ('cupping_date' in next && _btValidIsoDate(cur.roast_date)){
+      if (!rawCd){
+        set('days_since_roast', '');
+      } else {
+        const cdObj = new Date(rawCd + 'T12:00:00');
+        const ds = !isNaN(cdObj) ? _btDaysSinceRoast(cur.roast_date, cdObj) : null;
+        set('days_since_roast', ds == null ? '' : String(ds));
+      }
+    }
+  }
   if (edit.brew){
     const b = edit.brew, got = {};
     for (const k of Object.keys(TE_LIMITS)){
@@ -1158,6 +1176,7 @@ function applyTastingEdit(header, rows, idx, edit){
   });
   const has = (...a) => a.some(k => k in next);
   const summary = [];
+  if (has('cupping_date')) summary.push('brew date');
   if (has('brew_dose_g', 'brew_water_g', 'brew_ratio', 'brew_temp_f', 'brew_actual_time_s', 'brew_style')) summary.push('brew numbers');
   if (has('brew_out_g')) summary.push('finished weight');
   if (has('brew_tds_pct', 'brew_ey_total_pct')) summary.push('TDS');
@@ -1851,7 +1870,7 @@ function _cleanImmersionBasis(v){
 function setupDefaults(){
   return {
     level:'', waterUnit:'g', coffeeUnit:'g', sound:'voice', coach:'guide', cupView:'', taste:'',
-    theme:'', tempUnit:'', elevUnit:'', cupMode:'', coachTips:true, palateSeed:null,
+    theme:'', tempUnit:'F', elevUnit:'', cupMode:'', coachTips:true, palateSeed:null,
     scienceLens:'', immersionBasis:'',
     toolModes:setupToolModesDefaults(),
     brewerMaterials:{}, cryoTubes:[], pocketMicronCalib:null, philipsProfiles:null,
@@ -1913,7 +1932,7 @@ function setupClean(raw, ctx){
     cupView:pick(raw.cupView, ['compact', 'full'], d.cupView),
     taste:pick(raw.taste, ['quickonly', 'cuppingfirst'], d.taste),
     theme:pick(raw.theme, ['system', 'light', 'dark'], ''),
-    tempUnit:pick(raw.tempUnit, ['F', 'C'], ''),
+    tempUnit:pick(raw.tempUnit, ['F', 'C'], d.tempUnit),
     elevUnit:pick(raw.elevUnit, ['m', 'ft'], ''),
     cupMode:pick(raw.cupMode, ['quick', 'guided', 'cva'], ''),
     coachTips:raw.coachTips !== false,
@@ -2453,7 +2472,7 @@ function shareRecipeText(r, coffee, st){
     if (r.ice > 0) lines.push(dose + ' g coffee, ' + shNum(r.hot, 1) + ' g hot water over ' + shNum(r.ice, 1) + ' g ice (1:' + shNum(r.ratio, 1) + ' in total)');
     else lines.push(dose + ' g coffee, ' + water + ' g water (' + _btFmtRatio(r.ratio) + ')');
   }
-  if (r.temp && r.temp.kind === 'hot' && r.temp.f) lines.push('Water ' + r.temp.f + '\u00b0F (' + r.temp.c + '\u00b0C)');
+  if (r.temp && r.temp.kind === 'hot' && r.temp.f) lines.push('Water ' + r.temp.f + '\u00b0F');
   if (r.grind && r.grind.name) lines.push('Grind ' + r.grind.name.toLowerCase() + (r.grind.um ? ', about ' + r.grind.um + ' \u00b5m' : ''));
   const t = [];
   if (r.bloom && r.bloom.secs) t.push('Bloom ' + r.bloom.secs + ' s');
@@ -3554,7 +3573,7 @@ const ELEV_BANDS = [
 ];
 const SPECIES_OPTS = [
   { v:'arabica', label:'Arabica', sci:'C. arabica', cafMgG:12.0, cafPct:1.20, hint:'Crisp acidity, complex aromatics (~12.0 mg/g caffeine)' },
-  { v:'robusta', label:'Robusta / Fine Robusta', sci:'C. canephora', cafMgG:22.0, cafPct:2.20, hint:'Heavy crema/body, ~1.8x caffeine (~22.0 mg/g); brew 3-4 C cooler' },
+  { v:'robusta', label:'Robusta / Fine Robusta', sci:'C. canephora', cafMgG:22.0, cafPct:2.20, hint:'Heavy crema/body, ~1.8x caffeine (~22.0 mg/g); brew 5-7\u00B0F cooler' },
   { v:'blend_ar', label:'Arabica / Robusta Blend', sci:'80/20 Blend', cafMgG:14.0, cafPct:1.40, hint:'Classic espresso crema & body + aromatic lift (~14.0 mg/g)' },
   { v:'liberica', label:'Liberica (Barako)', sci:'C. liberica', cafMgG:12.5, cafPct:1.25, hint:'Large asymmetric seed · bold jackfruit, smoky-woody sweetness (~12.5 mg/g)' },
   { v:'excelsa', label:'Excelsa', sci:'C. dewevrei', cafMgG:10.0, cafPct:1.00, hint:'Tart dark-berry & tamarind complexity, low bitterness (~10.0 mg/g)' },
@@ -3694,7 +3713,7 @@ const FILTERS_V6 = attachByKey([
   { id:'cloth-nel-flannel', label:'Cotton/Hemp Nel Flannel Cloth (Woodneck)', short:'Nel Flannel Cloth', material:'cloth', flowClass:'fast',
     fits:['nel','siphon','v60','chemex','cold'], dryMassG:3.5, dryUptakePerG:0.0, wDryG:0.0, rWaterBed:2.20, umMult:1.00,
     oilPassFrac:0.38, finesPassFrac:0.02, rFilter0:1.5e8, cafestolLevel:'moderate',
-    careRule:'Rinse immediately under hot tap water (NEVER use soap), then store submerged in fresh cold filtered water in a sealed fridge jar (change every 2-3d) or wrung clean in a -18C freezer zip-bag so retained coffee lipids never oxidize into rancid hexanal/(E)-2-nonenal. Boil 5 min every 12 brews.',
+    careRule:'Rinse immediately under hot tap water (NEVER use soap), then store submerged in fresh cold filtered water in a sealed fridge jar (change every 2-3d) or wrung clean in a 0°F freezer zip-bag so retained coffee lipids never oxidize into rancid hexanal/(E)-2-nonenal. Boil 5 min every 12 brews.',
     note:'Swollen wet flannel fibers trap >98% of solid fines while passing ~38% of emulsified coffee lipids (velvety liqueur mouthfeel + moderate cafestol).' },
   { id:'ap-paper-single', label:'Single Micro-Perforated Paper Disc (AeroPress / Soup)', short:'Single Paper Disc', material:'paper', flowClass:'medium',
     fits:['aeropress','moka','espresso','lever_espresso','cold_drip'], dryMassG:0.25, dryUptakePerG:2.40, wDryG:0.6, rWaterBed:1.65, umMult:1.00,
@@ -3904,7 +3923,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.10, etaTail:0.45, chiRet:0.18, fAbsDefault:1.00, nLayers:3, bedAreaCm2:44.2, deltaPExtKPa:0,
     defaultFilterId:'pulsar-tricolate-disc', oilPassFrac:0.02, typicalTimeS:[195, 285], targetRef:{ tdsPct:1.38, eyPct:22.0 },
     epistemicTier:'verified_science',
-    blurb:'75-80 mm zero-bypass cylinder + overhead dispersion screen (+2 C kettle compensation for dual air-fall cooling); Pulsar valve enables closed bloom steep.',
+    blurb:'75-80 mm zero-bypass cylinder + overhead dispersion screen (+4\u00B0F kettle compensation for dual air-fall cooling); Pulsar valve enables closed bloom steep.',
     subModes:[
       { id:'pulsar-valve', label:'Pulsar Closed-Bloom Hybrid Valve', d50Um:610, ratio:17.5 },
       { id:'tricolate-open', label:'Tricolate Open Zero-Bypass', d50Um:575, ratio:18.5 }
@@ -3926,7 +3945,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.20, etaTail:0.25, chiRet:0.09, fAbsDefault:1.00, nLayers:3, bedAreaCm2:26.0, deltaPExtKPa:0,
     defaultFilterId:'cloth-nel-flannel', oilPassFrac:0.38, typicalTimeS:[180, 240], targetRef:{ tdsPct:1.55, eyPct:19.2 },
     epistemicTier:'verified_science',
-    blurb:'Swollen cotton flannel traps >98% solid fines while passing ~38% coffee lipids for velvety Kissaten silkiness; store wet in cold water or -18 C freezer (never soap).',
+    blurb:'Swollen cotton flannel traps >98% solid fines while passing ~38% coffee lipids for velvety Kissaten silkiness; store wet in cold water or 0\u00B0F freezer (never soap).',
     subModes:[
       { id:'nel-specialty', label:'Modern Specialty (1:13.5)', d50Um:670, ratio:13.5 },
       { id:'nel-kissaten', label:'Classic Kissaten Demitasse (1:10.5)', d50Um:640, ratio:10.5 },
@@ -3940,7 +3959,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.15, etaTail:0.20, chiRet:0.08, fAbsDefault:1.00, nLayers:3, bedAreaCm2:55.0, deltaPExtKPa:0,
     defaultFilterId:'wave-bleached', oilPassFrac:0.02, typicalTimeS:[240, 340], targetRef:{ tdsPct:1.33, eyPct:20.0 },
     epistemicTier:'verified_science',
-    blurb:'Automated pulse showerhead (SCA-310 92-96 C slurry); scales grind +0.22 um/g above 500 g (+220 um at 1.5 L) to prevent basket overflow.'
+    blurb:'Automated pulse showerhead (SCA-310 198-205\u00B0F slurry); scales grind +0.22 um/g above 500 g (+220 um at 1.5 L) to prevent basket overflow.'
   },
   {
     key:'aiden', label:'Fellow Aiden Precision', short:'Fellow Aiden', category:'smart-brewer', type:'flow', icon:'brewer-aiden',
@@ -3949,11 +3968,11 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.10, etaTail:0.20, chiRet:0.07, fAbsDefault:1.00, nLayers:3, bedAreaCm2:26.5, batchBedAreaCm2:62.0, deltaPExtKPa:0,
     defaultFilterId:'cone-bleached', oilPassFrac:0.02, typicalTimeS:[170, 250], targetRef:{ tdsPct:1.38, eyPct:20.5 },
     epistemicTier:'verified_science',
-    blurb:'Sealed steam-retaining PID chamber (<=450 mL Green SS Cone vs >450 mL 62 cm2 Blue Batch Flat basket; Light 98-99 C / 1:16.5, Medium 95 C / 1:16, Dark step-down).',
+    blurb:'Sealed steam-retaining PID chamber (<=450 mL Green SS Cone vs >450 mL 62 cm2 Blue Batch Flat basket; Light 208-210\u00B0F / 1:16.5, Medium 203\u00B0F / 1:16, Dark step-down).',
     subModes:[
       { id:'aiden_declining', label:'Declining PID Profile', d50Um:545, ratio:16.0 },
       { id:'aiden_balanced', label:'Balanced Steady PID', d50Um:555, ratio:16.0 },
-      { id:'aiden_samo_bloom', label:'Samo 60 C Cool Bloom', d50Um:540, ratio:16.5, samoBloom:true },
+      { id:'aiden_samo_bloom', label:'Samo 140\u00B0F Cool Bloom', d50Um:540, ratio:16.5, samoBloom:true },
       { id:'aiden_flash_iced', label:'Aiden Flash Iced', d50Um:510, ratio:15.5, isFlashIced:true }
     ]
   },
@@ -3966,7 +3985,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     epistemicTier:'verified_science',
     blurb:'Integrated 48 mm conical burr (60-70 RPM low-fines clarity vs 80-90 balanced vs 100-120 body) + kinematic spout (center/spiral/circular).',
     subModes:[
-      { id:'xb_clarity_3p', label:'Clarity 3-Pour', d50Um:580, ratio:16.0 },
+      { id:'xb_clarity_3p', label:'Auto Bean-Matched', d50Um:580, ratio:16.0 },
       { id:'xb_samo_declining', label:'Samo Cool-Bloom Declining', d50Um:565, ratio:16.0, samoBloom:true },
       { id:'xb_hyperflow_body', label:'Hyperflow Rich Body (4-Pour)', d50Um:595, ratio:15.5 },
       { id:'xb_kasuya_46', label:'xBloom 4:6 (5-Pour)', d50Um:640, ratio:15.0 },
@@ -4024,7 +4043,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.00, etaTail:0.92, chiRet:0.95, fAbsDefault:1.00, nLayers:1, bedAreaCm2:38.5, deltaPExtKPa:55,
     defaultFilterId:'cloth-nel-flannel', oilPassFrac:0.35, typicalTimeS:[110, 150], targetRef:{ tdsPct:1.38, eyPct:20.2 },
     epistemicTier:'verified_science',
-    blurb:'Vapor-pressure ascent (~92-95 C isothermal upper globe) + gentle bamboo paddle fold + 0.4-0.55 bar vacuum drawdown.'
+    blurb:'Vapor-pressure ascent (~198-203\u00B0F isothermal upper globe) + gentle bamboo paddle fold + 0.4-0.55 bar vacuum drawdown.'
   },
   {
     key:'press', label:'French Press', short:'French Press', category:'immersion', type:'immersion', icon:'brewer-press',
@@ -4047,7 +4066,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:1.35, etaTail:1.00, chiRet:1.00, fAbsDefault:1.00, nLayers:1, bedAreaCm2:22.0, deltaPExtKPa:0,
     defaultFilterId:'unfiltered-sediment', oilPassFrac:0.95, typicalTimeS:[135, 180], targetRef:{ tdsPct:2.10, eyPct:19.5 },
     epistemicTier:'verified_science',
-    blurb:'Pulverized suspension decoction: stir cold/warm before heat, slow 2:15-2:45 rise to 92-94 C kopuk foam crest — NEVER boil (100 C destroys crema & extracts harsh polyphenols).'
+    blurb:'Pulverized suspension decoction: stir cold/warm before heat, slow 2:15-2:45 rise to 198-201\u00B0F kopuk foam crest — NEVER boil (212\u00B0F destroys crema & extracts harsh polyphenols).'
   },
   {
     key:'phin', label:'Vietnamese Phin', short:'Phin', category:'percolation', type:'flow', icon:'brewer-phin',
@@ -4069,10 +4088,10 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.30, etaTail:1.00, chiRet:1.00, fAbsDefault:1.00, nLayers:1, bedAreaCm2:78.5, deltaPExtKPa:0,
     defaultFilterId:'metal-mesh-fine', oilPassFrac:0.05, typicalTimeS:[50400, 79200], targetRef:{ tdsPct:1.55, eyPct:19.2 },
     epistemicTier:'verified_science',
-    blurb:'Van \'t Hoff low-temperature diffusion (4 C fridge 18-22 h or 20 C ambient 12-16 h) suppressing high-Ea bitter phenylindanes; refrigerate <=4 C.',
+    blurb:'Van \'t Hoff low-temperature diffusion (39\u00B0F fridge 18-22 h or 68\u00B0F ambient 12-16 h) suppressing high-Ea bitter phenylindanes; refrigerate <=39\u00B0F.',
     subModes:[
-      { id:'cold-rtd-4c', label:'4 C Fridge Ready-to-Drink (18 h)', d50Um:980, ratio:11.0, tempC:4, timeS:64800 },
-      { id:'cold-room-20c', label:'20 C Room Immersion (14 h)', d50Um:980, ratio:11.0, tempC:20, timeS:50400 },
+      { id:'cold-rtd-4c', label:'39\u00B0F Fridge Ready-to-Drink (18 h)', d50Um:980, ratio:11.0, tempC:4, timeS:64800 },
+      { id:'cold-room-20c', label:'68\u00B0F Room Immersion (14 h)', d50Um:980, ratio:11.0, tempC:20, timeS:50400 },
       { id:'cold-conc', label:'1:5.5 Concentrate (18 h)', d50Um:920, ratio:5.5, tempC:4, timeS:64800 }
     ]
   },
@@ -4084,7 +4103,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.05, etaTail:0.20, chiRet:0.10, fAbsDefault:1.00, nLayers:3, bedAreaCm2:32.0, deltaPExtKPa:0,
     defaultFilterId:'pulsar-tricolate-disc', oilPassFrac:0.04, typicalTimeS:[12600, 18000], targetRef:{ tdsPct:2.40, eyPct:19.6 },
     epistemicTier:'verified_science',
-    blurb:'Ice-water (1-5 C) zero-agitation percolation at 40-50 drops/min (~80-120 mL/h) with pre-wetted medium bed (680 um) + top dispersion paper for wine-like ester clarity.'
+    blurb:'Ice-water (34-41\u00B0F) zero-agitation percolation at 40-50 drops/min (~80-120 mL/h) with pre-wetted medium bed (680 um) + top dispersion paper for wine-like ester clarity.'
   },
   {
     key:'espresso', label:'Espresso (9-Bar / Turbo / Soup)', short:'Espresso', category:'espresso', type:'espresso', icon:'brewer-espresso',
@@ -4125,7 +4144,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:1.35, boilerResidualFrac:0.18, etaTail:0.30, chiRet:0.15, fAbsDefault:1.00, nLayers:3, bedAreaCm2:24.6, deltaPExtKPa:135,
     defaultFilterId:'espresso-precision-basket', oilPassFrac:0.75, typicalTimeS:[150, 240], targetRef:{ tdsPct:3.85, eyPct:19.4 },
     epistemicTier:'verified_science',
-    blurb:'1.2-1.8 bar steam-driven upward percolation; boiling base water on light/med roasts maximizes sweet extraction without dry-baking the puck (Hoffmann/Navarini); warm base (65-78 C) tames dark roasts; quench base before sputter.'
+    blurb:'1.2-1.8 bar steam-driven upward percolation; boiling base water on light/med roasts maximizes sweet extraction without dry-baking the puck (Hoffmann/Navarini); warm base (149-172\u00B0F) tames dark roasts; quench base before sputter.'
   },
   {
     key:'philips5500', label:'Philips 5500 LatteGo', short:'Philips 5500', category:'superauto', type:'auto', machine:true, icon:'brewer-philips5500',
@@ -4158,7 +4177,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:0.0, etaTail:0.0, chiRet:1.0, fAbsDefault:0.0, nLayers:1, bedAreaCm2:25.0, deltaPExtKPa:0,
     defaultFilterId:'unfiltered-sediment', oilPassFrac:0.10, typicalTimeS:[10, 20], targetRef:{ tdsPct:1.35, eyPct:20.0 },
     epistemicTier:'verified_science',
-    blurb:'Pre-extracted freeze-dried specialty crystals dissolve completely — tune cup strength by water volume (200-260 mL per 4-5 g packet) and keep water at 85-90 C to preserve aromatics.',
+    blurb:'Pre-extracted freeze-dried specialty crystals dissolve completely — tune cup strength by water volume (200-260 mL per 4-5 g packet) and keep water at 185-194\u00B0F to preserve aromatics.',
     subModes:[
       { id:'instant-hot', label:'Hot Specialty Mug (240 mL)', d50Um:500, ratio:53.0, dose:4.5, water:240, tempC:88, timeS:15 },
       { id:'instant-iced', label:'Cold-Dissolve Iced (220 mL)', d50Um:500, ratio:49.0, dose:4.5, water:220, tempC:10, timeS:20, isFlashIced:true }
@@ -4182,7 +4201,7 @@ const TECHNIQUES = [
   { key:'pulse', label:'Multi-Pulse / 4:6', short:'Pulse' },
   { key:'flash', label:'Flash Iced (Over Ice)', short:'Flash Iced' },
   { key:'iceafter', label:'Chill Over Ice After', short:'Iced After' },
-  { key:'samo', label:'Samo Cool-Bloom (60 C / RT)', short:'Samo Bloom' },
+  { key:'samo', label:'Samo Cool-Bloom (140\u00B0F / RT)', short:'Samo Bloom' },
   { key:'turbo', label:'6-Bar Turbo Shot', short:'6-Bar Turbo' },
   { key:'soup', label:'Soup / Filter 2.0', short:'Soup' },
   { key:'waterfirst', label:'Water-First Steep', short:'Water-First' }
@@ -4568,11 +4587,11 @@ const GRINDER_CURVES = {
   'df64-gen2':                  { minUm:70,  maxUm:1300, minSafeRaw:1,  maxRaw:90,  knots:[[85,3],[170,7.5],[235,11.5],[380,24.5],[550,45],[640,51.5],[760,61],[980,74],[1300,86]], fmt:'int_step' },
   'breville-smart-grinder-pro': { minUm:150, maxUm:1250, minSafeRaw:1,  maxRaw:60,  noTurk:true, knots:[[170,5.5],[235,11.2],[380,20],[550,38],[640,42.2],[760,49],[980,55.5],[1250,60]], fmt:'int_step' },
   'oxo-brew-conical':           { minUm:280, maxUm:1300, minSafeRaw:0,  maxRaw:42,  noEsp:true, knots:[[300,0],[380,7],[550,17],[640,20.5],[760,27],[980,35.5],[1300,41]], fmt:'oxo_43' },
-  /* 4 Preserved Legacy 'calibrate' Grinders */
-  'hario-mss1dtb':              { kind:'calibrate', refKnots:[[380,5.5],[550,9],[640,9.8],[760,12],[980,14],[1250,17]], fmt:'int_clicks' },
-  'hario-skerton-pro':          { kind:'calibrate', refKnots:[[380,3],[550,6],[640,6.8],[760,8],[980,10],[1250,12]], fmt:'int_clicks' },
-  'kalita-kh3':                 { kind:'calibrate', refKnots:null, fmt:'unmarked_nut' },
-  'eureka-specialita':          { kind:'calibrate', refKnots:null, fmt:'chirp_relative_marks' },
+  /* 4 Preserved Legacy 'calibrate' Grinders (now with full numeric stepped/stepless dial calibration!) */
+  'hario-mss1dtb':              { kind:'calibrate', minUm:180, maxUm:1250, minSafeRaw:2,   maxRaw:24,   refKnots:[[180,2],[235,3.5],[380,6.5],[520,9.5],[580,11],[650,12.5],[760,15],[980,19],[1250,23]], fmt:'int_clicks' },
+  'hario-skerton-pro':          { kind:'calibrate', minUm:150, maxUm:1200, minSafeRaw:2,   maxRaw:36,   refKnots:[[150,2],[235,5],[380,10],[500,14],[560,16.5],[640,19.5],[760,24],[980,30],[1200,36]], fmt:'int_clicks' },
+  'kalita-kh3':                 { kind:'calibrate', minUm:180, maxUm:1250, minSafeRaw:2,   maxRaw:30,   refKnots:[[180,2],[235,4],[380,7.5],[500,11],[560,13],[640,15.5],[760,19],[980,25],[1250,30]], fmt:'int_clicks' },
+  'eureka-specialita':          { kind:'calibrate', minUm:85,  maxUm:1300, minSafeRaw:0.3, maxRaw:18.0, refKnots:[[85,0.4],[170,0.8],[235,1.4],[380,3.4],[520,6.8],[580,7.9],[650,9.1],[760,11.0],[980,14.2],[1300,17.5]], fmt:'eureka_dial' },
   /* 21 Modern Specialty Grinder Curves */
   'comandante-red-clix':        { minUm:60,  maxUm:1300, minSafeRaw:4,  maxRaw:85,  knots:[[85,8],[170,14],[235,19],[380,28],[550,40],[640,45],[760,52],[980,65],[1300,80]], fmt:'int_clicks' },
   '1zpresso-jx':                { minUm:70,  maxUm:1300, minSafeRaw:6,  maxRaw:120, knots:[[85,12],[170,19],[235,25],[380,39],[550,57],[640,63.5],[760,75],[980,94],[1300,114]], fmt:'1z_30_3' },
@@ -4621,8 +4640,8 @@ const PREGROUND_PROFILES = {
     summary:'Fixed ~450-480 um bimodal grind with pre-degassed cells.',
     forMethod:m => {
       if (m === 'espresso' || m === 'lever_espresso' || m === 'turkish') return { incompatible:true, bloomSecs:0, tempDeltaC:0, ratioDelta:-0.5, agitation:'gentle', note:'460 um drip grind is too coarse to build 9-bar resistance in an unpressurized basket (use pressurized basket +1.5g updose, or switch to AeroPress / Moka).' };
-      if (m === 'chemex') return { incompatible:false, bloomSecs:20, tempDeltaC:-2, ratioDelta:0, agitation:'gentle', note:'Finer than ideal Chemex (760 um): use a gentle center pour, shorten bloom to 20s, and drop temp -2 C to prevent paper stall.' };
-      if (m === 'press') return { incompatible:false, bloomSecs:0, tempDeltaC:-3, ratioDelta:-0.5, agitation:'gentle', note:'Use settled protocol (4:00 skim + 5:00 settle, stop mesh at surface) and -3 C cooler water to avoid silty bitterness.' };
+      if (m === 'chemex') return { incompatible:false, bloomSecs:20, tempDeltaC:-2, ratioDelta:0, agitation:'gentle', note:'Finer than ideal Chemex (760 um): use a gentle center pour, shorten bloom to 20s, and drop temp -4\u00B0F to prevent paper stall.' };
+      if (m === 'press') return { incompatible:false, bloomSecs:0, tempDeltaC:-3, ratioDelta:-0.5, agitation:'gentle', note:'Use settled protocol (4:00 skim + 5:00 settle, stop mesh at surface) and -5\u00B0F cooler water to avoid silty bitterness.' };
       if (m === 'cold') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'460 um extracts rapidly: shorten cold steep by ~35% (10-12 h refrigerated) and strain through rinsed paper.' };
       return { incompatible:false, bloomSecs:22, tempDeltaC:-1.5, ratioDelta:-0.5, agitation:'gentle', note:'Shorten bloom to 20-25 s (low remaining CO2), use gentle center pours, and tighten ratio ~0.5 to boost body.' };
     }
@@ -4632,7 +4651,7 @@ const PREGROUND_PROFILES = {
     summary:'Fixed ~220-250 um fine grind designed for Moka pots & pressurized baskets.',
     forMethod:m => {
       if (m === 'moka') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'Native Moka match: fill basket level without tamping, start with pre-heated water in base, and quench before sputtering.' };
-      if (m === 'aeropress') return { incompatible:false, bloomSecs:0, tempDeltaC:-4, ratioDelta:-3, agitation:'gentle', note:'Great for short 60-75 s AeroPress espresso-style concentrate (1:5-1:8) at 86-88 C with a slow gentle press.' };
+      if (m === 'aeropress') return { incompatible:false, bloomSecs:0, tempDeltaC:-4, ratioDelta:-3, agitation:'gentle', note:'Great for short 60-75 s AeroPress espresso-style concentrate (1:5-1:8) at 187-190\u00B0F with a slow gentle press.' };
       if (m === 'espresso' || m === 'lever_espresso') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'standard', note:'Calibrated for pressurized baskets; in unpressurized baskets, adjust dose +/-1 g to tune shot speed.' };
       if (m === 'cold' || m === 'cold_drip') return { incompatible:true, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'230 um fine brick coffee over-extracts quickly in cold brew and creates heavy silt; shorten steep to 8-10 h and filter twice through rinsed paper.' };
       if (m === 'press') return { incompatible:true, bloomSecs:0, tempDeltaC:-4, ratioDelta:-1.0, agitation:'gentle', note:'230 um brick coffee passes through a French Press mesh screen as silt; let settle 8+ min without plunging hard, or switch to Moka/AeroPress.' };
@@ -4768,10 +4787,10 @@ const GRINDERS = [
     zero:'Zero is where the crank stops falling under gravity (~28 um D50/click).', caution:'', cats:{} },
   { key:'baratza-encore', short:'Baratza Encore', name:'Baratza Encore (Classic M3)', group:'Conical Electric', burr:'40mm M3 Steel Conical', kind:'computed', max:40, min:1, unit:'setting', also:null,
     zero:'Collar numbered 1 (finest) to 40 (coarsest).', caution:'Classic Encore steps are wide in the espresso zone; Encore ESP adds fine micro-steps 1-20.', cats:{} },
-  { key:'hario-mss1dtb', short:'Hario Mini Mill Plus', name:'Hario Mini Mill Plus (Mini-Slim Plus, MSS-1DTB)', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'none',
-    how:'Tighten clockwise until snug (0), then count clicks outward: Moka ~5-7, V60 ~8-11, French Press ~12-15.', ref:'Ceramic burrs vary between units — save your favorite click to calibrate.', source:'Hario MSS-1DTB FAQ.' },
-  { key:'kalita-kh3', short:'Kalita KH-3', name:'Kalita KH-3 hand mill', group:'Guided / Stepless', burr:'Cast-Iron Conical', kind:'calibrate', reason:'none',
-    how:'Unmarked locking wing-nut above handle. Start 1 full turn off burr touch for filter, 1.5 turns for French press.', ref:'', source:'Unmarked stepless shaft.' },
+  { key:'hario-mss1dtb', short:'Hario Mini Mill Plus', name:'Hario Mini Mill Plus (Mini-Slim Plus, MSS-1DTB)', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'none', min:2, max:24, unit:'click',
+    how:'Tighten clockwise until snug (0), then count clicks outward: Espresso/Moka ~3-6, V60 ~9-12, French Press ~17-21.', ref:'Ceramic burrs vary between units — save your favorite click to calibrate.', source:'Hario MSS-1DTB FAQ.' },
+  { key:'kalita-kh3', short:'Kalita KH-3', name:'Kalita KH-3 hand mill', group:'Guided / Stepless', burr:'Cast-Iron Conical', kind:'calibrate', reason:'none', min:2, max:30, unit:'notch',
+    how:'Tighten locking wing-nut clockwise to burr touch (0), then step coarser by notch: Espresso/Moka ~4-7, V60 ~11-15, French Press ~23-26.', ref:'Save your dialed notch to calibrate.', source:'Kalita KH-3 stepped wheel.' },
   { key:'timemore-c2', short:'Timemore Chestnut C2', name:'Timemore Chestnut C2', group:'Hand Grinders', burr:'38mm Stainless Conical', kind:'computed', max:36, min:6, unit:'click', also:{ word:'turns', per:12 },
     zero:'Count clicks counter-clockwise from clockwise stop (12 clicks/turn). Never grind below 6 clicks.', caution:'Best from Moka through Cold Brew.', cats:{} },
   { key:'1zpresso-jx-pro', short:'1Zpresso JX-Pro', name:'1Zpresso JX-Pro / JX-Pro S', group:'Hand Grinders', burr:'48mm Conical (12.5 um/c)', kind:'computed', max:200, min:8, unit:'click', also:{ word:'turns', per:40 },
@@ -4786,8 +4805,8 @@ const GRINDERS = [
     zero:'50 micrometric divisions per rotation (10 um/div). Displayed as Turns.Number.Sub (total divisions).', caution:'', cats:{} },
   { key:'kingrinder-k4', short:'Kingrinder K4', name:'KINGrinder K4', group:'Hand Grinders', burr:'48mm Ti-Coated Conical (16 um/c)', kind:'computed', max:240, min:15, unit:'click', also:{ word:'turns', per:60 },
     zero:'External ring: 60 clicks per full turn from snug clockwise stop.', caution:'', cats:{} },
-  { key:'hario-skerton-pro', short:'Hario Skerton Pro', name:'Hario Skerton Pro', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'disagree',
-    how:'Tighten bottom dial clockwise to 0, then count notches: Moka ~3-4, V60 ~5-7, French Press ~8-11.', ref:'Save your dialed click to calibrate.', source:'Hario Skerton Pro.' },
+  { key:'hario-skerton-pro', short:'Hario Skerton Pro', name:'Hario Skerton Pro', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'disagree', min:2, max:36, unit:'notch',
+    how:'Tighten bottom dial clockwise to 0, then count notches: Espresso/Moka ~5-10, V60 ~14-19, French Press ~27-32.', ref:'Save your dialed notch to calibrate.', source:'Hario Skerton Pro.' },
   { key:'baratza-virtuoso-plus', short:'Baratza Virtuoso+', name:'Baratza Virtuoso+', group:'Conical Electric', burr:'40mm M2 Steel Conical', kind:'computed', max:40, min:1, unit:'setting', also:null,
     zero:'40 stepped collar settings (M2 burr yields cleaner filter uniformity than M3).', caution:'', cats:{} },
   { key:'baratza-sette-270', short:'Baratza Sette 270', name:'Baratza Sette 270 / 270Wi', group:'Conical Electric', burr:'40mm Etzinger Straight-Thru', kind:'computed', max:31, min:1, unit:'macro step', also:null,
@@ -4798,8 +4817,8 @@ const GRINDERS = [
     zero:'Outer dial 1-11 in quarter-steps (.0, .25, .5, .75), with inner Beanie micro-ring at 0.', caution:'', cats:{} },
   { key:'niche-zero', short:'Niche Zero', name:'Niche Zero', group:'Conical Electric', burr:'63mm Mazzer Kony Conical', kind:'computed', max:70, min:1, unit:'mark', also:null,
     zero:'Calibrate silver dot to burr chirp 0. Settings >50 continue past 50 into the 2nd rotation for coarse filter/press.', caution:'', cats:{} },
-  { key:'eureka-specialita', short:'Eureka Mignon Specialita', name:'Eureka Mignon Specialita / Silenzio / Zero', group:'Guided / Stepless', burr:'55mm Flat Steel (Specialita/Zero; 50mm on Silenzio)', kind:'calibrate', reason:'none',
-    how:'Multi-turn stepless worm-gear knob: find light burr chirp (0), then turn coarser +0.5-1.5 marks for Espresso or +1.5-2.5 full turns for Pour-Over.', ref:'Save your dial mark per method to track offsets.', source:'Eureka Mignon stepless.' },
+  { key:'eureka-specialita', short:'Eureka Mignon Specialita', name:'Eureka Mignon Specialita / Silenzio / Zero', group:'Guided / Stepless', burr:'55mm Flat Steel (Specialita/Zero; 50mm on Silenzio)', kind:'calibrate', reason:'none', min:0.3, max:18.0, unit:'mark',
+    how:'Multi-turn stepless worm-gear knob (0-5 per turn from burr chirp 0.0): Espresso ~1.2-2.0, Moka ~3.2-4.0, V60 ~6.8-9.0 (+1 turn + 1.8-4.0), French Press ~13.0-14.5.', ref:'Save your dial mark per method to track offsets.', source:'Eureka Mignon stepless.' },
   { key:'df64-gen2', short:'DF64 Gen 2', name:'Turin DF64 (Gen 1 / Gen 2 / DF64V)', group:'Flat-Burr Electric', burr:'64mm DLC / Italmill Flat', kind:'computed', max:90, min:1, unit:'mark', also:null,
     zero:'Align movable collar pointer to true burr-chirp 0 (~8-16 Espresso, ~40-55 V60, ~68-80 French Press).', caution:'', cats:{} },
   { key:'breville-smart-grinder-pro', short:'Breville Smart Grinder Pro', name:'Breville / Sage Smart Grinder Pro (BCG820)', group:'Conical Electric', burr:'40mm Stainless Conical', kind:'computed', max:60, min:1, unit:'setting', also:null,
@@ -4966,6 +4985,15 @@ function formatGrinderSetting(grinderKey, rawVal){
     const tVal = rnd(rawVal, 1);
     return { clicks:tVal, dial:tVal, display:'Dial ' + tVal.toFixed(1), shortDisplay:'Dial ' + tVal.toFixed(1) };
   }
+  if (fmt === 'eureka_dial'){
+    const tVal = rnd(rawVal, 1);
+    const turns = Math.floor(tVal / 5);
+    const mark = rnd(tVal - turns * 5, 1);
+    const disp = turns === 0
+      ? ('Dial +' + mark.toFixed(1) + ' from chirp')
+      : ('+' + turns + ' turn' + (turns > 1 ? 's' : '') + ' + ' + mark.toFixed(1) + ' (' + tVal.toFixed(1) + ' marks)');
+    return { clicks:tVal, dial:tVal, turns:+(tVal / 5).toFixed(2), display:disp, shortDisplay:'Mark ' + tVal.toFixed(1) };
+  }
   if (fmt === 'chestnut_x_5'){
     let macro = Math.floor(rawVal), micro = Math.round((rawVal - macro) * 5);
     if (micro >= 5){ macro += 1; micro = 0; }
@@ -5099,6 +5127,12 @@ function parseGrinderInput(grinderKey, text){
   if (fmt === 'niche_dial'){
     const nz = /^\s*50\s*\+\s*(\d{1,2})\b/i.exec(rawStr);
     if (nz) return 50 + (+nz[1]);
+  }
+  if (fmt === 'eureka_dial'){
+    const em = /\((\d{1,2}(?:\.\d)?)\s*marks?\)/i.exec(rawStr) || /^\s*(?:mark|dial)?\s*\+?(\d{1,2}(?:\.\d)?)\s*(?:marks?)?\s*$/i.exec(rawStr);
+    if (em) return rnd(parseFloat(em[1]), 1);
+    const et = /\+(\d)\s*turns?\s*\+\s*(\d(?:\.\d)?)/i.exec(rawStr);
+    if (et) return rnd((+et[1]) * 5 + parseFloat(et[2]), 1);
   }
   const gen = /^\s*(?:(?:click|step|macro step|macro|setting|mark|dial|ring|div|division)\s*)?(\d{1,4}(?:\.\d{1,2})?)(?:\s*(?:clicks?|steps?|macro steps?|macros?|settings?|marks?|divs?|divisions?|um))?\s*$/i.exec(rawStr);
   if (gen){
@@ -5245,9 +5279,16 @@ function grinderSettingForMicrons(grinderKey, targetMicrons, methodKey, calib){
     const cal = calibOffset(calib, g.key, mKey);
     if (cv && cv.refKnots){
       const refRaw = interpKnots(cv.refKnots, um);
-      const val = Math.max(1, Math.round(refRaw + (cal ? cal.offset : 0)));
+      const stepInc = cv.fmt === 'quarter_step' ? 0.25 : cv.fmt === 'half_step' ? 0.5 : cv.fmt === 'chestnut_x_5' ? 0.2 : (cv.fmt === 'tenth_step' || cv.fmt === 'eureka_dial' || cv.fmt === 'sette_31E') ? 0.1 : 1;
+      const lo = cv.minSafeRaw != null ? cv.minSafeRaw : (g.min || 0);
+      const hi = cv.maxRaw != null ? cv.maxRaw : (g.max == null ? Infinity : g.max);
+      const rawSum = refRaw + (cal ? cal.offset : 0);
+      const snapped = stepInc < 1 ? rnd(Math.round(rawSum / stepInc) * stepInc, 2) : Math.round(rawSum);
+      const val = Math.max(lo, Math.min(hi, snapped));
       const fmtObj = formatGrinderSetting(g.key, val);
-      return { ok:true, incompatible:false, preground:false, grinderKey:g.key, grinder:g.short, name:g.name, kind:'calibrate', raw:val, clicks:val, base:Math.round(refRaw), unit:'click', display:'~' + fmtObj.display + (cal ? ' (calibrated)' : ' (guide)'), shortDisplay:'~' + fmtObj.shortDisplay, headline:'about ' + fmtObj.display, brief:'On your ' + g.short + ': about ' + fmtObj.display + '.', stepClicks:1, calibrated:!!cal, offset:cal ? cal.offset : 0, calN:cal ? cal.n : 0, targetUm:Math.round(um), clamped:'', warning:g.how || '', compensation:null };
+      const slope = slopeAtUm(cv.refKnots, um);
+      const stepClicks = Math.max(stepInc, Math.round(25 * slope * 4) / 4);
+      return { ok:true, incompatible:false, preground:false, grinderKey:g.key, grinder:g.short, name:g.name, kind:'calibrate', raw:val, clicks:val, dial:fmtObj.dial, turns:fmtObj.turns, base:stepInc < 1 ? rnd(refRaw, 1) : Math.round(refRaw), unit:g.unit || 'click', display:'~' + fmtObj.display + (cal ? ' (calibrated)' : ' (guide)'), shortDisplay:'~' + fmtObj.shortDisplay, headline:'about ' + fmtObj.display, brief:'On your ' + g.short + ': about ' + fmtObj.display + '.', stepClicks:stepClicks >= 1 ? Math.round(stepClicks) : stepClicks, calibrated:!!cal, offset:cal ? cal.offset : 0, calN:cal ? cal.n : 0, targetUm:Math.round(um), clamped:'', warning:g.how || '', compensation:null };
     }
     const isNut = !!(cv && cv.fmt === 'unmarked_nut');
     const anchorDisp = cal ? ('Saved mark ' + cal.offset) : 'Stepless / Calibrate by taste';
@@ -5942,9 +5983,9 @@ function agtronRoastDeltaInfo(beanG, groundG){
   return {
     delta, band:'gradient', tone:'warn',
     title:'High Surface-to-Core Gradient (Delta >= 12)',
-    badge:'Thermal Relief ' + comp.toFixed(1) + ' C',
+    badge:'Thermal Relief ' + Math.round(comp * 9 / 5) + '\u00B0F',
     tempCompC:comp, lateDropBonusC:3.5,
-    advice:'Fast high-heat roast left the outer shell darker than the dense inner core. Keep early pours hot for core sweetness, then drop late-pulse temperature by 3-4 C to suppress outer-shell phenylindanes.'
+    advice:'Fast high-heat roast left the outer shell darker than the dense inner core. Keep early pours hot for core sweetness, then drop late-pulse temperature by 5-7\u00B0F to suppress outer-shell phenylindanes.'
   };
 }
 
@@ -6564,7 +6605,7 @@ const PKG_FACTORS = {
   airtight_canister: { key:'airtight_canister', label:'Airtight Displacement Canister',  s:0.88, note:'Airscape / Fellow Atmos canister slows headspace O2 lipid oxidation by ~12%.' },
   vacuum:            { key:'vacuum',            label:'Vacuum Sealed Pouch',             s:0.72, note:'Minimal oxygen contact slows aroma staling after initial rest.' },
   open_clipped:      { key:'open_clipped',      label:'Opened Bag (Clipped Daily)',      s:1.30, note:'Daily headspace oxygen refresh accelerates aroma fade ~30%.' },
-  freezer:           { key:'freezer',           label:'-18 C Cryo-Vault (12.3x Slowdown)', s:1 / CRYO_SLOWDOWN_18C, note:'Arrhenius kinetics at -18 C (Ea = 40.1 kJ/mol) slows CO2 diffusion & staling 12.3x.' }
+  freezer:           { key:'freezer',           label:'0\u00B0F Cryo-Vault (12.3x Slowdown)', s:1 / CRYO_SLOWDOWN_18C, note:'Arrhenius kinetics at 0\u00B0F (Ea = 40.1 kJ/mol) slows CO2 diffusion & staling 12.3x.' }
 };
 
 function calcFreshnessPlan(p){
@@ -6719,7 +6760,7 @@ function kettleAdvice(methodKey, pourWaterG){
   const m = String(methodKey || 'v60').toLowerCase();
   const fillG = kettleFill(pourWaterG || 250, { method:m });
   if (m === 'cold' || m === 'cold_drip') return 'Use chilled filtered water (' + Math.round(pourWaterG || 400) + ' g); no kettle heating needed.';
-  if (m === 'turkish') return 'Start with ' + Math.round(pourWaterG || 76) + ' g cool or 60 C filtered water directly in the cezve.';
+  if (m === 'turkish') return 'Start with ' + Math.round(pourWaterG || 76) + ' g cool or 140\u00B0F filtered water directly in the cezve.';
   if (m === 'moka') return 'Pre-heat about ' + fillG + ' g in your kettle so you can fill the Moka base hot with a towel.';
   return 'Heat at least ' + fillG + ' g in your gooseneck kettle (' + Math.round(pourWaterG || 250) + ' g pour plus filter rinse and stream-control margin).';
 }
@@ -6861,7 +6902,54 @@ function methodFit(coffee, now){
 }
 
 /* ---------- Export All Canonical Symbols onto Global Scope ---------- */
+function localizeTempText(text, tempUnit){
+  if (text == null) return '';
+  var s = String(text);
+  var unit = String(tempUnit || 'F').toUpperCase() === 'C' ? 'C' : 'F';
+  if (unit === 'C') {
+    return s.replace(/(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/g, function(_, num){
+      return num + ' \u00B0C';
+    });
+  }
+  /* Convert delta ranges (e.g. absorbs ~9-12 C, drops 2-3 C, dT = 1-2 C) cleanly as F deltas */
+  s = s.replace(/((?:absorbs?|drops?|cools?|loses?|loss\s+of|shifts?|warms?|delta(?:\s*T)?\s*[:=]?\s*|dT\s*=\s*|by)\s*~?)([+\-\u2212]?\s*\d+(?:\.\d+)?)\s*(-\>|->|\u2192|-|\u2013)\s*(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/gi, function(_, pre, a, sep, b){
+    var da = Math.round(parseFloat(String(a).replace(/\u2212/g, '-').replace(/\s+/g, '')) * 9 / 5);
+    var db = Math.round(parseFloat(b) * 9 / 5);
+    return pre + da + sep + db + '\u00B0F';
+  });
+  /* Convert explicit delta temperatures (e.g. +1.0 C, dT = -1.5 C, -4 C finish) cleanly as F deltas */
+  s = s.replace(/(dT\s*=\s*|delta(?:\s*T)?\s*[:=]?\s*)([+\-\u2212]?\s*\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/gi, function(_, pre, num){
+    var n = parseFloat(String(num).replace(/\u2212/g, '-').replace(/\s+/g, ''));
+    var df = Math.round(n * 9 / 5);
+    return pre + (n > 0 && df > 0 ? '+' : '') + df + '\u00B0F';
+  });
+  s = s.replace(/(^|[^\w])([+\-\u2212])\s*(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)(?=\s*(?:finish|drop|boost|guard|cooler|warmer|shift|delta|water|temp|center|pour|to\s+pull|immediately|[;,.!)]|$))/gi, function(_, pre, sign, num, off, full){
+    var n = parseFloat(num);
+    var normSign = sign === '\u2212' ? '-' : sign;
+    var ctxBefore = full.slice(Math.max(0, off - 12), off).toLowerCase();
+    if (normSign === '-' && n >= 10 && /(?:at|@|below|freez\w*|cryo)\s*$/.test(ctxBefore)){
+      return pre + Math.round((-n) * 9 / 5 + 32) + '\u00B0F';
+    }
+    var df = Math.round(n * 9 / 5);
+    return pre + normSign + df + '\u00B0F';
+  });
+  /* Convert Celsius ranges (e.g. 92-94 C or 96->91 C) cleanly to Fahrenheit */
+  s = s.replace(/(-?\d+(?:\.\d+)?)\s*(-\>|->|\u2192|-|\u2013)\s*(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/g, function(_, a, sep, b){
+    var fa = Math.round(parseFloat(a) * 9 / 5 + 32);
+    var fb = Math.round(parseFloat(b) * 9 / 5 + 32);
+    return fa + sep + fb + '\u00B0F';
+  });
+  /* Convert standalone Celsius temperatures (including -18C cryo and 100 C) cleanly to Fahrenheit */
+  s = s.replace(/(^|[^\w])(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|C)(?=$|[\s,.;:)\/!?])/g, function(_, pre, num){
+    var cVal = parseFloat(num);
+    if (!isFinite(cVal) || cVal < -30 || cVal > 110) return pre + num + 'C';
+    return pre + Math.round(cVal * 9 / 5 + 32) + '\u00B0F';
+  });
+  return s;
+}
+
 const EXPORTS = {
+  localizeTempText,
   EPISTEMIC_TIERS_V6, EPISTEMIC_META, epistemicBadgeFor, EVD,
   ROASTS, PROCESSES, HONEY_TIERS, DENSITIES, ELEV_BANDS, SPECIES_OPTS, DECAF_PROCESSES,
   BLEND_OPTS, LEVELS, WATER_UNITS, COFFEE_UNITS, ALT_MIN_FT, ALT_MAX_FT, G_PER_OZ,
@@ -7486,7 +7574,7 @@ function parseOmniScan(scan){
 function _grinderClickIncForFmt(fmt){
   if (fmt === 'quarter_step') return 0.25;
   if (fmt === 'half_step') return 0.5;
-  if (fmt === 'tenth_step' || fmt === 'sette_31E') return 0.1;
+  if (fmt === 'tenth_step' || fmt === 'eureka_dial' || fmt === 'sette_31E') return 0.1;
   if (fmt === 'chestnut_x_5') return 0.2;
   return 1;
 }
@@ -8659,7 +8747,7 @@ function computeExtractionWavePoint(tSec, totalTargetSec, opts){
     phaseKey,
     phaseLabel,
     nowDissolving,
-    scientistDetail:'t = ' + _rnd(t, 1) + 's (' + Math.round(u * 100) + '% target) · T_slurry ~' + _rnd(slurryC, 1) + ' C · Acids ' + Math.round(aRnd * 100) + '% / Sugars ' + Math.round(sRnd * 100) + '% / Bitters ' + Math.round(bRnd * 100) + '% (~' + _rnd(eyEstPct, 1) + '% EY)'
+    scientistDetail:'t = ' + _rnd(t, 1) + 's (' + Math.round(u * 100) + '% target) · T_slurry ~' + Math.round(slurryC * 9 / 5 + 32) + '\u00B0F · Acids ' + Math.round(aRnd * 100) + '% / Sugars ' + Math.round(sRnd * 100) + '% / Bitters ' + Math.round(bRnd * 100) + '% (~' + _rnd(eyEstPct, 1) + '% EY)'
   };
 }
 
@@ -9049,7 +9137,7 @@ function _buildDialBanner(meta){
     changes.push(meta.prevUm + ' -> ' + meta.nextUm + ' um');
   }
   if (meta.tempDeltaC && Math.abs(meta.tempDeltaC) >= 0.5){
-    changes.push(meta.prevTempC + ' -> ' + meta.nextTempC + ' C');
+    changes.push(Math.round(+meta.prevTempC * 9 / 5 + 32) + ' -> ' + Math.round(+meta.nextTempC * 9 / 5 + 32) + '\u00B0F');
   }
   if (meta.ratioDelta && Math.abs(meta.ratioDelta) >= 0.1){
     changes.push('1:' + meta.prevRatio + ' -> 1:' + meta.nextRatio);
@@ -9511,6 +9599,8 @@ function synthesizeRecipe(input){
   const densKey = String((blendCtx && isFinite(elevMasl) ? '' : (bean.density || bean.elevation_class)) || (isFinite(elevMasl) && !isSubtropical ? (elevMasl >= 1950 ? 'very-high' : elevMasl >= 1550 ? 'high' : elevMasl < 1100 ? 'low' : 'mid') : 'mid')).toLowerCase();
   const hasExplicitGrinder = !!(input.grinderKey && String(input.grinderKey).trim());
   const grinderKey = (hasExplicitGrinder ? String(input.grinderKey) : 'comandante-c40').trim().toLowerCase().replace(/_/g, '-');
+  const burrArch = typeof G.burrArchetypeFor === 'function' ? G.burrArchetypeFor(grinderKey) : null;
+  const burrArchId = (burrArch && burrArch.id) || 'classic_conical';
   const pgProf = (G.PREGROUND_PROFILES && G.PREGROUND_PROFILES[grinderKey]) || null;
   const isPregroundKey = !!(pgProf || /^preground/.test(grinderKey));
   const isExternalXbGrinder = !!(hasExplicitGrinder && !isPregroundKey && grinderKey !== 'xbloom-studio' && grinderKey !== 'xbloom-original' && grinderKey !== 'other');
@@ -9776,9 +9866,13 @@ function synthesizeRecipe(input){
     ratio = _clamp(_rnd(ratio, mPhys.outRatio ? 2 : 1), mPhys.ratioBounds[0], mPhys.ratioBounds[1], mPhys.ratio);
   } else if (!(preserveInputs && input.ratio > 0) && !hasExplicitInputRatio && !hasLockedRatio && !hasAdaptedRatio && !isFixedSubModeMass && !philipsInit){
     if (!isDistinctSubModeRatio){
-      if (!mPhys.outRatio && methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'turkish' && methodKey !== 'moka' && methodKey !== 'pod' && methodKey !== 'instant'){
-        ratio += (uRoast - 0.5) * (methodKey === 'phin' ? 0.6 : 1.1);
-        ratio -= 1.0 * robustaW;
+      if (!mPhys.outRatio && methodKey !== 'turkish' && methodKey !== 'moka' && methodKey !== 'pod' && methodKey !== 'instant'){
+        if (methodKey === 'cold' || methodKey === 'cold_drip'){
+          ratio += (uRoast - 0.5) * 1.2 + (procKey === 'wet-hulled' ? -0.5 : 0);
+        } else {
+          ratio += (uRoast - 0.5) * (methodKey === 'phin' ? 0.6 : 1.1);
+          ratio -= 1.0 * robustaW;
+        }
       }
       if (pgComp && pgComp.ratioDelta) ratio += pgComp.ratioDelta;
     }
@@ -9843,13 +9937,14 @@ function synthesizeRecipe(input){
       if (procTempDelta !== 0){
         baseTempC += procTempDelta;
         const procLbl = blendCtx ? blendCtx.components.map(cp => Math.round(cp.w * 100) + '% ' + cp.process).join(' / ') : procKey;
-        explanations.push(makeScienceAtom('process-thermal', 'Process Solubility (' + procLbl + ')', procTempDelta + ' C', 'Extended fermentation/fruit mucilage opens cell-wall porosity, so lowering water by ' + Math.abs(procTempDelta) + ' C prevents boozy or bitter over-extraction.', 'Microbial pectinase hydrolysis elevates effective intraparticle diffusivity D_eff; lower T suppresses high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) polyphenol tailing.', 'active_research', 'Batali et al. 2020; Zhang et al. 2019'));
+        const procDeltaF = Math.round(procTempDelta * 9 / 5);
+        explanations.push(makeScienceAtom('process-thermal', 'Process Solubility (' + procLbl + ')', (procDeltaF > 0 ? '+' : '') + procDeltaF + '\u00B0F', 'Extended fermentation/fruit mucilage opens cell-wall porosity, so lowering water by ' + Math.abs(procDeltaF) + '\u00B0F prevents boozy or bitter over-extraction.', 'Microbial pectinase hydrolysis elevates effective intraparticle diffusivity D_eff; lower T suppresses high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) polyphenol tailing.', 'active_research', 'Batali et al. 2020; Zhang et al. 2019'));
       }
-      if (robustaW >= 0.5){ baseTempC -= 3.5 * robustaW; explanations.push(makeScienceAtom('species-robusta', 'Canephora CGA Guard', _rnd(-3.5 * robustaW, 1) + ' C', 'Robusta carries ~2x chlorogenic acids and caffeine, so cooler water keeps cocoa body smooth.', 'C. canephora contains 7-10% dry-mass CGA and 2.2% caffeine; lower T throttles high-Ea CGA-lactone extraction.', 'verified_science', 'Farah & Donangelo 2006; Campa et al. 2005')); }
+      if (robustaW >= 0.5){ baseTempC -= 3.5 * robustaW; explanations.push(makeScienceAtom('species-robusta', 'Canephora CGA Guard', Math.round(-3.5 * 9 / 5 * robustaW) + '\u00B0F', 'Robusta carries ~2x chlorogenic acids and caffeine, so cooler water keeps cocoa body smooth.', 'C. canephora contains 7-10% dry-mass CGA and 2.2% caffeine; lower T throttles high-Ea CGA-lactone extraction.', 'verified_science', 'Farah & Donangelo 2006; Campa et al. 2005')); }
       else if (robustaW > 0){ baseTempC -= 3.5 * robustaW; }
-      if (libericaW >= 0.5){ baseTempC -= 2.0 * libericaW; explanations.push(makeScienceAtom('species-liberica', 'Liberica/Excelsa Pachycarpous Guard', _rnd(-2.0 * libericaW, 1) + ' C', 'Large thick-walled Liberica/Excelsa beans extract sweetest with slightly gentler heat.', 'Lower thermal stress preserves sweet jackfruit/berry esters while moderating woody phenolic extraction.', 'sensory_craft', 'Davis et al. 2022 Kew Gardens')); }
+      if (libericaW >= 0.5){ baseTempC -= 2.0 * libericaW; explanations.push(makeScienceAtom('species-liberica', 'Liberica/Excelsa Pachycarpous Guard', Math.round(-2.0 * 9 / 5 * libericaW) + '\u00B0F', 'Large thick-walled Liberica/Excelsa beans extract sweetest with slightly gentler heat.', 'Lower thermal stress preserves sweet jackfruit/berry esters while moderating woody phenolic extraction.', 'sensory_craft', 'Davis et al. 2022 Kew Gardens')); }
       else if (libericaW > 0){ baseTempC -= 2.0 * libericaW; }
-      if (eugenioidesW >= 0.5){ baseTempC -= 1.5 * eugenioidesW; explanations.push(makeScienceAtom('species-eugenioides', 'Eugenioides Ultra-Low-Bitterness Frame', _rnd(-1.5 * eugenioidesW, 1) + ' C', 'Naturally ~0.2% caffeine Eugenioides tastes like spun sugar when brewed gently.', 'Diploid maternal progenitor of Arabica (~0.20% caffeine) exhibits ultra-low TAS2R agonist content.', 'verified_science', 'Lashermes et al. 1999; Campa et al. 2005')); }
+      if (eugenioidesW >= 0.5){ baseTempC -= 1.5 * eugenioidesW; explanations.push(makeScienceAtom('species-eugenioides', 'Eugenioides Ultra-Low-Bitterness Frame', Math.round(-1.5 * 9 / 5 * eugenioidesW) + '\u00B0F', 'Naturally ~0.2% caffeine Eugenioides tastes like spun sugar when brewed gently.', 'Diploid maternal progenitor of Arabica (~0.20% caffeine) exhibits ultra-low TAS2R agonist content.', 'verified_science', 'Lashermes et al. 1999; Campa et al. 2005')); }
       else if (eugenioidesW > 0){ baseTempC -= 1.5 * eugenioidesW; }
       if (stenophyllaW > 0){ baseTempC += 0.5 * stenophyllaW; }
       if ((densKey === 'very-high' || densKey === 'ultra-high') && !isSubtropical) baseTempC += 1.0;
@@ -9858,8 +9953,8 @@ function synthesizeRecipe(input){
       if (isSl28Or34) baseTempC += 0.5;
       if (isLaurina) baseTempC -= 1.5;
       if (waterCfg.kh != null || waterCfg.khPpm != null || waterCfg.presetKey || waterCfg.reagentsGPerL){
-        if (waterChemIn.khPpm > 85){ baseTempC += 1.0; waterKhBaseDeltaC = 1.0; explanations.push(makeScienceAtom('water-high-kh', 'High-KH Buffer Rescue (' + Math.round(waterChemIn.khPpm) + ' ppm)', '+1.0 C', 'High water alkalinity mutes fruit acids, so +1 C helps pull vibrant complexity.', 'Elevated HCO3- neutralizes diprotic citric/malic protons; higher T boosts total acid yield.', 'verified_science', 'Hendon et al. 2014')); }
-        else if (waterChemIn.khPpm < 18){ baseTempC -= 1.0; waterKhBaseDeltaC = -1.0; explanations.push(makeScienceAtom('water-low-kh', 'Ultra-Low-KH Acid Guard (' + Math.round(waterChemIn.khPpm) + ' ppm)', '-1.0 C', 'Very low-buffer water lets acids shine sharply, so -1 C keeps the cup sweet.', 'Near-zero carbonate buffer leaves organic acids unbuffered; -1 C balances sweet/acid ratio.', 'verified_science', 'Hendon et al. 2014')); }
+        if (waterChemIn.khPpm > 85){ baseTempC += 1.0; waterKhBaseDeltaC = 1.0; explanations.push(makeScienceAtom('water-high-kh', 'High-KH Buffer Rescue (' + Math.round(waterChemIn.khPpm) + ' ppm)', '+2\u00B0F', 'High water alkalinity mutes fruit acids, so +2\u00B0F helps pull vibrant complexity.', 'Elevated HCO3- neutralizes diprotic citric/malic protons; higher T boosts total acid yield.', 'verified_science', 'Hendon et al. 2014')); }
+        else if (waterChemIn.khPpm < 18){ baseTempC -= 1.0; waterKhBaseDeltaC = -1.0; explanations.push(makeScienceAtom('water-low-kh', 'Ultra-Low-KH Acid Guard (' + Math.round(waterChemIn.khPpm) + ' ppm)', '-2\u00B0F', 'Very low-buffer water lets acids shine sharply, so -2\u00B0F keeps the cup sweet.', 'Near-zero carbonate buffer leaves organic acids unbuffered; -2\u00B0F balances sweet/acid ratio.', 'verified_science', 'Hendon et al. 2014')); }
       }
       if (pgComp && pgComp.tempDeltaC) baseTempC += pgComp.tempDeltaC;
     }
@@ -9896,29 +9991,40 @@ function synthesizeRecipe(input){
       thermalBoostC = wantedThermalBoostC;
     }
     if (waterSupplied && isBrightBean && waterChemIn.khPpm >= 75 && waterChemIn.khPpm <= 85) khCompC = 0.5;
-    const want = palateTempShiftC + crossTempShiftC + khCompC;
+    let burrTempShiftC = 0;
+    if (hasExplicitGrinder && !isPregroundKey && !isSealedEsp){
+      if (burrArchId === 'unimodal_flat' && uRoast >= 0.45) burrTempShiftC = 0.5;
+      else if (burrArchId === 'espresso_conical') burrTempShiftC = -0.5;
+      else if (burrArchId === 'ceramic_preground') burrTempShiftC = -1.5;
+      else if (burrArchId === 'blade') burrTempShiftC = -2.5;
+    }
+    const want = palateTempShiftC + crossTempShiftC + khCompC + burrTempShiftC;
     let next = _clamp(kettleTempC + want, tempFloor, maxAllowedC, kettleTempC);
     const headroom = Math.max(0, maxAllowedC - next);
     thermalBoostC = _rnd(Math.min(thermalBoostC, headroom), 1);
     next = next + thermalBoostC;
     kettleTempC = _rnd(_clamp(next, tempFloor, maxAllowedC, kettleTempC), 1);
-    if (palateTempShiftC !== 0) palateNotes.push((palateTempShiftC > 0 ? '+' : '') + palateTempShiftC + ' C (' + palateT.brightness + ')');
-    if (crossTempShiftC !== 0) palateNotes.push((crossTempShiftC > 0 ? '+' : '') + crossTempShiftC + ' C toward your ' + crossStats.n + ' cross-bag 4.3+ star winners');
+    if (palateTempShiftC !== 0) palateNotes.push((palateTempShiftC > 0 ? '+' : '') + _rnd(palateTempShiftC * 9 / 5, 1) + '\u00B0F (' + palateT.brightness + ')');
+    if (crossTempShiftC !== 0) palateNotes.push((crossTempShiftC > 0 ? '+' : '') + _rnd(crossTempShiftC * 9 / 5, 1) + '\u00B0F toward your ' + crossStats.n + ' cross-bag 4.3+ star winners');
     if (palateTempShiftC !== 0) palateBiasApplied = true;
     if (crossTempShiftC !== 0) crossBagApplied = true;
     if (thermalBoostC > 0.4){
-      appliedRecipeTags.push('+' + thermalBoostC + '\u00B0C Brewer Warmup');
+      appliedRecipeTags.push('+' + Math.round(thermalBoostC * 9 / 5) + '\u00B0F Brewer Warmup');
     }
     if (thermalBoostC > 0 || wantedThermalBoostC > 0.5){
       const heatSinkCapped = wantedThermalBoostC > thermalBoostC + 0.5;
+      const boostF = Math.round(thermalBoostC * 9 / 5);
+      const beforeF = Math.round(tempBefore * 9 / 5 + 32);
+      const afterF = Math.round(kettleTempC * 9 / 5 + 32);
+      const maxAllowF = Math.round(maxAllowedC * 9 / 5 + 32);
       explanations.push(makeScienceAtom(
         'slurry-thermal-comp',
         'Brewer Wall Heat-Sink Compensation (' + (brewerMatNorm || 'plastic') + ', ' + (preheatNorm || 'boiling_rinse').replace(/_/g, ' ') + ')',
-        heatSinkCapped ? ('+' + thermalBoostC + ' C (boil-capped)') : ('+' + thermalBoostC + ' C'),
+        heatSinkCapped ? ('+' + boostF + '\u00B0F (boil-capped)') : ('+' + boostF + '\u00B0F'),
         heatSinkCapped
-          ? ('A ' + (brewerMatNorm || 'plastic') + ' brewer that is ' + (preheatNorm === 'none' ? 'not preheated' : 'only warm-rinsed') + ' absorbs substantial heat, and kettle water is capped near local boiling (' + kettleTempC + ' C) with only +' + thermalBoostC + ' C headroom — preheat your brewer with hot rinse water to recover full slurry temperature.')
-          : ('A ' + (brewerMatNorm || 'plastic') + ' brewer that is ' + (preheatNorm === 'none' ? 'not preheated' : 'only warm-rinsed') + ' soaks heat out of the slurry, so we raised kettle water +' + thermalBoostC + ' C (' + tempBefore + ' -> ' + kettleTempC + ' C) to reduce slurry temperature drop.'),
-        'Open-CV 2-node slurry-wall ODE: cold wall T_wall(0) with heat capacity C_wall drains h_sw*(T_slurry - T_wall); kettle offset partially offsets wall heat sink (capped below boil ' + _rnd(maxAllowedC, 1) + ' C).',
+          ? ('A ' + (brewerMatNorm || 'plastic') + ' brewer that is ' + (preheatNorm === 'none' ? 'not preheated' : 'only warm-rinsed') + ' absorbs substantial heat, and kettle water is capped near local boiling (' + afterF + '\u00B0F) with only +' + boostF + '\u00B0F headroom — preheat your brewer with hot rinse water to recover full slurry temperature.')
+          : ('A ' + (brewerMatNorm || 'plastic') + ' brewer that is ' + (preheatNorm === 'none' ? 'not preheated' : 'only warm-rinsed') + ' soaks heat out of the slurry, so we raised kettle water +' + boostF + '\u00B0F (' + beforeF + '\u00B0F \u2192 ' + afterF + '\u00B0F) to reduce slurry temperature drop.'),
+        'Open-CV 2-node slurry-wall ODE: cold wall T_wall(0) with heat capacity C_wall drains h_sw*(T_slurry - T_wall); kettle offset partially offsets wall heat sink (capped below boil ' + maxAllowF + '\u00B0F).',
         'active_research',
         'BeanTelligence Slurry-Wall Thermal ODE; Gagne 2021'
       ));
@@ -9928,11 +10034,13 @@ function synthesizeRecipe(input){
   if (!preserveInputs && !isColdMethod && !(subModeObj && subModeObj.tempC != null && methodKey === 'instant')){
     kettleTempC = Math.round(kettleTempC);
   }
+  const kettleTempF = Math.round(kettleTempC * 9 / 5 + 32);
+  const boilF = _rnd(boilC * 9 / 5 + 32, 1);
   explanations.push(makeScienceAtom(
     'temp-roast',
-    'Thermal Kinetics (' + kettleTempC + ' C)',
-    kettleTempC + ' C',
-    'Brew water set to ' + kettleTempC + ' C (' + Math.round(kettleTempC * 9 / 5 + 32) + ' F) to match ' + roastKey + ' roast porosity.',
+    'Thermal Kinetics (' + kettleTempF + '\u00B0F)',
+    kettleTempF + '\u00B0F',
+    'Brew water set to ' + kettleTempF + '\u00B0F to match ' + roastKey + ' roast porosity.',
     'Arrhenius diffusivity scales by exp(-1000*Ea/R*(1/T - 1/T_ref)) with model activation energies ' + SPECIES_EA_KJ[0] + '/' + SPECIES_EA_KJ[1] + '/' + SPECIES_EA_KJ[2] + ' kJ/mol (Acids/Sugars/Bitters).',
     'active_research',
     'Liang et al. 2024 Sci Rep 14:19298; Batali et al. 2020 Sci Rep 10:16450'
@@ -9941,9 +10049,9 @@ function synthesizeRecipe(input){
   if (boilDeficitC > 0.2){
     explanations.push(makeScienceAtom(
       'altitude-boil-cap',
-      'Altitude Boil Cap (' + Math.round(elevM) + ' m)',
-      'Max ' + kettleTempC + ' C',
-      'At ' + Math.round(elevM) + ' m water boils at ' + boilC + ' C, so we capped kettle temperature and nudged grind slightly finer to compensate.',
+      'Altitude Boil Cap (' + Math.round(elevM * 3.28084) + ' ft / ' + Math.round(elevM) + ' m)',
+      'Max ' + kettleTempF + '\u00B0F',
+      'At ' + Math.round(elevM * 3.28084) + ' ft water boils at ' + Math.round(boilF) + '\u00B0F, so we capped kettle temperature and nudged grind slightly finer to compensate.',
       'Clausius-Clapeyron vapor equilibrium P_atm(z) caps open-vessel water temperature; heuristic -1.8% d50 per missing C partially compensates Sherwood mass transfer.',
       'active_research',
       'ICAO Standard Atmosphere; Clausius-Clapeyron relation'
@@ -10024,6 +10132,36 @@ function synthesizeRecipe(input){
     if (boilDeficitC > 0.2 && methodKey !== 'turkish'){
       staticBeanMult *= Math.max(0.90, 1.0 - 0.018 * boilDeficitC);
     }
+    /* Burr Archetype PSD Adaptation (unimodal flat vs conical vs espresso conical vs high-fines ceramic/blade) */
+    if (!isPregroundKey && methodKey !== 'turkish' && methodKey !== 'instant' && methodKey !== 'pod' && methodKey !== 'philips5500'){
+      const isImmArch = mPhys.chiRet >= 0.85 && methodKey !== 'switch' && methodKey !== 'pulsar';
+      let burrMult = 1.0;
+      if (isSealedEsp){
+        burrMult = burrArchId === 'unimodal_flat' ? 0.95 : burrArchId === 'unimodal_conical' ? 0.98 : burrArchId === 'brew_flat' ? 0.97 : burrArchId === 'espresso_conical' ? 1.015 : burrArchId === 'ceramic_preground' ? 1.04 : burrArchId === 'blade' ? 1.08 : 1.0;
+      } else if (isImmArch){
+        burrMult = burrArchId === 'unimodal_flat' ? 0.96 : (grinderKey === '1zpresso-zp6' ? 0.975 : burrArchId === 'unimodal_conical' ? 0.99 : burrArchId === 'brew_flat' ? 0.985 : burrArchId === 'espresso_conical' ? 1.02 : burrArchId === 'ceramic_preground' ? 1.04 : burrArchId === 'blade' ? 1.08 : 1.0);
+      } else {
+        burrMult = burrArchId === 'unimodal_flat' ? 0.94 : (grinderKey === '1zpresso-zp6' ? 0.96 : burrArchId === 'unimodal_conical' ? 0.985 : burrArchId === 'brew_flat' ? 0.975 : burrArchId === 'espresso_conical' ? 1.035 : burrArchId === 'ceramic_preground' ? 1.07 : burrArchId === 'blade' ? 1.12 : 1.0);
+      }
+      if (Math.abs(burrMult - 1.0) >= 0.005){
+        staticBeanMult *= burrMult;
+        if (hasExplicitGrinder){
+          const pctStr = (burrMult < 1 ? '' : '+') + _rnd((burrMult - 1) * 100, 1) + '% um';
+          const archLabel = burrArchId === 'unimodal_flat' ? 'High-Clarity Flat Burr' : burrArchId === 'unimodal_conical' ? 'Unimodal Conical Burr' : burrArchId === 'brew_flat' ? 'Balanced Brew Flat Burr' : burrArchId === 'espresso_conical' ? 'Bimodal Conical Burr' : burrArchId === 'ceramic_preground' ? 'Ceramic High-Fines Burr' : burrArchId === 'blade' ? 'Blade Grinder' : 'Classic Conical Burr';
+          explanations.push(makeScienceAtom(
+            'burr-archetype',
+            archLabel + ' PSD Match',
+            pctStr,
+            burrMult < 1
+              ? 'Low-fines ' + archLabel.toLowerCase() + ' keeps filter flow fast and clean, letting you grind slightly finer for sweeter clarity without stalling.'
+              : 'Higher-fines ' + archLabel.toLowerCase() + ' sheds extra micro-particles, so we coarsen slightly and soften agitation to prevent bitter stalling.',
+            'Bimodal PSD span_nom=' + (burrArch ? burrArch.spanNom : 1.12) + ', phi_f0=' + (burrArch ? burrArch.phiFBase : 0.10) + ' adjusts target D50 for matched Darcy bed permeability.',
+            'verified_science',
+            'Gagne 2021; BeanTelligence Bimodal PSD Model'
+          ));
+        }
+      }
+    }
     const anchorBaseUm = (isExplicitSubMode && subModeObj && subModeObj.d50Um > 0) ? subModeObj.d50Um : mPhys.d50AnchorUm;
     const isFrozenBean = !!((bSum.age && bSum.age.isFrozen) || bean.is_frozen === 'yes' || bean.is_frozen === true || bean.isFrozen === true || bean.frozen === true || input.frozenBeans);
     const maxClampUm = (subModeKey === 'esp-turbo' || subModeKey === 'esp-soup' || subModeKey === 'lever-soup' || subModeKey === 'lev-soup') ? mPhys.um[1] + 190 : mPhys.um[1] + 60;
@@ -10086,7 +10224,7 @@ function synthesizeRecipe(input){
     : (pgComp && pgComp.agitation ? pgComp.agitation
     : (lockedParams && lockedParams.agitation ? lockedParams.agitation
     : (adaptedClosedLoop && adaptedClosedLoop.agitation ? adaptedClosedLoop.agitation
-    : ((procKey === 'infused' || bSum.isDecaf || bSum.isEthLandrace || bSum.isFloralTea) ? 'gentle' : 'standard'))));
+    : ((procKey === 'infused' || bSum.isDecaf || bSum.isEthLandrace || bSum.isFloralTea || (!isPregroundKey && (burrArchId === 'ceramic_preground' || burrArchId === 'blade' || (burrArchId === 'espresso_conical' && mPhys.chiRet < 0.85 && !isSealedEsp)))) ? 'gentle' : 'standard'))));
   if (palateT && palateT.texture === 'clarity' && !(preserveInputs && input.agitation) && !(pgComp && pgComp.agitation) && agitationMode !== 'gentle'){
     agitationMode = 'gentle';
     palateNotes.push('gentle agitation (clarity)');
@@ -10375,7 +10513,7 @@ function synthesizeRecipe(input){
     const endS = Math.max(18, Math.round(sim.brewTimeS));
     const prepS = 5;
     steps.push(
-      { t:0, pourStartS:0, pourEndS:prepS, holdUntilS:prepS, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'pod_prep', valveState:null, phase:'INSERT POD & PRE-FLUSH', label:'Step 1: Flush Group & Insert ' + (subModeObj ? subModeObj.label : 'Pod') + ' (' + doseG + ' g)', title:'Insert Pod & Pre-Flush', human:'Run a quick blank water flush to warm your cup, insert pod (' + doseG + ' g), and select ' + wRound + ' mL Strong/Bold brew size.', scientist:'Pre-flushing removes stagnant cool water in the thermoblock for stable ~' + kettleTempC + ' C extraction.', epistemicTier:'craft_best_practice', citations:'Single-Serve Pod Calibration' },
+      { t:0, pourStartS:0, pourEndS:prepS, holdUntilS:prepS, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'pod_prep', valveState:null, phase:'INSERT POD & PRE-FLUSH', label:'Step 1: Flush Group & Insert ' + (subModeObj ? subModeObj.label : 'Pod') + ' (' + doseG + ' g)', title:'Insert Pod & Pre-Flush', human:'Run a quick blank water flush to warm your cup, insert pod (' + doseG + ' g), and select ' + wRound + ' mL Strong/Bold brew size.', scientist:'Pre-flushing removes stagnant cool water in the thermoblock for stable ~' + kettleTempF + '\u00B0F extraction.', epistemicTier:'craft_best_practice', citations:'Single-Serve Pod Calibration' },
       { t:prepS, pourStartS:prepS, pourEndS:endS, holdUntilS:endS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / Math.max(8, endS - prepS), 1), actionKind:'pod_brew', valveState:null, phase:'POD EXTRACTION', label:'Step 2: Brew Pod \u2192 ' + wRound + ' g (~' + endS + 's)', title:'Brew Pod -> ' + wRound + ' g', human:'Brew ' + wRound + ' g directly into pre-warmed cup (~' + endS + 's); stop at target volume so late watery tailing does not dilute sweetness.', scientist:'Capped ' + wRound + ' mL volume avoids late >1:26 over-dilution.', epistemicTier:'craft_best_practice', citations:'BeanTelligence Pod Protocol' }
     );
     stepStaircase.push({ t0:0, t1:prepS, fromG:0, toG:0, kind:'hold', targetFlowGs:0, valveState:null, label:'Insert Pod' }, { t0:prepS, t1:endS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / Math.max(8, endS - prepS), 1), valveState:null, label:'Pod Brew' });
@@ -10386,15 +10524,15 @@ function synthesizeRecipe(input){
       steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'PREPARE ICE', label:'Prep: Add ' + iceG + ' g Ice Cubes to Glass', title:'Add ' + iceG + ' g Ice', human:'Place ' + iceG + ' g ice cubes in your serving glass.', scientist:'Enthalpy chill target for ' + wRound + ' g cold-dissolve brew.', epistemicTier:'verified_science', citations:'Specialty Instant Protocol' });
     }
     steps.push(
-      { t:0, pourStartS:0, pourEndS:dissolveS, holdUntilS:dissolveS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / dissolveS, 1), actionKind:'instant_dissolve', valveState:null, phase:'DISSOLVE CRYSTALS', label:'Step 1: Dissolve ' + doseG + ' g Specialty Crystals in ' + wRound + ' g Water (' + kettleTempC + ' C)', title:'Add Crystals & Water', human:'Empty ' + doseG + ' g freeze-dried crystals into your cup, add ' + wRound + ' g ' + (iceG > 0 ? 'cold/cool' : 'hot (' + kettleTempC + ' C)') + ' water, and stir gently for ~' + dissolveS + 's until 100% dissolved.', scientist:'Pre-extracted soluble coffee crystals dissolve completely (rWater = 0.0 g/g) with zero spent-grounds retention.', epistemicTier:'verified_science', citations:'Freeze-Dried Specialty Dissolution' },
-      { t:dissolveS, pourStartS:dissolveS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'instant_serve', valveState:null, phase:'SERVE', label:'Step 2: Swirl & Enjoy (~' + _rnd(sim.tdsPct, 2) + '% TDS)', title:'Swirl & Serve', human:'Give one gentle swirl' + (iceG > 0 ? (' over ' + iceG + ' g ice') : ' and sip as cup cools into 55-62 C sweet window') + '.', scientist:'100% soluble mass recovery yields ~' + _rnd(sim.tdsPct, 2) + '% TDS across ' + totalWaterGOut + ' g total water.', epistemicTier:'verified_science', citations:'Ristenpart/Cotter Hedonic Cooling' }
+      { t:0, pourStartS:0, pourEndS:dissolveS, holdUntilS:dissolveS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / dissolveS, 1), actionKind:'instant_dissolve', valveState:null, phase:'DISSOLVE CRYSTALS', label:'Step 1: Dissolve ' + doseG + ' g Specialty Crystals in ' + wRound + ' g Water (' + kettleTempF + '\u00B0F)', title:'Add Crystals & Water', human:'Empty ' + doseG + ' g freeze-dried crystals into your cup, add ' + wRound + ' g ' + (iceG > 0 ? 'cold/cool' : 'hot (' + kettleTempF + '\u00B0F)') + ' water, and stir gently for ~' + dissolveS + 's until 100% dissolved.', scientist:'Pre-extracted soluble coffee crystals dissolve completely (rWater = 0.0 g/g) with zero spent-grounds retention.', epistemicTier:'verified_science', citations:'Freeze-Dried Specialty Dissolution' },
+      { t:dissolveS, pourStartS:dissolveS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'instant_serve', valveState:null, phase:'SERVE', label:'Step 2: Swirl & Enjoy (~' + _rnd(sim.tdsPct, 2) + '% TDS)', title:'Swirl & Serve', human:'Give one gentle swirl' + (iceG > 0 ? (' over ' + iceG + ' g ice') : ' and sip as cup cools into 131-144\u00B0F sweet window') + '.', scientist:'100% soluble mass recovery yields ~' + _rnd(sim.tdsPct, 2) + '% TDS across ' + totalWaterGOut + ' g total water.', epistemicTier:'verified_science', citations:'Ristenpart/Cotter Hedonic Cooling' }
     );
     stepStaircase.push({ t0:0, t1:dissolveS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / dissolveS, 1), valveState:null, label:'Dissolve Crystals' }, { t0:dissolveS, t1:endS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Swirl & Serve' });
   } else if (methodKey === 'clever'){
     const endS = Math.round(sim.brewTimeS);
     const releaseS = Math.max(90, endS - 45);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:18, holdUntilS:35, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 18, 1), actionKind:'clever_water_first', valveState:'closed', phase:'WATER-FIRST POUR (COASTER CLOSED)', label:'Step 1: Pour All ' + wRound + ' g Hot Water First, Then Add ' + doseG + ' g Grounds', title:'Water First + Grounds', human:'Set Clever on scale (coaster valve stays CLOSED automatically). Pour all ' + wRound + ' g (' + kettleTempC + ' C) water FIRST, then dump ' + doseG + ' g coffee on top and gently fold wet.', scientist:'Water-first addition keeps micro-fines suspended in the upper raft instead of clogging paper pores before drawdown (-40s stall reduction).', epistemicTier:'verified_science', citations:'Hoffmann / Gagne Clever Water-First Protocol' },
+      { t:0, pourStartS:0, pourEndS:18, holdUntilS:35, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 18, 1), actionKind:'clever_water_first', valveState:'closed', phase:'WATER-FIRST POUR (COASTER CLOSED)', label:'Step 1: Pour All ' + wRound + ' g Hot Water First, Then Add ' + doseG + ' g Grounds', title:'Water First + Grounds', human:'Set Clever on scale (coaster valve stays CLOSED automatically). Pour all ' + wRound + ' g (' + kettleTempF + '\u00B0F) water FIRST, then dump ' + doseG + ' g coffee on top and gently fold wet.', scientist:'Water-first addition keeps micro-fines suspended in the upper raft instead of clogging paper pores before drawdown (-40s stall reduction).', epistemicTier:'verified_science', citations:'Hoffmann / Gagne Clever Water-First Protocol' },
       { t:35, pourStartS:35, pourEndS:40, holdUntilS:releaseS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'clever_steep', valveState:'closed', phase:'LIDDED STEEP & CRUST BREAK', label:'Step 2: Cover & Steep; Break Top Crust Gently at ' + G.fmtTime(Math.max(45, releaseS - 30)), title:'Steep & Crust Break', human:'Cover lid to trap aroma; give one gentle stir across the top 1 cm crust 30s before drawdown so grounds settle flat.', scientist:'Isothermal zero-bypass batch immersion equalizes extraction across particle sizes.', epistemicTier:'verified_science', citations:'Liang, Chan & Ristenpart 2021 Sci Rep 11:6904' },
       { t:releaseS, pourStartS:releaseS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'clever_mug_release', valveState:'open', phase:'PLACE ON MUG \u2192 DRAWDOWN', label:'Step 3: Set Clever Onto Mug at ' + G.fmtTime(releaseS) + ' to Release Coaster Valve', title:'Place on Mug & Drain', human:'Lift Clever onto your mug/server at ' + G.fmtTime(releaseS) + ' — the coaster opens automatically and drains cleanly by ~' + G.fmtTime(endS) + '.', scientist:'Settled coffee cake acts as a depth filter above the trapezoid paper.', epistemicTier:'verified_science', citations:'Gagne 2021' }
     );
@@ -10403,26 +10541,26 @@ function synthesizeRecipe(input){
     const endS = Math.round(sim.brewTimeS);
     const riseS = Math.max(90, endS - 60);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:15, holdUntilS:15, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 15, 1), actionKind:'combine', valveState:null, phase:'COLD/WARM COMBINE', label:'Step 1: Combine ' + doseG + ' g Powder + ' + wRound + ' g ~60 C Water & Stir Once', title:'Combine & Fold', human:'Add ' + doseG + ' g ultra-fine Turkish grounds and ' + wRound + ' g warm (~60 C) water into the cezve; fold gently for 10s until zero dry lumps remain, then NEVER stir again.', scientist:'Early dispersion wets ~85 um flour particles before starch gelatinization and protein foam formation.', epistemicTier:'craft_best_practice', citations:'STC / SCA Cezve Championship Protocol' },
-      { t:15, pourStartS:15, pourEndS:riseS, holdUntilS:riseS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'heat_kaymak', valveState:null, phase:'KAYMAK FOAM RISE (<94 C)', label:'Step 2: Gentle Heat Until Kaymak Foam Ring Rises (~' + kettleTempC + ' C — DO NOT BOIL!)', title:'Raise Kaymak (<94 C)', human:'Heat on low-medium flame hands-off until a velvety dark foam ring (kaymak) swells toward the lip (~' + G.fmtTime(riseS) + ', ~92-94 C). Pull off heat BEFORE a rolling boil!', scientist:'Nucleating CO2 micro-bubbles stabilize melanoidin-lipid foam at 92-94 C; rolling boil (>98 C) collapses foam and hydrolyzes bitter chlorogenic lactones.', epistemicTier:'verified_science', citations:'SCA Cezve Protocol; Navarini Foam Physics' },
+      { t:0, pourStartS:0, pourEndS:15, holdUntilS:15, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 15, 1), actionKind:'combine', valveState:null, phase:'COLD/WARM COMBINE', label:'Step 1: Combine ' + doseG + ' g Powder + ' + wRound + ' g ~140\u00B0F Water & Stir Once', title:'Combine & Fold', human:'Add ' + doseG + ' g ultra-fine Turkish grounds and ' + wRound + ' g warm (~140\u00B0F) water into the cezve; fold gently for 10s until zero dry lumps remain, then NEVER stir again.', scientist:'Early dispersion wets ~85 um flour particles before starch gelatinization and protein foam formation.', epistemicTier:'craft_best_practice', citations:'STC / SCA Cezve Championship Protocol' },
+      { t:15, pourStartS:15, pourEndS:riseS, holdUntilS:riseS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'heat_kaymak', valveState:null, phase:'KAYMAK FOAM RISE (<201\u00B0F)', label:'Step 2: Gentle Heat Until Kaymak Foam Ring Rises (~' + kettleTempF + '\u00B0F — DO NOT BOIL!)', title:'Raise Kaymak (<201\u00B0F)', human:'Heat on low-medium flame hands-off until a velvety dark foam ring (kaymak) swells toward the lip (~' + G.fmtTime(riseS) + ', ~198-201\u00B0F). Pull off heat BEFORE a rolling boil!', scientist:'Nucleating CO2 micro-bubbles stabilize melanoidin-lipid foam at 198-201\u00B0F; rolling boil (>208\u00B0F) collapses foam and hydrolyzes bitter chlorogenic lactones.', epistemicTier:'verified_science', citations:'SCA Cezve Protocol; Navarini Foam Physics' },
       { t:riseS, pourStartS:riseS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'settle_telve', valveState:null, phase:'POUR & SETTLE TELVE', label:'Step 3: Pour Slowly Over Cup Rim & Settle Grounds 60s', title:'Pour & Settle 60s', human:'Pour smoothly into a demitasse to preserve the kaymak cap, then wait 60 seconds so fine telve grounds settle cleanly to the bottom before sipping.', scientist:'Stokes hindered sedimentation settles >60 um particles to the cup base while sub-20 um colloids create syrupy viscosity.', epistemicTier:'verified_science', citations:'Stokes Sedimentation Mechanics' }
     );
-    stepStaircase.push({ t0:0, t1:15, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / 15, 1), valveState:null, label:'Combine in Cezve' }, { t0:15, t1:riseS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Raise Kaymak (<94 C)' }, { t0:riseS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Settle Telve 60s' });
+    stepStaircase.push({ t0:0, t1:15, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / 15, 1), valveState:null, label:'Combine in Cezve' }, { t0:15, t1:riseS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Raise Kaymak (<201\u00B0F)' }, { t0:riseS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Settle Telve 60s' });
   } else if (methodKey === 'moka'){
     const endS = Math.round(sim.brewTimeS);
     const flowStartS = Math.round(endS * 0.45);
     const quenchS = Math.max(flowStartS + 25, endS - 15);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:20, holdUntilS:flowStartS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'moka_prep', valveState:null, phase:'PRE-HEATED BASE FILL', label:'Step 1: Fill Base to Below Safety Valve (' + wRound + ' g at ' + kettleTempC + ' C) & Level Basket', title:'Pre-Heated Base & Level Basket', human:'Fill lower boiler with ' + wRound + ' g pre-heated (' + kettleTempC + ' C) water just below the safety valve. Fill funnel with ' + doseG + ' g coffee leveled flat — NEVER tamp! Screw top on with a towel and set on low flame.', scientist:'Pre-heating base water (' + kettleTempC + ' C per Navarini et al. 2009) shortens dry-heating time so grounds are not baked by rising steam before liquid ascent.', epistemicTier:'verified_science', citations:'Navarini et al. 2009 App. Thermal Eng. 29:998; King 2008' },
-      { t:flowStartS, pourStartS:flowStartS, pourEndS:quenchS, holdUntilS:quenchS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'moka_flow', valveState:null, phase:'GENTLE HONEY STREAM (~1.5 BAR)', label:'Step 2: Drop Flame Low as Honey-Rich Stream Emerges (Lid Open)', title:'Slow Honey Stream', human:'Keep lid open: as thick dark coffee glides smoothly down the chimney (~' + G.fmtTime(flowStartS) + '), drop heat to minimum so liquid oozes gently without spitting.', scientist:'Vapor-liquid headspace pressure (~1.4-1.8 bar) drives 93-95 C water upward through the uncompacted bed.', epistemicTier:'verified_science', citations:'King 2008 Am. J. Phys. 76:558; Gianino 2007' },
-      { t:quenchS, pourStartS:quenchS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'strombolian_quench', valveState:null, phase:'PRE-SPUTTER COLD QUENCH', label:'Step 3: Quench Base Under Cold Tap BEFORE Angry Sputter (~' + Math.round(sim.bevG) + ' g Yield)', title:'Cold-Tap Quench', human:'The instant the stream pales to blonde foam (BEFORE violent gurgling!), run the metal base under cold tap water to halt extraction cleanly at ~' + Math.round(sim.bevG) + ' g.', scientist:'Halts the >100 C Strombolian steam-volcano phase (Navarini et al. 2009), leaving ~18% residual water in the boiler and blocking harsh pyrolytic bitters.', epistemicTier:'verified_science', citations:'Navarini et al. 2009 App. Thermal Eng. 29:998' }
+      { t:0, pourStartS:0, pourEndS:20, holdUntilS:flowStartS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'moka_prep', valveState:null, phase:'PRE-HEATED BASE FILL', label:'Step 1: Fill Base to Below Safety Valve (' + wRound + ' g at ' + kettleTempF + '\u00B0F) & Level Basket', title:'Pre-Heated Base & Level Basket', human:'Fill lower boiler with ' + wRound + ' g pre-heated (' + kettleTempF + '\u00B0F) water just below the safety valve. Fill funnel with ' + doseG + ' g coffee leveled flat — NEVER tamp! Screw top on with a towel and set on low flame.', scientist:'Pre-heating base water (' + kettleTempF + '\u00B0F per Navarini et al. 2009) shortens dry-heating time so grounds are not baked by rising steam before liquid ascent.', epistemicTier:'verified_science', citations:'Navarini et al. 2009 App. Thermal Eng. 29:998; King 2008' },
+      { t:flowStartS, pourStartS:flowStartS, pourEndS:quenchS, holdUntilS:quenchS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'moka_flow', valveState:null, phase:'GENTLE HONEY STREAM (~1.5 BAR)', label:'Step 2: Drop Flame Low as Honey-Rich Stream Emerges (Lid Open)', title:'Slow Honey Stream', human:'Keep lid open: as thick dark coffee glides smoothly down the chimney (~' + G.fmtTime(flowStartS) + '), drop heat to minimum so liquid oozes gently without spitting.', scientist:'Vapor-liquid headspace pressure (~1.4-1.8 bar) drives 199-203\u00B0F water upward through the uncompacted bed.', epistemicTier:'verified_science', citations:'King 2008 Am. J. Phys. 76:558; Gianino 2007' },
+      { t:quenchS, pourStartS:quenchS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'strombolian_quench', valveState:null, phase:'PRE-SPUTTER COLD QUENCH', label:'Step 3: Quench Base Under Cold Tap BEFORE Angry Sputter (~' + Math.round(sim.bevG) + ' g Yield)', title:'Cold-Tap Quench', human:'The instant the stream pales to blonde foam (BEFORE violent gurgling!), run the metal base under cold tap water to halt extraction cleanly at ~' + Math.round(sim.bevG) + ' g.', scientist:'Halts the >212\u00B0F Strombolian steam-volcano phase (Navarini et al. 2009), leaving ~18% residual water in the boiler and blocking harsh pyrolytic bitters.', epistemicTier:'verified_science', citations:'Navarini et al. 2009 App. Thermal Eng. 29:998' }
     );
     stepStaircase.push({ t0:0, t1:flowStartS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:0, valveState:null, label:'Heat Boiler Headspace' }, { t0:flowStartS, t1:quenchS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'1.5-Bar Liquid Ascent' }, { t0:quenchS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Cold-Tap Strombolian Quench' });
   } else if (methodKey === 'siphon'){
     const endS = Math.round(sim.brewTimeS);
     const flameOffS = Math.max(55, endS - 55);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:15, holdUntilS:flameOffS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 15, 1), actionKind:'siphon_ascend', valveState:'closed', phase:'VAPOR ASCENT & FOLD', label:'Step 1: Seal Upper Globe at Boil, Add ' + doseG + ' g Grounds & Bamboo Fold', title:'Ascent & Gentle Fold', human:'Once water rises into the upper chamber and stabilizes (~91-94 C), add ' + doseG + ' g coffee and gently fold submerged grounds with a bamboo paddle for 5s.', scientist:'Constant sub-boiling heat maintains isothermal immersion (~92 C) while upward vapor bubbling prevents thermal stratification.', epistemicTier:'verified_science', citations:'Vacuum Vapor-Pressure Equilibrium' },
+      { t:0, pourStartS:0, pourEndS:15, holdUntilS:flameOffS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / 15, 1), actionKind:'siphon_ascend', valveState:'closed', phase:'VAPOR ASCENT & FOLD', label:'Step 1: Seal Upper Globe at Boil, Add ' + doseG + ' g Grounds & Bamboo Fold', title:'Ascent & Gentle Fold', human:'Once water rises into the upper chamber and stabilizes (~196-201\u00B0F), add ' + doseG + ' g coffee and gently fold submerged grounds with a bamboo paddle for 5s.', scientist:'Constant sub-boiling heat maintains isothermal immersion (~198\u00B0F) while upward vapor bubbling prevents thermal stratification.', epistemicTier:'verified_science', citations:'Vacuum Vapor-Pressure Equilibrium' },
       { t:flameOffS, pourStartS:flameOffS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'vacuum_drawdown', valveState:'open', phase:'FLAME OFF & VACUUM DRAWDOWN', label:'Step 2: Remove Heat at ' + G.fmtTime(flameOffS) + ', Stir 3 Circles & Vacuum Drawdown', title:'Vacuum Drawdown', human:'Turn off burner at ' + G.fmtTime(flameOffS) + ', give 3 gentle circular stirs, and watch negative vacuum pressure pull crystal-clear coffee down into the bulb (~55s, domed bed).', scientist:'Condensing lower-bulb steam generates ~0.15-0.25 bar vacuum suction, accelerating filtration cleanly through cloth/paper.', epistemicTier:'verified_science', citations:'Clausius-Clapeyron Condensation Suction' }
     );
     stepStaircase.push({ t0:0, t1:flameOffS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Upper-Globe Steep' }, { t0:flameOffS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Vacuum Drawdown' });
@@ -10430,7 +10568,7 @@ function synthesizeRecipe(input){
     const bloomG = Math.round(Math.min(wRound * 0.25, doseG * 2.0));
     const endS = Math.max(120, Math.round(sim.brewTimeS));
     steps.push(
-      { t:0, pourStartS:0, pourEndS:10, holdUntilS:45, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 10, 1), actionKind:'phin_bloom', valveState:null, phase:'DAMPER SET & BLOOM', label:'Step 1: Set Gravity Insert & Bloom \u2192 ' + bloomG + ' g', title:'Set Damper & Bloom', human:'Rinse steel Phin hot, level ' + doseG + ' g coffee, rest the perforated gravity damper gently on top, and pour ' + bloomG + ' g (' + kettleTempC + ' C) to swell grounds for 45s.', scientist:'Perforated damper plate prevents bed flotation while 45s capillary swelling equalizes hydraulic resistance.', epistemicTier:'craft_best_practice', citations:'Vietnamese Phin Gravity Percolation' },
+      { t:0, pourStartS:0, pourEndS:10, holdUntilS:45, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 10, 1), actionKind:'phin_bloom', valveState:null, phase:'DAMPER SET & BLOOM', label:'Step 1: Set Gravity Insert & Bloom \u2192 ' + bloomG + ' g', title:'Set Damper & Bloom', human:'Rinse steel Phin hot, level ' + doseG + ' g coffee, rest the perforated gravity damper gently on top, and pour ' + bloomG + ' g (' + kettleTempF + '\u00B0F) to swell grounds for 45s.', scientist:'Perforated damper plate prevents bed flotation while 45s capillary swelling equalizes hydraulic resistance.', epistemicTier:'craft_best_practice', citations:'Vietnamese Phin Gravity Percolation' },
       { t:45, pourStartS:45, pourEndS:65, holdUntilS:65, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / 20, 1), actionKind:'phin_fill', valveState:null, phase:'FILL PHIN CHAMBER', label:'Step 2: Fill Chamber to ' + wRound + ' g & Place Lid On', title:'Fill Chamber -> ' + wRound + ' g', human:'Pour remaining hot water gently over the damper up to ' + wRound + ' g and place the metal lid on top to trap heat.', scientist:'Establishes constant gravity head above the damper plate.', epistemicTier:'craft_best_practice', citations:'Darcy Low-Head Metal-Screen Percolation' },
       { t:65, pourStartS:65, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'phin_drip', valveState:null, phase:'SLOW GRAVITY DRIP', label:'Step 3: Slow Gravity Drawdown (~1 drop/sec until ' + G.fmtTime(endS) + ')', title:'Slow Gravity Drip', human:'Let steady ~1 drop/sec gravity percolation drip cleanly until ~' + G.fmtTime(endS) + ' (serve neat or over condensed milk & ice).', scientist:'Low hydrostatic head through perforated metal screen produces high-body concentrate.', epistemicTier:'craft_best_practice', citations:'Darcy Low-Head Metal-Screen Percolation' }
     );
@@ -10440,7 +10578,7 @@ function synthesizeRecipe(input){
     const endS = Math.round(sim.brewTimeS);
     const mainEndS = Math.max(70, endS - 35);
     steps.push(
-      { t:0, pourStartS:0, pourEndS:12, holdUntilS:35, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 12, 1), actionKind:'nel_dome_bloom', valveState:null, phase:'FLANNEL DOME BLOOM', label:'Step 1: Wring Boiled Flannel Dry & Kissaten Dome Bloom \u2192 ' + bloomG + ' g', title:'Wring Cloth & Dome Bloom', human:'Wring warm flannel cloth damp-dry in a clean towel, dose ' + doseG + ' g with a shallow center dimple, and trickle ' + bloomG + ' g (' + kettleTempC + ' C) dead-center so a smooth coffee dome rises for 35s.', scientist:'Pre-swollen cotton flannel fibers trap >98% of solids while passing ~38% emulsified coffee lipids.', epistemicTier:'craft_best_practice', citations:'Japanese Kissaten Nel Drip Protocol' },
+      { t:0, pourStartS:0, pourEndS:12, holdUntilS:35, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 12, 1), actionKind:'nel_dome_bloom', valveState:null, phase:'FLANNEL DOME BLOOM', label:'Step 1: Wring Boiled Flannel Dry & Kissaten Dome Bloom \u2192 ' + bloomG + ' g', title:'Wring Cloth & Dome Bloom', human:'Wring warm flannel cloth damp-dry in a clean towel, dose ' + doseG + ' g with a shallow center dimple, and trickle ' + bloomG + ' g (' + kettleTempF + '\u00B0F) dead-center so a smooth coffee dome rises for 35s.', scientist:'Pre-swollen cotton flannel fibers trap >98% of solids while passing ~38% emulsified coffee lipids.', epistemicTier:'craft_best_practice', citations:'Japanese Kissaten Nel Drip Protocol' },
       { t:35, pourStartS:35, pourEndS:mainEndS, holdUntilS:endS, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / Math.max(20, mainEndS - 35), 1), actionKind:'nel_thread_pour', valveState:null, phase:'THREAD-THIN CENTER POUR', label:'Step 2: Thread-Thin Center Spiral \u2192 ' + wRound + ' g & Pull Before Foam Drops', title:'Thread-Thin Center Stream', human:'Feed a continuous thread-thin stream over the center coin-sized circle up to ' + wRound + ' g without washing the cloth walls; remove Nel before the dome collapses flat (~' + G.fmtTime(endS) + ').', scientist:'Low-shear laminar center percolation preserves the self-insulating dome and velvety lipid emulsion.', epistemicTier:'craft_best_practice', citations:'Kissaten Flannel Hydrodynamics' }
     );
     stepStaircase.push({ t0:0, t1:35, fromG:0, toG:bloomG, kind:'hold', targetFlowGs:0, valveState:null, label:'Kissaten Dome Bloom' }, { t0:35, t1:mainEndS, fromG:bloomG, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - bloomG) / Math.max(20, mainEndS - 35), 1), valveState:null, label:'Thread-Thin Center Pour' }, { t0:mainEndS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Pull Before Dome Collapse' });
@@ -10474,15 +10612,23 @@ function synthesizeRecipe(input){
   } else if (methodKey === 'xbloom' && G.BTInnovate && typeof G.BTInnovate.synthesizeXBloomProfile === 'function'){
     const xbUseExternal = !!(isExternalXbGrinder && !isExplicitPregroundFlag);
     const xbPreGround = !!(isExplicitPregroundFlag || isExternalXbGrinder);
+    const xbCo2BloomS = (co2 && isFinite(+co2.recommendedBloomS)) ? Math.round(+co2.recommendedBloomS) : null;
+    const xbAgeDays = (typeof effAgeDays === 'number' && isFinite(effAgeDays)) ? effAgeDays : null;
     xbloomProfile = G.BTInnovate.synthesizeXBloomProfile(bean, {
       doseG, waterG:totalWaterGOut, hotWaterG:wRound, iceG, ratio:_rnd(totalWaterGOut / Math.max(1, doseG), 1), d50Um, tempC:kettleTempC, preGround:xbPreGround, useExternalGrinder:xbUseExternal
     }, null, {
       style:subModeKey,
+      isExplicitSubMode:!!(isExplicitSubMode && subModeIdx > 0),
       xbModel:resolvedXBModel,
       xbVessel:input.xbVessel || input.vessel || 'omni2',
       grindRpm:input.grindRpm,
       preGround:xbPreGround,
-      useExternalGrinder:xbUseExternal
+      useExternalGrinder:xbUseExternal,
+      daysOffRoast:xbAgeDays,
+      bloomS:xbCo2BloomS,
+      elevMasl:isFinite(elevMasl) ? elevMasl : null,
+      densKey:densKey || 'mid',
+      isFrozen:bean && bean.is_frozen === 'yes'
     });
     if (xbloomProfile){
       if (xbUseExternal) xbloomProfile.useExternalGrinder = true;
@@ -10499,6 +10645,17 @@ function synthesizeRecipe(input){
         gMapped = mapMicronsToGrinder(d50Um, resolvedXBModel === 'original' ? 'xbloom-original' : 'xbloom-studio', input.calib || null, 'xbloom');
       }
       pushMachineSteps(xbloomProfile.steps);
+      if (xbloomProfile.architectureLabel && xbloomProfile.architectureWhy){
+        explanations.push(makeScienceAtom(
+          'xbloom-architecture',
+          'xBloom Profile: ' + xbloomProfile.architectureLabel,
+          xbloomProfile.pours.length + ' pours · ' + (xbloomProfile.preGround ? 'Pre-Ground' : ('Step ' + xbloomProfile.grindStep + (xbloomProfile.grindRpm ? ' @ ' + xbloomProfile.grindRpm + ' RPM' : ''))),
+          xbloomProfile.architectureWhy,
+          'Bean-matched xBloom kinematic pour plan (' + xbloomProfile.architectureKey + '): ' + xbloomProfile.pours.length + ' pours, ' + (xbloomProfile.grindRpm || 0) + ' RPM, ' + xbloomProfile.d50Um + ' um.',
+          'verified_science',
+          'BeanTelligence xBloom Physics Engine'
+        ));
+      }
     }
   } else if (methodKey === 'aiden' || methodKey === 'xbloom' || methodKey === 'drip'){
     const endS = Math.round(sim.brewTimeS);
@@ -10510,7 +10667,7 @@ function synthesizeRecipe(input){
       steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Carafe', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the carafe below the basket before brewing.', scientist:'Enthalpy balance chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
     }
     steps.push(
-      { t:0, pourStartS:0, pourEndS:12, holdUntilS:bloomS, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 12, 1), actionKind:'machine_bloom', valveState:null, phase:'AUTOMATED BLOOM', label:'Step 1: Load ' + doseG + ' g into ' + machineName + ' \u2192 ' + bloomG + ' g Bloom (' + kettleTempC + ' C)', title:'Load & Automated Bloom', human:methodKey === 'drip' ? 'Rinse paper filter, level ' + doseG + ' g coffee flat in basket, fill tank to ' + wRound + ' g, and start brew cycle (decant off hotplate once done).' : ('Load ' + doseG + ' g (' + d50Um + ' um) into ' + machineName + '; machine wets ' + bloomG + ' g at ' + kettleTempC + ' C and rests until 0:' + String(bloomS).padStart(2, '0') + '.'), scientist:'Automated shower/nozzle dispersion wets dry bed uniformly.', epistemicTier:'verified_science', citations:'SCA Gold Cup / Liang et al. 2021' },
+      { t:0, pourStartS:0, pourEndS:12, holdUntilS:bloomS, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / 12, 1), actionKind:'machine_bloom', valveState:null, phase:'AUTOMATED BLOOM', label:'Step 1: Load ' + doseG + ' g into ' + machineName + ' \u2192 ' + bloomG + ' g Bloom (' + kettleTempF + '\u00B0F)', title:'Load & Automated Bloom', human:methodKey === 'drip' ? 'Rinse paper filter, level ' + doseG + ' g coffee flat in basket, fill tank to ' + wRound + ' g, and start brew cycle (decant off hotplate once done).' : ('Load ' + doseG + ' g (' + d50Um + ' um) into ' + machineName + '; machine wets ' + bloomG + ' g at ' + kettleTempF + '\u00B0F and rests until 0:' + String(bloomS).padStart(2, '0') + '.'), scientist:'Automated shower/nozzle dispersion wets dry bed uniformly.', epistemicTier:'verified_science', citations:'SCA Gold Cup / Liang et al. 2021' },
       { t:bloomS, pourStartS:bloomS, pourEndS:pourEndS, holdUntilS:pourEndS, fromG:bloomG, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - bloomG) / Math.max(10, pourEndS - bloomS), 1), actionKind:'machine_pulses', valveState:null, phase:'MULTI-PULSE EXTRACTION', label:'Step 2: Automated Pulse Cycle \u2192 ' + wRound + ' g Total Water', title:'Automated Pulses', human:methodKey === 'xbloom' ? 'Omni-Dripper executes precision spiral/center pours summing to exact ' + wRound + ' g.' : 'Precision shower pulses deliver remaining water to ' + wRound + ' g.', scientist:'Intermittent pulse dosing refreshes bulk solvent concentration gradient.', epistemicTier:'verified_science', citations:'Moroney et al. 2015; Batali et al. 2020' },
       { t:pourEndS, pourStartS:pourEndS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'machine_finish', valveState:null, phase:'DRAWDOWN & SWIRL', label:'Step 3: Complete Drawdown (~' + G.fmtTime(endS) + ') & Swirl Server Before Pouring', title:'Swirl & Serve', human:'Once drawdown finishes around ' + G.fmtTime(endS) + ', swirl the carafe gently to mix layers.', scientist:'Homogenizes stratified concentration layers in server.', epistemicTier:'verified_science', citations:'SCA Brewing Handbook' }
     );
@@ -10574,8 +10731,8 @@ function synthesizeRecipe(input){
       targetG:wRound, scale:wRound, targetFlowGs:0,
       actionKind:'strain', valveState:null, phase:'FINISH',
       label:'Step 2: Strain & Chill (' + hrs + ' h)', title:'Strain & Chill',
-      human:'After ~' + hrs + ' hours, strain cleanly through paper and store sealed at <=4 C in the refrigerator.',
-      scientist:'Near-neutral pH (~5.0-5.4) cold extract requires <=4 C refrigeration for microbial stability and lipid oxidation control.',
+      human:'After ~' + hrs + ' hours, strain cleanly through paper and store sealed at <=39\u00B0F in the refrigerator.',
+      scientist:'Near-neutral pH (~5.0-5.4) cold extract requires <=39\u00B0F refrigeration for microbial stability and lipid oxidation control.',
       epistemicTier:'verified_science',
       citations:'FDA Food Code; Liang et al. 2024'
     });
@@ -10590,7 +10747,7 @@ function synthesizeRecipe(input){
       const fillS = Math.max(15, Math.min(35, Math.round(wRound / 10)));
       const releaseAtS = Math.max(fillS + 60, endS - 45);
       steps.push(
-        { t:0, pourStartS:0, pourEndS:fillS, holdUntilS:releaseAtS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fillS, 1), actionKind:'valve_close_steep', valveState:'closed', valveBadge:'CLOSE VALVE - Full Steep', phase:'CLOSED IMMERSION FILL', label:'Step 1 [VALVE CLOSED]: Pour All ' + wRound + ' g & Steep', title:'Closed Steep Fill', human:'Keep Switch valve CLOSED, pour all ' + wRound + ' g (' + kettleTempC + ' C) evenly, stir gently once, and steep until ' + G.fmtTime(releaseAtS) + '.', scientist:'Full closed immersion equalizes extraction across the bed.', epistemicTier:'verified_science', citations:'Liang, Chan & Ristenpart 2021' },
+        { t:0, pourStartS:0, pourEndS:fillS, holdUntilS:releaseAtS, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fillS, 1), actionKind:'valve_close_steep', valveState:'closed', valveBadge:'CLOSE VALVE - Full Steep', phase:'CLOSED IMMERSION FILL', label:'Step 1 [VALVE CLOSED]: Pour All ' + wRound + ' g & Steep', title:'Closed Steep Fill', human:'Keep Switch valve CLOSED, pour all ' + wRound + ' g (' + kettleTempF + '\u00B0F) evenly, stir gently once, and steep until ' + G.fmtTime(releaseAtS) + '.', scientist:'Full closed immersion equalizes extraction across the bed.', epistemicTier:'verified_science', citations:'Liang, Chan & Ristenpart 2021' },
         { t:releaseAtS, pourStartS:releaseAtS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'valve_open_release', valveState:'open', valveBadge:'FLIP VALVE OPEN - Drawdown', phase:'RELEASE DRAWDOWN', label:'Step 2 [FLIP VALVE OPEN]: Release & Drain by ~' + G.fmtTime(endS), title:'Open Valve & Drain', human:'Flip valve OPEN at ' + G.fmtTime(releaseAtS) + ' and let drain cleanly into your server by ~' + G.fmtTime(endS) + '.', scientist:'Settled bed acts as depth filter.', epistemicTier:'verified_science', citations:'Gagne 2021' }
       );
       stepStaircase.push({ t0:0, t1:fillS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / fillS, 1), valveState:'closed', label:'Closed Steep Fill' }, { t0:fillS, t1:releaseAtS, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:'closed', label:'Closed Immersion Steep' }, { t0:releaseAtS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:'open', label:'Open Valve Drawdown' });
@@ -10644,9 +10801,9 @@ function synthesizeRecipe(input){
     const endS = Math.max(breakEndS + 15, Math.round(sim.brewTimeS));
     const fastPourS = 14;
     steps.push(
-      { t:0, pourStartS:0, pourEndS:fastPourS, holdUntilS:240, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fastPourS, 1), actionKind:'pour', valveState:null, phase:'CUPPING BOWL POUR', label:'Step 1: Pour ' + wRound + ' g (' + kettleTempC + ' C) Over ' + doseG + ' g Grounds', title:'Pour Cupping Bowl', human:'Pour all ' + wRound + ' g (' + kettleTempC + ' C) water cleanly over ' + doseG + ' g medium-fine grounds and start timer.', scientist:'Standard SCA 1:18 cupping immersion evaluates bean defects and terroir cleanly.', epistemicTier:'verified_science', citations:'SCA Cupping Protocol' },
+      { t:0, pourStartS:0, pourEndS:fastPourS, holdUntilS:240, fromG:0, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fastPourS, 1), actionKind:'pour', valveState:null, phase:'CUPPING BOWL POUR', label:'Step 1: Pour ' + wRound + ' g (' + kettleTempF + '\u00B0F) Over ' + doseG + ' g Grounds', title:'Pour Cupping Bowl', human:'Pour all ' + wRound + ' g (' + kettleTempF + '\u00B0F) water cleanly over ' + doseG + ' g medium-fine grounds and start timer.', scientist:'Standard SCA 1:18 cupping immersion evaluates bean defects and terroir cleanly.', epistemicTier:'verified_science', citations:'SCA Cupping Protocol' },
       { t:240, pourStartS:240, pourEndS:breakEndS, holdUntilS:breakEndS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'crust_break', valveState:null, phase:'BREAK CRUST & SKIM', label:'Step 2: At 4:00 Break Crust & Skim Surface Foam', title:'Break Crust & Skim', human:'At 4:00, push crust back 3 times with cupping spoons to evaluate aroma, then skim floating foam/grounds cleanly off the top.', scientist:'Breaks floating CO2 raft and removes hydrophobic surface chaff.', epistemicTier:'verified_science', citations:'SCA Cupping Protocol' },
-      { t:breakEndS, pourStartS:breakEndS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'decant', valveState:null, phase:'COOL & SLURP', label:'Step 3: Cool & Slurp (Hot -> Warm -> Cool)', title:'Cool & Slurp', human:'Let grounds settle to bowl bottom; slurp across hot (65 C), warm (55 C), and cool (35 C) stages to score sweetness and clean finish.', scientist:'TRPM5 sweetness sensitivity shifts with cooling.', epistemicTier:'verified_science', citations:'SCA CVA Protocol' }
+      { t:breakEndS, pourStartS:breakEndS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'decant', valveState:null, phase:'COOL & SLURP', label:'Step 3: Cool & Slurp (Hot -> Warm -> Cool)', title:'Cool & Slurp', human:'Let grounds settle to bowl bottom; slurp across hot (149\u00B0F), warm (131\u00B0F), and cool (95\u00B0F) stages to score sweetness and clean finish.', scientist:'TRPM5 sweetness sensitivity shifts with cooling.', epistemicTier:'verified_science', citations:'SCA CVA Protocol' }
     );
     stepStaircase.push({ t0:0, t1:fastPourS, fromG:0, toG:wRound, kind:'pour', targetFlowGs:_rnd(wRound / fastPourS, 1), valveState:null, label:'Pour Cupping Bowl' }, { t0:fastPourS, t1:240, fromG:wRound, toG:wRound, kind:'hold', targetFlowGs:0, valveState:null, label:'Steep 4:00' }, { t0:240, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Skim & Settle' });
   } else if (isImmersion){
@@ -10663,7 +10820,7 @@ function synthesizeRecipe(input){
       targetG:wRound, scale:wRound, targetFlowGs:_rnd(wRound / fastPourS, 1),
       actionKind:'pour', valveState:'closed', phase:'FAST POUR',
       label:'Step 1: Fast Pour (Wet All Grounds) \u2192 ' + wRound + ' g', title:'Pour All Water',
-      human:'Pour ' + wRound + ' g of ' + kettleTempC + ' C water evenly over ' + doseG + ' g grounds (' + (methodKey === 'aeropress' ? 'insert plunger 1 cm to seal vacuum and hold drip' : 'cover lid to hold heat') + ').',
+      human:'Pour ' + wRound + ' g of ' + kettleTempF + '\u00B0F water evenly over ' + doseG + ' g grounds (' + (methodKey === 'aeropress' ? 'insert plunger 1 cm to seal vacuum and hold drip' : 'cover lid to hold heat') + ').',
       scientist:'Well-mixed batch reactor initiates Fickian intraparticle diffusion across broken outer shells and intact inner cells.',
       epistemicTier:'verified_science',
       citations:'Liang, Chan & Ristenpart 2021 Sci Rep 11:6904'
@@ -10706,7 +10863,7 @@ function synthesizeRecipe(input){
       steps.push({ t:kn[0], pourStartS:kn[0], pourEndS:kn[0] + dur, holdUntilS:nextT, fromG:kn[1], toG:kn[2], targetG:kn[2], scale:kn[2], targetFlowGs:_rnd((kn[2] - kn[1]) / dur, 1), actionKind:idx === 0 ? 'bloom' : 'pour', valveState:null, phase:'4:6 PULSE ' + (idx + 1), label:'Step ' + (idx + 1) + ': ' + kn[3] + ' \u2192 ' + kn[2] + ' g', title:kn[3], human:'Pour evenly to ' + kn[2] + ' g and let the bed drain almost completely until ' + G.fmtTime(nextT) + '.', scientist:'5-pulse full-drain percolation maximizes fresh-water concentration gradient across coarse particles.', epistemicTier:'craft_best_practice', citations:'Tetsu Kasuya 2016 World Brewers Cup 4:6 Method' });
       stepStaircase.push({ t0:kn[0], t1:kn[0] + dur, fromG:kn[1], toG:kn[2], kind:'pour', targetFlowGs:_rnd((kn[2] - kn[1]) / dur, 1), valveState:null, label:kn[3] }, { t0:kn[0] + dur, t1:nextT, fromG:kn[2], toG:kn[2], kind:idx === 4 ? 'drain' : 'hold', targetFlowGs:0, valveState:null, label:'Drain Between Pours' });
     });
-  } else if (!lockedRow && !isExplicitStyleOverride && ((blendCtx ? Math.max(blendCtx.ethFrac, decafW) >= 0.35 : (bSum.isEthLandrace || bSum.isDecaf)) || decafW >= 0.5) &&
+  } else if (!lockedRow && !isExplicitStyleOverride && ((blendCtx ? Math.max(blendCtx.ethFrac, decafW) >= 0.35 : (bSum.isEthLandrace || bSum.isDecaf)) || decafW >= 0.5 || (!isPregroundKey && (burrArchId === 'ceramic_preground' || burrArchId === 'blade'))) &&
              !isImmersion && !isHybridValve && !isSealedEsp && !isColdMethod && subModeKey !== 'kasuya-46'){
     /* v7.4 Separator 2: High-Fines Guard -> crisp 2-Pour Low-Agitation Flow (Bloom -> 1 Gentle Center Pour) */
     usedPercolationPour = true;
@@ -10720,7 +10877,9 @@ function synthesizeRecipe(input){
     const mainPourS = Math.max(20, Math.round((wRound - bloomG) / 3.5));
     const drainStartS = bloomS + mainPourS;
     const endS = Math.max(drainStartS + 20, Math.round(sim.brewTimeS));
-    const guardWhy = decafW >= 0.35 && !bSum.isEthLandrace ? 'decaf' : (bSum.isEthLandrace ? 'Ethiopian landrace' : 'decaf-heavy blend');
+    const guardWhy = (!isPregroundKey && (burrArchId === 'ceramic_preground' || burrArchId === 'blade'))
+      ? 'high-fines burr'
+      : (decafW >= 0.35 && !bSum.isEthLandrace ? 'decaf' : (bSum.isEthLandrace ? 'Ethiopian landrace' : 'decaf-heavy blend'));
     steps.push({
       t:0, pourStartS:0, pourEndS:bloomPourS, holdUntilS:bloomS, fromG:0, toG:bloomG,
       targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / bloomPourS, 1),
@@ -10767,6 +10926,43 @@ function synthesizeRecipe(input){
       'craft_best_practice',
       'Gagne 2021 The Physics of Filter Coffee'
     ));
+  } else if (!lockedRow && !isExplicitStyleOverride && !isPregroundKey && (burrArchId === 'unimodal_flat' || grinderKey === '1zpresso-zp6') && uRoast >= 0.50 && !isImmersion && !isHybridValve && !isSealedEsp && !isColdMethod && methodKey !== 'nel' && methodKey !== 'phin' && methodKey !== 'drip' && methodKey !== 'aiden' && methodKey !== 'xbloom'){
+    /* Unimodal High-Clarity 4-Pour Staged Pulse Protocol (low fines allow 3 clean pulses post-bloom) */
+    usedPercolationPour = true;
+    if (iceG > 0){
+      steps.push({ t:0, pourStartS:0, pourEndS:0, holdUntilS:0, fromG:0, toG:0, targetG:0, scale:0, targetFlowGs:0, actionKind:'server_ice', valveState:null, phase:'SERVER ICE', label:'Prep: Place ' + iceG + ' g Ice in Server', title:'Prepare Server Ice (' + iceG + ' g)', human:'Place ' + iceG + ' g ice in the server below your dripper before blooming.', scientist:'Flash-iced enthalpy chills ' + wRound + ' g hot brew with ' + iceG + ' g ice.', epistemicTier:'verified_science', citations:'Enthalpy Conservation' });
+    }
+    const bloomG = Math.round(Math.min(wRound * 0.32, doseG * 3.0));
+    const bloomPourS = Math.max(8, Math.min(24, Math.round(bloomG / 5.5)));
+    const bloomS = Math.max(bloomPourS + 14, co2.recommendedBloomS);
+    const remW = Math.max(20, wRound - bloomG);
+    const p1G = Math.round(bloomG + remW * 0.36);
+    const p2G = Math.round(bloomG + remW * 0.70);
+    const p1PourS = Math.max(10, Math.round((p1G - bloomG) / 3.5));
+    const p2StartS = bloomS + p1PourS + 12;
+    const p2PourS = Math.max(10, Math.round((p2G - p1G) / 3.3));
+    const p3StartS = p2StartS + p2PourS + 12;
+    const p3PourS = Math.max(10, Math.round((wRound - p2G) / 3.1));
+    const drainStartS = p3StartS + p3PourS;
+    const endS = Math.max(drainStartS + 20, Math.round(sim.brewTimeS));
+    steps.push(
+      { t:0, pourStartS:0, pourEndS:bloomPourS, holdUntilS:bloomS, fromG:0, toG:bloomG, targetG:bloomG, scale:bloomG, targetFlowGs:_rnd(bloomG / bloomPourS, 1), actionKind:'bloom', valveState:null, phase:'BLOOM', label:'Step 1: Wet Grounds (Bloom) \u2192 ' + bloomG + ' g', title:'Wet Grounds (Bloom)', human:'Pour ' + bloomG + ' g center-out to saturate all ' + doseG + ' g grounds, swirl gently once, and rest until 0:' + String(bloomS).padStart(2, '0') + '.', scientist:'Smrke Weibull outgassing vents CO2 ahead of unimodal pulse extraction.', epistemicTier:'verified_science', citations:'Smrke et al. 2018' },
+      { t:bloomS, pourStartS:bloomS, pourEndS:bloomS + p1PourS, holdUntilS:p2StartS, fromG:bloomG, toG:p1G, targetG:p1G, scale:p1G, targetFlowGs:_rnd((p1G - bloomG) / p1PourS, 1), actionKind:'pour', valveState:null, phase:'CLARITY PULSE 1', label:'Step 2: Clarity Pulse 1 \u2192 ' + p1G + ' g', title:'Clarity Pulse 1', human:'Pour a crisp spiral up to ' + p1G + ' g and let water drop briefly for 12s.', scientist:'Low-fines unimodal bed allows staged solvent refresh without blinding pores.', epistemicTier:'verified_science', citations:'Gagne 2021' },
+      { t:p2StartS, pourStartS:p2StartS, pourEndS:p2StartS + p2PourS, holdUntilS:p3StartS, fromG:p1G, toG:p2G, targetG:p2G, scale:p2G, targetFlowGs:_rnd((p2G - p1G) / p2PourS, 1), actionKind:'pour', valveState:null, phase:'CLARITY PULSE 2', label:'Step 3: Sweetness Pulse 2 \u2192 ' + p2G + ' g', title:'Sweetness Pulse 2', human:'Pour smoothly to ' + p2G + ' g and pause 12s to sustain thermal gradient.', scientist:'Refreshes bulk concentration gradient for Maillard sugar recovery.', epistemicTier:'verified_science', citations:'Batali et al. 2020' },
+      { t:p3StartS, pourStartS:p3StartS, pourEndS:drainStartS, holdUntilS:drainStartS, fromG:p2G, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:_rnd((wRound - p2G) / p3PourS, 1), actionKind:'pour', valveState:null, phase:'FINISH PULSE 3', label:'Step 4: Gentle Center Finish \u2192 ' + wRound + ' g', title:'Center Finish', human:'Finish with a calm center pour to ' + wRound + ' g.', scientist:'Maintains Darcy head cleanly through flat drawdown.', epistemicTier:'craft_best_practice', citations:'Gagne 2021' },
+      { t:drainStartS, pourStartS:drainStartS, pourEndS:endS, holdUntilS:endS, fromG:wRound, toG:wRound, targetG:wRound, scale:wRound, targetFlowGs:0, actionKind:'drain_cut', valveState:null, phase:'SWEET-SPOT GATE', label:'Step 5: Drain & Pull (~' + G.fmtTime(endS) + ')', title:'Drain & Pull', human:'Let drain to a flat bed around ' + G.fmtTime(endS) + (iceG > 0 ? (' and swirl over ' + iceG + ' g ice.') : '.'), scientist:'Low-fines unimodal cake drains crisply without tail astringency.', epistemicTier:'craft_best_practice', citations:'Gagne 2021' }
+    );
+    stepStaircase.push(
+      { t0:0, t1:bloomPourS, fromG:0, toG:bloomG, kind:'pour', targetFlowGs:_rnd(bloomG / bloomPourS, 1), valveState:null, label:'Wet Grounds (Bloom)' },
+      { t0:bloomPourS, t1:bloomS, fromG:bloomG, toG:bloomG, kind:'hold', targetFlowGs:0, valveState:null, label:'Rest Kettle' },
+      { t0:bloomS, t1:bloomS + p1PourS, fromG:bloomG, toG:p1G, kind:'pour', targetFlowGs:_rnd((p1G - bloomG) / p1PourS, 1), valveState:null, label:'Clarity Pulse 1' },
+      { t0:bloomS + p1PourS, t1:p2StartS, fromG:p1G, toG:p1G, kind:'hold', targetFlowGs:0, valveState:null, label:'Pulse Rest 1' },
+      { t0:p2StartS, t1:p2StartS + p2PourS, fromG:p1G, toG:p2G, kind:'pour', targetFlowGs:_rnd((p2G - p1G) / p2PourS, 1), valveState:null, label:'Sweetness Pulse 2' },
+      { t0:p2StartS + p2PourS, t1:p3StartS, fromG:p2G, toG:p2G, kind:'hold', targetFlowGs:0, valveState:null, label:'Pulse Rest 2' },
+      { t0:p3StartS, t1:drainStartS, fromG:p2G, toG:wRound, kind:'pour', targetFlowGs:_rnd((wRound - p2G) / p3PourS, 1), valveState:null, label:'Center Finish' },
+      { t0:drainStartS, t1:endS, fromG:wRound, toG:wRound, kind:'drain', targetFlowGs:0, valveState:null, label:'Drain & Pull' }
+    );
+    appliedRecipeTags.push('Unimodal 4-Pour Clarity');
   } else {
     usedPercolationPour = true;
     if (iceG > 0){
@@ -10848,6 +11044,11 @@ function synthesizeRecipe(input){
     });
   }
 
+  const finalBrewWaterG = Math.round(effectiveBrewWaterG);
+  const kettleFillWaterG = typeof G.kettleFill === 'function'
+    ? G.kettleFill(finalBrewWaterG, { method:methodKey, rinse:(fChoice ? fChoice.material === 'paper' : (typeof G.usesPaper === 'function' ? G.usesPaper(methodKey) : true)) && methodKey !== 'cold' && methodKey !== 'cold_drip' && methodKey !== 'instant' && methodKey !== 'pod' && methodKey !== 'philips5500' ? 60 : 0 })
+    : finalBrewWaterG;
+
   const baseOut = {
     ok:true,
     methodKey,
@@ -10855,6 +11056,8 @@ function synthesizeRecipe(input){
     doseG:_rnd(doseG, 1),
     waterG:_rnd(effectiveBrewWaterG, 1),
     hotWaterG:_rnd(effectiveBrewWaterG, 1),
+    kettleWaterG:kettleFillWaterG,
+    kettleFillG:kettleFillWaterG,
     iceG,
     bypassG:bypassCleanG,
     totalWaterG:totalWaterGOut,
@@ -10902,7 +11105,10 @@ function synthesizeRecipe(input){
     grinderSetting:gMapped,
     tempC:kettleTempC,
     kettleTempC,
+    tempF:kettleTempF,
+    kettleTempF,
     boilC,
+    boilF,
     cappedByBoil:thermDeficitFlag(boilDeficitC),
     slurryMeanC:sim.slurryMeanC,
     totalSecs:xbloomProfile ? xbloomProfile.totalSecs : (aidenProfile ? aidenProfile.totalSecs : (steps.length ? Math.max(Math.round(sim.brewTimeS), steps[steps.length - 1].pourEndS || steps[steps.length - 1].t || 0) : Math.round(sim.brewTimeS))),
@@ -10940,12 +11146,14 @@ function synthesizeRecipe(input){
       let lastPourIdx = -1;
       for (let i = out.steps.length - 1; i >= 0; i--){ if (out.steps[i] && out.steps[i].actionKind === 'pour'){ lastPourIdx = i; break; } }
       if (lastPourIdx >= 0 && tailTempC < kT){
+        const kTF = Math.round(kT * 9 / 5 + 32);
+        const tailTempF = Math.round(tailTempC * 9 / 5 + 32);
         const newSteps = out.steps.slice();
         const st0 = newSteps[lastPourIdx];
         newSteps[lastPourIdx] = Object.assign({}, st0, {
           targetTempC:tailTempC,
-          tempCue:'Pour cooler -> ' + tailTempC + ' C',
-          human:String(st0.human || '') + ' Step the kettle down to ~' + tailTempC + ' C for this final pour (let kettle cool ~15 s or add a splash of cool water) to keep the finish sweet and clean.'
+          tempCue:'Pour cooler -> ' + tailTempF + '\u00B0F',
+          human:String(st0.human || '') + ' Step the kettle down to ~' + tailTempF + '\u00B0F for this final pour (let kettle cool ~15 s or add a splash of cool water) to keep the finish sweet and clean.'
         });
         out.steps = newSteps;
         if (Array.isArray(out.stepStaircase)){
@@ -10989,17 +11197,17 @@ function synthesizeRecipe(input){
           out.slurryMeanC = sdSim.slurryMeanC;
           out.simulation = sdSim;
         }
-        tempProfile = { type:'step-down', startTempC:kT, tailTempC };
+        tempProfile = { type:'step-down', startTempC:kT, tailTempC, startTempF:kTF, tailTempF };
         tags.push('Step-Down Temp');
         const sdWhy = isDarkStepDown
-          ? 'Darker roasts dissolve fast — blooming hot unlocks caramel sweetness, while stepping down to ~' + tailTempC + ' C on the final pour prevents dry, ashy bitterness.'
-          : 'Heavily fermented coffees extract rapidly — blooming hot builds sweet fruit clarity, while stepping down to ~' + tailTempC + ' C on the tail pour avoids harsh boozy polyphenols.';
+          ? 'Darker roasts dissolve fast — blooming hot unlocks caramel sweetness, while stepping down to ~' + tailTempF + '\u00B0F on the final pour prevents dry, ashy bitterness.'
+          : 'Heavily fermented coffees extract rapidly — blooming hot builds sweet fruit clarity, while stepping down to ~' + tailTempF + '\u00B0F on the tail pour avoids harsh boozy polyphenols.';
         atoms.push(makeScienceAtom(
           'step-down-temp',
-          'Step-Down Temp Pour (' + kT + ' -> ' + tailTempC + ' C)',
-          kT + ' -> ' + tailTempC + ' C',
+          'Step-Down Temp Pour (' + kTF + ' \u2192 ' + tailTempF + '\u00B0F)',
+          kTF + ' \u2192 ' + tailTempF + '\u00B0F',
           sdWhy,
-          'Hot bloom/core (' + kT + ' C) unlocks aromatics & sugars; cooling the tail by ' + _rnd(kT - tailTempC, 1) + ' C suppresses late high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) CGA-lactone & bitter polyphenol elution exp(-Ea/RT) by ~' + Math.round((1 - Math.exp(-(SPECIES_EA_KJ[2] * 1000 / R_GAS) * (1 / (tailTempC + 273.15) - 1 / (kT + 273.15)))) * 100) + '%.',
+          'Hot bloom/core (' + kTF + '\u00B0F) unlocks aromatics & sugars; cooling the tail by ' + Math.round((kT - tailTempC) * 9 / 5) + '\u00B0F suppresses late high-Ea (' + SPECIES_EA_KJ[2] + ' kJ/mol) CGA-lactone & bitter polyphenol elution exp(-Ea/RT) by ~' + Math.round((1 - Math.exp(-(SPECIES_EA_KJ[2] * 1000 / R_GAS) * (1 / (tailTempC + 273.15) - 1 / (kT + 273.15)))) * 100) + '%.',
           'craft_best_practice',
           'Fellow Aiden Thermal Profile Spec; Batali et al. 2020; Liang et al. 2024'
         ));
@@ -11014,6 +11222,7 @@ function synthesizeRecipe(input){
         const targetKh = 40;
         const blendPctRo = Math.round(_clamp((1 - targetKh / Math.max(1, kh)) * 100, 10, 85, 50));
         const compC = _rnd(Math.max(0, waterKhBaseDeltaC) + Math.max(0, khCompC), 1);
+        const compF = Math.round(compC * 9 / 5);
         waterBeanPairing = { mode:'high_kh', khPpm:kh, targetKhPpm:targetKh, blendPctRo, blendPctTap:100 - blendPctRo, compensationC:compC,
           tip:'Mix ~' + blendPctRo + '% RO/distilled with ' + (100 - blendPctRo) + '% of your water to land near ' + targetKh + ' ppm KH.' };
         tags.push('High-KH Water Match');
@@ -11021,7 +11230,7 @@ function synthesizeRecipe(input){
           'water-bean-pairing',
           'High-KH Water x Bright Bean (' + Math.round(kh) + ' ppm KH)',
           blendPctRo + '% RO blend',
-          'Your water carries ~' + Math.round(kh) + ' ppm of buffer, which neutralizes the fruit acids this bright coffee is known for. Mix ~' + blendPctRo + '% RO/distilled water with ' + (100 - blendPctRo) + '% of your water to land near ' + targetKh + ' ppm.' + (compC > 0 ? ' Brewing straight? We already nudged the kettle +' + compC + ' C to pull more acidity.' : ''),
+          'Your water carries ~' + Math.round(kh) + ' ppm of buffer, which neutralizes the fruit acids this bright coffee is known for. Mix ~' + blendPctRo + '% RO/distilled water with ' + (100 - blendPctRo) + '% of your water to land near ' + targetKh + ' ppm.' + (compF > 0 ? ' Brewing straight? We already nudged the kettle +' + compF + '\u00B0F to pull more acidity.' : ''),
           'HCO3- titrates citric/malic protons (pKa 3.1-4.8); linear dilution KH_mix = (1 - f_RO) * KH_tap gives f_RO = 1 - ' + targetKh + '/' + Math.round(kh) + ' = ' + (blendPctRo / 100) + '.',
           'verified_science',
           'Hendon et al. 2014 J. Agric. Food Chem. 62:4947; SCA Water Handbook'
@@ -11052,7 +11261,7 @@ function synthesizeRecipe(input){
         'Palate Transfer for Try #1' + (crossStats ? (' (' + crossStats.n + ' cross-bag winner' + (crossStats.n === 1 ? '' : 's') + ')') : ''),
         palateNotes.slice(0, 3).join(', ') || 'bias applied',
         'No brews on this bag yet, so your first recipe leans on what you love: ' + (palateNotes.join('; ') || 'your saved taste targets') + '.',
-        'Bounded prior shift for cold-start (n=0 same-bag) recipes: kettle T limited to +/-0.8 C per source, goal TDS to +/-0.025% (filter) from 4.3+ star rows matching process (' + procKey + ') or roast (' + roastKey + ').',
+        'Bounded prior shift for cold-start (n=0 same-bag) recipes: kettle T limited to +/-1.5\u00B0F per source, goal TDS to +/-0.025% (filter) from 4.3+ star rows matching process (' + procKey + ') or roast (' + roastKey + ').',
         'sensory_craft',
         'Cotter, Batali, Ristenpart & Guinard 2021 J. Food Sci. 86:194'
       ));
@@ -11112,12 +11321,13 @@ function synthesizeRecipe(input){
         caffeineMgB:compOut[1].caffeineMg
       };
       tags.unshift(compOut.length + '-Coffee Blend ' + compOut.map(c => Math.round(c.pct)).join('/'));
+      const blendProcDeltaF = Math.round(blendCtx.procTempDelta * 9 / 5);
       atoms.unshift(makeScienceAtom(
         'blend-composite',
         compOut.length + '-Coffee Blend Composite (' + compOut.map(c => c.doseG + ' g').join(' + ') + ')',
         'Agtron ' + blendCtx.effAgtron + ' (' + blendCtx.effRoastKey + ')',
         'We treat your ' + compOut.map(c => Math.round(c.pct) + '% ' + c.name).join(' + ') + ' as one coffee: roast, process, altitude' + (blendCtx.decafFrac > 0 ? ', decaf share (' + Math.round(blendCtx.decafFrac * 100) + '%)' : '') + ' and flavor notes are mixed by weight to set temperature, grind and ratio.',
-        'Mass-weighted composite across ' + compOut.length + ' components: Ag_eff = ' + blendCtx.effAgtron + '; process dT = ' + blendCtx.procTempDelta + ' C; decaf fraction f_d = ' + _rnd(blendCtx.decafFrac, 3) + ' scales CO2 resistance and fines inversion continuously.',
+        'Mass-weighted composite across ' + compOut.length + ' components: Ag_eff = ' + blendCtx.effAgtron + '; process dT = ' + (blendProcDeltaF > 0 ? '+' : '') + blendProcDeltaF + '\u00B0F; decaf fraction f_d = ' + _rnd(blendCtx.decafFrac, 3) + ' scales CO2 resistance and fines inversion continuously.',
         'active_research',
         'BeanTelligence Blend Composite Model'
       ));
@@ -11234,9 +11444,9 @@ function thermDeficitFlag(d){ return d > 0.2; }
    mag(u) = sign(u) * (0.35 * |u| + 0.65 * u * u) for u in [-1, 1] */
 const TASTE_PAD_RINGS_V6 = [
   { ring:0, key:'bullseye',    rMin:0.00, rMax:0.20, label:'Sweet Spot',                  desc:'Balanced & Sweet - Lock It!' },
-  { ring:1, key:'close',       rMin:0.20, rMax:0.48, label:'Close / Slightly Off',        desc:'Fine micro-tweak (1-2 clicks, +/-0.5 ratio, +/-1 C)' },
-  { ring:2, key:'clearly_off', rMin:0.48, rMax:0.76, label:'Clearly Off',                 desc:'Solid medium step (+/-55-90 um, +/-1.5 ratio, +/-2.5 C)' },
-  { ring:3, key:'way_off',     rMin:0.76, rMax:1.00, label:'Way Off! (Major Rescue)',     desc:'Big macro jump (+/-115-165 um, +/-2.8-3.5 ratio, +/-4 C & pulse rescue)' }
+  { ring:1, key:'close',       rMin:0.20, rMax:0.48, label:'Close / Slightly Off',        desc:'Fine micro-tweak (1-2 clicks, +/-0.5 ratio, +/-2\u00B0F)' },
+  { ring:2, key:'clearly_off', rMin:0.48, rMax:0.76, label:'Clearly Off',                 desc:'Solid medium step (+/-55-90 um, +/-1.5 ratio, +/-4.5\u00B0F)' },
+  { ring:3, key:'way_off',     rMin:0.76, rMax:1.00, label:'Way Off! (Major Rescue)',     desc:'Big macro jump (+/-115-165 um, +/-2.8-3.5 ratio, +/-7\u00B0F & pulse rescue)' }
 ];
 
 function padNonlinearMag(u){
@@ -11708,7 +11918,7 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
   /* Explicit Golden Lock, Needs Sensory Clue (symptomless low stars), or True Bullseye Ring 0: Hold Steady! */
   if (needsSensoryClue){
     const gCur = mapMicronsToGrinder(curUm, grinderKey, prevRec.calib || null, methodKey);
-    const clueMsg = 'Holding ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady — tap Sour, Bitter, Weak, or Strong (or drag the Taste Pad) so we prescribe the right fix instead of guessing.';
+    const clueMsg = 'Holding ' + gCur.label + ', 1:' + curRatio + ', and ' + Math.round(curTempC * 9 / 5 + 32) + '\u00B0F steady — tap Sour, Bitter, Weak, or Strong (or drag the Taste Pad) so we prescribe the right fix instead of guessing.';
     return {
       ok:true,
       isBalanced:false,
@@ -11747,7 +11957,7 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
       ? (' (Actual brew time ' + ct.actualMmSs + ' logged as your personal sweet-spot pace.)')
       : '';
     const lockTitle = dialLocked ? 'Golden Recipe Locked' : 'Balanced & Sweet - Lock This Recipe In!';
-    const lockMsg = lockTitle + ' Hold ' + gCur.label + ', 1:' + curRatio + ', and ' + curTempC + ' C steady.' + lockTimeNote;
+    const lockMsg = lockTitle + ' Hold ' + gCur.label + ', 1:' + curRatio + ', and ' + Math.round(curTempC * 9 / 5 + 32) + '\u00B0F steady.' + lockTimeNote;
     const lockMode = dialLocked ? 'golden_lock_hold' : 'sweet_spot_locked';
     return {
       ok:true,
@@ -12124,7 +12334,9 @@ function _solveMakeItPerfectBase(prevRec, obs, hist){
     actionParts.push((ratioDelta < 0 ? 'Strengthen ratio: ' : 'Lighten ratio: ') + massChangeTxt);
   }
   if (Math.abs(tempDeltaC) >= 0.5){
-    actionParts.push('Temp ' + (tempDeltaC > 0 ? '+' : '') + tempDeltaC + ' C (\u2192 ' + nextTempC + ' C)');
+    const df = Math.round(tempDeltaC * 9 / 5);
+    const nf = Math.round(nextTempC * 9 / 5 + 32);
+    actionParts.push('Temp ' + (df > 0 ? '+' : '') + df + '\u00B0F (\u2192 ' + nf + '\u00B0F)');
   }
   if (pourStructureShift){
     actionParts.push(pourStructureShift);
@@ -12569,7 +12781,7 @@ function reconcileSensorVsPalate(prevRec, obs, palateTwin){
   const sumE = e1 + e2 + e3 + e4;
   const hyps = [
     { id:'H1_channeling_bypass', short:'Channeling + Bypass Compensation', prob:_rnd(e1 / sumE, 4), mechanism:'Half the bed over-extracted (~26% EY bitter/dry di-CQAs) while bypassed zones under-extracted (~14% EY sour acids) - averaging to ' + _rnd(measEy, 1) + '% EY on bulk R2.' },
-    { id:'H2_water_temp_lipids', short:'Water KH / Sip Temp / Stale Lipids', prob:_rnd(e2 / sumE, 4), mechanism:khPpm > 75 ? ('Bulk solids hit ' + _rnd(measEy, 1) + '% EY, but ' + Math.round(khPpm) + ' ppm KH neutralized bright fruit acids into flat conjugate salts.') : (isHighEySourParadox && khPpm < 20) ? ('Bulk extraction is already high (' + _rnd(measEy, 1) + '% EY), while ultra-soft water (' + Math.round(khPpm) + ' ppm KH) leaves organic acids unbuffered and sharp.') : tastedTempC > 65 ? ('Tasted at ' + Math.round(tastedTempC) + ' C (>65 C TRPV1 thermal nociception ceiling), muting perceived sweetness.') : 'Oxidized coffee lipids / aged volatiles flattened cup aromatics despite textbook solids.' },
+    { id:'H2_water_temp_lipids', short:'Water KH / Sip Temp / Stale Lipids', prob:_rnd(e2 / sumE, 4), mechanism:khPpm > 75 ? ('Bulk solids hit ' + _rnd(measEy, 1) + '% EY, but ' + Math.round(khPpm) + ' ppm KH neutralized bright fruit acids into flat conjugate salts.') : (isHighEySourParadox && khPpm < 20) ? ('Bulk extraction is already high (' + _rnd(measEy, 1) + '% EY), while ultra-soft water (' + Math.round(khPpm) + ' ppm KH) leaves organic acids unbuffered and sharp.') : tastedTempC > 65 ? ('Tasted at ' + Math.round(tastedTempC * 9 / 5 + 32) + '\u00B0F (>149\u00B0F TRPV1 thermal nociception ceiling), muting perceived sweetness.') : 'Oxidized coffee lipids / aged volatiles flattened cup aromatics despite textbook solids.' },
     { id:'H3_personal_palate_offset', short:'Personal Palate Offset (Human Wins!)', prob:_rnd(e3 / sumE, 4), mechanism:'Extraction was uniform, yet your palate genuinely prefers a different (TDS*, EY*) target than Lockhart\'s 1957 SCA box.' },
     { id:'H4_bean_style_mismatch', short:'Bean / Process Style Mismatch', prob:_rnd(e4 / sumE, 4), mechanism:'Brew physics succeeded, but this bean\'s process/roast flavor chemistry conflicts with your style preferences.' }
   ].sort((a, b) => b.prob - a.prob);
@@ -12596,11 +12808,11 @@ function reconcileSensorVsPalate(prevRec, obs, palateTwin){
       prescription.actionHuman = 'Hold grind & ratio! Extraction is already ' + _rnd(measEy, 1) + '% EY — ultra-soft water (' + Math.round(khPpm) + ' ppm KH) is leaving fruit acids unbuffered and sharp. Raise water buffer toward 30-40 ppm KH instead of grinding finer.';
       prescription.actionScientist = 'Unbuffered organic acids (KH < 20 ppm) suppress cup pH despite >=22.8% EY; adding ~30-40 ppm HCO3- restores balance.';
     } else if (tastedTempC > 65){
-      prescription.actionHuman = 'Hold recipe steady and let cup cool to 55-62 C (131-144 F Sweet Sip Window) - sipping above 65 C (149 F) masks natural sweetness!';
-      prescription.actionScientist = 'Ristenpart/Cotter hedonic optimum sits near 55-62 C (below >65 C TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-receptor gating rises further as coffee cools across 37-15 C.';
+      prescription.actionHuman = 'Hold recipe steady and let cup cool to 131-144\u00B0F Sweet Sip Window - sipping above 149\u00B0F masks natural sweetness!';
+      prescription.actionScientist = 'Ristenpart/Cotter hedonic optimum sits near 131-144\u00B0F (below >149\u00B0F TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-receptor gating rises further as coffee cools across 99-59\u00B0F.';
     } else {
       prescription.excludeLearningSuggested = true;
-      prescription.actionHuman = 'Extraction hit 20% (%EY), so flat/papery notes point to bean aging. Drop kettle -2 C and freeze next bag around Day 7-10.';
+      prescription.actionHuman = 'Extraction hit 20% (%EY), so flat/papery notes point to bean aging. Drop kettle -4\u00B0F and freeze next bag around Day 7-10.';
       prescription.actionScientist = 'Hexanal/lipid autoxidation degrades retronasal OISE independent of bulk EY.';
     }
   } else if (win.id === 'H3_personal_palate_offset'){
@@ -12618,7 +12830,7 @@ function reconcileSensorVsPalate(prevRec, obs, palateTwin){
     prescription.actionScientist = 'Cotter et al. (2021) / TAS2R38 polymorphism: clean extraction rejected hedonically \u2192 updating personal MAP posterior (TDS*, EY*).';
   } else {
     prescription.palateStyleMismatchOnly = true;
-    prescription.actionHuman = 'Clean 20% EY extraction, so this bean\'s process/roast style simply isn\'t your vibe. Saved to your Palate Style filter (without altering extraction targets); try -3 C + 15 g hot bypass to soften remaining cups.';
+    prescription.actionHuman = 'Clean 20% EY extraction, so this bean\'s process/roast style simply isn\'t your vibe. Saved to your Palate Style filter (without altering extraction targets); try -5\u00B0F + 15 g hot bypass to soften remaining cups.';
     prescription.actionScientist = 'Separates green/roast volatile hedonic vector psi_style from physical extraction target (TDS*, EY*).';
   }
   return { active:true, hasR2:true, inScaSweetSpot, measuredTdsPct:_rnd(measTds, 2), measuredEyPct:_rnd(measEy, 2), dualPinGap, winningHypothesis:win, hypotheses:hyps, prescription };
@@ -13189,7 +13401,7 @@ function translateAcrossBrewers(srcBrew, targetMethodKey, gear){
       massBalanceResidualG,
       espressoTwins,
       lipidClarityNote:'Metal basket passes ~45% coffee oils vs ~3% in paper pour-over; add bottom paper filter (Filter 2.0) for tea-like clarity.',
-      note:'6-Bar Turbo Espresso Twin (' + (espSim ? espSim.eyPct : _rnd(simShotEy * 100, 1)) + '% EY) + ' + Math.round(hotBypassWaterG) + ' g 78 C bypass water for exact ' + _rnd(cStar * 100, 2) + '% TDS Americano match.'
+      note:'6-Bar Turbo Espresso Twin (' + (espSim ? espSim.eyPct : _rnd(simShotEy * 100, 1)) + '% EY) + ' + Math.round(hotBypassWaterG) + ' g 172\u00B0F bypass water for exact ' + _rnd(cStar * 100, 2) + '% TDS Americano match.'
     };
   }
 
@@ -13278,7 +13490,7 @@ function translateAcrossBrewers(srcBrew, targetMethodKey, gear){
         : ('Clarity shift: ' + tgtPhys.label + ' traps >96% oils & micro-fines, making fruit/floral notes crisp and tea-like.'))
     : 'Matched filtration clarity across both brewers.';
   const regimeNote = ratioClamped || isSrcCold !== isTgtCold
-    ? (' Cross-regime translation clamped to ' + tgtPhys.label + ' physical bounds (' + realTdsPct + '% TDS / ' + realEyPct + '% EY at ' + tgtTempC + ' C; source was ' + _rnd(cStar * 100, 2) + '% TDS).')
+    ? (' Cross-regime translation clamped to ' + tgtPhys.label + ' physical bounds (' + realTdsPct + '% TDS / ' + realEyPct + '% EY at ' + Math.round(tgtTempC * 9 / 5 + 32) + '\u00B0F; source was ' + _rnd(cStar * 100, 2) + '% TDS).')
     : '';
 
   return {
@@ -13364,13 +13576,13 @@ function calcEyImmersionGagne(tdsPct, waterG, doseG, fAbs){
 
 const BREW_9ZONES = {
   under_weak:  { title:'Under-Extracted & Weak', sensory:'Watery, thin, sour or grassy with a short finish.', fix:'Grind 1-2 steps finer AND tighten ratio slightly.' },
-  under_ideal: { title:'Under-Extracted (Normal Strength)', sensory:'Sharp sourness, lacking sweetness, quick finish.', fix:'Grind 1-2 steps finer, raise water temp +2 C, or extend contact time.' },
+  under_ideal: { title:'Under-Extracted (Normal Strength)', sensory:'Sharp sourness, lacking sweetness, quick finish.', fix:'Grind 1-2 steps finer, raise water temp +4\u00B0F, or extend contact time.' },
   under_strong:{ title:'Under-Extracted & Heavy', sensory:'Thick, salty-sour, aggressive acidity without sweetness.', fix:'Widen ratio (add brew water) AND grind finer.' },
   ideal_weak:  { title:'Balanced & Delicate (Tea-Like)', sensory:'Clean, sweet, high clarity, light silky body (Gesha/Nordic).', fix:'Enjoy as-is for clarity, or tighten ratio for fuller body.' },
   ideal_ideal: { title:'SCA Ideal Sweet Spot', sensory:'Ripe perceived sweetness, vibrant balanced acidity, clean finish.', fix:'Locked in! Keep grind and temperature steady.' },
   ideal_strong:{ title:'Balanced & Bold / Rich', sensory:'Syrupy body, intense sweet/fruit concentration.', fix:'Add 10-20 g hot bypass water if you want a lighter cup.' },
   over_weak:   { title:'Over-Extracted & Thin', sensory:'Hollow, papery, dry puckering finish with diluted body.', fix:'Tighten ratio AND grind 1-2 steps coarser.' },
-  over_ideal:  { title:'Over-Extracted (Normal Strength)', sensory:'Muted fruit/florals, dry astringency on tongue.', fix:'Grind 1-2 steps coarser, pour more gently, or lower water temp -2 C.' },
+  over_ideal:  { title:'Over-Extracted (Normal Strength)', sensory:'Muted fruit/florals, dry astringency on tongue.', fix:'Grind 1-2 steps coarser, pour more gently, or lower water temp -4\u00B0F.' },
   over_strong: { title:'Over-Extracted & Bitter', sensory:'Heavy, harsh roasted bitterness and lingering dry astringency.', fix:'Grind noticeably coarser and reduce agitation or water temperature.' }
 };
 
@@ -13483,11 +13695,11 @@ const AGTRON_API = Object.assign({}, G.AGTRON_V6 || {}, {
 
 /* Live Newton-Physics Golden Sip Cooling Countdown & Vessel Registry (Directive #157) */
 const GOLDEN_SIP_VESSELS = [
-  { key:'preheated_ceramic',  label:'Preheated Ceramic Mug', cVesselJK:215.0, preheatTempC:58.0, kPerMinRef:0.044, refMassG:250, lidDefault:false, tip:'Preheated ceramic holds initial warmth gently and enters the 55-62 C Golden Sip window around 4-6 min.' },
-  { key:'room_ceramic',       label:'Room-Temp Ceramic Mug', cVesselJK:215.0, preheatTempC:null, kPerMinRef:0.048, refMassG:250, lidDefault:false, tip:'Unpreheated stoneware absorbs ~9-12 C immediately on pour, reaching the 55-62 C Golden Sip window faster (~1-3 min).' },
+  { key:'preheated_ceramic',  label:'Preheated Ceramic Mug', cVesselJK:215.0, preheatTempC:58.0, kPerMinRef:0.044, refMassG:250, lidDefault:false, tip:'Preheated ceramic holds initial warmth gently and enters the 131-144\u00B0F Golden Sip window around 4-6 min.' },
+  { key:'room_ceramic',       label:'Room-Temp Ceramic Mug', cVesselJK:215.0, preheatTempC:null, kPerMinRef:0.048, refMassG:250, lidDefault:false, tip:'Unpreheated stoneware absorbs ~16-22\u00B0F immediately on pour, reaching the 131-144\u00B0F Golden Sip window faster (~1-3 min).' },
   { key:'glass_server',       label:'Glass Server / Carafe', cVesselJK:145.0, preheatTempC:42.0, kPerMinRef:0.056, refMassG:250, lidDefault:false, tip:'Thin borosilicate glass radiates heat briskly; swirling accelerates cooling by ~20%.' },
   { key:'espresso_demitasse', label:'Espresso Demitasse',    cVesselJK:110.0, preheatTempC:55.0, kPerMinRef:0.145, refMassG:40,  lidDefault:false, tip:'Small 30-50 g espresso mass cools rapidly — stir crema and sip within 45-90 seconds!' },
-  { key:'travel_mug',         label:'Insulated Travel Mug',  cVesselJK:48.0,  preheatTempC:45.0, kPerMinRef:0.0085, kLidOffPerMinRef:0.026, refMassG:250, lidDefault:true, tip:'Take lid off! Vacuum travel mugs hold >65 C for 40+ min sealed — leave the lid off for 5-7 min so natural sweetness unlocks.' }
+  { key:'travel_mug',         label:'Insulated Travel Mug',  cVesselJK:48.0,  preheatTempC:45.0, kPerMinRef:0.0085, kLidOffPerMinRef:0.026, refMassG:250, lidDefault:true, tip:'Take lid off! Vacuum travel mugs hold >149\u00B0F for 40+ min sealed — leave the lid off for 5-7 min so natural sweetness unlocks.' }
 ];
 
 function fmtCountdownMmSs(sec){
@@ -13535,26 +13747,26 @@ function computeGoldenSipCooling(cfg){
   const secondsRemainingInGoldenSip = curTempC >= 55.0 ? Math.max(0, Math.round(secAt55 - elapsedS)) : 0;
   const secondsToClarityPeak = Math.max(0, Math.round(secAt50 - elapsedS));
 
-  let stage = 'golden_sip', stageLabel = 'SWEET SIP WINDOW (55-62 C / 131-144 F)', stageDetail = '';
+  let stage = 'golden_sip', stageLabel = 'SWEET SIP WINDOW (131-144\u00B0F)', stageDetail = '';
   if (curTempC > 65.0){
     stage = 'too_hot';
-    stageLabel = 'Aroma Only - Too Hot (>65 C / >149 F)';
-    stageDetail = 'High heat (>65 C / 149 F) masks natural sweetness. Smell floral aromas now; Sweet Sip Window opens in ' + fmtCountdownMmSs(secondsToGoldenSip) + '.';
+    stageLabel = 'Aroma Only - Too Hot (>149\u00B0F)';
+    stageDetail = 'High heat (>149\u00B0F) masks natural sweetness. Smell floral aromas now; Sweet Sip Window opens in ' + fmtCountdownMmSs(secondsToGoldenSip) + '.';
   } else if (curTempC > 62.0){
     stage = 'approaching_golden';
-    stageLabel = 'First Warm Sips (62-65 C) - Sweet Window in ' + fmtCountdownMmSs(secondsToGoldenSip);
-    stageDetail = 'Safe to sip gently; natural caramel and fruit sweetness open up right below 62 C (144 F).';
+    stageLabel = 'First Warm Sips (144-149\u00B0F) - Sweet Window in ' + fmtCountdownMmSs(secondsToGoldenSip);
+    stageDetail = 'Safe to sip gently; natural caramel and fruit sweetness open up right below 144\u00B0F.';
   } else if (curTempC >= 55.0){
     stage = 'golden_sip';
-    stageLabel = 'SWEET SIP WINDOW (55-62 C / 131-144 F)';
+    stageLabel = 'SWEET SIP WINDOW (131-144\u00B0F)';
     stageDetail = 'Sweet taste buds are wide open! Natural caramel and fruit sweetness peak right now.';
   } else if (curTempC >= 42.0){
     stage = 'clarity_acidity';
-    stageLabel = 'Clarity & Acidity Peak (42-54 C / 108-129 F)';
+    stageLabel = 'Clarity & Acidity Peak (108-129\u00B0F)';
     stageDetail = 'Thermal masking has faded — sparkling origin fruit acids, juiciness, and clean finish shine clearest here.';
   } else {
     stage = 'cool_truth';
-    stageLabel = 'Cool Truth Serum (<42 C / <108 F)';
+    stageLabel = 'Cool Truth Serum (<108\u00B0F)';
     stageDetail = 'Full cup transparency: great extraction stays sweet like iced tea; any roast dryness or channeling shows clearly.';
   }
 
@@ -13603,8 +13815,8 @@ function evaluateR2SampleReadiness(sampleTempC, roomTempC){
   const t = parseFloat(sampleTempC);
   const room = _clamp(roomTempC != null ? roomTempC : 23.0, 15, 35, 23.0);
   const protocolSteps = [
-    'Stir 3-5 mL coffee in a room-temp metal spoon for 15-20s (rapidly cools 75 C \u2192 ~24 C with zero evaporation).',
-    'Zero prism with 20-25 C distilled water and wipe dry with lint-free tissue.',
+    'Stir 3-5 mL coffee in a room-temp metal spoon for 15-20s (rapidly cools 167\u00B0F \u2192 ~75\u00B0F with zero evaporation).',
+    'Zero prism with 68-77\u00B0F distilled water and wipe dry with lint-free tissue.',
     'Syringe-filter (0.22-0.45 um) espresso, French press, or unfiltered samples to remove light-scattering colloids.',
     'Apply 3-4 drops and wait 5-10s for sapphire prism thermal equilibrium before reading.'
   ];
@@ -13616,25 +13828,26 @@ function evaluateR2SampleReadiness(sampleTempC, roomTempC){
       badgeColor:'neutral',
       idealRangeC:[20, 28],
       idealRangeF:[68, 82],
-      badgeText:'Ideal Sample Temp: 20-28 C (68-82 F) - Stir in Metal Spoon 15-20s Before Reading',
-      why:'Piping-hot drops (>32-60 C) create sapphire-prism dn/dT thermal gradients AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS.',
+      badgeText:'Ideal Sample Temp: 68-82\u00B0F - Stir in Metal Spoon 15-20s Before Reading',
+      why:'Piping-hot drops (>90-140\u00B0F) create sapphire-prism dn/dT thermal gradients AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS.',
       protocolSteps
     };
   }
   const tc = _rnd(t, 1);
+  const tf = Math.round(tc * 9 / 5 + 32);
   const prismDrift = Math.abs(tc - room) > 3.5;
   if (tc >= 18.0 && tc <= 29.0){
     return {
       ok:true,
       tempC:tc,
-      tempF:Math.round(tc * 9 / 5 + 32),
+      tempF:tf,
       status:'ideal',
       ready:true,
       badgeColor:'green',
       idealRangeC:[20, 28],
       idealRangeF:[68, 82],
-      badgeText:'Prism Temp Ideal (' + tc.toFixed(1) + ' C)' + (prismDrift ? ' - Wait 5s for Prism Lock' : ''),
-      why:'Sample sits right inside the 18-29 C low-evaporation optical window.',
+      badgeText:'Prism Temp Ideal (' + tf + '\u00B0F)' + (prismDrift ? ' - Wait 5s for Prism Lock' : ''),
+      why:'Sample sits right inside the 64-84\u00B0F low-evaporation optical window.',
       protocolSteps
     };
   }
@@ -13643,29 +13856,29 @@ function evaluateR2SampleReadiness(sampleTempC, roomTempC){
     return {
       ok:true,
       tempC:tc,
-      tempF:Math.round(tc * 9 / 5 + 32),
+      tempF:tf,
       status:'too_warm',
       ready:false,
       badgeColor:'amber',
       spoonCoolSeconds:coolSec,
       idealRangeC:[20, 28],
       idealRangeF:[68, 82],
-      badgeText:'Sample Too Warm (' + tc.toFixed(1) + ' C) - Metal-Spoon Cool to 20-28 C to Avoid Evaporation Drift',
-      why:'Above 29 C, a shallow 0.3 mL drop evaporates rapidly on the sample dish while creating vertical dn/dT prism gradients, inflating %TDS.',
+      badgeText:'Sample Too Warm (' + tf + '\u00B0F) - Metal-Spoon Cool to 68-82\u00B0F to Avoid Evaporation Drift',
+      why:'Above 84\u00B0F, a shallow 0.3 mL drop evaporates rapidly on the sample dish while creating vertical dn/dT prism gradients, inflating %TDS.',
       protocolSteps
     };
   }
   return {
     ok:true,
     tempC:tc,
-    tempF:Math.round(tc * 9 / 5 + 32),
+    tempF:tf,
     status:'too_cold',
     ready:false,
     badgeColor:'blue',
     idealRangeC:[20, 28],
     idealRangeF:[68, 82],
-    badgeText:'Sample Chilled (' + tc.toFixed(1) + ' C) - Hold 10s on Prism to Warm Toward 20-28 C',
-    why:'Ice-cold drops (<18 C) risk moisture condensation and sit steep on the low-temp sucrose ATC curve.',
+    badgeText:'Sample Chilled (' + tf + '\u00B0F) - Hold 10s on Prism to Warm Toward 68-82\u00B0F',
+    why:'Ice-cold drops (<64\u00B0F) risk moisture condensation and sit steep on the low-temp sucrose ATC curve.',
     protocolSteps
   };
 }
@@ -13900,13 +14113,13 @@ const PHILIPS_GROUPS = [
   { v:'Other', label:'Hot water & milk' }
 ];
 const PHILIPS_MILKS = [
-  { v:'whole',       label:'Whole milk',           tested:true,  note:'Full-fat cow milk (~4 C from fridge) builds dense, creamy LatteGo micro-foam.' },
-  { v:'semi',        label:'2% (semi-skimmed)',    tested:true,  note:'Semi-skimmed cow milk (~4 C) froths reliably in the two-piece LatteGo carafe.' },
+  { v:'whole',       label:'Whole milk',           tested:true,  note:'Full-fat cow milk (~39\u00B0F from fridge) builds dense, creamy LatteGo micro-foam.' },
+  { v:'semi',        label:'2% (semi-skimmed)',    tested:true,  note:'Semi-skimmed cow milk (~39\u00B0F) froths reliably in the two-piece LatteGo carafe.' },
   { v:'skim',        label:'Skim milk',            tested:false, note:'Skim milk builds tall, dry protein foam with lighter mouthfeel.' },
   { v:'lactosefree', label:'Lactose-free milk',    tested:true,  note:'Hydrolyzed glucose + galactose delivers ~3.1x natural perceived sweetness without added sugar.' },
   { v:'oatbarista',  label:'Oat milk (barista)',   tested:false, note:'Dipotassium-phosphate buffered Barista Oat resists acid curdling and foams smoothly.' },
   { v:'oat',         label:'Oat milk (regular)',   tested:false, note:'Unbuffered oat milk creates looser bubbles and may feather with bright light-roast shots.' },
-  { v:'soyalmond',   label:'Soy or almond milk',   tested:false, note:'Chilled soy froths richly via high protein; almond milk settles quickly and prefers <58 C.' }
+  { v:'soyalmond',   label:'Soy or almond milk',   tested:false, note:'Chilled soy froths richly via high protein; almond milk settles quickly and prefers <136\u00B0F.' }
 ];
 
 function mkBars5(lo, hi){
@@ -14063,10 +14276,16 @@ function philipsRecs(coffee, pref, now){
 function philipsSetup(coffee, sel, now){
   sel = Object.assign({}, sel || {});
   const d = philipsDrink(sel.drink) || philipsDrink('cappuccino');
-  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(coffee || {}, now) : { roastObj:{ v:'medium' }, age:{ effectiveDays:12 } };
+  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(coffee || {}, now) : { roastObj:{ v:'medium' }, procObj:{ v:'washed' }, age:{ effectiveDays:12 } };
   const roast = bSum.roastObj.v || 'medium';
+  const proc = String((bSum.procObj && bSum.procObj.v) || (coffee && coffee.process) || 'washed').toLowerCase();
   const light = roast === 'ultra-light' || roast === 'light' || roast === 'medium-light';
   const dark = roast === 'dark' || roast === 'medium-dark';
+  const recHopperStep = _clamp(
+    (roast === 'ultra-light' ? 2 : roast === 'light' ? 2 : roast === 'medium-light' ? 3 : roast === 'medium' ? 4 : roast === 'medium-dark' ? 5 : 6) +
+    (/wet-?hulled/.test(proc) || bSum.isDecaf ? 1 : 0),
+    2, 7, 4
+  );
 
   const st = enforcePhilipsInterlocks({
     drink:d.v,
@@ -14074,7 +14293,7 @@ function philipsSetup(coffee, sel, now){
     extra:!!sel.extra,
     twoX:!!sel.twoX || sel.cups === 2,
     scoopMode:!!sel.scoopMode || !!sel.scoop,
-    hopperStep:sel.hopperStep || 4,
+    hopperStep:sel.hopperStep != null ? sel.hopperStep : recHopperStep,
     globalTemp:sel.temp || sel.globalTemp
   });
 
@@ -14082,7 +14301,8 @@ function philipsSetup(coffee, sel, now){
   if (!d.iced && light) recStrength = Math.min(5, recStrength + 1);
   else if (!d.iced && roast === 'dark') recStrength = Math.max(1, recStrength - 1);
 
-  const recTempLevel = light ? 3 : roast === 'dark' ? 1 : 2;
+  const recTempLevel = light ? 3 : dark ? 1 : 2;
+  const recCoffeeBar = sel.coffeeBar != null ? sel.coffeeBar : (dark ? 2 : 3);
   const rawTempIn = sel.temp != null ? +sel.temp : (sel.globalTemp != null ? +sel.globalTemp : NaN);
   /* PH2 Hardware Interlock: ExtraShot ALWAYS locks Aroma Strength to 5 even when sel.strength is omitted */
   const useStrength = d.coffee
@@ -14093,15 +14313,15 @@ function philipsSetup(coffee, sel, now){
   /* PH3 & PH4 Authentic Firmware Thermal & Venturi Guidance */
   const activeT = useTempLevel || recTempLevel;
   const thermalWhy = d.iced
-    ? 'Iced Auto Cool Pulse active (~76-82 C slow pulse): EP5500 firmware automatically overrides global Menu Temperature on all Iced drinks.'
+    ? 'Iced Auto Cool Pulse active (~169-180\u00B0F slow pulse): EP5500 firmware automatically overrides global Menu Temperature on all Iced drinks.'
     : (activeT === 3
-        ? 'Global Menu Temp High (Level 3, ~93 C) boosts thermal diffusivity on dense lighter roasts.'
+        ? 'Global Menu Temp High (Level 3, ~199\u00B0F) boosts thermal diffusivity on dense lighter roasts.'
         : activeT === 1
-        ? 'Global Menu Temp Low (Level 1, ~88 C) suppresses bitter phenylindanes on dark roasts.'
-        : 'Global Menu Temp Medium (Level 2, ~91 C) balances sweetness and crema.');
+        ? 'Global Menu Temp Low (Level 1, ~190\u00B0F) suppresses bitter phenylindanes on dark roasts.'
+        : 'Global Menu Temp Medium (Level 2, ~196\u00B0F) balances sweetness and crema.');
 
   const venturiHackNote = d.venturiWarmFoam
-    ? 'LatteGo Steam-Venturi Physics: milk froth dispenses warm (~56-60 C) even on Iced Milk icons, melting extra ice. For zero-melt ultra-cold texture, use the Cold-Milk Barista Hack: pour 4 C fridge milk directly over ice and brew Iced Espresso on top!'
+    ? 'LatteGo Steam-Venturi Physics: milk froth dispenses warm (~133-140\u00B0F) even on Iced Milk icons, melting extra ice. For zero-melt ultra-cold texture, use the Cold-Milk Barista Hack: pour 39\u00B0F fridge milk directly over ice and brew Iced Espresso on top!'
     : '';
 
   const ceramicGuard = {
@@ -14123,7 +14343,7 @@ function philipsSetup(coffee, sel, now){
     hopperStep:st.hopperStep,
     globalTemp:useTempLevel || 2,
     travelSizeMl:sel.travelSizeMl,
-    coffeeBar:sel.coffeeBar,
+    coffeeBar:recCoffeeBar,
     waterBar:sel.waterBar,
     milkBar:sel.milkBar,
     milkType:mk.v
@@ -14132,12 +14352,12 @@ function philipsSetup(coffee, sel, now){
   steps.push(d.none ? 'Fill tank with carbon-filtered water.' : 'Fill hopper with dry non-oily whole beans and tank with filtered water (~40-70 ppm KH).');
   if (d.iced) steps.push('Fill a tall glass 2/3 full (~' + snap.recommendedIceG + ' g) with large freezer ice cubes.');
   if (d.milk) steps.push(sel.coldMilkHack && d.venturiWarmFoam
-    ? 'Cold-Milk Barista Hack: Pour chilled (~4 C) ' + mk.label.toLowerCase() + ' straight over ice, then run Iced Espresso on top.'
-    : 'Pour cold (~4 C) ' + mk.label.toLowerCase() + ' into the two-piece LatteGo carafe and click onto front mount.');
+    ? 'Cold-Milk Barista Hack: Pour chilled (~39\u00B0F) ' + mk.label.toLowerCase() + ' straight over ice, then run Iced Espresso on top.'
+    : 'Pour cold (~39\u00B0F) ' + mk.label.toLowerCase() + ' into the two-piece LatteGo carafe and click onto front mount.');
   if (d.coffee){
     steps.push('Select ' + d.label + ' (' + (d.panel === 'front' ? 'Front Touch Icon' : 'More Drinks Menu') + '). ' +
       (st.scoopMode ? ('Pre-ground Scoop Mode active (~' + PHILIPS_SCOOP_DOSE_G + ' g level scoop in bypass chute; ExtraShot & 2x disabled).') : ('Set Aroma Strength ' + useStrength + (st.extra ? ' + ExtraShot (+25 mL Ristretto)' : '') + (st.twoX ? ' (2x Cups)' : '') + '.')) +
-      (d.iced ? ' Firmware runs Auto Cool Pulse automatically.' : (' Verify Settings \u2192 Temperature is Level ' + useTempLevel + ' (' + PHILIPS_GLOBAL_TEMPS_C[useTempLevel] + ' C).')));
+      (d.iced ? ' Firmware runs Auto Cool Pulse automatically.' : (' Verify Settings \u2192 Temperature is Level ' + useTempLevel + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[useTempLevel] * 9 / 5 + 32) + '\u00B0F).')));
   }
 
   return {
@@ -14206,7 +14426,7 @@ function philipsFix(sym, used, ctx){
         nextStrength:sCur,
         nextTempLevel:nextT,
         nextHopperStep:hCur,
-        primary:'Raise Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
+        primary:'Raise Global Menu Temperature to Level ' + nextT + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[nextT] * 9 / 5 + 32) + '\u00B0F).',
         why:'Dense beans under-extracted in short super-auto contact; hotter water accelerates pore diffusion.',
         secondary:'Still sour? Step coffee volume down 1 bar or turn ceramic burr 1 notch FINER ONLY WHILE GRINDING (wait 3-5 SAS shots).',
         change:{ strength:0, temp:1 }
@@ -14243,7 +14463,7 @@ function philipsFix(sym, used, ctx){
         nextStrength:sCur,
         nextTempLevel:nextT,
         nextHopperStep:hCur,
-        primary:'Lower Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
+        primary:'Lower Global Menu Temperature to Level ' + nextT + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[nextT] * 9 / 5 + 32) + '\u00B0F).',
         why:'Cooler brew water throttles high-Ea (48 kJ/mol) bitter phenylindanes and chlorogenic lactones.',
         secondary:'Prefer Americano (clean bypass) over Lungo, or turn ceramic burr 1 notch COARSER while grinding.',
         change:{ strength:0, temp:-1 }
@@ -14388,7 +14608,7 @@ function snapshotMachine(machineState, coffee, extraArg){
   const detail = [
     d.label,
     d.coffee ? (m.scoopMode ? 'pre-ground scoop' : ('strength ' + m.strength + (m.extra ? ' + ExtraShot' : '') + (m.twoX ? ' (2x)' : ''))) : 'utility',
-    d.iced ? ('Auto Cool Pulse + ' + recommendedIceG + 'g ice') : ('temperature ' + (m.globalTemp || 2) + ' (' + tempC + ' C)'),
+    d.iced ? ('Auto Cool Pulse + ' + recommendedIceG + 'g ice') : ('temperature ' + (m.globalTemp || 2) + ' (' + tempF + '\u00B0F)'),
     grindSetting,
     bevMl + ' mL'
   ].join(', ');
@@ -14673,14 +14893,15 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     });
   }
   const bloomPourEnd = Math.min(bloomDuration, 12);
+  const bloomTempF = Math.round(bloomTemperature * 9 / 5 + 32);
   aidenSteps.push({
     t:0, pourStartS:0, pourEndS:bloomPourEnd, holdUntilS:bloomDuration, fromG:0, toG:bloomWaterMl,
     targetG:bloomWaterMl, scale:bloomWaterMl, targetFlowGs:_rnd(bloomWaterMl / Math.max(1, bloomPourEnd), 1),
     targetTempC:bloomTemperature, actionKind:'machine_bloom', valveState:null, phase:'AIDEN BLOOM',
-    label:'Step 1: ' + (basketMode === 'ss' ? '1-Dot Green Cone' : '3-Dot Blue Batch') + ' Bloom (' + bloomTemperature + ' C) \u2192 ' + bloomWaterMl + ' g',
-    title:'Aiden Bloom · ' + bloomWaterMl + ' mL @ ' + bloomTemperature + ' C',
-    human:'Load ' + doseG + ' g (' + d50Um + ' um) into ' + (basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat Basket') + '. Aiden blooms ' + bloomWaterMl + ' mL at ' + bloomTemperature + ' C for ' + bloomDuration + 's.',
-    scientist:'PID bloom dispersion saturates bed at ' + bloomTemperature + ' C (' + (styleKey === 'aiden_samo_bloom' ? '60 C Samo low-volatilization bloom' : 'thermal-matched bloom') + ').',
+    label:'Step 1: ' + (basketMode === 'ss' ? '1-Dot Green Cone' : '3-Dot Blue Batch') + ' Bloom (' + bloomTempF + '\u00B0F) \u2192 ' + bloomWaterMl + ' g',
+    title:'Aiden Bloom · ' + bloomWaterMl + ' mL @ ' + bloomTempF + '\u00B0F',
+    human:'Load ' + doseG + ' g (' + d50Um + ' um) into ' + (basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat Basket') + '. Aiden blooms ' + bloomWaterMl + ' mL at ' + bloomTempF + '\u00B0F for ' + bloomDuration + 's.',
+    scientist:'PID bloom dispersion saturates bed at ' + bloomTempF + '\u00B0F (' + (styleKey === 'aiden_samo_bloom' ? '140\u00B0F Samo low-volatilization bloom' : 'thermal-matched bloom') + ').',
     epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec'
   });
   let cumAidenG = bloomWaterMl;
@@ -14688,6 +14909,7 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
   for (let pi = 0; pi < pulseVolumesMl.length; pi++){
     const pv = pulseVolumesMl[pi];
     const pTemp = activePulseTemperatures[pi] != null ? activePulseTemperatures[pi] : tPeak;
+    const pTempF = Math.round(pTemp * 9 / 5 + 32);
     const pPourDur = Math.max(6, Math.min(18, Math.round(pv / 6.0)));
     const isLastP = pi === pulseVolumesMl.length - 1;
     const holdUntil = isLastP ? (curAidenT + pPourDur) : (curAidenT + Math.max(pPourDur, activePulsesInterval));
@@ -14699,10 +14921,10 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
       targetFlowGs:_rnd(pv / Math.max(1, pPourDur), 1),
       targetTempC:pTemp, actionKind:'machine_pulses', valveState:null,
       phase:'PULSE ' + (pi + 1) + ' OF ' + pulseVolumesMl.length,
-      label:'Pulse ' + (pi + 1) + ': +' + pv + ' mL @ ' + pTemp + ' C \u2192 ' + cumAidenG + ' g',
-      title:'Pulse ' + (pi + 1) + ' · +' + pv + ' mL @ ' + pTemp + ' C',
-      human:'Pulse ' + (pi + 1) + ' delivers +' + pv + ' mL at ' + pTemp + ' C (to ' + cumAidenG + ' g)' + (isLastP ? '.' : (' then rests until ' + activePulsesInterval + 's interval.')),
-      scientist:'PID temperature staircase (' + pTemp + ' C) refreshes concentration gradient while throttling late bitters.',
+      label:'Pulse ' + (pi + 1) + ': +' + pv + ' mL @ ' + pTempF + '\u00B0F \u2192 ' + cumAidenG + ' g',
+      title:'Pulse ' + (pi + 1) + ' · +' + pv + ' mL @ ' + pTempF + '\u00B0F',
+      human:'Pulse ' + (pi + 1) + ' delivers +' + pv + ' mL at ' + pTempF + '\u00B0F (to ' + cumAidenG + ' g)' + (isLastP ? '.' : (' then rests until ' + activePulsesInterval + 's interval.')),
+      scientist:'PID temperature staircase (' + pTempF + '\u00B0F) refreshes concentration gradient while throttling late bitters.',
       epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec; Batali et al. 2020'
     });
     curAidenT = holdUntil;
@@ -14776,7 +14998,7 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     overflowWarning,
     totalSecs:finalEndS,
     steps:aidenSteps,
-    summaryText:(basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat') + ' · 1:' + firmwareRatio + ' · Bloom 1:' + bloomRatio + ' @ ' + bloomTemperature + ' C · Pulses: ' + activePulseTemperatures.join('\u2192') + ' C',
+    summaryText:(basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat') + ' · 1:' + firmwareRatio + ' · Bloom 1:' + bloomRatio + ' @ ' + bloomTempF + '\u00B0F · Pulses: ' + activePulseTemperatures.map(t => Math.round(t * 9 / 5 + 32)).join('\u2192') + '\u00B0F',
     json
   };
 }
@@ -14790,11 +15012,31 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const c = bean || {};
   const b = batch || {};
   const r = recipe || {};
-  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(c) : { roastObj:{ v:c.roast || 'medium' }, agtron:65, isDecaf:c.decaf === 'yes', isEthLandrace:false, isGesha:false };
-  const roast = bSum.roastObj.v || 'medium';
+  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(c) : { roastObj:{ v:c.roast || 'medium' }, procObj:{ v:c.process || 'washed' }, agtron:65, isDecaf:c.decaf === 'yes', isEthLandrace:false, isGesha:false, isFloralTea:false, isChocolateNut:false, isFermentFruit:false };
+  const roast = String((bSum.roastObj && bSum.roastObj.v) || c.roast || 'medium').toLowerCase();
+  const proc = String((bSum.procObj && bSum.procObj.v) || c.process || 'washed').toLowerCase();
   const agtron = bSum.agtron != null ? bSum.agtron : 65;
-  const isDark = roast === 'dark' || roast === 'medium-dark' || agtron < 50;
-  const isFermented = typeof G.isFerment === 'function' && G.isFerment(c.process || '');
+  const isUltraLight = roast === 'ultra-light' || agtron >= 85;
+  const isLight = isUltraLight || roast === 'light' || agtron >= 74;
+  const isDark = roast === 'dark' || roast === 'medium-dark' || agtron < 52;
+  const isVeryDark = roast === 'dark' || agtron < 44;
+  const isWetHulled = proc === 'wet-hulled' || proc === 'wet_hulled' || /sumatra|sulawesi|giling\s*basah/i.test((c.origin || '') + ' ' + (c.name || ''));
+  const isNatural = proc === 'natural' || /natural/i.test(proc);
+  const isHoney = /honey|pulped/i.test(proc);
+  const isCoFerment = /co-?ferment|carbonic|thermal|infus|koji|yeast/i.test(proc + ' ' + (c.process_sub || '') + ' ' + (c.process_details || ''));
+  const isFermented = isCoFerment || proc === 'anaerobic' || (typeof G.isFerment === 'function' && G.isFerment(c.process || '')) || !!bSum.isFermentFruit;
+  const isKenya = /kenya|sl28|sl34|ruiru|nyeri|kirinyaga/i.test((c.origin || '') + ' ' + (c.varietal || '') + ' ' + (c.name || ''));
+  const elevRaw = b.elevMasl != null && isFinite(+b.elevMasl) ? +b.elevMasl : parseFloat(c.elevation_m || c.elevation_masl || c.elevation || String(c.elevText || '').replace(/[^\d.]/g, ''));
+  const elevM = isFinite(elevRaw) && elevRaw > 200 ? elevRaw : 1500;
+  const densKey = String(b.densKey || c.density || (elevM >= 1950 ? 'very-high' : elevM >= 1650 ? 'high' : elevM < 1150 ? 'low' : 'mid')).toLowerCase();
+  const isHighDense = densKey === 'very-high' || densKey === 'ultra-high' || elevM >= 1800 || bSum.isEthLandrace || bSum.isGesha || isKenya;
+  const isFrozen = !!(b.isFrozen || c.is_frozen === 'yes');
+  const rawAgeDays = (b.daysOffRoast != null && isFinite(+b.daysOffRoast))
+    ? +b.daysOffRoast
+    : (bSum.age && bSum.age.effectiveDays != null && isFinite(+bSum.age.effectiveDays))
+      ? +bSum.age.effectiveDays
+      : (c.daysOffRoast != null && isFinite(+c.daysOffRoast) ? +c.daysOffRoast : 12);
+  const ageDays = Math.max(0, Math.min(90, Math.round(rawAgeDays)));
 
   const model = String(b.xbModel || b.model || r.xbModel || r.model || 'studio').toLowerCase() === 'original' ? 'original' : 'studio';
   const rawVessel = String(b.xbVessel || b.vessel || r.xbVessel || r.vessel || 'omni2').toLowerCase();
@@ -14841,34 +15083,52 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     machinePourRatio = _rnd(targetPourMl / Math.max(1, doseG), 2);
   }
 
-  /* FIXES BUG C7: xBloom Studio 48mm Conical RPM Physics!
-     - 60-70 RPM: Low-fines clarity & gentle feed for Ethiopian landraces, Decaf, Dark roasts, Ferments & Clarity profiles!
-     - 80-90 RPM: Balanced sweetness & clarity for Medium / Honey / Natural lots!
-     - 100-120 RPM: Higher fine surface area & body/sweetness boost on fast-draining washed lots when body is requested! */
+  /* Bean-matched xBloom Studio 48mm Conical RPM Physics (60-120 RPM):
+     - 60 RPM: Low-fines shear for Ethiopian landraces, Kenya, Decaf, Dark/Wet-Hulled lots
+     - 70 RPM: Clean precision shear for Gesha, Fermented/Anaerobic, Naturals & Ultra-Light florals
+     - 80-90 RPM: Balanced sweetness & clarity for Medium-Light / Honey / Washed Latin America
+     - 100-110 RPM: Higher surface-area shear to boost creamy chocolate/nut body on medium washed/body profiles */
   let grindRpm = null;
   let rpmWhy = preGround ? 'Pre-ground / external grinder mode: integrated burr OFF (0 RPM).' : 'xBloom Original fixed ~85 RPM drive.';
   if (preGround){
     grindRpm = 0;
   } else if (model === 'studio'){
-    const wantsBody = styleKey === 'xb_hyperflow_body' || b.goal === 'body';
-    const needsLowFinesClarity = bSum.isEthLandrace || bSum.isDecaf || isDark || isFermented || bSum.isGesha || styleKey === 'xb_clarity_3p' || b.goal === 'clarity';
+    const wantsBody = styleKey === 'xb_hyperflow_body' || b.goal === 'body' || (bSum.isChocolateNut && !isDark && !bSum.isDecaf && !isFermented);
     if (b.grindRpm != null && isFinite(+b.grindRpm)){
       grindRpm = _clamp(Math.round(+b.grindRpm / 10) * 10, 60, 120, 80);
-    } else if (needsLowFinesClarity && !wantsBody){
-      grindRpm = (bSum.isDecaf || isDark || bSum.isEthLandrace) ? 60 : 70;
-    } else if (wantsBody && !bSum.isDecaf && !isDark && !bSum.isEthLandrace){
-      grindRpm = roast === 'ultra-light' || roast === 'light' ? 110 : 100;
-    } else {
+    } else if (bSum.isDecaf || isDark || isWetHulled || bSum.isEthLandrace || isKenya){
+      grindRpm = 60;
+    } else if (isFermented || isNatural || bSum.isGesha || bSum.isFloralTea || styleKey === 'xb_samo_declining' || b.goal === 'clarity'){
+      grindRpm = 70;
+    } else if (wantsBody){
+      grindRpm = (roast === 'medium' || isHoney) ? 100 : 110;
+    } else if (isUltraLight || isLight){
       grindRpm = 80;
+    } else {
+      grindRpm = 90;
     }
     rpmWhy = grindRpm <= 70
-      ? (grindRpm + ' RPM low-fines clarity shear: slower burr feed minimizes secondary bean shatter and <60 um micro-fines on Ethiopian, Decaf, Dark, and high-clarity pours.')
+      ? (grindRpm + ' RPM low-fines clarity shear: slower burr feed minimizes secondary bean shatter and <60 um micro-fines on ' + (bSum.isDecaf ? 'decaf' : isDark ? 'dark roasts' : isFermented ? 'fermented lots' : 'high-fines/floral lots') + '.')
       : grindRpm >= 100
-      ? (grindRpm + ' RPM high-surface-area shear: generates slightly more fine surface area to boost body and sweetness on fast-draining washed coffees.')
-      : (grindRpm + ' RPM balanced conical feed for medium texture and sweet fruit clarity.');
+      ? (grindRpm + ' RPM high-surface-area shear: boosts fine surface area for creamy chocolate body and sweetness.')
+      : (grindRpm + ' RPM balanced conical feed for syrupy sweetness and crisp clarity.');
   }
 
-  const d50Um = _clamp(+r.d50Um || +r.grindUm || (isIced ? 535 : 600), 350, 980, 600);
+  /* Bean-calibrated micron & stepper tuning (preserve explicit user/engine d50Um, add gentle xBloom bed compensation for brittle/high-fines vs ultra-dense lots) */
+  let baseD50 = _clamp(+r.d50Um || +r.grindUm || (isIced ? 535 : 580), 350, 980, 580);
+  if (!b.preserveD50 && styleKey !== 'xb_iced' && styleKey !== 'xb_kasuya_46'){
+    let bedShiftUm = 0;
+    if (isVeryDark || isWetHulled) bedShiftUm += 45;
+    else if (isDark || bSum.isDecaf) bedShiftUm += 30;
+    else if (isFermented) bedShiftUm += 22;
+    else if (isNatural) bedShiftUm += 15;
+    else if (isUltraLight && isHighDense) bedShiftUm -= 22;
+    else if (isLight && isHighDense) bedShiftUm -= 10;
+    if (ageDays >= 24 && !isFrozen) bedShiftUm -= 14;
+    if (isFrozen) bedShiftUm -= 8;
+    baseD50 = _clamp(Math.round((baseD50 + bedShiftUm) / 5) * 5, 440, 760, baseD50);
+  }
+  const d50Um = baseD50;
   const stCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-studio', d50Um, 'xbloom') : null;
   const ogCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-original', d50Um, 'xbloom') : null;
   const studioStep = preGround ? 0xFE : ((stCurve && stCurve.clicks != null) ? _clamp(Math.round(stCurve.clicks), 1, 80, 45) : _clamp(Math.round(18 + (d50Um - 350) * (58 / 550)), 1, 80, 45));
@@ -14876,43 +15136,131 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const grindStep = preGround ? 0xFE : (model === 'studio' ? studioStep : originalStep);
   const opcode = preGround ? 0x44 : 0x41;
 
-  const peakC = _clamp(+r.tempC || +r.kettleTempC || (isDark ? 87 : 93), 40, 98, 93);
-  const dropC = (bSum.isDecaf || isDark || isFermented) ? 4.0 : 2.0;
+  const peakC = _clamp(+r.tempC || +r.kettleTempC || (isDark ? 88 : 93), 40, 98, 93);
+  const dropC = (bSum.isDecaf || isDark || isWetHulled) ? 4.0 : (isFermented ? 5.0 : (isNatural ? 3.0 : 2.0));
   const safeShake = val => agitationLockedOff ? 'none' : val;
 
-  const vBloom = Math.round(Math.min(targetPourMl * 0.32, doseG * 3.0));
+  /* Dynamic CO2 & Roast-Age Bloom Solver */
+  const isFreshGassy = !isFrozen && ageDays <= 5;
+  const isYoungGassy = !isFrozen && ageDays > 5 && ageDays <= 10;
+  const isRested = !isFrozen && ageDays >= 22;
+  const bloomMult = (isDark || bSum.isDecaf) ? 2.5 : (isFreshGassy ? 3.2 : isYoungGassy ? 3.0 : isRested ? 2.4 : 2.8);
+  const vBloom = Math.max(25, Math.round(Math.min(targetPourMl * 0.34, doseG * bloomMult)));
   const rem = Math.max(20, targetPourMl - vBloom);
+  let dynBloomPauseS = isFreshGassy ? 46 : isYoungGassy ? 40 : isRested ? 26 : 34;
+  if (b.bloomS != null && isFinite(+b.bloomS) && +b.bloomS >= 20){
+    dynBloomPauseS = _clamp(Math.round(+b.bloomS), 24, 52, dynBloomPauseS);
+  }
+  if (isDark || bSum.isDecaf || isWetHulled) dynBloomPauseS = Math.min(dynBloomPauseS, 28);
+  const bloomShake = isFreshGassy ? safeShake('both') : (isRested || isVeryDark || bSum.isDecaf ? 'none' : safeShake('after'));
+
   let rawPours;
+  let architectureKey = styleKey;
+  let architectureLabel = 'Auto Bean-Matched';
+  let architectureWhy = '';
+
   if (styleKey === 'xb_samo_declining'){
+    architectureKey = 'xb_samo_declining';
+    architectureLabel = 'Samo Cool-Bloom Declining (3-Pour)';
+    architectureWhy = 'Room-temp bloom locks delicate aromatic volatiles before a hot core and declining center finish.';
     rawPours = [
-      { volumeMl:vBloom, temp:'RT', pattern:'spiral', flowRateMls:3.3, pauseS:42, agitation:safeShake('after') },
+      { volumeMl:vBloom, temp:'RT', pattern:'spiral', flowRateMls:3.3, pauseS:Math.max(36, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:Math.round(rem * 0.52), temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:16, agitation:'none' },
       { volumeMl:rem - Math.round(rem * 0.52), temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   } else if (styleKey === 'xb_hyperflow_body'){
+    architectureKey = 'xb_hyperflow_body';
+    architectureLabel = 'Hyperflow Rich Body (4-Pour)';
+    architectureWhy = 'Higher 3.5->3.0 mL/s flow with four circular pulses builds syrupy texture and sweetness.';
     const pBody = Math.round(rem / 3);
     rawPours = [
-      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.5, pauseS:34, agitation:safeShake('after') },
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.5, pauseS:Math.min(36, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:pBody, temp:quantizeXBloomTemp(peakC), pattern:'circular', flowRateMls:3.3, pauseS:15, agitation:'none' },
       { volumeMl:pBody, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:14, agitation:'none' },
       { volumeMl:rem - 2 * pBody, temp:quantizeXBloomTemp(peakC - 2), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   } else if (styleKey === 'xb_kasuya_46'){
+    architectureKey = 'xb_kasuya_46';
+    architectureLabel = 'Kasuya 4:6 Balance (5-Pour)';
+    architectureWhy = 'Five staggered pulses separate early acidity/sweetness (40%) from controlled body concentration (60%).';
     const p1 = Math.round(targetPourMl * 0.20), p2 = Math.round(targetPourMl * 0.20);
     const tail = Math.round((targetPourMl - p1 - p2) / 3);
     rawPours = [
-      { volumeMl:p1, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.4, pauseS:35, agitation:safeShake('after') },
+      { volumeMl:p1, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.4, pauseS:Math.max(30, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:p2, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:24, agitation:'none' },
       { volumeMl:tail, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:20, agitation:'none' },
       { volumeMl:tail, temp:quantizeXBloomTemp(peakC - 2), pattern:'circular', flowRateMls:3.0, pauseS:20, agitation:'none' },
       { volumeMl:targetPourMl - p1 - p2 - 2 * tail, temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
-  } else {
-    const v2 = Math.round(rem * 0.54);
+  } else if (isIced){
+    architectureKey = 'xb_iced';
+    architectureLabel = 'Flash-Iced Concentrated 3-Pour';
+    architectureWhy = 'Concentrated hot pour over carafe ice locks crisp fruit aromatics without watery dilution.';
+    const v2i = Math.round(rem * 0.55);
     rawPours = [
-      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:36, agitation:safeShake('after') },
-      { volumeMl:v2, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:16, agitation:'none' },
-      { volumeMl:rem - v2, temp:quantizeXBloomTemp(peakC - dropC), pattern:(bSum.isDecaf || bSum.isEthLandrace) ? 'center' : 'circular', flowRateMls:3.0, pauseS:0, agitation:'none' }
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:Math.max(32, dynBloomPauseS), agitation:safeShake('after') },
+      { volumeMl:v2i, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:16, agitation:'none' },
+      { volumeMl:rem - v2i, temp:quantizeXBloomTemp(peakC - 2), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isVeryDark || isWetHulled || bSum.isDecaf || (isDark && !isNatural)){
+    /* ARCH A: Dark / Wet-Hulled / Decaf -> 2-Pour Gentle Low-Fines Body */
+    architectureKey = 'xb_gentle_2p';
+    architectureLabel = '2-Pour Gentle Low-Fines';
+    const dropF = Math.round(dropC * 9 / 5);
+    architectureWhy = (bSum.isDecaf ? 'Decaf' : isWetHulled ? 'Wet-hulled' : 'Darker roast') + ' dissolves fast and creates fragile fines: 2 gentle low-flow pours at 60 RPM and a -' + dropF + '\u00B0F center finish keep cocoa smooth without bitter bite.';
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.0, pauseS:dynBloomPauseS, agitation:isFreshGassy ? safeShake('before') : 'none' },
+      { volumeMl:rem, temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isFermented){
+    /* ARCH B: Anaerobic / Co-Ferment / Carbonic -> 3-Pour Ester-Lock Thermal Decline */
+    architectureKey = 'xb_ester_decline_3p';
+    architectureLabel = isCoFerment ? '3-Pour Cool-Bloom Ester Lock' : '3-Pour Ferment Thermal Decline';
+    architectureWhy = 'Fermented lot with volatile fruit esters: ' + (isCoFerment ? 'a cool 149\u00B0F bloom' : 'a softened bloom') + ', 70 RPM burr shear, and a steep -9\u00B0F center finish keep fruit juicy without boozy harshness.';
+    const v2f = Math.round(rem * 0.55);
+    const bloomTempF = isCoFerment ? 65 : Math.max(82, peakC - 3);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(bloomTempF), pattern:'spiral', flowRateMls:3.1, pauseS:Math.max(30, dynBloomPauseS), agitation:bloomShake },
+      { volumeMl:v2f, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:14, agitation:'none' },
+      { volumeMl:rem - v2f, temp:quantizeXBloomTemp(peakC - 5), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isUltraLight || (isLight && isHighDense && !isNatural)){
+    /* ARCH C: Ultra-Light & High-Altitude Dense Washed (Ethiopia, Kenya, Gesha, 1800m+) -> 4-Pour High-Clarity Staged Pulses */
+    architectureKey = 'xb_clarity_4p';
+    architectureLabel = '4-Pour High-Clarity Pulse';
+    const peakF = Math.round(peakC * 9 / 5 + 32), endF = Math.round((peakC - 4) * 9 / 5 + 32);
+    architectureWhy = 'Dense ' + (elevM >= 1750 ? (Math.round(elevM) + 'm ') : '') + roast + ' washed coffee needs high thermal energy: 4 staged pulses refresh extraction (' + peakF + '\u2192' + endF + '\u00B0F) with a clean center finish.';
+    const p2c = Math.round(rem * 0.36);
+    const p3c = Math.round(rem * 0.36);
+    const p4c = rem - p2c - p3c;
+    const midPulseShake = (isUltraLight && !bSum.isEthLandrace && !isKenya) ? safeShake('after') : 'none';
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:dynBloomPauseS, agitation:bloomShake },
+      { volumeMl:p2c, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:18, agitation:midPulseShake },
+      { volumeMl:p3c, temp:quantizeXBloomTemp(peakC - 2), pattern:'circular', flowRateMls:3.1, pauseS:15, agitation:'none' },
+      { volumeMl:p4c, temp:quantizeXBloomTemp(peakC - 4), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isNatural){
+    /* ARCH D: Natural Process -> 3-Pour Fruit Sweetness (Low-Chaff Turbulence) */
+    architectureKey = 'xb_natural_fruit_3p';
+    architectureLabel = '3-Pour Natural Fruit Sweetness';
+    architectureWhy = 'Natural-process fruit sugars & chaff: steady 3.1->3.0 mL/s flow at 70 RPM and a -5\u00B0F finish protect syrupy berry sweetness without clogging.';
+    const v2n = Math.round(rem * 0.58);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:dynBloomPauseS, agitation:isFreshGassy ? safeShake('both') : safeShake('before') },
+      { volumeMl:v2n, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:18, agitation:'none' },
+      { volumeMl:rem - v2n, temp:quantizeXBloomTemp(peakC - 3), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else {
+    /* ARCH E: Balanced Medium / Medium-Light / Honey / Sweet Latin America -> 3-Pour Caramel Body */
+    architectureKey = 'xb_balanced_sweet_3p';
+    architectureLabel = bSum.isChocolateNut ? '3-Pour Caramel & Cocoa Body' : '3-Pour Balanced Sweetness';
+    architectureWhy = (isHoney ? 'Honey-processed' : roast.replace(/-/g, ' ')) + ' sweetness balance: ' + (grindRpm || 85) + ' RPM burr feed and ' + (bSum.isChocolateNut ? 'higher-flow circular pours' : 'spiral-to-circular pours') + ' highlight caramel sweetness and round body.';
+    const v2b = Math.round(rem * 0.52);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:bSum.isChocolateNut ? 3.4 : 3.3, pauseS:dynBloomPauseS, agitation:bloomShake },
+      { volumeMl:v2b, temp:quantizeXBloomTemp(peakC), pattern:bSum.isChocolateNut ? 'circular' : 'spiral', flowRateMls:bSum.isChocolateNut ? 3.3 : 3.2, pauseS:15, agitation:'none' },
+      { volumeMl:rem - v2b, temp:quantizeXBloomTemp(peakC - dropC), pattern:bSum.isEthLandrace ? 'center' : 'circular', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   }
 
@@ -14945,7 +15293,7 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     const hEnd = pEnd + Math.max(0, Math.round(p.pauseS || 0));
     const fromG = cumMl;
     cumMl += p.volumeMl;
-    const tempDisp = p.temp === 'RT' ? 'Room Temp' : (p.temp === 'BP' ? '100 C' : (p.temp + ' C'));
+    const tempDisp = p.temp === 'RT' ? 'Room Temp' : (p.temp === 'BP' ? '212\u00B0F (Boil)' : (Math.round(+p.temp * 9 / 5 + 32) + '\u00B0F'));
     xbSteps.push({
       t:pStart, pourStartS:pStart, pourEndS:pEnd, holdUntilS:hEnd,
       fromG, toG:cumMl, targetG:cumMl, scale:cumMl,
@@ -14988,6 +15336,9 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     opcode,
     styleKey,
     templateId:styleKey,
+    architectureKey,
+    architectureLabel,
+    architectureWhy,
     doseG,
     ratio:machinePourRatio,
     totalRatio,
@@ -15007,7 +15358,7 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     pours:bal.pours,
     steps:xbSteps,
     totalSecs,
-    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · ' + (preGround ? 'Pre-Ground (0xFE)' : ('Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : ''))) + ' · Sum ' + bal.sumMl + ' mL'
+    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · ' + architectureLabel + ' · ' + (preGround ? 'Pre-Ground (0xFE)' : ('Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : ''))) + ' · Sum ' + bal.sumMl + ' mL'
   };
 }
 
@@ -15059,7 +15410,7 @@ function xbloomFix(sym, used, ctx){
       return {
         lever:'temp', model, vessel, preGround,
         grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
-        primary:'Raise xBloom pour temperature +2 C (-> ' + nextT + ' C).',
+        primary:'Raise xBloom pour temperature +4\u00B0F (-> ' + Math.round(nextT * 9 / 5 + 32) + '\u00B0F).',
         why:(preGround ? 'Pre-ground mode locks burr step (0xFE); ' : 'Burr is at finest limit; ') + 'hotter water accelerates pore diffusion.'
       };
     }
@@ -15098,7 +15449,7 @@ function xbloomFix(sym, used, ctx){
     return {
       lever:'temp', model, vessel, preGround,
       grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
-      primary:'Step down xBloom tail pour temps -2 C (-> ' + nextT + ' C).',
+      primary:'Step down xBloom tail pour temps -4\u00B0F (-> ' + Math.round(nextT * 9 / 5 + 32) + '\u00B0F).',
       why:'Cooler tail water suppresses late high-Ea bitter lactones.'
     };
   }
@@ -15301,13 +15652,13 @@ function solveBypassCutoff(cfg){
   const cutStr = fmtMmSs(cutoffSec);
   const plainSummary = earlySec > 0
     ? ('Pull brewer at ' + cutStr + ' (' + Math.round(earlySec) + 's early) to block ' + Math.round(bittersBlockedPct) + '% of late dry bitters while keeping ' + Math.round(sugarsKeptPct) + '% of sweet caramel sugars' +
-       (bypassTopUp80CG >= 5 ? (' — then top mug with +' + Math.round(bypassTopUp80CG) + ' g clean 80 C water for full ' + Math.round(finalBeverageG) + ' g cup.') : '.'))
+       (bypassTopUp80CG >= 5 ? (' — then top mug with +' + Math.round(bypassTopUp80CG) + ' g clean 176\u00B0F water for full ' + Math.round(finalBeverageG) + ' g cup.') : '.'))
     : earlySec < -2
     ? ('Running +' + Math.round(Math.abs(earlySec)) + 's overtime (' + cutStr + ') adds +' + Math.round(overtimeExtraBittersPct) + '% extra late dry bitters — pull dripper right at ' + fmtMmSs(totalTargetSec) + ' for a cleaner finish.')
     : ('Full drain at ' + cutStr + ' delivers ' + Math.round(fullYieldG) + ' g balanced cup (' + _rnd(finalTdsPct, 2) + '% TDS).');
 
   const eaBitter = (G.BTCoreV6 && G.BTCoreV6.SPECIES_EA_KJ) ? G.BTCoreV6.SPECIES_EA_KJ[2] : 44.0;
-  const scientistSummary = 'Early cutoff at ' + cutStr + ' truncates high-Ea (' + eaBitter + ' kJ/mol) CQA-lactone & phenylindane tail elution (-' + Math.round(bittersBlockedPct) + '% Wave-3 bitters, ' + Math.round(sugarsKeptPct) + '% Wave-2 sugars retained; ' + cutoffTdsPct + '% \u2192 ' + finalTdsPct + '% TDS with +' + Math.round(bypassTopUp80CG) + ' g 80 C clean solvent bypass).';
+  const scientistSummary = 'Early cutoff at ' + cutStr + ' truncates high-Ea (' + eaBitter + ' kJ/mol) CQA-lactone & phenylindane tail elution (-' + Math.round(bittersBlockedPct) + '% Wave-3 bitters, ' + Math.round(sugarsKeptPct) + '% Wave-2 sugars retained; ' + cutoffTdsPct + '% \u2192 ' + finalTdsPct + '% TDS with +' + Math.round(bypassTopUp80CG) + ' g 176\u00B0F clean solvent bypass).';
 
   return {
     ok:true,
@@ -15392,8 +15743,8 @@ function evaluateLivingBag(cfg){
     dewPointC,
     sealedThawMinutes,
     condensationRule:remG <= 30
-      ? 'Single-dose tube: grind straight from -18 C (+10 um burr setting compensation for finer, narrower cryo-fracture PSD per Uman & Hendon 2016) and return tube immediately — NEVER open a bulk freezer bag cold!'
-      : ('Bulk freezer bag condensation guard: room dew point is ' + dewPointC + ' C (' + ambRhPct + '% RH). Rest sealed bag at room temp for ' + sealedThawMinutes + ' min before opening so moisture never condenses onto beans!')
+      ? 'Single-dose tube: grind straight from 0\u00B0F (+10 um burr setting compensation for finer, narrower cryo-fracture PSD per Uman & Hendon 2016) and return tube immediately — NEVER open a bulk freezer bag cold!'
+      : ('Bulk freezer bag condensation guard: room dew point is ' + Math.round(dewPointC * 9 / 5 + 32) + '\u00B0F (' + ambRhPct + '% RH). Rest sealed bag at room temp for ' + sealedThawMinutes + ' min before opening so moisture never condenses onto beans!')
   };
 
   /* 2. Bidirectional DriftShield (Smrke Weibull G(t_now) - G(t_last)) */
@@ -15503,14 +15854,15 @@ function solveDrinkChemistry(cfg){
     : seiRegularDairy;
   const sweetnessMultiplierVsDairy = _rnd(milkSei / 0.864, 2);
 
+  const steamTempF = Math.round(steamTempC * 9 / 5 + 32);
   const scaldWarning = steamTempC > 66.5
-    ? 'Scald Warning (' + steamTempC + ' C > 65 C): beta-lactoglobulin irreversibly denatures above 66-68 C, releasing cooked sulfurous volatiles and collapsing micro-foam!'
+    ? 'Scald Warning (' + steamTempF + '\u00B0F > 149\u00B0F): beta-lactoglobulin irreversibly denatures above 151-154\u00B0F, releasing cooked sulfurous volatiles and collapsing micro-foam!'
     : '';
   const curdleRisk = (isPlant && coffeePh < 5.05 && (isUnbufferedPlant || steamTempC > 60)) || (coffeePh < 4.75 && steamTempC > 63);
   const safePlantTempMaxC = isUnbufferedPlant ? 55.0 : 60.0;
   const curdleGuardNote = curdleRisk
-    ? ('Isoelectric Curdle Guard (Coffee pH ' + coffeePh.toFixed(2) + ' < 5.1): keep ' + milkType + ' <= ' + safePlantTempMaxC + ' C, use dipotassium-phosphate buffered Barista edition, and temper slowly into espresso.')
-    : 'Safe protein emulsion stability inside 55-62 C sweet spot.';
+    ? ('Isoelectric Curdle Guard (Coffee pH ' + coffeePh.toFixed(2) + ' < 5.1): keep ' + milkType + ' <= ' + Math.round(safePlantTempMaxC * 9 / 5 + 32) + '\u00B0F, use dipotassium-phosphate buffered Barista edition, and temper slowly into espresso.')
+    : 'Safe protein emulsion stability inside 131-144\u00B0F sweet spot.';
 
   /* 2. Flash-Iced 3-Regime Enthalpy */
   const flashIce = G.BTCoreV6.thermo.solveFlashIcedEnthalpy({
@@ -15700,7 +16052,7 @@ function encodeBrewPassport(input){
   };
   const jsonStr = JSON.stringify(compactObj);
   const uri = 'bt1:' + toBase64UrlUtf8(jsonStr);
-  const textBlock = 'BT-code: V1 ' + uri + '\n(' + compactObj.n + ' · ' + compactObj.m.toUpperCase() + ' ' + compactObj.d + 'g:' + compactObj.w + 'g @ ' + compactObj.u + 'um, ' + compactObj.t + 'C)';
+  const textBlock = 'BT-code: V1 ' + uri + '\n(' + compactObj.n + ' · ' + compactObj.m.toUpperCase() + ' ' + compactObj.d + 'g:' + compactObj.w + 'g @ ' + compactObj.u + 'um, ' + Math.round(+compactObj.t * 9 / 5 + 32) + '\u00B0F)';
   return {
     ok:true,
     uri,
@@ -15755,7 +16107,7 @@ function decodeAndLocalizePassport(rawText, receiverPrefs){
     const deficit = locTempC - (rxBoilC - 0.8);
     locTempC = _rnd(rxBoilC - 0.8, 1);
     locUm = Math.round((locUm * (1.0 - 0.018 * deficit)) / 5) * 5;
-    boilCapNote = 'Capped at local boiling limit (' + locTempC + ' C @ ' + Math.round(rxAltM) + ' m) and shifted grind finer to preserve extraction.';
+    boilCapNote = 'Capped at local boiling limit (' + Math.round(locTempC * 9 / 5 + 32) + '\u00B0F @ ' + Math.round(rxAltM) + ' m) and shifted grind finer to preserve extraction.';
   }
 
   /* Layer 4: Receiver Water Alkalinity KH Localization */
@@ -16043,8 +16395,8 @@ function solveSlurryThermal(cfg){
     thermalDropC:t.thermalDropC,
     cappedByBoil:t.cappedByBoil,
     vocSurvivalPct:t.vocSurvivalPct,
-    summary:'Kettle ' + t.kettleTempC + ' C drops to ~' + t.meanSlurryC + ' C inside your brewer (-' + t.thermalDropC + ' C wall & pour heat loss).',
-    scientistSummary:'2-node open-CV Backward-Euler thermal solve: T_boil = ' + t.boilC + ' C, T_slurry,mean = ' + t.meanSlurryC + ' C, Henry volatile retention = ' + t.vocSurvivalPct + '%.'
+    summary:'Kettle ' + Math.round(t.kettleTempC * 9 / 5 + 32) + '\u00B0F drops to ~' + Math.round(t.meanSlurryC * 9 / 5 + 32) + '\u00B0F inside your brewer (-' + Math.round(t.thermalDropC * 9 / 5) + '\u00B0F wall & pour heat loss).',
+    scientistSummary:'2-node open-CV Backward-Euler thermal solve: T_boil = ' + Math.round(t.boilC * 9 / 5 + 32) + '\u00B0F, T_slurry,mean = ' + Math.round(t.meanSlurryC * 9 / 5 + 32) + '\u00B0F, Henry volatile retention = ' + t.vocSurvivalPct + '%.'
   };
 }
 
@@ -16115,11 +16467,11 @@ function solveInMugRescue(cupState){
     {
       id:'hot_water_bypass_80c',
       rank:!needsDilution ? 4 : (mode === 'strong' ? 1 : 2),
-      title:needsDilution ? ('Add +' + Math.round(bypassHotWater80CG) + ' g Clean 80 C (176 F) Hot Water') : 'Skip Water Dilution (Cup Already At/Below Target Strength)',
+      title:needsDilution ? ('Add +' + Math.round(bypassHotWater80CG) + ' g Clean 176\u00B0F Hot Water') : 'Skip Water Dilution (Cup Already At/Below Target Strength)',
       grams:bypassHotWater80CG,
       tempC:80,
       human:needsDilution
-        ? ('Pour +' + Math.round(bypassHotWater80CG) + ' g (~' + _rnd(bypassHotWater80CG / 29.57, 1) + ' fl oz) of warm-hot 80 C (176 F) water straight into your mug and stir.')
+        ? ('Pour +' + Math.round(bypassHotWater80CG) + ' g (~' + _rnd(bypassHotWater80CG / 29.57, 1) + ' fl oz) of warm-hot 176\u00B0F water straight into your mug and stir.')
         : ('Your cup (' + _rnd(tds0, 2) + '% TDS) is already at or below target strength (' + _rnd(targetTds, 2) + '% TDS) — do NOT dilute further with water; use saline or sip temperature instead.'),
       scientist:needsDilution
         ? ('Exact solute conservation B_final = (B_0 * TDS_0) / TDS_target lowers concentration from ' + _rnd(tds0, 2) + '% \u2192 ' + _rnd(finalTdsAfterBypassPct, 2) + '% TDS (' + finalMassAfterBypassG + ' g total) without extracting fresh bitter lactones.')
@@ -16137,10 +16489,10 @@ function solveInMugRescue(cupState){
     {
       id:'warm_milk_chelation',
       rank:mode === 'astringent' ? 1 : 3,
-      title:'Add +' + warmMilk60CG + ' g Warm 60 C Milk / Barista Oat',
+      title:'Add +' + warmMilk60CG + ' g Warm 140\u00B0F Milk / Barista Oat',
       grams:warmMilk60CG,
       tempC:60,
-      human:'Splash +' + warmMilk60CG + ' g (~1.3 tbsp) warm 60 C milk, lactose-free milk (3.1x naturally sweeter!), or Barista Oat milk into the mug.',
+      human:'Splash +' + warmMilk60CG + ' g (~1.3 tbsp) warm 140\u00B0F milk, lactose-free milk (3.1x naturally sweeter!), or Barista Oat milk into the mug.',
       scientist:'Casein and plant-globulin proteins chelate high-MW chlorogenic tannins (Siebert 1999), instantly clearing dry salivary proline-rich protein (PRP) puckering.'
     }
   ];
@@ -16148,19 +16500,19 @@ function solveInMugRescue(cupState){
     prescriptions.unshift({
       id:'weak_cup_honest_rescue',
       rank:1,
-      title:'Let Cool to 58 C Golden Sip (or Spike w/ 20 g Concentrate)',
+      title:'Let Cool to 136\u00B0F Golden Sip (or Spike w/ 20 g Concentrate)',
       grams:0,
-      human:'You cannot boil water out of a weak cup without cooking off aromatics — let it cool to ~58 C (136 F) where natural floral/fruit sweetness peaks, or top with a short 20 g espresso/AeroPress shot if handy.',
-      scientist:'Ristenpart/Cotter sensory optimum sits at 55-62 C (below >65 C TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-channel gating peaks further across 37-15 C, boosting perceived sweetness without thermal bitterness.'
+      human:'You cannot boil water out of a weak cup without cooking off aromatics — let it cool to ~136\u00B0F where natural floral/fruit sweetness peaks, or top with a short 20 g espresso/AeroPress shot if handy.',
+      scientist:'Ristenpart/Cotter sensory optimum sits at 131-144\u00B0F (below >149\u00B0F TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-channel gating peaks further across 99-59\u00B0F, boosting perceived sweetness without thermal bitterness.'
     });
   }
   prescriptions.sort((a, b) => a.rank - b.rank);
   const primary = prescriptions[0];
 
   const nextBrewFix = mode === 'bitter'
-    ? 'Next brew: grind 1-2 clicks coarser, lower water temp -2 C, or pull dripper right at target time.'
+    ? 'Next brew: grind 1-2 clicks coarser, lower water temp -4\u00B0F, or pull dripper right at target time.'
     : mode === 'sour'
-    ? 'Next brew: grind 1-2 clicks finer, raise water temp +2 C, or extend bloom to 45s.'
+    ? 'Next brew: grind 1-2 clicks finer, raise water temp +4\u00B0F, or extend bloom to 45s.'
     : mode === 'strong'
     ? 'Next brew: widen brew ratio (add +15-25 g brew water) while keeping grind steady.'
     : mode === 'astringent'
@@ -16266,14 +16618,14 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
       d50Um = 480;
       tempC = 94;
       baristaSteps.push('Place ' + iceG + ' g freezer ice cubes directly into your server.');
-      baristaSteps.push('Brew ' + doseG + ' g coffee with ' + waterG + ' g hot water (' + tempC + ' C) straight onto the ice to lock in aromatics.');
+      baristaSteps.push('Brew ' + doseG + ' g coffee with ' + waterG + ' g hot water (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) straight onto the ice to lock in aromatics.');
     } else {
       doseG = _rnd(((targetCupG / 0.88) / 16.2) * strengthAdj, 1);
       waterG = Math.round(doseG * 16.2);
       d50Um = chosenMethod === 'chemex' ? 740 : chosenMethod === 'kalita' ? 620 : 545;
       tempC = bean.roast === 'light' || bean.roast === 'ultra-light' ? 94.5 : 92.0;
       baristaSteps.push('Rinse filter hot, dose ' + doseG + ' g coffee, and bloom with ' + Math.round(doseG * 2.8) + ' g water for 35s.');
-      baristaSteps.push('Pour in 2 smooth pulses up to ' + waterG + ' g (' + tempC + ' C) and swirl carafe before serving.');
+      baristaSteps.push('Pour in 2 smooth pulses up to ' + waterG + ' g (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) and swirl carafe before serving.');
     }
     shotYieldG = Math.round(waterG - 2.05 * doseG);
   } else if (arch === 'coldbrew'){
@@ -16285,7 +16637,7 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
     d50Um = chosenMethod === 'cold_drip' ? 680 : 960;
     tempC = 4;
     shotYieldG = Math.round(waterG - 2.2 * doseG);
-    baristaSteps.push('Steep ' + doseG + ' g coarse grounds in ' + waterG + ' g filtered water at 4 C in the fridge for 18 hours.');
+    baristaSteps.push('Steep ' + doseG + ' g coarse grounds in ' + waterG + ' g filtered water at 39\u00B0F in the fridge for 18 hours.');
     baristaSteps.push('Strain cleanly through paper and pour 180 g cold brew over ' + iceG + ' g fresh ice.');
   } else {
     /* Espresso & Espresso-Milk / Americano Family */
@@ -16353,20 +16705,20 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
     }
 
     if (tier === 'true_espresso'){
-      baristaSteps.push('Pull ' + doseG + ' g \u2192 ' + shotYieldG + ' g espresso shot at ' + tempC + ' C.');
+      baristaSteps.push('Pull ' + doseG + ' g \u2192 ' + shotYieldG + ' g espresso shot at ' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F.');
     } else if (tier === 'super_automatic'){
       baristaSteps.push('Brew Strength 5 + ExtraShot on Philips 5500 (' + doseG + ' g freshly ground dose).');
     } else if (chosenMethod === 'moka'){
       baristaSteps.push('Fill Moka base with ' + waterG + ' g pre-heated water, level ' + doseG + ' g fine coffee, and quench under cold tap at ~' + shotYieldG + ' g honey-rich concentrate.');
     } else {
-      baristaSteps.push('Brew ' + doseG + ' g fine coffee + ' + waterG + ' g (' + tempC + ' C) in ' + chosenMethod.toUpperCase() + ': stir briskly 15s, steep to 1:15, and press gently for ~' + shotYieldG + ' g espresso-strength concentrate.');
+      baristaSteps.push('Brew ' + doseG + ' g fine coffee + ' + waterG + ' g (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) in ' + chosenMethod.toUpperCase() + ': stir briskly 15s, steep to 1:15, and press gently for ~' + shotYieldG + ' g espresso-strength concentrate.');
     }
     if (syrupG > 0) baristaSteps.push('Stir ' + syrupG + ' g ' + (v.flavor && v.flavor !== 'none' ? v.flavor : 'house') + ' syrup into the hot espresso concentrate.');
-    if (bypassWaterG > 0) baristaSteps.push('Pour over ' + (iceG > 0 ? iceG + ' g ice + ' + bypassWaterG + ' g cold water.' : bypassWaterG + ' g of 82 C hot water (preserves crema!).'));
+    if (bypassWaterG > 0) baristaSteps.push('Pour over ' + (iceG > 0 ? iceG + ' g ice + ' + bypassWaterG + ' g cold water.' : bypassWaterG + ' g of 180\u00B0F hot water (preserves crema!).'));
     if (milkMl > 0){
       baristaSteps.push(isIced
         ? ('Pour over ' + iceG + ' g fresh ice + ' + milkMl + ' mL cold ' + (milkType === 'oat' ? 'Barista Oat milk' : milkType === 'lactosefree' ? 'Lactose-Free milk' : 'milk') + '.')
-        : ('Steam ' + milkMl + ' mL ' + (milkType === 'oat' ? 'Barista Oat milk to 58 C (prevents curdling!)' : 'milk to 60 C (140 F) silky micro-foam') + ' and pour into the shot.'));
+        : ('Steam ' + milkMl + ' mL ' + (milkType === 'oat' ? 'Barista Oat milk to 136\u00B0F (prevents curdling!)' : 'milk to 140\u00B0F silky micro-foam') + ' and pour into the shot.'));
     }
   }
 
@@ -16713,80 +17065,80 @@ const PROCESS_GUIDE = {
   natural:{ name:'Natural', short:'fruitier, sweeter, heavier flavors',
     what:'The whole coffee cherry is dried with the fruit still on, then the dried fruit is removed. Little or no water is used.',
     cup:'Tends to be fruit-forward and sweet with a heavier body: berries, tropical fruit, sometimes winey. It can taste funky or boozy when pushed too far.',
-    brew:'BTCoreV6 steps brew water ~1.0-1.5 C cooler and grind ~4% coarser to offset higher simple-sugar porosity, with an optional +0.5 clarity ratio stretch.',
+    brew:'BTCoreV6 steps brew water ~2-3°F cooler and grind ~4% coarser to offset higher simple-sugar porosity, with an optional +0.5 clarity ratio stretch.',
     alias:'On a bag it may say: dry process or unwashed. "Sun dried" on its own does not tell you the process, because washed coffees are often sun dried too.',
     watch:'Not every natural is fruity. Careful drying matters a lot.' },
   honey:{ name:'Honey', short:'a sweet, syrupy middle ground',
     what:'The skin is removed but some of the sticky fruit layer is left on the bean while it dries. "Honey" only describes that stickiness. Nothing is added.',
     cup:'A middle path: sweeter and rounder than washed, cleaner than natural. Often syrupy.',
-    brew:'BTCoreV6 nudges brew water ~1.0 C cooler and grind ~2.5% coarser to keep mucilage sweetness articulate, with an optional +0.5 ratio stretch.',
+    brew:'BTCoreV6 nudges brew water ~2°F cooler and grind ~2.5% coarser to keep mucilage sweetness articulate, with an optional +0.5 ratio stretch.',
     alias:'It may say pulped natural or pulp natural, a name used in Brazil for a very similar process. It may also say white, yellow, red, or black honey. A darker color usually means more fruit was left on, but each mill sets its own rules.',
     watch:'The color names describe how much fruit was left, and producers use them differently.' },
   anaerobic:{ name:'Anaerobic', short:'intense, winey or tropical flavors',
     what:'Cherries or beans ferment sealed in a tank without oxygen, sometimes for days, before drying.',
     cup:'Often intense, winey, tropical, or spiced, and sometimes candy-like. Some people love it and some find it overpowering.',
-    brew:'BTCoreV6 drops brew water ~2.0-2.5 C, coarsens grind ~7%, and widens ratio +0.5 so porous fermented cell walls stay vibrant rather than boozy.',
+    brew:'BTCoreV6 drops brew water ~4-5°F, coarsens grind ~7%, and widens ratio +0.5 so porous fermented cell walls stay vibrant rather than boozy.',
     alias:'On a bag it may say: anaerobic natural, anaerobic washed, extended fermentation, controlled fermentation, or lactic. Thermal shock is a step added to another process, so check what else the bag says.',
     watch:'If it tastes boozy, brew it weaker or a little cooler. Thermal-shock and other modified lots can behave a little differently, so brew by taste.' },
   carbonic:{ name:'Carbonic maceration', short:'vivid fruit with fragile aromatics',
     what:'Borrowed from winemaking: whole cherries ferment in a sealed tank filled with carbon dioxide.',
     cup:'Tends to be vivid and fruity, sometimes winey or candy-like, with fragile aromatics.',
-    brew:'BTCoreV6 drops brew water ~2.0-2.5 C and coarsens grind ~7% with gentle agitation to protect fragile carbonic esters.',
+    brew:'BTCoreV6 drops brew water ~4-5°F and coarsens grind ~7% with gentle agitation to protect fragile carbonic esters.',
     alias:'On a bag it may say: carbonic maceration, CM.',
     watch:'Very experimental, so results vary a lot between producers.' },
   infused:{ name:'Co-fermented / infused', short:'bold, unusual flavors',
     what:'Fermented with added fruit, spices, or other ingredients, or infused with flavor after fermentation. Some of what you taste can be added, not only the coffee itself.',
     cup:'Often very intense and unusual: candy-like, fruity, or spiced.',
-    brew:'BTCoreV6 uses ~2.5 C cooler water, ~7% coarser grind, and a +0.5 longer ratio so intense co-ferment aromatics stay balanced.',
+    brew:'BTCoreV6 uses ~4-5°F cooler water, ~7% coarser grind, and a +0.5 longer ratio so intense co-ferment aromatics stay balanced.',
     alias:'On a bag it may say: co-ferment, co-fermented, infused, or the name of the added ingredient.',
     watch:'Practices and labeling vary a lot. If it tastes extreme, brew it weaker.' },
   'wet-hulled':{ name:'Wet-hulled', short:'an earthy, heavy cup with low acidity',
     what:'Used mainly in Indonesia: the bean is partly dried in its parchment and hulled while still quite wet, then dried again.',
     cup:'Often heavy in body, with low acidity. Earthy notes such as cedar, spice, and tobacco show up most in aged lots.',
-    brew:'Lower brew temperatures (-1.5°C to -2°C) and slightly tighter ratios flatter its syrupy body without woody astringency.',
+    brew:'Lower brew temperatures (-3°F to -4°F) and slightly tighter ratios flatter its syrupy body without woody astringency.',
     alias:'On a bag it may say: Giling Basah, or semi-washed on an Indonesian coffee.',
     watch:'Wet-hulled is not just another word for washed.' },
   'white-honey':{ name:'White honey', short:'crisp and clean with delicate honeyed sweetness',
     what:'Pulped with roughly 10–25% of the inner mucilage left on the parchment and dried rapidly.',
     cup:'Nearly as transparent and crisp as a washed coffee, with a gentle lift in orchard-fruit sweetness.',
-    brew:'Brews similarly to washed coffees, with a ~0.5°C cooler start on light roasts.',
+    brew:'Brews similarly to washed coffees, with a ~1°F cooler start on light roasts.',
     alias:'On a bag it may say: White Honey, Miel Blanca.',
     watch:'Honey color tiers are mill conventions rather than statutory grades.' },
   'yellow-honey':{ name:'Yellow honey', short:'sunny apricot sweetness and clean acidity',
     what:'Pulped with roughly 25–50% mucilage retained and dried in warm sun with frequent turning.',
     cup:'Sweet stone-fruit and brown-sugar notes while preserving clear origin character.',
-    brew:'A ~0.5–1°C cooler start highlights sweetness without fermenty heaviness.',
+    brew:'A ~1–2°F cooler start highlights sweetness without fermenty heaviness.',
     alias:'On a bag it may say: Yellow Honey, Gold Honey, Miel Amarilla.',
     watch:'Balances washed clarity with natural-style sweetness.' },
   'red-honey':{ name:'Red honey', short:'jammy red fruit and syrupy body',
     what:'Pulped with roughly 50–75% mucilage retained and dried slowly under partial shade.',
     cup:'Rich berry/plum sweetness, rounded acidity, and plush syrupy mouthfeel.',
-    brew:'Slightly cooler water (-1°C to -1.5°C) and +3–4% coarser grind prevent muddled finishes.',
+    brew:'Slightly cooler water (-2°F to -3°F) and +3–4% coarser grind prevent muddled finishes.',
     alias:'On a bag it may say: Red Honey, Miel Roja.',
     watch:'Higher sugar diffusion during roasting increases bean solubility.' },
   'black-honey':{ name:'Black honey', short:'deep berry, wine-like richness, and heavy body',
     what:'Pulped with nearly 100% of the mucilage intact and dried very slowly under shade beds.',
     cup:'Approaches a natural process in intensity: dark berries, cacao, and wine-like sweetness.',
-    brew:'Brew 1.5–2°C cooler and slightly coarser with gentle pours so late astringency stays out.',
+    brew:'Brew 3–4°F cooler and slightly coarser with gentle pours so late astringency stays out.',
     alias:'On a bag it may say: Black Honey, Miel Negra.',
     watch:'Slow shaded drying creates high simple-sugar porosity.' },
   'thermal-shock':{ name:'Thermal shock', short:'high-clarity locked fruit and floral esters',
-    what:'Pioneered in Colombia: cherries or parchment undergo controlled fermentation followed by warm (40–80°C) and cold water washes that shock cellular pores.',
+    what:'Pioneered in Colombia: cherries or parchment undergo controlled fermentation followed by warm (104–176°F) and cold water washes that shock cellular pores.',
     cup:'Explosive aromatic clarity—peach, tropical candy, or rosewater—often cleaner than traditional anaerobic naturals.',
-    brew:'Highly porous matrix extracts fast: drop water 2.5–3°C (around 89–91°C) and coarsen grind ~7% with low swirl.',
+    brew:'Highly porous matrix extracts fast: drop water 4–5°F (around 192–196°F) and coarsen grind ~7% with low swirl.',
     alias:'On a bag it may say: Thermal Shock, Choque Térmico, Bio-Innovation.',
-    watch:'Hot water (>95°C) can over-extract thermal-shock lots into medicinal or boozy harshness.' },
+    watch:'Hot water (>203°F) can over-extract thermal-shock lots into medicinal or boozy harshness.' },
   'yeast-koji':{ name:'Yeast / Koji', short:'structured tropical sweetness and silky umami-clean finish',
     what:'Inoculated with selected wine/champagne yeasts (Saccharomyces) or Koji spores (Aspergillus oryzae) during fermentation.',
     cup:'Structured tropical fruit, sweet nectarine, and exceptionally smooth, clean sweetness.',
-    brew:'Brew ~2°C cooler with gentle agitation to showcase delicate fermentation esters.',
+    brew:'Brew ~4°F cooler with gentle agitation to showcase delicate fermentation esters.',
     alias:'On a bag it may say: Yeast Inoculated, Selected Yeast, Koji Fermented, Bioreactor.',
     watch:'Controlled starter cultures reduce volatile acetic off-notes compared to wild extended ferments.' }
 };
 /* The roast guide shows temperatures aligned with the recipe engine */
 const roastTempF = r => (typeof TEMP_CONV === 'object' && TEMP_CONV && TEMP_CONV.d && TEMP_CONV.d[r] != null) ? (TEMP_CONV.start + TEMP_CONV.d[r]) : ({ 'ultra-light':210, light:207, 'medium-light':203, medium:200, 'medium-dark':195, dark:185 }[r] || 200);
 const ROAST_GUIDE = {
-  'ultra-light':{ short:'ethereal floral and tea-like clarity with sparkling acidity', what:'Dropped right after first crack (Nordic / Agtron 80–95) with minimal cell-wall degradation and virtually zero bitter phenylindanes.', cup:'Tea-like delicacy, vivid florals, citrus, and stone fruit with a light, silky body.', brew:'Needs maximum thermal energy (' + roastTempF('ultra-light') + '°F / 98°C), finer surface area, and a longer clarity ratio (1:17).' },
+  'ultra-light':{ short:'ethereal floral and tea-like clarity with sparkling acidity', what:'Dropped right after first crack (Nordic / Agtron 80–95) with minimal cell-wall degradation and virtually zero bitter phenylindanes.', cup:'Tea-like delicacy, vivid florals, citrus, and stone fruit with a light, silky body.', brew:'Needs maximum thermal energy (' + roastTempF('ultra-light') + '°F), finer surface area, and a longer clarity ratio (1:17).' },
   light:{ short:'brighter acidity with floral or fruit notes', what:'Roasted for less time and to a lower temperature, so more of the bean\'s original flavor survives.', cup:'Often the brightest acidity, with floral, fruity, or tea-like notes, and a lighter body.', brew:'Many brewers use hot water (' + roastTempF('light') + '°F) and a slightly finer grind for light roasts.' },
   'medium-light':{ short:'bright but rounder, with sweetness next to the fruit', what:'A little further along than light: sweetness develops while the bright acidity stays.', cup:'Bright but rounder than light, with sweetness showing alongside the fruit.', brew:'Slightly cooler than a light roast (' + roastTempF('medium-light') + '°F) and a touch finer than medium.' },
   medium:{ short:'a balance of sweetness and acidity', what:'Roasted until browning reactions are well along and the acidity softens.', cup:'Balanced acidity and a fuller body, with sweetness showing.', brew:roastTempF('medium') + '°F and the middle of the grind range.' },
@@ -16795,7 +17147,7 @@ const ROAST_GUIDE = {
   names:'Bags use words as well as the six levels: "Nordic" and "Cinnamon" are ultra-light, "Filter" is light, "Omni" and "City" are medium-light, "City+" and "Full City" are medium, "Full City+" and "Vienna" are medium-dark, and "French" and "Italian" are dark.'
 };
 const ELEV_GUIDE = {
-  high:{ title:'High', range:'about 1,500 m (4,920 ft) and up', what:'Cherries ripen more slowly in cooler mountain air, developing dense cell matrices and concentrated sucrose/organic acids.', cup:'Often brighter, more complex acidity and floral/fruit definition.', brew:'Dense high-grown seeds handle hotter water (+1°C) cleanly without harshness.', alias:'It may say SHB (strictly hard bean), SHG (strictly high grown), or a figure such as "1,850 masl".' },
+  high:{ title:'High', range:'about 1,500 m (4,920 ft) and up', what:'Cherries ripen more slowly in cooler mountain air, developing dense cell matrices and concentrated sucrose/organic acids.', cup:'Often brighter, more complex acidity and floral/fruit definition.', brew:'Dense high-grown seeds handle hotter water (+2°F) cleanly without harshness.', alias:'It may say SHB (strictly hard bean), SHG (strictly high grown), or a figure such as "1,850 masl".' },
   mid:{ title:'Mid', range:'about 1,200 to 1,500 m (3,900 to 4,920 ft)', what:'A middle mountain band balancing sweetness, body, and approachable acidity.', cup:'Round sweetness with medium citrus or orchard-fruit brightness.', brew:'Uses standard baseline brew temperature and grind.', alias:'On a bag it may say a figure in meters, HB (hard bean), or HG (high grown).' },
   low:{ title:'Lower', range:'under about 1,200 m (3,900 ft)', what:'Warmer air ripens cherries faster, yielding slightly softer, more porous bean structure.', cup:'Mellow, low-acid, nutty and chocolatey with smooth body.', brew:'Extracts readily at moderate temperatures and slightly tighter ratios.', alias:'Island coffees (such as Kona at 200–800 m) also sit here due to cooler marine latitudes.' },
   unknown:{ title:'Not set', range:'', what:'Elevation is how high the farm sits above sea level, printed in meters ("masl") or feet.', cup:'Higher farms often produce denser beans and livelier acidity.', brew:'Set it to fine-tune thermal energy and density modeling.', alias:'1,000 meters is 3,281 feet.' }
@@ -16845,9 +17197,9 @@ const VARIETIES = [
 const DECAF_GUIDE = { name:'Decaf & Low-Caf', short:'higher cellular porosity and micro-fines require tailored grind & temp',
   what:'Green beans are steamed/hydrated to open pores before removing caffeine via Ethyl Acetate (fermented sugarcane), Swiss/Mountain Water osmosis, Supercritical CO₂, or Methylene Chloride (FDA ≤10 ppm).',
   cup:'Modern EA Sugarcane and Swiss Water specialty lots preserve remarkable origin sweetness, fruit, and cocoa.',
-  brew:'Hydration swells and embrittles cell walls: grind +8–10% COARSER and brew 3–4°C cooler on filter pour-over to prevent paper stalls and woody late extraction—but grind -4–6% FINER on 9-bar espresso to compensate for low CO₂ puck resistance!',
+  brew:'Hydration swells and embrittles cell walls: grind +8–10% COARSER and brew 5–7°F cooler on filter pour-over to prevent paper stalls and woody late extraction—but grind -4–6% FINER on 9-bar espresso to compensate for low CO₂ puck resistance!',
   alias:'On a bag it may say: EA Decaf, Sugarcane, Swiss Water (SWP), Mountain Water (MWP), CO2, or Half-Caf.',
-  watch:'Porous decaf degasses and oxidizes faster than regular beans—freezing portions at -18°C preserves peak sweetness for months!' };
+  watch:'Porous decaf degasses and oxidizes faster than regular beans—freezing portions at 0°F preserves peak sweetness for months!' };
 const VARIETY_NOTE = 'Variety is one of many things that shape the cup. Altitude, climate, soil, and processing matter too.';
 const ORIGINS = [
   { key:'colombia', varShort:'Castillo and Caturra', placeShort:'steep Andean slopes, mostly around 1,200–2,000 m', procShort:'mostly washed', name:'Colombia', region:'Latin America', aliases:['colombia','colombian','huila','narino','cauca','tolima','antioquia','santander','quindio','risaralda'],
@@ -17130,7 +17482,7 @@ const ORIGINS = [
     grown:'Island mountain districts including Yauco, Adjuntas, Jayuya, Maricao, and Lares at 450-1,150 masl cooled by Atlantic trade winds.',
     process:'Predominantly washed with growing honey micro-lots.',
     varieties:'Puerto Rican Selección Typica, Bourbon, Marsellesa, Limaní, and Frontón.',
-    tip:'Lower island acidity shines at medium ratios (1:15.5) and ~91-93 C.' },
+    tip:'Lower island acidity shines at medium ratios (1:15.5) and ~196-199°F.' },
   { key:'australia', varShort:'K7, Bourbon, and Catuai', placeShort:'subtropical Atherton Tablelands & Byron hinterland (150-850 m)', procShort:'washed and natural', name:'Australia', region:'Asia-Pacific', aliases:['australia','australian','atherton','byron bay','northern rivers'],
     short:'smooth macadamia, milk chocolate, and sweet stone fruit',
     feel:'Clean, sweet, low-bitterness cup with nougat, macadamia nut, and soft apricot.',
@@ -17151,21 +17503,21 @@ const ORIGINS = [
     grown:'Historic volcanic slopes on Reunion Island (formerly Ile Bourbon) at 700-1,300 masl.',
     process:'Meticulous washed and white/yellow honey micro-lots.',
     varieties:'Home of Bourbon and naturally low-caffeine (~0.5%) Laurina / Bourbon Pointu.',
-    tip:'Laurina carries half the caffeine of standard Arabica and brews delicately at 91-93 C.' },
+    tip:'Laurina carries half the caffeine of standard Arabica and brews delicately at 196-199°F.' },
   { key:'cameroon', varShort:'Java, Blue Mountain, and Robusta', placeShort:'Western Highlands around 1,200-1,850 m', procShort:'washed and natural', name:'Cameroon', region:'Africa', aliases:['cameroon','cameroonian','bamenda','boyo','ouest','bafoussam'],
     short:'spiced plum, dark chocolate, and sweet pear',
     feel:'Medium-full body with red berry, baking spice, and cocoa.',
     grown:'Volcanic Western Highlands (Boyo, Bamenda, Ouest) at 1,200-1,850 masl for Arabica, plus lowland Robusta.',
     process:'Washed specialty cooperatives (such as Boyo) and sun-dried naturals.',
     varieties:'Long-berry Java (introduced here before Panama!), Jamaican Blue Mountain, and Robusta.',
-    tip:'Cameroon Java lots reward clean pour-over filtration at 93-95 C.' },
+    tip:'Cameroon Java lots reward clean pour-over filtration at 199-203°F.' },
   { key:'madagascar', varShort:'Kouillou Robusta, Bourbon, and wild Mascarocoffea', placeShort:'eastern rainforests & central highlands (200-1,400 m)', procShort:'natural and washed', name:'Madagascar', region:'Africa', aliases:['madagascar','malagasy','mananjary','antsirabe','itasy'],
     short:'cocoa nib, vanilla pod, and tangy orchard fruit',
     feel:'Bold cocoa and toasted spice in lowland Canephora; floral citrus in highland Bourbon.',
     grown:'Coastal Vatovavy-Fitovinany Robusta belt and central volcanic highlands (Itasy/Antsirabe, 1,100-1,450 m) for Arabica.',
     process:'Traditional natural and smallholder washed.',
     varieties:'Canephora (Kouillou/Conilon), Bourbon, and biodiversity center for wild caffeine-free Coffea species.',
-    tip:'Check whether your lot is central-highland Bourbon (brew 93 C) or coastal Canephora (brew 88 C).' },
+    tip:'Check whether your lot is central-highland Bourbon (brew 199°F) or coastal Canephora (brew 190°F).' },
   { key:'zimbabwe', varShort:'SL28, Catimor 129, and Caturra', placeShort:'Eastern Highlands (Chipinge & Honde Valley, 900-1,700 m)', procShort:'fully washed', name:'Zimbabwe', region:'Africa', aliases:['zimbabwe','zimbabwean','chipinge','honde valley','vumba','chimanimani'],
     short:'juicy citrus, black tea, and stone-fruit sweetness',
     feel:'Crisp East-African-style acidity with orange zest, plum, and clean caramel.',
@@ -17186,21 +17538,21 @@ const ORIGINS = [
     grown:'Shade-forested Sierra Maestra and Escambray slopes at 400-1,200 masl.',
     process:'Washed and semi-washed without synthetic inputs.',
     varieties:'Typica (~80%), Bourbon, Caturra, and Catimor.',
-    tip:'Classic partner for Moka Pot, Espresso, and Cafecito at 88-91 C.' },
+    tip:'Classic partner for Moka Pot, Espresso, and Cafecito at 190-196°F.' },
   { key:'sierraleone', varShort:'Coffea stenophylla and Robusta', placeShort:'Kenema & Kono forest hills (200-750 m)', procShort:'natural and honey', name:'Sierra Leone', region:'Africa', aliases:['sierra leone','kenema','kono','stenophylla'],
     short:'white peach, jasmine, blackcurrant, and tea-like sweetness (Stenophylla)',
     feel:'Wild Coffea stenophylla cups remarkably like high-grown Arabica despite warm lowland growth.',
     grown:'Tropical forest hills of eastern Sierra Leone (Kenema, Kambui Hills) at 200-750 masl.',
     process:'Specialty raised-bed natural and honey conservation micro-lots.',
     varieties:'Endemic heat-tolerant Coffea stenophylla (rediscovered 2018-2021) and Robusta.',
-    tip:'Stenophylla carries Arabica-grade peach/floral complexity at +6.2 C warmer mean growing temperatures (Davis et al. 2021).' },
+    tip:'Stenophylla carries Arabica-grade peach/floral complexity at +11°F warmer mean growing temperatures (Davis et al. 2021).' },
   { key:'angola', varShort:'Amboim / Cazengo Robusta and Bourbon', placeShort:'Uige, Kwanza Sul & Huambo plateaus (600-1,600 m)', procShort:'natural', name:'Angola', region:'Africa', aliases:['angola','angolan','amboim','cazengo','uige','kwanza sul'],
     short:'toasted cacao, hazelnut, and dried date',
     feel:'Dense, creamy body with bittersweet chocolate and low acidity.',
     grown:'Indigenous Coffea canephora forests in Kwanza Sul (Amboim) and Uige at 600-1,200 m, plus Huambo Arabica.',
     process:'Traditional sun-dried natural.',
     varieties:'Heritage Amboim and Cazengo landrace Canephora plus Bourbon.',
-    tip:'Heritage Angolan Canephora produces extraordinary espresso crema at 89-91 C.' },
+    tip:'Heritage Angolan Canephora produces extraordinary espresso crema at 192-196°F.' },
   { key:'mozambique', varShort:'Catimor, Bourbon, and Coffea racemosa', placeShort:'Mount Gorongosa & Chimanimani (800-1,500 m) + coastal Inhambane', procShort:'washed and natural', name:'Mozambique', region:'Africa', aliases:['mozambique','gorongosa','ibo','inhambane','chimanimani'],
     short:'bright tangerine, honeybush tea, and floral spice',
     feel:'Agroforestry Gorongosa Arabica offers crisp citrus; coastal Racemosa/Ibo is ultra-low-caffeine and herbal-floral.',
@@ -17214,7 +17566,7 @@ const ORIGINS = [
     grown:'High-elevation Central Province estates (Nuwara Eliya, Badulla, Kandy) at 900-1,800 masl reviving pre-1870s Ceylon coffee heritage.',
     process:'Washed, honey, and anaerobic smallholder micro-lots.',
     varieties:'S.795, Catimor, Typica, and Bourbon.',
-    tip:'High-grown Nuwara Eliya lots brew brightly at 94-95 C on cone drippers.' },];
+    tip:'High-grown Nuwara Eliya lots brew brightly at 201-203°F on cone drippers.' },];
 const RAW_BAG_GLOSSARY = [
   ['Single origin', 'From one country, and sometimes one farm or lot. A blend combines coffees from several places.'],
   ['Lot or micro-lot', 'A specific batch from one producer, often small. Different lots from the same farm can taste different.'],
@@ -18404,7 +18756,7 @@ async function runShopifyLookup(urlOrDomain, coffeeQuery, prefsSites, signal){
 
 
 /* ---------- cupping instructions, results analysis ---------- */
-const CUP_COOL_WHEN = 'Toward room temperature, below about 100°F (38°C)';
+const CUP_COOL_WHEN = 'Toward room temperature, below about 100°F';
 const SCORE_GUIDE = 'Each attribute is scored in quarter-point steps from 6.00: 6 is Good, 7 is Very good, 8 is Excellent, 9 is Outstanding. The SCA scale stops at 9.75, so BeanTelligence treats 10.00 as a theoretical top and still keeps any 10.00 you saved earlier. A score of 6 does not mean bad. It means good.';
 const SCORE_GUIDE_SCA = 'This follows the SCA\'s classic cupping form (2004). The SCA replaced it in 2024 with a newer system, the Coffee Value Assessment, which separates describing a coffee from scoring it. BeanTelligence keeps the familiar 100-point scale for home use. In a five-cup cupping, 80 or more is specialty grade.';
 const SCORE_GUIDE_HOME = 'With one brewed cup, the total is scaled to 100 as a home score. It is for comparing your own cups, not an official grade.';
@@ -18417,8 +18769,8 @@ const CVA_INTENSITY_WORDS = ['Very low', 'Low', 'Moderate', 'High', 'Very high']
 /* 7-Chip Extraction Diagnostic Bar (maps 1:1 to SYMPTOMS fix_symptom values across Quick, Guided & CVA modes) */
 const QUICK_DIAG_CHIPS = [
   { v:'great',      label:'Balanced & Sweet',       tone:'good', sub:'Clean sweetness, pleasant finish — lock or repeat' },
-  { v:'sour',       label:'Sour / Sharp',           tone:'under', sub:'Under-extracted: try 1 step finer or +2 °C hotter' },
-  { v:'bitter',     label:'Bitter / Harsh',         tone:'over',  sub:'Over-extracted: try 1 step coarser or -2 °C cooler' },
+  { v:'sour',       label:'Sour / Sharp',           tone:'under', sub:'Under-extracted: try 1 step finer or +4°F hotter' },
+  { v:'bitter',     label:'Bitter / Harsh',         tone:'over',  sub:'Over-extracted: try 1 step coarser or -4°F cooler' },
   { v:'astringent', label:'Dry / Astringent',       tone:'over',  sub:'Sandpaper pucker from polyphenols — check pour/fines' },
   { v:'flat',       label:'Weak / Thin',            tone:'weak',  sub:'Low strength (TDS): tighten ratio (more coffee)' },
   { v:'strong',     label:'Heavy / Muddy',          tone:'strong',sub:'High strength or silt: add bypass water or coarser' },
@@ -18433,11 +18785,11 @@ const TASTE_ANCHORS = {
   flavor:     { title:'Flavor & Clarity', intAnchors:['Muted', 'Soft', 'Clear', 'Vivid', 'Layered'], guide:'Taste on the tongue + retronasal aroma rising behind your soft palate as you exhale after swallowing.' },
   aftertaste: { title:'Finish (Aftertaste)', intAnchors:['Short / Fleeting', 'Brief', 'Medium', 'Lingering', 'Long & Resonant'], guide:'Notice what stays 10–20 seconds after swallowing: clean sweet cocoa/fruit vs. harsh bitter or dry astringent pucker.' },
   acidity:    { title:'Acidity (Sparkle vs. Sour)', intAnchors:['Flat (warm water)', 'Mellow (sweet melon)', 'Crisp (red apple)', 'Juicy (mandarin / berry)', 'Electric (lemon / grapefruit)'], guide:'Pleasant acidity is juicy, mouth-watering fruit sparkle. Sharp, wincing vinegar sourness is different — it usually signals under-extraction.' },
-  sweetness:  { title:'Sweetness (Retronasal)', intAnchors:['Dry / None', 'Hint of sweet', 'Rounded (toasted grain)', 'Caramel / Ripe peach', 'Lush (honey / berry jam)'], guide:'Black coffee has <0.05% free sugar! Perceived sweetness comes from caramel & fruit volatiles (furaneol, vanillin) combining retronasally with balanced acidity — and peaks as your cup cools below 55 °C.' },
+  sweetness:  { title:'Sweetness (Retronasal)', intAnchors:['Dry / None', 'Hint of sweet', 'Rounded (toasted grain)', 'Caramel / Ripe peach', 'Lush (honey / berry jam)'], guide:'Black coffee has <0.05% free sugar! Perceived sweetness comes from caramel & fruit volatiles (furaneol, vanillin) combining retronasally with balanced acidity — and peaks as your cup cools below 131°F.' },
   mouthfeel:  { title:'Body & Mouthfeel', intAnchors:['Watery', 'Tea-like (delicate)', 'Silky (whole milk)', 'Creamy / Velvety', 'Syrupy (heavy nectar)'], guide:'Physical weight and smoothness on the tongue. Both tea-like washed coffees and syrupy naturals can score 9/9 if the texture feels pleasant!' },
   bitterness: { title:'Bitterness vs. Astringency', intAnchors:['Minimal', 'Soft cocoa', 'Balanced dark choc (70%)', 'Bold tonic / 85% cacao', 'Harsh / Charred'], guide:'Bitterness is a taste on the tongue (85% dark chocolate or tonic water, from roast lactones/phenylindanes). Dry, puckering sandpaper roughness is ASTRINGENCY (over-extracted polyphenols binding saliva).' },
   clarity:    { title:'Cup Clarity', intAnchors:['Muddy / Blended', 'Soft', 'Clean', 'Crisp separation', 'Crystalline'], guide:'How transparently you can pick out individual flavor notes without muddiness or roast haze.' },
-  overall:    { title:'Overall Harmony', intAnchors:['Unbalanced', 'Simple', 'Balanced', 'Memorable', 'Extraordinary'], guide:'Step back after tasting hot, warm (55 °C), and cool (42 °C): how harmoniously do sweetness, acidity, body, and finish work together?' }
+  overall:    { title:'Overall Harmony', intAnchors:['Unbalanced', 'Simple', 'Balanced', 'Memorable', 'Extraordinary'], guide:'Step back after tasting hot, warm (131°F), and cool (108°F): how harmoniously do sweetness, acidity, body, and finish work together?' }
 };
 
 /* Verified GC-O Aroma Impact Molecules mapped to wheel descriptors, sub-groups & families */
@@ -18478,7 +18830,7 @@ const GC_FAMILY_DEFAULTS = {
   'Fruit':            { mol:'Ethyl butyrate, beta-damascenone & citral', cls:'Esters, norisoprenoids & terpenes', note:'Synthesized during cherry ripening and mucilage fermentation; best preserved in light-to-medium roasts.' },
   'Floral':           { mol:'Linalool, geraniol & benzyl acetate', cls:'Monoterpene alcohols', note:'Bound as glycosides in high-altitude Arabica (Gesha, Ethiopian landraces) and freed during roasting.' },
   'Sweet':            { mol:'Furaneol (HDMF), sotolon & vanillin', cls:'Maillard furanones & aldehydes', note:'Drive retronasal sweetness (OISE) even though brewed black coffee contains <0.05% sugar.' },
-  'Nutty and cocoa':  { mol:'Alkylpyrazines & 3-methylbutanal', cls:'Maillard & Strecker volatiles', note:'Generated between 160 °C and 205 °C as amino acids react with reducing sugars.' },
+  'Nutty and cocoa':  { mol:'Alkylpyrazines & 3-methylbutanal', cls:'Maillard & Strecker volatiles', note:'Generated between 320°F and 401°F as amino acids react with reducing sugars.' },
   'Spice':            { mol:'4-Vinylguaiacol & cineole', cls:'Volatile phenols & terpenes', note:'Formed from chlorogenic/ferulic acid breakdown and Southeast Asian terroir/processing.' },
   'Roasted':          { mol:'2-Furfurylthiol (FFT) & guaiacol', cls:'Sulfur thiols & pyrolytic phenols', note:'Signature fresh-roast coffee aroma; FFT oxidizes rapidly once beans are ground.' },
   'Green and earthy': { mol:'Hexanal, geosmin & methoxypyrazines', cls:'Aldehydes & pyrazines', note:'Reflects green-seed lipids, wet-hulled Sumatra terroir, or underdeveloped roasting.' },
@@ -18522,7 +18874,7 @@ const CVA_GUIDE = {
   aroma:{ say:'Two smells, one score. Get your nose in close for both.', do:['Pour hot water to the rim and start your timer.', 'Leave the crust alone for 3 to 5 minutes. Lean in and smell it. That is the first moment.', 'Stir the crust three times with a spoon and lean in for the steam. That is the second moment.', 'Skim the foam off with a spoon. Then give one score for both moments.'], when:'Brew, then crust broken · scored once', q:'How good does the brew smell?',
     ex:'Smell right after pouring, then again when you break the crust with a spoon. Give one score for both moments.',
     cm:'Smell of the brew at two moments: just after pouring, and at the break. One score.', skip:'Could not smell it' },
-  flavor:{ say:'Slurp it loud. The air is what spreads the flavor.', do:['Wait until the cup is about 70°C (160°F).', 'Slurp a spoonful hard, so air spreads it over your tongue and the roof of your mouth.', 'Breathe out through your nose. Taste and smell count together.', 'At home you can swallow. Taste again as it cools, at least three rounds.'], when:'In the mouth', q:'How good is the flavor?',
+  flavor:{ say:'Slurp it loud. The air is what spreads the flavor.', do:['Wait until the cup is about 158°F.', 'Slurp a spoonful hard, so air spreads it over your tongue and the roof of your mouth.', 'Breathe out through your nose. Taste and smell count together.', 'At home you can swallow. Taste again as it cools, at least three rounds.'], when:'In the mouth', q:'How good is the flavor?',
     ex:'Taste, and the smell that rises from your mouth to your nose, count together as one impression. Dull or unpleasant scores low. Distinctive and appealing scores high.',
     cm:'Taste plus the smell from the back of the mouth, judged as one impression.' },
   aftertaste:{ say:'Do not sip anything. Just notice what stays.', do:['Do not drink or eat anything yet.', 'Breathe slowly and notice what stays on your tongue and in your throat.', 'Is it clean and pleasant, or harsh, or gone?'], when:'After you swallow or spit', q:'How good is what stays behind?',
@@ -19487,9 +19839,9 @@ const GL_BREWING = [
   ['Pour-over', 'Brewing by pouring hot water over coffee in a paper or metal filter, so it drips into a cup or server below.', 'manual brew; filter coffee', 'pourover; pour over; hand brew; v60 style'],
   ['Percolation', 'Water flows down through the coffee and keeps moving. Pour-over and drip machines work this way.', 'flow-through brewing', 'percolate; drip method'],
   ['Brew time', 'How long the water and coffee stay together. More time usually pulls out more of the coffee.', 'contact time; steep time; brewing time', 'steeping time; how long to brew'],
-  ['Water temperature', 'How hot the water is when it meets the coffee. Hotter water extracts faster. Many guides use 195 to 205 °F (90 to 96 °C).', 'brew temperature', 'temp; degrees; how hot; boiling'],
+  ['Water temperature', 'How hot the water is when it meets the coffee. Hotter water extracts faster. Many guides use 195 to 205 °F.', 'brew temperature', 'temp; degrees; how hot; boiling'],
   ['Golden ratio', 'A common starting point of about 1 part coffee to 15 to 18 parts water. The SCA Gold Cup standard is 55 g of coffee per liter, about 1:18.', 'Gold Cup ratio', 'golden cup; brewing ratio'],
-  ['Gold Cup standard', 'An older name for an SCA test of home filter-coffee machines. It uses 55 g of coffee per kg of water and brew water at 90 to 96 °C (194 to 205 °F). The 18 to 22% extraction and TDS 1.15 to 1.35% targets come from a 1957 study. The SCA now asks for TDS 1.15 to 1.55%.', 'Golden Cup', 'sca brewing standard; gold cup standard'],
+  ['Gold Cup standard', 'An older name for an SCA test of home filter-coffee machines. It uses 55 g of coffee per kg of water and brew water at 194 to 205 °F. The 18 to 22% extraction and TDS 1.15 to 1.35% targets come from a 1957 study. The SCA now asks for TDS 1.15 to 1.55%.', 'Golden Cup', 'sca brewing standard; gold cup standard'],
   ['Brew control chart', 'A graph that turns strength (TDS) and your brew ratio into extraction yield. The middle zone is a guide, not a rule. UC Davis work found drinkers who like cups on both sides of it.', 'brewing chart; coffee brewing chart', 'control chart; lockhart; strength vs extraction'],
   ['Strength', 'How much dissolved coffee is in your drink. It is not the same as extraction, which is how much came out of the grounds.', 'concentration; coffee strength', 'strong; weak; bold; how strong'],
   ['Concentrate', 'A very strong brew made to be mixed with water or milk before you drink it.', 'coffee concentrate', 'cold brew concentrate; concentrated'],
@@ -19528,7 +19880,7 @@ const GL_BREWING = [
   ['Hand brewing', 'Making coffee by hand, with a kettle and a dripper or other simple brewer, so you control each step.', 'manual brewing', 'handmade; hand drip; slow coffee'],
   ['Brew guide', 'A set of steps for one brewer, with the amounts of coffee and water, temperature, grind and timing.', 'brewing guide; how-to', 'instructions; method steps; brewing steps'],
   ['4:6 method', 'A pour-over method from Tetsu Kasuya, the 2016 World Brewers Cup champion. You split the water into 40% and 60%. He says the first 40%, poured in two parts, sets the balance of sweetness and acidity. The last 60% sets the strength.', 'Kasuya method; four-six method', '4 to 6 method; 46 method; tetsu kasuya; 40 60 pour; kasuya pour over; brewers cup method; kasuya v60'],
-  ['Brewing at altitude', 'Water boils at a lower temperature the higher you live. At 2,000 ft (610 m) it boils at 208 °F (98 °C), not 212 °F (100 °C). The SCA tests home coffee makers at 0 to 300 m to avoid altitude effects.', 'high-altitude brewing; boiling point', 'high altitude coffee; altitude water temperature; mountain brewing; elevation boiling point; boils at lower temperature; brewing in the mountains'],
+  ['Brewing at altitude', 'Water boils at a lower temperature the higher you live. At 2,000 ft (610 m) it boils at 208 °F, not 212 °F. The SCA tests home coffee makers at 0 to 300 m to avoid altitude effects.', 'high-altitude brewing; boiling point', 'high altitude coffee; altitude water temperature; mountain brewing; elevation boiling point; boils at lower temperature; brewing in the mountains'],
   ['Coffee maker cup', 'On a drip machine, one "cup" is often just 4 to 6 fl oz (118 to 177 mL). A kitchen cup is 8 fl oz. Makers pick the size, so a 10-cup machine may fill only four or five mugs.', 'drip machine cup; cup marking', '12 cup coffee maker; 10 cup coffee maker; 5 oz cup; 6 oz cup; cup markings; how big is a cup of coffee; coffee maker cups'],
   ['Fluid ounce', 'A unit of volume, about 29.57 mL. An ounce on a kitchen scale is weight, about 28.35 g. They are different units, so "ounces" can mean either.', 'fl oz; ounce', 'oz; ounces; fluid oz; ounces to ml; ounces to grams; oz vs g; weight ounce; volume ounce'],
   ['Ross droplet technique', 'Spritzing a tiny bit of water on whole beans just before grinding. It cuts static, so fewer grounds cling to the grinder. A 2023 study found a stronger brew and more even espresso shots. It was tested on espresso only. Author Christopher Hendon suggests starting near 0.1 mL of water per 20 g of beans and staying under 0.5 mL.', 'RDT; bean spritz', 'ross droplet; rdt grinding; spray beans; spritz beans; water on beans; wet beans before grinding; grinder static; static cling'],
@@ -19713,7 +20065,7 @@ const GL_FARM = [
   ['Tabi', 'A Colombian variety bred by Cenicafe, the national coffee research center. It crosses Typica or Bourbon with Timor Hybrid. It has some resistance to leaf rust, but not to every race.', 'Tabi variety', 'tabi coffee; colombian variety; colombia variety; cenicafe; cenicafé; tabi colombia; rust resistant colombia; timor hybrid bourbon typica'],
   ['Villa Sarchi', 'A short, compact mutation of Bourbon found in Costa Rica. Breeders use it as a parent of rust-resistant types. The plant itself is not resistant to leaf rust.', 'Villa Sarchi variety', 'villasarchi; villa sarchi coffee; sarchi; sarchi variety; costa rica variety; dwarf bourbon; la luisa; villalobos; bourbon mutation; costa rican variety'],
   ['Wush Wush', 'An Ethiopian variety from the town of Wushwush, near the Bonga forest in Kafa. It grows in Colombia and elsewhere now. It is prized for delicate, tea-like flavors and high sweetness.', 'Wush Wush variety', 'wushwush; wush-wush; wush wush coffee; ethiopian variety; kafa; kaffa; bonga; rare variety; colombia wush wush; guatemala wush wush'],
-  ['Stenophylla', 'A wild coffee species from West Africa. It grows in places up to about 6.8 °C warmer than Arabica does. Tasters rated its flavor close to good Arabica. Scientists hope it can help coffee face climate change.', 'Coffea stenophylla', 'stenophylla coffee; wild coffee; wild coffee species; west african coffee; sierra leone coffee; climate resistant coffee; heat tolerant coffee; coffee species; new species; coffea'],
+  ['Stenophylla', 'A wild coffee species from West Africa. It grows in places up to about 12 °F warmer than Arabica does. Tasters rated its flavor close to good Arabica. Scientists hope it can help coffee face climate change.', 'Coffea stenophylla', 'stenophylla coffee; wild coffee; wild coffee species; west african coffee; sierra leone coffee; climate resistant coffee; heat tolerant coffee; coffee species; new species; coffea'],
   ['Mutation', 'A natural change in a plant\'s genes that gives it new traits. Caturra, a short Bourbon mutation, is one example.', 'natural mutation', 'mutations; genetic mutation; genetic change; bourbon mutation; caturra mutation; plant mutation; sport; bud sport; mutant'],
   ['Agroforestry', 'Growing coffee together with other trees and crops. The trees give shade, and they can help the soil, water and wildlife.', 'agroforest', 'agro forestry; agro-forestry; forest coffee; coffee forest; shade trees; tree cover; mixed farming; permaculture; syntropic; syntropic farming; coffee and trees; bird friendly'],
   ['Intercropping', 'Growing other plants, such as bananas or beans, among the coffee trees. It can give farmers extra food or income.', 'companion crops', 'inter cropping; intercrop; mixed cropping; companion planting; banana coffee; coffee and bananas; coffee and beans; multi crop; polyculture; food crops'],
@@ -19738,7 +20090,7 @@ const GL_FARM = [
   ['Pink Bourbon', 'A variety grown mainly in Huila, Colombia whose cherries ripen salmon-pink. Although long marketed as a Red × Yellow Bourbon cross, genetic testing places Pink Bourbon in an Ethiopian landrace lineage distinct from Bourbon.', 'Bourbon Rosado', 'pink bourbon coffee; bourbon rosado; bourbon roseado; rosado; pink cherry; pink bourbon variety; colombia pink bourbon; ethiopian landrace'],
   ['Laurina', 'A dwarf Arabica from Réunion island, also called Bourbon Pointu. Carrying the homozygous recessive lr/lr mutation on Coffea arabica, it holds naturally low caffeine (~0.4 to 0.6 percent vs 1.1 to 1.3 percent in standard Arabica) with delicate floral sweetness.', 'Bourbon Pointu', 'laurina coffee; pointu; low caffeine arabica; naturally low caffeine; laurina variety; laurina bourbon; lr allele'],
   ['Maracaturra', 'A cross of Maragogipe and Caturra. It is found mostly in Nicaragua and has larger than average beans.', 'Maracaturra variety', 'maracaturra coffee; maracatura; maragogipe caturra; nicaraguan maracaturra; maracaturra beans; maracaturra arabica'],
-  ['Green coffee storage', 'Green coffee keeps best when it is cool. In a 12-month test, beans stored at 20 °C aged fastest, while beans at 10 °C and minus 10 °C did similarly well.', 'storing green beans', 'green bean storage; store green coffee; how long do green beans last; green coffee shelf life; storing raw coffee; green coffee aging; green bean shelf life'],
+  ['Green coffee storage', 'Green coffee keeps best when it is cool. In a 12-month test, beans stored at 68 °F aged fastest, while beans at 50 °F and 14 °F did similarly well.', 'storing green beans', 'green bean storage; store green coffee; how long do green beans last; green coffee shelf life; storing raw coffee; green coffee aging; green bean shelf life'],
   ['Hermetic bag', 'A plastic bag with low air flow, such as GrainPro, used to store or ship green coffee. In one 12-month test, bag type mattered less than storage temperature.', 'GrainPro bag', 'grainpro; liner bag; plastic liner; sealed bag green coffee; hermetic storage; barrier bag; high barrier bag'],
   ['Ochratoxin A', 'A toxin made by some molds that can grow on coffee that was dried or stored badly. Roasting breaks down much of it, in one study by up to 90 percent.', 'OTA', 'ota; ochratoxin; mycotoxin; mycotoxins; coffee mold toxin; mold in coffee; moldy coffee; aspergillus'],
   ['ICO', 'The International Coffee Organization. It publishes world coffee production and trade figures, usually counted in 60-kg bags.', 'International Coffee Organization', 'international coffee organisation; coffee statistics; world coffee production; coffee market report; coffee trade data; ico report'],
@@ -19755,11 +20107,11 @@ const GL_PROCESSING = [
   ['Experimental processing', 'A broad word for newer processing methods, such as anaerobic, carbonic maceration and infused coffee. Flavors can be bold and unusual.', 'experimental coffee', 'experimental; experimental process; new processing; modern processing; funky processing; innovation'],
   ['Flavored coffee', 'Coffee with flavor added after roasting, such as vanilla or hazelnut, from oils or syrups. It is not the same as a naturally nutty or sweet coffee.', 'flavoured coffee', 'flavored; flavoured; hazelnut coffee; vanilla coffee; flavor added; syrup coffee; fake flavor; artificial flavor'],
   ['Swiss Water Process', 'Solvent-free decaffeination using Green Coffee Extract (GCE) saturated with all water-soluble coffee solids except caffeine. Caffeine diffuses out of green beans down its concentration gradient and is trapped on activated carbon filters while sugars and acids stay in the bean (99.9% caffeine-free).', 'SWP decaf', 'swiss water; swiss water decaf; swp; water process decaf; water decaf; swiss-water; chemical free decaf; green coffee extract'],
-  ['CO2 decaf', 'Decaffeination using supercritical carbon dioxide above 31.1 °C and 73.8 bar (often 200–300 bar). Supercritical CO2 acts as a non-polar selective solvent for caffeine while leaving polar sugars, organic acids, and amino acids untouched inside the green bean.', 'supercritical CO2', 'co2 process; carbon dioxide decaf; co2 decaffeination; supercritical; co2 method; c02 decaf'],
+  ['CO2 decaf', 'Decaffeination using supercritical carbon dioxide above 88 °F and 73.8 bar (often 200–300 bar). Supercritical CO2 acts as a non-polar selective solvent for caffeine while leaving polar sugars, organic acids, and amino acids untouched inside the green bean.', 'supercritical CO2', 'co2 process; carbon dioxide decaf; co2 decaffeination; supercritical; co2 method; c02 decaf'],
   ['Ethyl acetate decaf', 'Decaffeination using ethyl acetate (CH3COOCH2CH3), an ester naturally present in ripe fruit and commercially fermented from Colombian sugarcane molasses. Gently extracts caffeine while often imparting clean, sweet stone-fruit notes.', 'sugarcane decaf', 'ea decaf; ea process; sugar cane decaf; sugarcane process; natural decaf; ethyl acetate; sugar cane process; colombian decaf'],
-  ['Methylene chloride decaf', 'Direct or water-indirect decaffeination using dichloromethane (CH2Cl2), which selectively binds caffeine while preserving delicate origin aromatics. Its boiling point is just 39.6 °C (103 °F); steaming and roasting above 200 °C volatilize it to near-zero (FDA 21 CFR 173.255 limits residue to <= 10 ppm; EU <= 2 ppm; commercial tests typically < 1 ppm).', 'solvent decaf', 'methylene chloride; mc decaf; dcm decaf; chemical decaf; solvent decaffeination; direct solvent; indirect solvent; dcm'],
+  ['Methylene chloride decaf', 'Direct or water-indirect decaffeination using dichloromethane (CH2Cl2), which selectively binds caffeine while preserving delicate origin aromatics. Its boiling point is just 103 °F; steaming and roasting above 392 °F volatilize it to near-zero (FDA 21 CFR 173.255 limits residue to <= 10 ppm; EU <= 2 ppm; commercial tests typically < 1 ppm).', 'solvent decaf', 'methylene chloride; mc decaf; dcm decaf; chemical decaf; solvent decaffeination; direct solvent; indirect solvent; dcm'],
   ['Mountain Water Process', 'A liquid-water decaffeination method in Veracruz, Mexico (Descamex) using glacial water from Pico de Orizaba and caffeine-selective carbon filtration in an equilibrium extract, preserving soluble flavor precursors.', 'Mexican water process', 'mountain water; mountain water decaf; mexican decaf; mwp; pico de orizaba; mountain water decaffeination'],
-  ['Thermal shock', 'A controlled post-harvest protocol (popularized in Huila and Cauca, Colombia) that washes cherries or parchment with warm water (~40–55 °C) and/or cold water alongside targeted yeast or lactic fermentation to alter cell-wall permeability and lock intense tropical/stone-fruit volatiles.', 'thermal shock process', 'thermal shock coffee; bermudez; hot wash fermentation; temperature shock'],
+  ['Thermal shock', 'A controlled post-harvest protocol (popularized in Huila and Cauca, Colombia) that washes cherries or parchment with warm water (~104–131 °F) and/or cold water alongside targeted yeast or lactic fermentation to alter cell-wall permeability and lock intense tropical/stone-fruit volatiles.', 'thermal shock process', 'thermal shock coffee; bermudez; hot wash fermentation; temperature shock'],
   ['Koji fermentation', 'Inoculating coffee cherries or green seeds with Aspergillus oryzae spores (culinary koji) during controlled fermentation. Koji enzymes hydrolyze proteins and starches into free amino acids and simple sugars, boosting Maillard sweetness and silky umami body.', 'koji process', 'koji coffee; aspergillus oryzae; spore fermentation; koji processed'],
   ['Pulping', 'Removing the outer skin and part of the fruit from the cherry with a machine. It comes first in washed and honey processing.', 'depulping', 'depulping coffee; pulper; cherry pulping; pulped; de-pulping; pulping machine; demucilager'],
   ['Demucilaging', 'Removing the sticky fruit layer from beans with a machine instead of by fermentation. It saves time and water.', 'mechanical demucilage', 'demucilager; mechanical washing; machine washed; demucilage; ecopulper; mechanical mucilage removal'],
@@ -19928,7 +20280,7 @@ const GL_GEAR = [
   ['Neapolitan flip pot', 'A stovetop pot that you flip over once the water boils. The water then drips through the coffee by gravity, not steam pressure. A Paris tinsmith, Jean-Louis Morize, invented it in 1819.', 'napoletana; cuccumella', 'neapolitan coffee maker; flip coffee pot; flip drip pot; caffettiera napoletana; cafetiere morize; naples coffee pot; neapolitan pot; napoletana coffee maker'],
   ['Over-pressure valve', 'A valve that lets out extra pump pressure, so the water at the coffee stays near a set level. Makers set it at different levels, often between 9 and 12 bar. Some machines let you adjust it.', 'OPV; overpressure valve', 'opv valve; adjust opv; opv spring; opv mod; pressure relief valve; 9 bar valve; pressure limiter; bleed off pressure'],
   ['Portafilter size', 'Two sizes matter: basket width and dose. Common widths are 51, 54 and 58 mm, and the width must match your portafilter. Baskets hold from 7 to 22 g of coffee, and 18 g is a common double.', 'basket size; 58 mm; 54 mm', '58mm portafilter; 54mm portafilter; 51mm portafilter; 58mm; 54mm; 51mm; 18 g basket; double basket size; basket capacity; basket diameter'],
-  ['SCA certified brewer', 'A home coffee maker that passed SCA tests. SCA Standard 310-2021 asks for brew water at 90 to 96 °C (194 to 205 °F). It also asks for TDS of 1.15 to 1.55% from 55 g of coffee per kg of water. It covers electric filter machines only.', 'Certified Home Brewer; SCA 310', 'sca certified; sca approved coffee maker; sca certified coffee maker; gold cup coffee maker; certified home brewer program; coffee maker certification; sca 310 2021'],
+  ['SCA certified brewer', 'A home coffee maker that passed SCA tests. SCA Standard 310-2021 asks for brew water at 194 to 205 °F. It also asks for TDS of 1.15 to 1.55% from 55 g of coffee per kg of water. It covers electric filter machines only.', 'Certified Home Brewer; SCA 310', 'sca certified; sca approved coffee maker; sca certified coffee maker; gold cup coffee maker; certified home brewer program; coffee maker certification; sca 310 2021'],
   ['Shower screen', 'The metal screen at the bottom of the group head that spreads hot water over the coffee. La Marzocco calls it the diffuser screen and says backflushing cleans everything under it.', 'diffuser screen; group head screen', 'dispersion screen; shower head screen; group screen; screen on group head; shower screen replacement; shower screen screw; diffuser screw; espresso screen'],
   ['Single boiler', 'An espresso machine with one boiler for both brewing and steam. Steam needs hotter water than brewing, so you wait between the two. A common tip is to pull the shot first, then steam.', 'one-boiler machine', 'single boiler machine; single boiler espresso machine; one boiler; steam switch; brew then steam; gaggia classic; rancilio silvia'],
   ['Temperature surfing', 'A way to start every shot at the same water temperature on a single boiler machine without a PID. You run water through the group until the heating light comes on, then wait a set time. A longer wait gives a hotter shot.', 'temp surfing', 'temperature surf; surfing espresso; thermostat espresso machine; heating light; flush then wait; boiler cycle; gaggia temperature surfing'],
@@ -20056,7 +20408,7 @@ const GL_SCIENCE = [
   ['Caffeine', 'Coffee\'s primary methylxanthine stimulant (blocks A1 and A2A adenosine receptors). By weight (on a scale), light and dark roasts of the same coffee hold nearly identical caffeine (~1.1–1.2% in Arabica; 1.8–2.5% in Robusta) because caffeine is thermally stable. By scoop (volume), dense light-roast beans pack ~10–15% more weight — and therefore more caffeine — per tablespoon than puffed-up dark-roast beans.', 'stimulant', 'caffein; caffeine content; caffeine in coffee; how much caffeine; caffeinated; milligrams; mg caffeine; energy; buzz; jitters; light vs dark caffeine'],
   ['Chlorogenic acids', 'Polyphenolic esters of caffeic and quinic acid (primarily 5-CQA) abundant in green coffee (6–10% dry weight). Early-to-mid roasting converts them into pleasant-to-moderately-bitter chlorogenic acid lactones; heavy dark roasting breaks lactones into harsh, lingering phenylindanes.', 'CGA', 'cga; chlorogenic; chlorogenic acid; chlorogenic acids coffee; cgas; quinic; coffee acids'],
   ['Melanoidins', 'High-molecular-weight brown polymers formed via Maillard browning during roasting. They contribute crema stability, mouthfeel viscosity, and antioxidant activity.', 'roast browning compounds', 'melanoidin; melanoidins coffee; browning compounds; brown compounds; roast compounds; maillard products'],
-  ['Trigonelline', 'An alkaloid in green coffee (~1% in Arabica) that degrades above 190 °C into aromatic pyridines/pyrroles, niacin (vitamin B3), and N-methylpyridinium (NMP — a dark-roast compound shown to reduce gastric acid secretion in parietal cells).', 'trigonelline compound', 'trigonelline coffee; trigonellin; niacin; b3; vitamin b3; nicotinic acid; aroma precursor; nmp; n-methylpyridinium'],
+  ['Trigonelline', 'An alkaloid in green coffee (~1% in Arabica) that degrades above 374 °F into aromatic pyridines/pyrroles, niacin (vitamin B3), and N-methylpyridinium (NMP — a dark-roast compound shown to reduce gastric acid secretion in parietal cells).', 'trigonelline compound', 'trigonelline coffee; trigonellin; niacin; b3; vitamin b3; nicotinic acid; aroma precursor; nmp; n-methylpyridinium'],
   ['Volatile aromatics', 'Over 850–1,000 volatile organic compounds formed in coffee, though Gas Chromatography–Olfactometry (GC-O) shows ~25–30 key impact odorants (such as 2-furfurylthiol, linalool, furaneol, and beta-damascenone) dominate what your nose actually smells.', 'aroma compounds', 'volatiles; volatile compounds; aromatics; aroma molecules; aroma chemicals; smell molecules; fragrance compounds; vocs; linalool; furaneol; damascenone'],
   ['Carbon dioxide', 'Gas generated inside bean micropores via Strecker degradation and pyrolysis during roasting (~1–2% of fresh roasted weight). Escapes exponentially over days (degassing); excessive CO2 repels brew water until vented during the bloom.', 'CO2', 'co2; carbon dioxide gas; gas in coffee; coffee gas; co2 in beans; degas gas; carbonic gas; c02; bubbles'],
   ['Coffee oils', 'Lipids (~15% of Arabica dry weight, ~10% in Robusta) carrying fat-soluble aromatics and suppressing foam collapse. Paper filters trap >95% of free lipids; metal mesh and espresso emulsify them into silky mouthfeel.', 'lipids', 'oils; lipid; coffee oil; fats; coffee fat; oily; fatty acids; coffee lipids; oils in coffee'],
@@ -20066,7 +20418,7 @@ const GL_SCIENCE = [
   ['Phosphoric acid', 'An inorganic mineral acid shaped primarily by origin soil and cultivar uptake (famous in Kenyan SL28/SL34 lots). Because it has a high dissociation constant, small amounts boost perceived sparkling, cola- or ruby-grapefruit-like juiciness; unlike quinic acid, it is set in the green bean rather than created by dark roasting.', 'phosphate; juicy acid', 'phosphoric; phosphoric acid coffee; phosphate; juicy acidity; cola; sweet acidity'],
   ['Quinic acid', 'A cyclic acid formed as chlorogenic acids and their lactones hydrolyze during heavy roasting (or prolonged hot-plate holding). High quinic acid adds sour-bitter harshness and stomach astringency.', 'harsh acid', 'quinic; quinic acid coffee; astringent acid; old coffee acid; stale acid; harsh acidity'],
   ['N-methylpyridinium (NMP)', 'A roasting product formed from trigonelline decarboxylation, highest in darker roasts. Human gastric cell studies (Rubach, Somoza & Hofmann, 2010–2014) found NMP downregulates parietal-cell proton secretion — meaning dark roasts stimulate less stomach acid, though caffeine and lipids can still relax the lower esophageal sphincter in acid reflux (GERD).', 'NMP', 'nmp; n methylpyridinium; stomach acid coffee; dark roast stomach; gentle on stomach; heartburn coffee; gerd coffee'],
-  ['TRPM5 and TRPV1', 'Temperature-sensitive ion channels on human taste and trigeminal nerves (Talavera et al., 2005, Nature). Above ~60 °C, TRPV1 heat gating masks subtle flavors; as coffee cools through 50–35 °C, TRPM5 sweet/bitter transduction peaks, revealing fruit sweetness — or exposing hidden brew defects.', 'thermal taste channels', 'trpm5; trpv1; cooling coffee; why coffee tastes sweeter cool; temperature taste; thermal taste'],
+  ['TRPM5 and TRPV1', 'Temperature-sensitive ion channels on human taste and trigeminal nerves (Talavera et al., 2005, Nature). Above ~140 °F, TRPV1 heat gating masks subtle flavors; as coffee cools through 122–95 °F, TRPM5 sweet/bitter transduction peaks, revealing fruit sweetness — or exposing hidden brew defects.', 'thermal taste channels', 'trpm5; trpv1; cooling coffee; why coffee tastes sweeter cool; temperature taste; thermal taste'],
   ['Lawsonibacter asaccharolyticus', 'A human gut bacterium identified across 22,800+ participants (Manghi et al., Nov 2024, Nature Microbiology) as the strongest microbiome signature of habitual coffee drinking — thriving at 4.5- to 8-fold higher abundance on both regular and decaf coffee polyphenols.', 'coffee gut microbe', 'lawsonibacter; gut microbiome coffee; coffee bacteria; polyphenols gut; decaf microbiome'],
   ['Acetic acid', 'The acid in vinegar. In green coffee, a vinegar taste can come from fermentation that went too far. Acetic acid also forms as coffee roasts.', 'vinegar acid', 'acetic; acetic acid coffee; vinegar; vinegar taste; vinegary coffee; sour acid'],
   ['pH', 'A scale from 0 to 14 for how acidic something is. Brewed coffee is slightly acidic, around 5. The pH number does not tell you how sour it tastes.', 'acidity level', 'ph level; ph scale; ph of coffee; coffee ph; acidic; alkaline; neutral; ph 7; ph meter; acidity scale'],
@@ -20095,7 +20447,7 @@ const GL_SCIENCE = [
   ['Lactones', 'Bitter compounds that form from chlorogenic acids during roasting. They are a main source of bitterness in light and medium roasts.', 'chlorogenic lactones', 'cga lactones; chlorogenic acid lactones; lactone; bitter lactones; coffee bitterness compounds'],
   ['Phenylindanes', 'Bitter compounds that form from chlorogenic acids in dark roasts. They are a main source of the bitterness of dark roast coffee.', 'phenylindane', 'phenylindane compounds; dark roast bitterness; bitter dark roast; phenylindan'],
   ['Titratable acidity', 'A lab measure of how much acid is in a drink, found by adding a base until the acid is used up. It is not the same as pH. In one 2024 study, it followed chlorogenic acids, not sourness.', 'TA', 'ta; total acidity; titration; titratable acids; acid content; total titratable acidity; ph vs ta'],
-  ['Sucrose', 'The sugar in table sugar. Green coffee has some, and roasting breaks it down. Sucrose melts at about 370 °F (188 °C), around when browning starts.', 'table sugar', 'sucrose coffee; sugar in beans; green coffee sugar; caramelization sugar; coffee sugar'],
+  ['Sucrose', 'The sugar in table sugar. Green coffee has some, and roasting breaks it down. Sucrose melts at about 370 °F, around when browning starts.', 'table sugar', 'sucrose coffee; sugar in beans; green coffee sugar; caramelization sugar; coffee sugar'],
   ['Hardness units', 'Water hardness is often given in mg/L as calcium carbonate. Under 60 mg/L counts as soft. Over 180 mg/L counts as very hard.', 'mg/L as CaCO3', 'caco3; ppm caco3; ppm as caco3; hardness scale; soft water ppm; hard water ppm; moderately hard; very hard water; hardness chart; water hardness mg/l'],
   ['Bimodal grind', 'A grind with two size peaks, many fine pieces and many larger ones. Espresso grinds often look like this.', 'two peaks', 'bimodal; bi-modal; bimodal distribution; two-peak grind; grind peaks; double peak grind; particle size peaks'],
   ['Kahweol', 'Furan-ring diterpene lipid abundant in Coffea arabica (only trace in C. canephora, whereas Robusta uniquely contains 16-O-methylcafestol [16-OMC], the official DIN 10779 NMR/HPLC authentication marker for detecting Robusta adulteration in 100% Arabica). Paper filters retain >98% of kahweol.', 'coffee diterpene', 'kahweol coffee; kawheol; kahweol cholesterol; arabica oil; paper filter oil; 16-o-methylcafestol'],
@@ -21257,7 +21609,7 @@ function pageParts(a, b){
   const moved = [], shown = [];
   const gs = a.grind.shift - b.grind.shift;
   if (gs) moved.push('grind ' + (Math.abs(gs) === 0.5 ? 'half a step' : Math.abs(gs) === 1 ? 'one step' : pagePlural(Math.abs(gs), 'step')) + (gs > 0 ? ' finer' : ' coarser'));
-  if (a.temp.kind === 'hot' && b.temp.kind === 'hot' && a.temp.f !== b.temp.f){ const d = a.temp.f - b.temp.f; moved.push('water ' + Math.abs(d) + '°F (' + Math.abs(Math.round(fToC(a.temp.f) - fToC(b.temp.f))) + '°C) ' + (d > 0 ? 'hotter' : 'cooler')); }
+  if (a.temp.kind === 'hot' && b.temp.kind === 'hot' && a.temp.f !== b.temp.f){ const d = a.temp.f - b.temp.f; moved.push('water ' + Math.abs(d) + '°F ' + (d > 0 ? 'hotter' : 'cooler')); }
   if (a.ratio !== b.ratio) moved.push('ratio ' + fmtRatio(a.ratio) + ' instead of ' + fmtRatio(b.ratio));
   if (a.bloom && b.bloom && a.bloom.secs !== b.bloom.secs) moved.push('bloom ' + a.bloom.secs + ' seconds instead of ' + b.bloom.secs);
   if (a.ratioSuggest && !b.ratioSuggest) shown.push('a suggested ratio of ' + fmtRatio(a.ratioSuggest.ratio) + ' that you can choose to use');
@@ -21626,7 +21978,7 @@ const GUIDE_SECTIONS = [
   { id:'cup', title:'4. ' + STEP_NAME.taste + ': smell, sip and score', lead:'Three sensible modes that teach while you rate.',
     paras:['Choose the depth that fits your moment at the top of ' + STEP_NAME.taste + ': Quick (30s), Guided Sensory (90s), or Full SCA CVA / Classic Cupping. Every mode saves into the same history table, and legacy tastings stay 100% compatible.',
       'Quick (30s) captures your half-bean rating (0.5 to 5 beans), whether you would brew it again, a 7-chip Extraction Diagnostic Bar (Balanced & Sweet, Sour / Sharp, Bitter / Harsh, Dry / Astringent, Weak / Thin, Heavy / Muddy, or Sour + Dry Channeled), and optional Flavor Wheel notes. Printed bag notes start behind a Blind-First shield so you can form your own impression before revealing what the roaster wrote.',
-      'Guided Sensory (90s) teaches while you rate: each attribute pairs a neutral 1-to-5 Descriptive Intensity slider (Low to High, with everyday kitchen food anchors) beside your Hedonic Liking rating, plus an inline cooling tip explaining how TRPV1/TRPM5 taste channels unlock sweetness and fruit as coffee cools from 70 °C toward 45 °C.',
+      'Guided Sensory (90s) teaches while you rate: each attribute pairs a neutral 1-to-5 Descriptive Intensity slider (Low to High, with everyday kitchen food anchors) beside your Hedonic Liking rating, plus an inline cooling tip explaining how TRPV1/TRPM5 taste channels unlock sweetness and fruit as coffee cools from 158°F toward 113°F.',
       'Full SCA CVA / Classic Cupping gives you either the 2024 SCA Coffee Value Assessment (Standard 103 Descriptive Intensity + Standard 104 9-point Hedonic Liking from "Dislike extremely" to "Like extremely", inline 3-ring sensory wheels with GC-O aroma molecules, cooling retaste pass, and defect flags) or the Classic 100-Point Cupping sheet (6.00 to 10.00 quarter-point sliders). Add optional refractometer TDS/Brix in any mode to compute Extraction Yield.'] },
   { id:'dial', title:'5. ' + STEP_NAME.perfect + ': make the next brew better', lead:'One-variable dial-in trails for every tasting mode.',
     paras:['After saving any cup — whether Quick, Guided Sensory, or Full Cupping — ' + STEP_NAME.perfect + ' reads your Extraction Diagnostic symptom, tasting notes, and optional TDS/brew time to recommend one single adjustment (grind, ratio, water temperature, or pour style) while checking bag freshness and water chemistry first.',
@@ -21722,19 +22074,19 @@ const LESSONS_MAP = {
       { cite:'USDA Foreign Agricultural Service, Coffee: World Markets and Trade, July 2026. The shares are our arithmetic from its totals (105.9 and 83.8 million bags).', link:'https://apps.fas.usda.gov/psdonline/circulars/2026/07/coffee.pdf', short:'USDA Foreign Agricultural Service, Coffee: World Markets and Trade (July 2026)' }],
     limits:'The ranges come from a graphic that does not name its sources, and values vary by variety and farm. Published ranges for caffeine, chlorogenic acid and fat are wider than the graphic\'s. The USDA numbers are a forecast, and they change each year.' },
   roasting:{ key:'roasting', title:'What roasting does', hook:'Why color changes taste', art:'roasted', epistemic:'verified_science', module:4,
-    plain:'Roasting is controlled thermal chemistry. Pale green seeds dry, brown via Maillard and caramelization reactions, pop at first crack (~196–205 °C), and build hundreds of aroma volatiles.',
-    why:'Around 150–190 °C, amino acids and reducing sugars undergo Maillard browning and Strecker degradation, generating nutty pyrazines, caramel furanones (furaneol), and roasty thiols (2-furfurylthiol). Around 196–205 °C steam and CO2 fracture cell walls in first crack. Chlorogenic acids first cyclize into pleasant, coffee-like bitter lactones; roasting deeper toward second crack (~224–230 °C) breaks those lactones into harsher, lingering phenylindanes while converting trigonelline into niacin (vitamin B3) and stomach-friendly N-methylpyridinium (NMP).',
-    nums:'First crack typically occurs near 196–205 °C (385–401 °F) and second crack near 224–230 °C (435–446 °F), depending on probe placement. Moisture/mass loss runs ~11–14% in light roasts and ~16–22% in dark roasts. Sucrose melts and caramelizes above ~170–188 °C. Note that fixed Development Time Ratio (DTR, e.g. 20–25%) is a roaster convention rather than a universal quality law: ZHAW trials show identical drop temperatures reached via different post-crack curves can still diverge markedly in acidity and roastiness.',
+    plain:'Roasting is controlled thermal chemistry. Pale green seeds dry, brown via Maillard and caramelization reactions, pop at first crack (~385–401 °F), and build hundreds of aroma volatiles.',
+    why:'Around 302–374 °F, amino acids and reducing sugars undergo Maillard browning and Strecker degradation, generating nutty pyrazines, caramel furanones (furaneol), and roasty thiols (2-furfurylthiol). Around 385–401 °F steam and CO2 fracture cell walls in first crack. Chlorogenic acids first cyclize into pleasant, coffee-like bitter lactones; roasting deeper toward second crack (~435–446 °F) breaks those lactones into harsher, lingering phenylindanes while converting trigonelline into niacin (vitamin B3) and stomach-friendly N-methylpyridinium (NMP).',
+    nums:'First crack typically occurs near 385–401 °F and second crack near 435–446 °F, depending on probe placement. Moisture/mass loss runs ~11–14% in light roasts and ~16–22% in dark roasts. Sucrose melts and caramelizes above ~338–370 °F. Note that fixed Development Time Ratio (DTR, e.g. 20–25%) is a roaster convention rather than a universal quality law: ZHAW trials show identical drop temperatures reached via different post-crack curves can still diverge markedly in acidity and roastiness.',
     rate:'A',
     src:[{ cite:'Frank O, Zehentbauer G, Hofmann T (2006). Bioresponse-guided decomposition of roast coffee beverage and identification of key bitter taste compounds. European Food Research and Technology 222(5-6):492-508.', link:'https://doi.org/10.1007/s00217-005-0143-6', short:'Frank, Zehentbauer and Hofmann (2006), Eur Food Res Technol' },
       { cite:'Blumberg S, Frank O, Hofmann T (2010). Quantitative studies on the influence of the bean roasting parameters and hot water percolation on the concentrations of bitter compounds in coffee brew. Journal of Agricultural and Food Chemistry 58(6):3720-3728.', link:'https://doi.org/10.1021/jf9044606', short:'Blumberg, Frank and Hofmann (2010), J Agric Food Chem' },
       { cite:'Smrke S, Wellinger M, Suzuki T, Balsiger F, Opitz SEW, Yeretzian C (2018). Time-resolved gravimetric method to assess degassing of roasted coffee. Journal of Agricultural and Food Chemistry 66:5293-5300.', link:'https://doi.org/10.1021/acs.jafc.7b03310', short:'Smrke et al. (2018), ZHAW roasting & degassing' },
       { cite:'Sweet Maria\'s Coffee Library, "How to calculate weight loss in coffee roasting".', link:'https://library.sweetmarias.com/how-to-calculate-weight-loss-in-coffee-roasting/', short:'Sweet Maria\'s, roast weight loss' }],
-    limits:'Bean-probe temperatures vary by 5–10 °C across drum and fluid-bed roasters depending on thermocouple thickness and placement. Roast level labels (Light, City, Full City) are craft conventions rather than standardized Agtron cut-offs.' },
+    limits:'Bean-probe temperatures vary by 9–18 °F across drum and fluid-bed roasters depending on thermocouple thickness and placement. Roast level labels (Light, City, Full City) are craft conventions rather than standardized Agtron cut-offs.' },
   taste:{ key:'taste', title:'Sour, bitter, sweet & cooling', hook:'How tongue, nose and temperature team up', art:'taste', epistemic:'verified_science', module:7,
-    plain:'Sourness comes from organic acids; bitterness comes mainly from roast lactones and phenylindanes (not caffeine); sweetness in black coffee is mostly retronasal aroma; and cooling from 70 °C to 45 °C unlocks hidden fruit and sweetness.',
-    why:'Brewed black coffee contains <0.05% free sugars — far below the tongue\'s ~0.5–1% sucrose threshold — yet tastes sweet through Olfactory-Induced Sweetness Enhancement (OISE), as furaneol, caramel, and fruit esters rise retronasally while you swallow. Meanwhile, thermal taste channels (TRPV1 above ~60 °C vs. TRPM5 peaking across 15–37 °C; Talavera et al., 2005) mean scalding coffee mutes sweetness and masks faults: tasting again at ~55 °C and ~42 °C reveals true cup quality. Finally, separate bitter taste (dark cocoa on the tongue) from dry astringency (polyphenols binding salivary proteins into a sandpaper pucker).',
-    nums:'Caffeine accounts for roughly 10–15% of coffee\'s bitterness; chlorogenic acid lactones (thresholds 9.8–180 µmol/L) dominate light-to-medium roast bitterness, and phenylindanes drive dark-roast lingering bitterness (Frank et al., 2006; Blumberg et al., 2010). Consumer acceptance peaks around 58–66 °C serving temperature (Ristenpart et al., 2022), while sensory clarity and sweetness discrimination sharpen further between 50 °C and 38 °C.',
+    plain:'Sourness comes from organic acids; bitterness comes mainly from roast lactones and phenylindanes (not caffeine); sweetness in black coffee is mostly retronasal aroma; and cooling from 158 °F to 113 °F unlocks hidden fruit and sweetness.',
+    why:'Brewed black coffee contains <0.05% free sugars — far below the tongue\'s ~0.5–1% sucrose threshold — yet tastes sweet through Olfactory-Induced Sweetness Enhancement (OISE), as furaneol, caramel, and fruit esters rise retronasally while you swallow. Meanwhile, thermal taste channels (TRPV1 above ~140 °F vs. TRPM5 peaking across 59–99 °F; Talavera et al., 2005) mean scalding coffee mutes sweetness and masks faults: tasting again at ~131 °F and ~108 °F reveals true cup quality. Finally, separate bitter taste (dark cocoa on the tongue) from dry astringency (polyphenols binding salivary proteins into a sandpaper pucker).',
+    nums:'Caffeine accounts for roughly 10–15% of coffee\'s bitterness; chlorogenic acid lactones (thresholds 9.8–180 µmol/L) dominate light-to-medium roast bitterness, and phenylindanes drive dark-roast lingering bitterness (Frank et al., 2006; Blumberg et al., 2010). Consumer acceptance peaks around 136–151 °F serving temperature (Ristenpart et al., 2022), while sensory clarity and sweetness discrimination sharpen further between 122 °F and 100 °F.',
     rate:'A',
     src:[{ cite:'Frank O, Zehentbauer G, Hofmann T (2006). Bioresponse-guided decomposition of roast coffee beverage and identification of key bitter taste compounds. European Food Research and Technology 222(5-6):492-508.', link:'https://doi.org/10.1007/s00217-005-0143-6', short:'Frank, Zehentbauer and Hofmann (2006), Eur Food Res Technol' },
       { cite:'Blumberg S, Frank O, Hofmann T (2010). Quantitative studies on the influence of the bean roasting parameters and hot water percolation on the concentrations of bitter compounds in coffee brew. Journal of Agricultural and Food Chemistry 58(6):3720-3728.', link:'https://doi.org/10.1021/jf9044606', short:'Blumberg, Frank and Hofmann (2010), J Agric Food Chem' },
@@ -21748,7 +22100,7 @@ const LESSONS_MAP = {
     rate:'A',
     src:[{ cite:'Smrke S, Wellinger M, Suzuki T, Balsiger F, Opitz SEW, Yeretzian C (2018). Time-resolved gravimetric method to assess degassing of roasted coffee. Journal of Agricultural and Food Chemistry 66:5293-5300.', link:'https://doi.org/10.1021/acs.jafc.7b03310', short:'Smrke and others (2018), J Agric Food Chem' },
       { cite:'Specialty Coffee Association, "Coffee Decoded: What is fresh coffee?".', link:'https://sca.coffee/sca-news/coffee-decoded-9-fresh-coffee', short:'SCA, "Coffee Decoded: What is fresh coffee?"' }],
-    limits:'The gas numbers are measured (A) at 35 °C to track full kinetics, whereas sensory peak windows depend on roast porosity and whether you brew filter coffee or 9-bar espresso (craft convention, C).' },
+    limits:'The gas numbers are measured (A) at 95 °F to track full kinetics, whereas sensory peak windows depend on roast porosity and whether you brew filter coffee or 9-bar espresso (craft convention, C).' },
   water:{ key:'water', title:'Water is most of it', hook:'Why the water counts', art:'water', epistemic:'nuanced_research', module:5,
     plain:'A cup of filter coffee is about 98.5% water, so water chemistry shapes your cup. Very low alkalinity tastes sharp and sour; high bicarbonate (>120 mg/L) flattens bright fruit acids into a dull, chalky cup.',
     why:'Dissolved magnesium (Mg2+) and calcium (Ca2+) ions help extract polar flavor compounds (Hendon et al., 2014) and govern limescale, while bicarbonate (HCO3-, alkalinity) directly buffers H+ protons in coffee acids. Controlled sensory panels confirm alkalinity shifts perceived acidity far more dramatically than calcium hardness alone.',
@@ -21798,9 +22150,9 @@ const LESSONS_MAP = {
       { cite:'Global Coffee Report (2025), "The Coffee Brewing Control Chart 2.0".', link:'https://www.gcrmag.com/the-coffee-brewing-control-chart-2-0/', short:'Global Coffee Report, Brewing Control Chart 2.0' }],
     limits:'Refractometer EY calculations slightly differ between filter immersion and percolation (retained liquid in spent grounds vs. bypass water), and consumer preference clusters were mapped on washed Central American drip coffee.' },
   temperature:{ key:'temperature', title:'Hot, but how hot?', hook:'Brew and serving temperature', art:'brewed', epistemic:'nuanced_research', module:5,
-    plain:'Hotter brew water speeds up extraction kinetics, while serving temperature (70 °C cooling toward 45 °C) strongly transforms what your tongue tastes.',
-    why:'When strength (TDS) and extraction yield (EY) were held constant by adjusting grind/flow, trained drip panelists found minimal difference across 87, 90, and 93 °C brew water (Batali et al., 2020). In normal home brewing — where grind and ratio stay fixed — hotter water (93–96 °C) extracts dense light roasts faster, whereas slightly cooler water (86–90 °C) slows late-stage bitter phenylindane extraction in porous dark roasts.',
-    nums:'Batali et al. (2020) tested 87, 90, and 93 °C at matched TDS/EY; Ristenpart et al. (2022, 3,186 tastings) found consumer acceptance peaked at 58–66 °C serving temperature, while >70 °C was rated too hot by 60% of drinkers.',
+    plain:'Hotter brew water speeds up extraction kinetics, while serving temperature (158 °F cooling toward 113 °F) strongly transforms what your tongue tastes.',
+    why:'When strength (TDS) and extraction yield (EY) were held constant by adjusting grind/flow, trained drip panelists found minimal difference across 189, 194, and 199 °F brew water (Batali et al., 2020). In normal home brewing — where grind and ratio stay fixed — hotter water (199–205 °F) extracts dense light roasts faster, whereas slightly cooler water (187–194 °F) slows late-stage bitter phenylindane extraction in porous dark roasts.',
+    nums:'Batali et al. (2020) tested 189, 194, and 199 °F at matched TDS/EY; Ristenpart et al. (2022, 3,186 tastings) found consumer acceptance peaked at 136–151 °F serving temperature, while >158 °F was rated too hot by 60% of drinkers.',
     rate:'A',
     src:[{ cite:'Batali ME, Ristenpart WD, Guinard J-X (2020). Brew temperature, at fixed brew strength and extraction, has little impact on the sensory profile of drip brew coffee. Scientific Reports 10:16450.', link:'https://doi.org/10.1038/s41598-020-73341-4', short:'Batali and others (2020), Sci Rep' },
       { cite:'Ristenpart WD and others (2022). Impact of beverage temperature on consumer preferences for black coffee. Scientific Reports 12:20621.', link:'https://doi.org/10.1038/s41598-022-23904-4', short:'Ristenpart and others (2022), Sci Rep' }],
@@ -21816,7 +22168,7 @@ const LESSONS_MAP = {
     limits:'Extraction yield and roast porosity cause minor cup-to-cup variance (Lindsey et al., 2024), and CYP1A2 genetics, pregnancy, or oral contraceptives can double caffeine half-life.' },
   decaf:{ key:'decaf', title:'How decaf works (all 4 methods)', hook:'Chemistry, safety & the grind inversion', art:'species', epistemic:'verified_science', module:3,
     plain:'Modern specialty decaf removes 97% to 99.9% of caffeine before roasting via four distinct green-bean methods — while keeping chlorogenic polyphenols and gut-friendly compounds intact.',
-    why:'1) Swiss Water / Mountain Water soaks green beans in caffeine-free Green Coffee Extract (GCE) so only caffeine diffuses out onto carbon filters. 2) Sugarcane / Ethyl Acetate (EA) uses natural fruit/cane ester to gently bind caffeine with sweet fruit clarity. 3) Supercritical CO2 (>31.1 °C, >73.8 bar) selectively dissolves non-polar caffeine while leaving polar sugars/acids untouched. 4) Methylene Chloride (DCM) extracts caffeine cleanly and boils at just 39.6 °C — steaming and >200 °C roasting drive residue far below the strict FDA 10 ppm / EU 2 ppm limits (typically <1 ppm). Crucially, decaf beans are extra porous and brittle: grind slightly COARSER for pour-over (fines clog paper filters) but slightly FINER for espresso (porous pucks offer less resistance)!',
+    why:'1) Swiss Water / Mountain Water soaks green beans in caffeine-free Green Coffee Extract (GCE) so only caffeine diffuses out onto carbon filters. 2) Sugarcane / Ethyl Acetate (EA) uses natural fruit/cane ester to gently bind caffeine with sweet fruit clarity. 3) Supercritical CO2 (>88 °F, >73.8 bar) selectively dissolves non-polar caffeine while leaving polar sugars/acids untouched. 4) Methylene Chloride (DCM) extracts caffeine cleanly and boils at just 103 °F — steaming and >392 °F roasting drive residue far below the strict FDA 10 ppm / EU 2 ppm limits (typically <1 ppm). Crucially, decaf beans are extra porous and brittle: grind slightly COARSER for pour-over (fines clog paper filters) but slightly FINER for espresso (porous pucks offer less resistance)!',
     nums:'US standard: >=97% caffeine removed (typically 2–7 mg per 8 oz cup vs. 95–165 mg regular); EU standard: <=0.1% dry-matter caffeine; Swiss Water / CO2: up to 99.9% caffeine-free. FDA 21 CFR 173.255 limits DCM residue in roasted coffee to <=10 ppm (EU Directive 2009/32/EC <=2 ppm). Large umbrella reviews (Poole et al., 2017, BMJ) confirm decaf shares 70–80% of regular coffee\'s cardiometabolic and microbiome benefits.',
     rate:'A',
     src:[{ cite:'U.S. Food and Drug Administration, 21 CFR 173.255 (Methylene chloride) and "Spilling the Beans: How Much Caffeine Is Too Much?".', link:'https://www.fda.gov/consumers/consumer-updates/spilling-beans-how-much-caffeine-too-much', short:'FDA, 21 CFR 173.255 & Caffeine guidance' },
@@ -21826,7 +22178,7 @@ const LESSONS_MAP = {
   storage:{ key:'storage', title:'Keeping beans fresh', hook:'Oxygen, heat, light and grinding', art:'rested', epistemic:'verified_science', module:4,
     plain:'Oxygen, heat, moisture, and grinding accelerate aroma loss and lipid oxidation. Keep whole beans in their opaque one-way-valve bag or an airtight canister in a cool cupboard — and grind right before brewing.',
     why:'Grinding multiplies exposed surface area by hundreds-fold, venting up to 75% of trapped CO2 within 90 seconds and exposing fragile thiols and aldehydes directly to oxygen. Cooler storage slows volatile escape exponentially (Arrhenius kinetics).',
-    nums:'In controlled storage trials (Gantner et al., 2024; Ross et al., 2006), cooler storage (5 °C or -20 °C vs. 20–25 °C) preserved headspace volatiles significantly better, while pre-ground coffee showed detectable aroma loss and heightened bitterness within 1–2 weeks at room temperature.',
+    nums:'In controlled storage trials (Gantner et al., 2024; Ross et al., 2006), cooler storage (41 °F or -4 °F vs. 68–77 °F) preserved headspace volatiles significantly better, while pre-ground coffee showed detectable aroma loss and heightened bitterness within 1–2 weeks at room temperature.',
     rate:'A',
     src:[{ cite:'Gantner M, Kostyra E, Gorska-Horczyczak E, Piotrowska A (2024). Effect of temperature and storage on coffee\'s volatile compound profile and sensory characteristics. Foods 13(24):3995.', link:'https://www.mdpi.com/2304-8158/13/24/3995', short:'Gantner and others (2024), Foods' },
       { cite:'Ross CF, Pecka K, Weller K (2006). Effect of storage conditions on the sensory quality of ground Arabica coffee. Journal of Food Quality 29(6):596-606.', link:'https://doi.org/10.1111/j.1745-4557.2006.00093.x', short:'Ross, Pecka and Weller (2006), J Food Qual' },
@@ -21834,7 +22186,7 @@ const LESSONS_MAP = {
     limits:'Never store an unsealed bag in a humid kitchen refrigerator where beans absorb food odors and moisture; use a room-temperature opaque canister for daily use or sealed single doses in a deep freezer.' },
   liberica:{ key:'liberica', title:'Liberica, Excelsa & Stenophylla', hook:'Rare species and climate resilience', art:'species', epistemic:'verified_science', module:1,
     plain:'Beyond Arabica and Robusta sit distinct rare species: a landmark 2025 Kew Gardens genetic study split Liberica and Excelsa into separate species, while wild West African Coffea stenophylla thrives in far hotter climates with Arabica-like cup quality.',
-    why:'Sequencing 353 nuclear genes across global museum and field specimens, Davis et al. (Aug 2025, Nature Plants) demonstrated that Coffea liberica, Coffea dewevrei (Excelsa), and Coffea klainei are three distinct species rather than varieties of one plant. Excelsa\'s deep root architecture tolerates heat and drought while yielding tart berry and stone-fruit cups; meanwhile Coffea stenophylla (Davis et al., 2021, Nature Plants) tolerates ~6.2–6.8 °C higher mean temperatures than Arabica.',
+    why:'Sequencing 353 nuclear genes across global museum and field specimens, Davis et al. (Aug 2025, Nature Plants) demonstrated that Coffea liberica, Coffea dewevrei (Excelsa), and Coffea klainei are three distinct species rather than varieties of one plant. Excelsa\'s deep root architecture tolerates heat and drought while yielding tart berry and stone-fruit cups; meanwhile Coffea stenophylla (Davis et al., 2021, Nature Plants) tolerates ~11–12 °F higher mean temperatures than Arabica.',
     nums:'C. liberica + C. dewevrei currently represent <0.05% of global exports (mainly Philippines, Malaysia, Uganda, India, and Vietnam), though breeding and specialty adoption are expanding rapidly.',
     rate:'A',
     src:[{ cite:'Davis AP, Gargiulo R, Fay MF, et al. (2025). Phylogenomic analysis of the Coffea liberica complex resolves Coffea liberica, C. dewevrei (Excelsa), and C. klainei as distinct species. Nature Plants (Aug 2025); reported in Daily Coffee News.', link:'https://dailycoffeenews.com/2025/08/21/study-says-liberica-and-excelsa-are-separate-species-with-implications-for-cultivation/', short:'Davis et al. (2025), Nature Plants / Kew Gardens' },
@@ -21857,7 +22209,7 @@ const LESSONS_MAP = {
     limits:'The records are samples voluntarily submitted for Q-grading, so they reflect specialty export lots rather than every farm.' },
   altitude:{ key:'altitude', title:'Altitude, latitude & bean density', hook:'Cool nights, slow cherry maturation', art:'grown', epistemic:'nuanced_research', module:2,
     plain:'Altitude is really a stand-in for cool ambient temperature: cooler mountain nights slow cherry ripening by months, often building denser seeds and brighter acidity — though latitude, oceanic trade winds, shade, and variety shift every cutoff.',
-    why:'Near the equator (Colombia, Kenya, Ethiopia), farms reach 1,600–2,200 masl to find cool maturation temperatures (16–21 °C). Further from the equator or on trade-wind islands (Hawaii Kona at 250–800 masl, Brazil Cerrado at 900–1,250 masl), the exact same cool thermal curve occurs much lower down.',
+    why:'Near the equator (Colombia, Kenya, Ethiopia), farms reach 1,600–2,200 masl to find cool maturation temperatures (61–70 °F). Further from the equator or on trade-wind islands (Hawaii Kona at 250–800 masl, Brazil Cerrado at 900–1,250 masl), the exact same cool thermal curve occurs much lower down.',
     nums:'In a systematic review of 73 studies (Ahmed et al., 2021), 12 of 13 sensory studies linked higher elevation (cooler maturation) with higher acidity and cup quality, though Worku et al. (2018) and Bertrand et al. (2012) show shade canopy and cultivar genetics interact strongly with elevation.',
     rate:'B',
     src:[{ cite:'Ahmed S, Brinkley S, Smith E, et al. (2021). Climate change and coffee quality: systematic review on the effects of environmental and management variation on secondary metabolites and sensory attributes of Coffea arabica and Coffea canephora. Frontiers in Plant Science 12:708013.', link:'https://doi.org/10.3389/fpls.2021.708013', short:'Ahmed et al. (2021), Front Plant Sci' },
@@ -21865,8 +22217,8 @@ const LESSONS_MAP = {
     limits:'MASL numbers cannot be compared directly across latitudes: 700 m in Hawaii or 1,050 m in southern Brazil experiences cooler nights than 1,100 m on the equator.' },
   cold:{ key:'cold', title:'Cold brew is not iced coffee', hook:'What temperature does to the cup', art:'brewed', epistemic:'verified_science', module:5,
     plain:'Cold brew tastes chemically and sensorially different from hot coffee chilled over ice: cold steeping extracts far fewer bitter phenylindanes and heavy lactones, yielding a rounder, sweeter-seeming cup while flash-iced filter preserves brighter volatile top notes.',
-    why:'High-molecular-weight bitter and rubbery roast compounds have high activation energies of dissolution — they dissolve readily at 92 °C but poorly at 4–22 °C, whereas floral and sweet-smelling polar volatiles extract easily even in cold water.',
-    nums:'Across 3 coffees and 3 roast levels brewed at 4, 22, and 92 °C (Batali et al., 2022; Liang et al., 2024), 92 °C brews scored significantly higher in bitterness, sourness, and rubbery/roasty notes even when served chilled at matched TDS, while 4 °C brews rated higher in floral sweetness.',
+    why:'High-molecular-weight bitter and rubbery roast compounds have high activation energies of dissolution — they dissolve readily at 198 °F but poorly at 39–72 °F, whereas floral and sweet-smelling polar volatiles extract easily even in cold water.',
+    nums:'Across 3 coffees and 3 roast levels brewed at 39, 72, and 198 °F (Batali et al., 2022; Liang et al., 2024), 198 °F brews scored significantly higher in bitterness, sourness, and rubbery/roasty notes even when served chilled at matched TDS, while 39 °F brews rated higher in floral sweetness.',
     rate:'A',
     src:[{ cite:'Batali ME, Lim LX, Liang J, Yeager SE, Thompson AN, Han J, Ristenpart WD, Guinard J-X (2022). Sensory analysis of full immersion coffee: cold brew is more floral, and less bitter, sour, and rubbery than hot brew. Foods 11(16):2440.', link:'https://doi.org/10.3390/foods11162440', short:'Batali and others (2022), Foods' },
       { cite:'Liang J, Batali ME, Routt C, Ristenpart WD, Guinard J-X (2024). Sensory analysis of the flavor profile of full immersion hot, room temperature, and cold brewed coffee over time. Scientific Reports 14:19298.', link:'https://doi.org/10.1038/s41598-024-69867-6', short:'Liang and others (2024), Sci Rep' }],
@@ -21909,7 +22261,7 @@ function lessonYours(key, c, now, water){
     return f ? f.tip + ' (' + f.label.toLowerCase() + ')' : 'No roast date is saved. Add it on the Coffee screen and this lesson shows where your bag is.';
   }
   if (key === 'freeze'){
-    return { 'ultra-light':'Your coffee is an ultra-light roast. Sealed freezing at -18 C slows delicate floral volatile loss ~12.3x via Arrhenius kinetics.', light:'Your coffee is a light roast. In the study, light roasts changed the least in storage, so freezing matters less for it.', 'medium-light':'Your coffee is a medium-light roast. The study tested light and dark roasts. Lighter roasts changed less in storage, so we guess freezing matters less for it.', medium:'Your coffee is a medium roast. The study tested light and dark roasts, so it does not say how a medium roast does.', 'medium-dark':'Your coffee is a medium-dark roast. The study tested light and dark roasts. Darker roasts changed more in storage, so we guess it gains more from freezing.', dark:'Your coffee is a dark roast. In the study, dark roasts gained the most from freezing.' }[p.roast] + (c.roast ? '' : ' (We assumed medium, because no roast level is saved.)');
+    return { 'ultra-light':'Your coffee is an ultra-light roast. Sealed freezing at 0 °F slows delicate floral volatile loss ~12.3x via Arrhenius kinetics.', light:'Your coffee is a light roast. In the study, light roasts changed the least in storage, so freezing matters less for it.', 'medium-light':'Your coffee is a medium-light roast. The study tested light and dark roasts. Lighter roasts changed less in storage, so we guess freezing matters less for it.', medium:'Your coffee is a medium roast. The study tested light and dark roasts, so it does not say how a medium roast does.', 'medium-dark':'Your coffee is a medium-dark roast. The study tested light and dark roasts. Darker roasts changed more in storage, so we guess it gains more from freezing.', dark:'Your coffee is a dark roast. In the study, dark roasts gained the most from freezing.' }[p.roast] + (c.roast ? '' : ' (We assumed medium, because no roast level is saved.)');
   }
   if (key === 'water'){
     const w = water && (water.waterAlk || water.waterGH) ? waterProfile(water.waterType, water.waterAlk, water.waterGH) : null;
@@ -22008,7 +22360,7 @@ const ACADEMY_MODULES = [
         body:'Coffea arabica is the only allotetraploid species in the genus (2n = 4x = 44), born from one natural hybridization between maternal Coffea eugenioides (low caffeine ~0.2–0.5%, floral-sweet) and paternal Coffea canephora / Robusta (high caffeine ~2.2%, disease-hardy). Severe historical bottlenecks mean farmed Typica and Bourbon share very narrow genetic diversity.' },
       { title:'2025 Taxonomic Split: Liberica, Excelsa & Climate Species', tier:'verified_science',
         cite:'Davis et al. (Aug 2025), Nature Plants; Davis et al. (2021), Nature Plants',
-        body:'Kew Gardens sequencing across 353 nuclear genes resolved Coffea liberica, Coffea dewevrei (Excelsa), and Coffea klainei as three separate species. Excelsa brings deep-rooted drought resilience and tart berry/stone-fruit cups, while wild West African Coffea stenophylla delivers Arabica-grade sweetness at +6.2 to +6.8 °C higher growing temperatures.' },
+        body:'Kew Gardens sequencing across 353 nuclear genes resolved Coffea liberica, Coffea dewevrei (Excelsa), and Coffea klainei as three separate species. Excelsa brings deep-rooted drought resilience and tart berry/stone-fruit cups, while wild West African Coffea stenophylla delivers Arabica-grade sweetness at +11 to +12 °F higher growing temperatures.' },
       { title:'World Coffee Research Cultivar Genealogy', tier:'verified_science',
         cite:'World Coffee Research Arabica Varieties Catalog (2024)',
         body:'Typica & Bourbon \u2192 single-gene dwarf mutations (Caturra, Pacas, Villa Sarchi) & giant-bean Maragogipe \u2192 crosses (Mundo Novo, Catuaí, Pacamara) \u2192 Ethiopian/Kenyan selections (Gesha, SL28, SL34, Wush Wush, Sidra, Chiroso) \u2192 Timor Hybrid introgressions (Castillo, Colombia, Catimor, Sarchimor, Marsellesa, Ruiru 11) \u2192 modern F1 hybrids (Centroamericano H1, Starmaya).' }
@@ -22022,7 +22374,7 @@ const ACADEMY_MODULES = [
     cards:[
       { title:'Elevation vs. Latitude & Trade Winds', tier:'nuanced_research',
         cite:'Ahmed et al. (2021), Front Plant Sci; Bertrand et al. (2012), Food Chem',
-        body:'Cool mountain temperatures (16–21 °C) slow cherry development by months, aiding dense cell walls and organic acid balance. Near the equator (Ethiopia, Colombia, Kenya) that requires 1,500–2,200 masl; on subtropical islands or higher latitudes (Hawaii Kona 250–800 masl; Brazil Cerrado 900–1,250 masl), oceanic trade winds create equivalent cool nights much lower.' },
+        body:'Cool mountain temperatures (61–70 °F) slow cherry development by months, aiding dense cell walls and organic acid balance. Near the equator (Ethiopia, Colombia, Kenya) that requires 1,500–2,200 masl; on subtropical islands or higher latitudes (Hawaii Kona 250–800 masl; Brazil Cerrado 900–1,250 masl), oceanic trade winds create equivalent cool nights much lower.' },
       { title:'16-Origin Quick Atlas (Africa, Americas & Asia-Pacific)', tier:'craft_convention',
         cite:'CQI Database (Teran 2024); World Coffee Research; ICO Origin Profiles',
         body:'East Africa: Ethiopia (Yirgacheffe/Guji/Sidama — jasmine, bergamot, berry), Kenya (Nyeri/Kirinyaga SL28/SL34 — blackcurrant, grapefruit), Rwanda & Burundi (high Bourbon; watch isolated 2-ppt IPMP Potato Taste Defect from Antestiopsis bugs — harmless, single-bean: discard that dose!). Americas: Colombia (Huila/Nariño/Cauca), Brazil (Cerrado/Sul de Minas natural/pulped-natural), Guatemala (Antigua/Huehuetenango SHB), Costa Rica (Tarrazú/West Valley honey micromills), Panama (Boquete high-altitude Gesha), Honduras, El Salvador (Pacamara), Peru, Mexico. Asia-Pacific & Arabia: Indonesia (Sumatra Giling Basah wet-hulled), Yemen (ancient dry-processed terraces), Vietnam & India (Fine Robusta & Monsooned Malabar), Hawaii (Act 198: Kona blends require >=10% Kona today, rising to >=51% July 2027 — check for 100% Kona!).' }
@@ -22039,24 +22391,24 @@ const ACADEMY_MODULES = [
         body:'Washed removes pulp and ferments/washes away mucilage for high terroir clarity. Honey (White \u2192 Yellow \u2192 Red \u2192 Black) dries controlled mucilage on parchment. Natural dries whole cherries for berry/tropical esters (ethyl butyrate, isoamyl acetate). Wet-Hulled (Giling Basah) hulls wet parchment at ~30–35% moisture for heavy, low-acid spice/cedar body. Sealed Anaerobic, Carbonic Maceration, Lactic, Thermal Shock, and Koji (Aspergillus oryzae) steer microbial kinetics — whereas fruit/spice Co-Ferments add exogenous substrates that specialty roasters disclose transparently.' },
       { title:'All 4 Decaf Chemistries & Safety Standards', tier:'verified_science',
         cite:'FDA 21 CFR 173.255; EU Dir 2009/32/EC; Poole et al. (2017), BMJ',
-        body:'1) Swiss Water / Mountain Water: Green Coffee Extract equilibrium osmosis + carbon filtration (99.9% caffeine-free). 2) Sugarcane / Ethyl Acetate (EA): fermented cane ester selectively binds caffeine with sweet fruit clarity. 3) Supercritical CO2 (>31.1 °C, >73.8 bar): non-polar CO2 strips caffeine while leaving polar sugars/acids intact. 4) Methylene Chloride (DCM): boils at 39.6 °C; steaming + >200 °C roasting volatilize residue to <1 ppm (strict legal ceiling: FDA <=10 ppm, EU <=2 ppm).' },
+        body:'1) Swiss Water / Mountain Water: Green Coffee Extract equilibrium osmosis + carbon filtration (99.9% caffeine-free). 2) Sugarcane / Ethyl Acetate (EA): fermented cane ester selectively binds caffeine with sweet fruit clarity. 3) Supercritical CO2 (>88 °F, >73.8 bar): non-polar CO2 strips caffeine while leaving polar sugars/acids intact. 4) Methylene Chloride (DCM): boils at 103 °F; steaming + >392 °F roasting volatilize residue to <1 ppm (strict legal ceiling: FDA <=10 ppm, EU <=2 ppm).' },
       { title:'The Filter vs. Espresso Decaf Grind Inversion', tier:'craft_convention',
         cite:'Uman et al. (2016) fracture mechanics & specialty barista dial-in consensus',
-        body:'Decaffeinated beans are extra porous and brittle, generating more micro-fines when ground. For Pour-Over / Drip: start slightly COARSER and 2–3 °C cooler so fines do not choke the paper filter into astringency. For 9-Bar Espresso: start slightly FINER because depleted cell walls offer less hydraulic puck resistance.' }
+        body:'Decaffeinated beans are extra porous and brittle, generating more micro-fines when ground. For Pour-Over / Drip: start slightly COARSER and 3–5 °F cooler so fines do not choke the paper filter into astringency. For 9-Bar Espresso: start slightly FINER because depleted cell walls offer less hydraulic puck resistance.' }
     ]
   },
   {
     id:'m4-roasting', num:4, title:'Roasting Physics, Bitter Chemistry & Freshness',
     sub:'Maillard, Strecker, Hofmann lactones vs. phenylindanes, NMP & degassing kinetics',
     readMin:5, tier:'verified_science', lessons:['roasting', 'fresh', 'rest', 'storage', 'freeze'],
-    lead:'Roasting transforms a dense, grassy green seed into a porous aromatic matrix through endothermic drying, Maillard/Strecker reactions, exothermic first crack (~196–205 °C), and pyrolytic second crack (~224–230 °C).',
+    lead:'Roasting transforms a dense, grassy green seed into a porous aromatic matrix through endothermic drying, Maillard/Strecker reactions, exothermic first crack (~385–401 °F), and pyrolytic second crack (~435–446 °F).',
     cards:[
       { title:'Where Coffee Bitterness Actually Comes From', tier:'verified_science',
         cite:'Frank, Zehentbauer & Hofmann (2006); Blumberg, Frank & Hofmann (2010), J Agric Food Chem',
         body:'Caffeine contributes only ~10–15% of coffee\'s bitterness (which is why decaf still tastes pleasantly bitter). Thomas Hofmann\'s team proved chlorogenic acids convert during light-to-medium roasting into pleasant, coffee-like chlorogenic acid lactones; pushing into dark roasts breaks those lactones into harsh, metallic, lingering phenylindanes. Meanwhile, trigonelline yields niacin (vitamin B3) and N-methylpyridinium (NMP).' },
       { title:'DTR Nuance, CO2 Degassing & Cryo-Storage', tier:'nuanced_research',
         cite:'Smrke et al. (2018), J Agric Food Chem; Cotter & Hopfer (2018), Beverages',
-        body:'Fixed Development Time Ratio rules (e.g. 20–25% DTR) are craft heuristics rather than physical laws: ZHAW studies show roast curve trajectory changes acidity even at identical drop temperatures and DTR. After roast, up to 75% of trapped CO2 escapes within 90 s of grinding (Smrke 2018). Portioning rested whole beans into airtight tubes at -18 °C slows volatile staling dramatically — let sealed tubes warm before opening to avoid condensation.' }
+        body:'Fixed Development Time Ratio rules (e.g. 20–25% DTR) are craft heuristics rather than physical laws: ZHAW studies show roast curve trajectory changes acidity even at identical drop temperatures and DTR. After roast, up to 75% of trapped CO2 escapes within 90 s of grinding (Smrke 2018). Portioning rested whole beans into airtight tubes at 0 °F slows volatile staling dramatically — let sealed tubes warm before opening to avoid condensation.' }
     ]
   },
   {
@@ -22105,9 +22457,9 @@ const ACADEMY_MODULES = [
       { title:'Retronasal Sweetness (OISE) & GC-O Impact Molecules', tier:'verified_science',
         cite:'World Coffee Research Sensory Lexicon (2017); Dunkel et al. (2014)',
         body:'Because black coffee holds <0.05% sugar, perceived sweetness comes from Olfactory-Induced Sweetness Enhancement (OISE) as furaneol (caramel/strawberry), vanillin, and fruity esters (ethyl butyrate, beta-damascenone) rise retronasally on the exhale. Meanwhile linalool drives jasmine/bergamot florals, alkylpyrazines drive roasted hazelnut, 2-furfurylthiol drives fresh-roast coffee aroma, and 4-vinylguaiacol drives clove spice.' },
-      { title:'Thermal Taste Biophysics: Why 70 °C \u2192 45 °C Changes Everything', tier:'verified_science',
+      { title:'Thermal Taste Biophysics: Why 158 °F \u2192 113 °F Changes Everything', tier:'verified_science',
         cite:'Talavera et al. (2005), Nature; Ristenpart et al. (2022), Sci Rep',
-        body:'Above 65 °C, TRPV1 thermal nociceptors mute sweetness and mask off-notes. Between 58 °C and 45 °C, TRPM5 cation channels open strongly on sweet/umami/bitter GPCR cells — sweetness and stone-fruit blossom! Around 35–40 °C, volatile lift subsides and organic acid structure plus any hidden phenolic, astringent, or baked defects stand completely naked.' }
+        body:'Above 149 °F, TRPV1 thermal nociceptors mute sweetness and mask off-notes. Between 136 °F and 113 °F, TRPM5 cation channels open strongly on sweet/umami/bitter GPCR cells — sweetness and stone-fruit blossom! Around 95–104 °F, volatile lift subsides and organic acid structure plus any hidden phenolic, astringent, or baked defects stand completely naked.' }
     ]
   }
 ];
@@ -22116,7 +22468,7 @@ const CALIBRATION_FLIGHTS = [
   {
     id:'flight-a', code:'Flight A', title:'Sour vs. Bitter vs. Astringent Confusion-Breaker', time:'8 min',
     tier:'verified_science',
-    setup:'Line up 3 mugs of 200 mL warm filtered water (45 °C): Cup 1 = 1/4 tsp lemon juice (Citric Sourness); Cup 2 = tiny pinch of 85%+ dark cocoa or tonic splash (TAS2R Bitterness); Cup 3 = 1 black tea bag steeped 6 minutes squeezed hard (Polyphenol Astringency).',
+    setup:'Line up 3 mugs of 200 mL warm filtered water (113 °F): Cup 1 = 1/4 tsp lemon juice (Citric Sourness); Cup 2 = tiny pinch of 85%+ dark cocoa or tonic splash (TAS2R Bitterness); Cup 3 = 1 black tea bag steeped 6 minutes squeezed hard (Polyphenol Astringency).',
     whatToNotice:'Cup 1 makes the sides of your tongue water immediately (sour). Cup 2 registers softly at the back of your tongue on the swallow without drying your cheeks (bitter). Cup 3 physically dries and puckers your tongue like velvet/sandpaper because polyphenols precipitate salivary proteins (astringent — the hallmark of channeling!).'
   },
   {
@@ -22128,8 +22480,8 @@ const CALIBRATION_FLIGHTS = [
   {
     id:'flight-c', code:'Flight C', title:'TRPV1 / TRPM5 3-Temperature Cooling Flight', time:'12 min',
     tier:'verified_science',
-    setup:'Brew one clean washed or natural coffee. Pour half into a pre-heated insulated mug (~68 °C) and half into a wide cool ceramic bowl so it drops quickly to ~44 °C.',
-    whatToNotice:'Sip both side-by-side blind: the 44 °C cup will taste noticeably sweeter, fruitier, and more articulated than the 68 °C mug — demonstrating TRPM5 sweet-receptor opening with zero recipe change.'
+    setup:'Brew one clean washed or natural coffee. Pour half into a pre-heated insulated mug (~154 °F) and half into a wide cool ceramic bowl so it drops quickly to ~111 °F.',
+    whatToNotice:'Sip both side-by-side blind: the 111 °F cup will taste noticeably sweeter, fruitier, and more articulated than the 154 °F mug — demonstrating TRPM5 sweet-receptor opening with zero recipe change.'
   }
 ];
 
@@ -22235,7 +22587,7 @@ const REGION_GUIDE = {
     grown:'Ancient dry-stone terraced mountain plots at 1,500–2,400+ masl.',
     process:'Predominantly rooftop sun-dried whole cherry (natural) and modern anaerobic naturals.',
     varieties:'Yemenia / ancient heirloom landraces (Udaini, Jaadi, Tufahi).',
-    tip:'If intense natural notes feel boozy, drop brew temperature 2°C and use a slightly longer ratio.' }
+    tip:'If intense natural notes feel boozy, drop brew temperature 4°F and use a slightly longer ratio.' }
 };
 (function mergeOriginAliases(){ ORIGINS.forEach(o => { (ORIGIN_EXTRA_ALIASES[o.key] || []).forEach(a => { if (!o.aliases.includes(a)) o.aliases.push(a); }); }); })();
 
@@ -22335,7 +22687,7 @@ const SCA_CHECKS = [
   { key:'scale', q:'Can you weigh to 0.1 g?', sec:'5.2.2', short:'scale', dev:'Scale: not good to 0.1 g.' },
   { key:'grind', q:'Is the grinder set to the standard\u2019s grind: slightly coarser than paper-filter drip, with 70 to 75 % of the grounds through an 850 micrometre sieve? Answer Not sure if you have no sieve.', sec:'5.2.3', short:'grind', dev:'Grind: not the grind the standard calls for (70 to 75 % of the grounds through an 850 micrometre sieve).' },
   { key:'water', q:'Does your water meet the water table below (no chlorine, pH 6 to 8, and so on)?', sec:'7.4', short:'water', dev:'Water: did not meet the specification (no chlorine, total hardness (GH) 50 to 175 ppm, alkalinity near 40 to 70 ppm, pH 6 to 8).' },
-  { key:'temp', q:'Can you check that the water is 90 to 96\u00B0C (194 to 205\u00B0F) before you pour?', sec:'7.3', short:'water temperature', dev:'Water temperature: not checked to be 93 \u00B1 3 \u00B0C.' }
+  { key:'temp', q:'Can you check that the water is 194 to 205\u00B0F before you pour?', sec:'7.3', short:'water temperature', dev:'Water temperature: not checked to be 199 \u00B1 5\u00B0F.' }
 ];
 /* the sections tasted during liquoring (4.4, 6.3.1); "aff" ones belong to judging quality and liking */
 const SCA_SECTIONS = [
@@ -22350,7 +22702,7 @@ const SCA_SECTIONS = [
 const scaR1 = (x, d) => { const k = Math.pow(10, d || 0); return Math.round(x * k) / k; };
 const scaF = c => Math.round(c * 9 / 5 + 32);
 /* '93 C (199 F)' for a temperature, written with the degree sign */
-function scaTemp(c){ return c + '°C (' + scaF(c) + '°F)'; }
+function scaTemp(c){ return scaF(c) + '°F'; }
 /* coffee per cup for a cup that holds `ml` to the rim: { g, lo, hi } to 0.1 g, or null when ml is not usable */
 function scaDose(ml){
   const v = parseFloat(ml); if (!(v >= 50 && v <= 1000)) return null;
@@ -22625,7 +22977,7 @@ const RELEASES = [
   "notes": [
    "Unified BTCoreV6 First-Principles Coffee Physics Engine (<1.3 ms zero-GC runtime): ISA + Clausius-Clapeyron boiling point, open-CV 2-node slurry-wall thermal ODEs, bimodal log-normal PSD + 4-node Gauss-Hermite quadrature, monotonicity-guarded 3-species extraction kinetics, continuum percolation-hybrid-immersion mass balance, ICUMSA SPS-3 refractometry (+/-0.003 Bx), and 4-ring bullseye macro-to-micro inverse solver with Regula-Falsi 3-cup convergence guarantee",
    "23 Brew Methods, 16 Filtration Media & 48+ Mapped Grinders: Origami, Orea V3/V4, NextLevel Pulsar, Nel Drip, Kyoto Cold Drip, Manual/Spring Lever Espresso, Fellow Aiden Dual-Basket PID, xBloom Studio (calibrated 60-120 RPM shear science), and Spot-On Philips 5500 LatteGo 22-drink console with ExtraShot/Scoop/2x hardware interlocks and Iced Auto Cool Pulse",
-   "8 Next-Gen BTInnovate Capabilities: Brew Twin Gagné L_eff cross-brewer translator (0.000 g residual), 60fps 3-Wave Real-Time Extraction & Sweet-Spot Cut Rescue, Newton-Physics Golden Sip Cooling Countdown, Living Bag (12.3x -18 C Cryo-Vault + DriftShield + OddTailRescue), Barista Alchemist (3.1x Lactose-Free SEI, Eisbock & 48 g Paragon 16.96 kJ sphere), Cross-Grinder QR Brew Passport, and PocketMicronLens Sauvola computer-vision PSD",
+   "8 Next-Gen BTInnovate Capabilities: Brew Twin Gagné L_eff cross-brewer translator (0.000 g residual), 60fps 3-Wave Real-Time Extraction & Sweet-Spot Cut Rescue, Newton-Physics Golden Sip Cooling Countdown, Living Bag (12.3x 0°F Cryo-Vault + DriftShield + OddTailRescue), Barista Alchemist (3.1x Lactose-Free SEI, Eisbock & 48 g Paragon 16.96 kJ sphere), Cross-Grinder QR Brew Passport, and PocketMicronLens Sauvola computer-vision PSD",
    "Round-2 Verified Coffee Science Encyclopedia: 52 Origins, 72 Varietals, 78 Specialty Roasters, 8-Salt IUPAC Water Lab (incl. K3Cit & Na3Cit zero-scale buffers), Infinite Periodic Bateman PK + Borbély 24h Alertness & Gardiner SWS Bedtime Gate, 19 Coffee School Lessons, 32 Fact-Checked Folklore Claims, and 750+ Visual Glossary"
   ]
  },
@@ -22743,7 +23095,7 @@ const RELEASES = [
    "Timemore S3: one size line for every brewer (about 8.7 \u00b5m of grind size a click, Timemore's 15 \u00b5m burr step, anchored on Matt's Clever at click 48). Before, steeps and pour-overs read the same grinder two different ways",
    "The engine keeps the grind inside the grinder maker's own range for that brew: French press 80 to 90 and pour-over 50 to 80 on the S3",
    "French press: about click 80 on the S3, stirred, about 8 minutes; it no longer grinds finer than the press range (900 \u00b5m and up) on any grinder",
-   "No steep runs more than two minutes past the point the brew has cooled about 10\u00b0C",
+   "No steep runs more than two minutes past the point the brew has cooled about 18\u00b0F",
    "AeroPress on the S3 stays around clicks 32 to 36, inside published S3 guides (BrewMark 24 to 47)"
   ]
  },
@@ -22789,7 +23141,7 @@ const RELEASES = [
    "Every steep and pour-over now lands on its strength target: the engine works out how much this brew will extract, then sets the ratio from that",
    "Roast is in the physics: lighter roasts have more to extract and darker roasts less (UC Davis, Batali 2022), instead of three stacked habits",
    "Stirred and still time are modelled apart: a stirred minute extracts fast and depends strongly on grind; sitting still is slow and hardly depends on grind. Each stir in your steps counts",
-   "The brew cools as it steeps, so the engine grinds finer rather than steeping past the point the brew has cooled about 10\u00b0C",
+   "The brew cools as it steeps, so the engine grinds finer rather than steeping past the point the brew has cooled about 18\u00b0F",
    "French press: about 840 \u00b5m with stirs at 1:00 and 2:00, ready in about 6 minutes, then press only to the top of the coffee",
    "Your Dial it in grind steps now show in the predicted cup",
    "Siphon: turn the flame down once the coffee is in",
@@ -24695,15 +25047,15 @@ const FOLK_TIERS = {
 const FOLK_KINDS = { paper:'Peer-reviewed paper', poster:'Conference poster, not peer reviewed', article:'Trade or news article', blog:'A company\'s or brewer\'s own test, not peer reviewed' };
 const FOLK_A = [
   { id:'temp-speed', claim:'Hotter water extracts faster.', tier:'solid',
-    verdict:'Yes. In strong immersion brews from 80 to 99°C, hotter water reached the same final strength and extraction sooner.',
-    found:['Liang, Chan and Ristenpart brewed coffee at 80 to 99°C and found the final strength and extraction barely changed.',
-      'At a brew ratio of 5, the 99°C brew passed 4 % strength within 20 minutes. The 94 and 80°C brews took more than 30 minutes.',
-      'In the drip test in the next claim, grind size and brew time were changed so colder water reached the same extraction as 93°C water.',
+    verdict:'Yes. In strong immersion brews from 176 to 210°F, hotter water reached the same final strength and extraction sooner.',
+    found:['Liang, Chan and Ristenpart brewed coffee at 176 to 210°F and found the final strength and extraction barely changed.',
+      'At a brew ratio of 5, the 210°F brew passed 4 % strength within 20 minutes. The 201 and 176°F brews took more than 30 minutes.',
+      'In the drip test in the next claim, grind size and brew time were changed so colder water reached the same extraction as 199°F water.',
       'In an interview about that work, a study author said the colder temperatures needed longer brew times.',
       'As described by Batali and colleagues, earlier espresso work found hotter water raised strength and extraction.'],
     limits:['The speed difference was reported for a strong brew ratio of 5 (about 4 % strength). At a weaker ratio of 25, every temperature reached a steady strength within 20 minutes.',
       'The large brews used a blend of four African coffees in an open beaker, with no stirring beyond gentle sampling.',
-      'Final extraction stayed the same only across 80 to 99°C. A 2022 lab study found about 22.3 % extraction at 92°C and 19.6 % at 4°C, both brewed to equilibrium.',
+      'Final extraction stayed the same only across 176 to 210°F. A 2022 lab study found about 22.3 % extraction at 198°F and 19.6 % at 39°F, both brewed to equilibrium.',
       'The drip evidence is indirect: it comes from what the testers had to change, and one interview comment.',
       'Speed is not taste. This says nothing about which cup tastes better.'],
     app:'Most hot brews start at 195 to 205°F, the SCA\'s range, and a little cooler for darker roasts. The AeroPress and pulse-pour methods start lower. For steeped brews, cooler water gets a longer steep or a finer grind, by our own calculation.',
@@ -24712,34 +25064,34 @@ const FOLK_A = [
     { kind:'paper', cite:'Batali ME, Lim LX, Liang J, Yeager SE, Thompson AN, Han J, Ristenpart WD, Guinard J-X (2022). Sensory analysis of full immersion coffee: cold brew is more floral, and less bitter, sour, and rubbery than hot brew. Foods 11:2440.', link:'https://doi.org/10.3390/foods11162440' },
     { kind:'article', cite:'Specialty Coffee Association, "Just Published: Brewing Temperature and the Sensory Profile of Brewed Coffee" (an interview about Batali et al. 2020).', link:'https://sca.coffee/sca-news/read/just-published-brewing-temperature-and-the-sensory-profile-of-brewed-coffee' }] },
   { id:'temp-taste', claim:'Hotter water makes better-tasting coffee.', tier:'not',
-    verdict:'With strength and extraction matched, a trained panel found little taste difference between 87 and 93°C.',
-    found:['Twelve trained panelists tasted drip coffee brewed at 87, 90 and 93°C, with strength and extraction held at the same targets.',
+    verdict:'With strength and extraction matched, a trained panel found little taste difference between 189 and 199°F.',
+    found:['Twelve trained panelists tasted drip coffee brewed at 189, 194 and 199°F, with strength and extraction held at the same targets.',
       'Strength and extraction changed the taste. Temperature, in the authors\' words, had "no appreciable impact".',
       'Of 31 flavor traits, only one (Nutty) differed by temperature, by about 1 point out of 100. The authors say it may be a chance result.',
       'In 2022, Ristenpart and colleagues summed up an earlier consumer study by Cotter and colleagues. They write: "TDS had the largest effect, extraction yield had a secondary effect, and the original brew temperature had at most a weak impact."'],
-    limits:['One coffee (a washed Honduran), one drip brewer and a narrow range, 87 to 93°C.',
+    limits:['One coffee (a washed Honduran), one drip brewer and a narrow range, 189 to 199°F.',
       'The authors say further research is needed to confirm the result for other coffee types, and that only drip brewing was studied.',
       'In an interview about the study, Ristenpart said a more distinctive coffee might show more of a temperature effect.',
       'Hotter water still changes how fast extraction happens, so you may need a different grind or time to reach the same strength and extraction.',
-      'A 2024 lab study of immersion brews at 92, 22 and 4°C found taste differences, but strength was not held equal.',
+      'A 2024 lab study of immersion brews at 198, 72 and 39°F found taste differences, but strength was not held equal.',
       'This is about the brewing water, not how hot you drink the coffee. See the serving temperature claim.',
       'The paper acknowledges the Specialty Coffee Association for funding and Breville Corporation for underwriting, and says the authors declare no competing interests.'],
-    app:'BeanTelligence suggests a starting temperature by roast, and says it may change little. For a sour or bitter cup it offers a 3 to 5°F (2 to 3°C) change only as a second step, after grind.',
+    app:'BeanTelligence suggests a starting temperature by roast, and says it may change little. For a sour or bitter cup it offers a 3 to 5°F change only as a second step, after grind.',
     sources:[{ kind:'paper', cite:'Batali ME, Ristenpart WD, Guinard J-X (2020). Brew temperature, at fixed brew strength and extraction, has little impact on the sensory profile of drip brew coffee. Scientific Reports 10:16450.', link:'https://doi.org/10.1038/s41598-020-73341-4' },
     { kind:'paper', cite:'Ristenpart WD, Cotter AR, Guinard J-X (2022). Impact of beverage temperature on consumer preferences for black coffee. Scientific Reports 12:20621. (Its methods section summarizes the consumer study of Cotter et al. 2021.)', link:'https://doi.org/10.1038/s41598-022-23904-4' },
     { kind:'paper', cite:'Liang J, Batali ME, Routt C, Ristenpart WD, Guinard J-X (2024). Sensory analysis of the flavor profile of full immersion hot, room temperature, and cold brewed coffee over time. Scientific Reports 14:19298.', link:'https://doi.org/10.1038/s41598-024-69867-6' },
     { kind:'article', cite:'Specialty Coffee Association, "Just Published: Brewing Temperature and the Sensory Profile of Brewed Coffee" (an interview about Batali et al. 2020).', link:'https://sca.coffee/sca-news/read/just-published-brewing-temperature-and-the-sensory-profile-of-brewed-coffee' }] },
   { id:'serve-temp', claim:'Coffee tastes best when it is served very hot.', tier:'not',
-    verdict:'Not very hot. In one consumer study, acceptance was highest at 58 to 66°C (136 to 151°F), and at 71°C (160°F) most drinkers called the coffee too hot.',
-    found:['Ristenpart and colleagues analyzed 3,186 tastings by 118 drinkers of black coffee served at 56 to 71°C. Most drinkers rated the temperature just about right at every temperature up to 70°C.',
-      'They write that temperatures over the range of 58 to 66°C "maximize consumer acceptance". At 71°C, 60 % rated the coffee too hot, and liking dipped slightly.',
-      'They also advise that initial tasting temperatures for black coffee should be at least 68 to 70°C, so the cup does not cool too far.',
-      'The study did not test below 56°C. In a separate study of 157 people, coffee at 65°C was liked more than coffee at 25°C or 5°C.'],
+    verdict:'Not very hot. In one consumer study, acceptance was highest at 136 to 151°F, and at 160°F most drinkers called the coffee too hot.',
+    found:['Ristenpart and colleagues analyzed 3,186 tastings by 118 drinkers of black coffee served at 133 to 160°F. Most drinkers rated the temperature just about right at every temperature up to 158°F.',
+      'They write that temperatures over the range of 136 to 151°F "maximize consumer acceptance". At 160°F, 60 % rated the coffee too hot, and liking dipped slightly.',
+      'They also advise that initial tasting temperatures for black coffee should be at least 154 to 158°F, so the cup does not cool too far.',
+      'The study did not test below 133°F. In a separate study of 157 people, coffee at 149°F was liked more than coffee at 77°F or 41°F.'],
     limits:['Only black coffee was tested: one medium-roast Honduran coffee, mostly young adults in Northern California.',
-      'The tasting temperature was not set in advance, so the groups were uneven. The hottest group (70 to 71°C) had only 25 tasters.',
-      'Separate public-health assessments (IARC) evaluate scalding beverages above 65 °C for esophageal thermal injury, independent of flavor preference.',
+      'The tasting temperature was not set in advance, so the groups were uneven. The hottest group (158 to 160°F) had only 25 tasters.',
+      'Separate public-health assessments (IARC) evaluate scalding beverages above 149 °F for esophageal thermal injury, independent of flavor preference.',
       'The study was funded by the Specialty Coffee Association with underwriting by Breville Corporation. The authors declare no competing interests.'],
-    app:'BeanTelligence recommends letting hot brews cool toward 58–45 °C during Guided Sensory and CVA tasting so TRPM5 sweetness and aroma clarity open up.',
+    app:'BeanTelligence recommends letting hot brews cool toward 136–113 °F during Guided Sensory and CVA tasting so TRPM5 sweetness and aroma clarity open up.',
     sources:[{ kind:'paper', cite:'Ristenpart WD, Cotter AR, Guinard J-X (2022). Impact of beverage temperature on consumer preferences for black coffee. Scientific Reports 12:20621. (Its methods section summarizes the consumer study of Cotter et al. 2021.)', link:'https://doi.org/10.1038/s41598-022-23904-4' },
     { kind:'paper', cite:'Pramudya RC, Seo H-S (2018). Influences of product temperature on emotional responses to, and sensory attributes of, coffee and green tea beverages. Frontiers in Psychology 8:2264.', link:'https://doi.org/10.3389/fpsyg.2017.02264' }] },
   { id:'zone', claim:'18 to 22 % extraction is the ideal, for everyone.', tier:'not',
@@ -24770,7 +25122,7 @@ const FOLK_A = [
     found:['In peer-reviewed drip-coffee trials (Batali et al., 2021, ACS Food Science & Technology), perceived sourness rose with strength (TDS) and fell systematically as extraction yield (EY) rose.',
       'In SCA 25 Magazine, the same group notes sourness peaks at high strength paired with low extraction yield.',
       'Titratable acidity changed only modestly with extraction while perceived sourness shifted strongly because later-extracting sugars, melanoidins, and bitter compounds balance early organic acids.',
-      'In a lab test, immersion brews were diluted to 2 % strength. Hot brews (92°C) tasted more sour and more bitter than cold brews (4°C), though they had extracted more: about 22.3 % against 19.6 %.',
+      'In a lab test, immersion brews were diluted to 2 % strength. Hot brews (198°F) tasted more sour and more bitter than cold brews (39°F), though they had extracted more: about 22.3 % against 19.6 %.',
       'The authors note the drip relationship — lower extraction means higher sourness — applies within hot brewing rather than across hot-vs-cold immersion.',
       'In one immersion test, finer grinds gave slightly higher extraction, within a 4-point span across particle sizes.',
       'In a French press test, the finest grinder setting extracted the most.',
@@ -24778,7 +25130,7 @@ const FOLK_A = [
     limits:['Batali et al. (2021) tested controlled drip brews on washed Central American coffee rather than espresso or hybrid immersion.',
       'Roast also matters. In a 2024 lab study of immersion brews, roast level had the largest effect on taste, and light roasts tasted more sour than dark roasts.',
       'Controlled lab trials map sensory response across fixed recipes rather than sequential home dial-in steps.'],
-    app:'BeanTelligence says low extraction "often goes with" a sour or thin cup. For a sour cup it suggests a finer grind first. Then it offers 3 to 5°F (2 to 3°C) hotter water or about 15 seconds longer, one change at a time. For a moka pot it starts with hotter water.',
+    app:'BeanTelligence says low extraction "often goes with" a sour or thin cup. For a sour cup it suggests a finer grind first. Then it offers 3 to 5°F hotter water or about 15 seconds longer, one change at a time. For a moka pot it starts with hotter water.',
     sources:[{ kind:'paper', cite:'Batali ME, Cotter AR, Frost SC, Ristenpart WD, Guinard J-X (2021). Titratable acidity, perceived sourness, and liking of acidity in drip brewed coffee. ACS Food Science & Technology 1(4):559-569.', link:'https://doi.org/10.1021/acsfoodscitech.0c00078' },
     { kind:'article', cite:'Frost S, Batali M, Guinard J-X, Ristenpart W. "Towards a New Brewing Chart". Specialty Coffee Association, 25 Magazine issue 13.', link:'https://sca.coffee/sca-news/25/issue-13/towards-a-new-brewing-chart' },
     { kind:'paper', cite:'Batali ME, Lim LX, Liang J, Yeager SE, Thompson AN, Han J, Ristenpart WD, Guinard J-X (2022). Sensory analysis of full immersion coffee: cold brew is more floral, and less bitter, sour, and rubbery than hot brew. Foods 11:2440.', link:'https://doi.org/10.3390/foods11162440' },
@@ -24792,7 +25144,7 @@ const FOLK_A = [
       'In freshly roasted coffee, up to 75 % of the trapped gas came out during and just after grinding, within 90 seconds.',
       'An SCA article, reading a figure from the SCA Coffee Freshness Handbook, says degassing is rapid for roughly the first 20 days.'],
     limits:['They measured gas, not taste, and give no ideal rest time.',
-      'The tests ran at 35°C, where gas comes out faster than at room temperature (about 23°C).',
+      'The tests ran at 95°F, where gas comes out faster than at room temperature (about 73°F).',
       'The authors say the total gas released at infinite time is unknown. The study was funded by the SCA.'],
     app:'Coffee younger than its freshness window gets a 45-second bloom instead of 30. For steeped brews, very fresh coffee steeps a little slower. The size of that slow-down is our own estimate, with no study behind it.',
     sources:[{ kind:'paper', cite:'Smrke S, Wellinger M, Suzuki T, Balsiger F, Opitz SEW, Yeretzian C (2018). Time-resolved gravimetric method to assess degassing of roasted coffee. Journal of Agricultural and Food Chemistry 66:5293-5300.', link:'https://doi.org/10.1021/acs.jafc.7b03310' },
@@ -24802,7 +25154,7 @@ const FOLK_B = [
   { id:'rest', claim:'There is a best number of days to rest coffee after roasting.', tier:'practice',
     verdict:'Gas release is measured, and a few small tests link rest days to taste. We found none that names a single best day.',
     found:['The SCA article on fresh coffee calls about three weeks "fresh" for whole beans and about an hour for ground coffee. As we read it, that comes from degassing data, not a tasting test.',
-      'The degassing study kept beans at 35 °C. It found a light roast still releasing gas a month after roasting, so degassing does not end on one fixed day.',
+      'The degassing study kept beans at 95 °F. It found a light roast still releasing gas a month after roasting, so degassing does not end on one fixed day.',
       'In a 2025 test, 60 untrained people tasted one coffee at 1 day and at 145 days after roasting. Of the 60, 42 (70 %) could tell the two apart.',
       'Of those 42 people, 52 % preferred the older coffee and 48 % the fresh one, which is no real difference.',
       'A coffee company tasted 21 coffees blind at 1 day and at 4 to 22 days after roasting. One coffee scored best at 1 day, and 73 % peaked at 8 days or more.',
@@ -24927,7 +25279,7 @@ const FOLK_C = [
       'Variety matters. In Central America, elevation explained little of the chlorogenic acid variation in hybrid varieties and none of the fat (Bertrand and colleagues, 2006, abstract).',
       'In the Colombian study, 40 % of samples had defects, mostly fermented (14 %) and earthy (13 %) (Pabón and colleagues, 2026, abstract). Faults like these may hide any gain from height. That is our reading, not the authors\'.',
       'Direct physical measurements linking MASL alone to green bean density across cultivars remain sparse because temperature, shade, and variety co-vary on mountain slopes.'],
-    app:'BeanTelligence maps farm elevation (masl, with subtropical island latitude adjustment) into seed density bands for +0.5-1.0 C thermal diffusivity tuning, while brewer altitude sets the exact Clausius-Clapeyron boiling cap.',
+    app:'BeanTelligence maps farm elevation (masl, with subtropical island latitude adjustment) into seed density bands for +1-2°F thermal diffusivity tuning, while brewer altitude sets the exact Clausius-Clapeyron boiling cap.',
     sources:[{ kind:'paper', cite:'Ahmed S, Brinkley S, Smith E, Sela A, Theisen M, Thibodeau C, Warne T, Anderson E, Van Dusen N, Giuliano P, Ionescu KE, Cash SB (2021). Climate change and coffee quality: systematic review on the effects of environmental and management variation on secondary metabolites and sensory attributes of Coffea arabica and Coffea canephora. Frontiers in Plant Science 12:708013.', link:'https://doi.org/10.3389/fpls.2021.708013' },
       { kind:'paper', cite:'Decazy F, Avelino J, Guyot B, Perriot JJ, Pineda C, Cilas C (2003). Quality of different Honduran coffees in relation to several environments. Journal of Food Science 68(7):2356-2361.', link:'https://doi.org/10.1111/j.1365-2621.2003.tb05772.x' },
       { kind:'paper', cite:'Avelino J, Barboza B, Araya JC, Fonseca C, Davrieux F, Guyot B, Cilas C (2005). Effects of slope exposure, altitude and yield on coffee quality in two altitude terroirs of Costa Rica, Orosi and Santa María de Dota. Journal of the Science of Food and Agriculture 85(11):1869-1876.', link:'https://doi.org/10.1002/jsfa.2188' },
@@ -24945,7 +25297,7 @@ const FOLK_C = [
       'Caffeine in those brews ranged from 134 to 165 mg per 8 oz cup for the natural-process coffee and from 145 to 165 mg for the washed one. Caffeine peaked in roasts with about 14 to 16 % weight loss.',
       'At the same extraction yield, dark roasts generally had higher caffeine than lighter ones. The authors write that extraction yield seems to matter more for caffeine in the cup than the degree of roast alone.',
       'As summarized by Olechno and colleagues (2021), Ludwig and colleagues (2014) tested light, medium and dark roasts as espresso and saw no significant trend, with the dark roast slightly highest.',
-      'As summarized by Olechno and colleagues, Rao and colleagues (2020) found similar caffeine in French press brews from three roast temperatures. In cold brew, the highest roast temperature (209 °C) gave 1.962 g/L against about 1.04 to 1.11 g/L for the other two.',
+      'As summarized by Olechno and colleagues, Rao and colleagues (2020) found similar caffeine in French press brews from three roast temperatures. In cold brew, the highest roast temperature (408 °F) gave 1.962 g/L against about 1.04 to 1.11 g/L for the other two.',
       'Sweet Maria\'s, a green-coffee seller, says roasting makes a bean larger in volume while it loses weight, mostly water. Its table shows weight loss rising from 10.3 % at a City- roast to over 16.6 % at a French roast.',
       'Two roasters\' blogs, Dean\'s Beans and Mozza Roasters, say a tablespoon of dark roast weighs less than a tablespoon of lighter roast.'],
     limits:['Lindsey and colleagues used two coffees from one country, one brew method and one ratio. They write that more work is needed to see whether the results hold for other roasts, grinds and brew methods.',
@@ -25010,19 +25362,19 @@ const FOLK_C = [
     verdict:'Not as burning. In older tests hotter water tasted more bitter, but strength was not matched, and we found no test showing that near-boiling water scorches coffee.',
     found:['As summarized in an American Chemical Society news release, Hofmann and colleagues said "Roasting is the key factor driving bitter taste in coffee beans."',
       'The same summary says the two main bitter groups, chlorogenic acid lactones and phenylindanes, are not present in green beans.',
-      'As described by Batali and colleagues, Pangborn brewed stirred pour-over coffee at 65, 80, 90 and 100°C. Bitterness and sourness generally rose with temperature.',
-      'Andueza and colleagues brewed espresso at 88, 92, 96 and 98°C. Their abstract names 92°C the best water temperature for the Arabica and for the Robusta natural blend.',
+      'As described by Batali and colleagues, Pangborn brewed stirred pour-over coffee at 149, 176, 194 and 212°F. Bitterness and sourness generally rose with temperature.',
+      'Andueza and colleagues brewed espresso at 190, 198, 205 and 208°F. Their abstract names 198°F the best water temperature for the Arabica and for the Robusta natural blend.',
       'As described by Batali and colleagues, that espresso work found hotter water gave more acrid, roasty, bitter and sour notes, with higher strength and extraction.',
-      'Klotz and colleagues ran triangle tests with 24 tasters on espresso. Fifteen told 80°C from 128°C cups apart, a significant result, and some tasters called the 128°C cups burnt, bitter and strongly acidic. Only 11 told 80°C from 93°C apart, which was not significant.',
-      'Liang, Chan and Ristenpart brewed at 99°C, "as close as possible to boiling". Final strength and extraction matched the 80 and 94°C brews, and the authors warn this does not mean the brews taste the same.',
-      'Batali and colleagues note that SCA certification for drip brewers says never to exceed 96°C. They also note that the sources they checked gave no data to support the SCA temperature ranges.'],
-    limits:['We found no taste test with strength and extraction matched above 93°C. The matched test at 87 to 93°C is in the claim "Hotter water makes better-tasting coffee".',
+      'Klotz and colleagues ran triangle tests with 24 tasters on espresso. Fifteen told 176°F from 262°F cups apart, a significant result, and some tasters called the 262°F cups burnt, bitter and strongly acidic. Only 11 told 176°F from 199°F apart, which was not significant.',
+      'Liang, Chan and Ristenpart brewed at 210°F, "as close as possible to boiling". Final strength and extraction matched the 176 and 201°F brews, and the authors warn this does not mean the brews taste the same.',
+      'Batali and colleagues note that SCA certification for drip brewers says never to exceed 205°F. They also note that the sources they checked gave no data to support the SCA temperature ranges.'],
+    limits:['We found no taste test with strength and extraction matched above 199°F. The matched test at 189 to 199°F is in the claim "Hotter water makes better-tasting coffee".',
       'Pangborn and Andueza did not hold beverage strength equal across temperatures, so higher bitterness in those trials reflects higher overall extraction as well as water temperature.',
       'Klotz and colleagues used one medium-dark espresso blend and a small panel. Their paper does not report strength, and they received no outside funding.',
       'Liang and colleagues measured strength and extraction, not taste, in an open beaker that cooled after the hot water met room-temperature grounds.',
       'The Hofmann material is a news summary of a conference talk, not the paper. The study was funded by two universities and the Procter and Gamble Company.',
       'Roasting forms the bitter compounds. That does not show that brewing temperature cannot change bitterness.'],
-    app:'BeanTelligence starts hot brews at about 195 to 207°F (91 to 97°C), cooler for darker roasts. It never goes higher than 2°F under the local boiling point. For a burnt taste it says the roast is the likely cause and offers water about 5°F (3°C) cooler as a gentle try.',
+    app:'BeanTelligence starts hot brews at about 195 to 207°F, cooler for darker roasts. It never goes higher than 2°F under the local boiling point. For a burnt taste it says the roast is the likely cause and offers water about 5°F cooler as a gentle try.',
     sources:[{ kind:'article', cite:'American Chemical Society (2007). Battling Bitter Coffee: Chemists Identify Roasting As The Main Culprit. News release on a talk by Thomas Hofmann at the 234th ACS national meeting, via ScienceDaily, 22 August 2007.', link:'https://www.sciencedaily.com/releases/2007/08/070821143629.htm' },
     { kind:'paper', cite:'Batali ME, Ristenpart WD, Guinard J-X (2020). Brew temperature, at fixed brew strength and extraction, has little impact on the sensory profile of drip brew coffee. Scientific Reports 10:16450.', link:'https://doi.org/10.1038/s41598-020-73341-4' },
     { kind:'paper', cite:'Andueza S, Maeztu L, Pascual L, Ibáñez C, de Peña MP, Cid C (2003). Influence of extraction temperature on the final quality of espresso coffee. Journal of the Science of Food and Agriculture 83(3):240-248.', link:'https://doi.org/10.1002/jsfa.1304' },
@@ -25220,19 +25572,19 @@ const FOLK_D = [
       { kind:'paper', cite:'Grioni S, Agnoli C, Sieri S, et al. (2015). Espresso coffee consumption and risk of coronary heart disease in a large Italian cohort. PLoS ONE 10(5):e0126550.', link:'https://doi.org/10.1371/journal.pone.0126550' }] },
   { id:'freezer', claim:'Store coffee in the freezer (or fridge) to keep it fresh.', tier:'partly',
     verdict:'Cold slowed some staling changes in the few tests we found. The tests were small and measured different things, and none compared ways to thaw.',
-    found:['In one study, a single Zambian lot was roasted light and dark. Beans were then kept for 9 weeks in amber glass jars, in a freezer or at 25 °C.',
+    found:['In one study, a single Zambian lot was roasted light and dark. Beans were then kept for 9 weeks in amber glass jars, in a freezer or at 77 °F.',
       'Forty-eight coffee drinkers smelled the freshly ground beans. They placed the frozen dark roast closer to a newly roasted sample than the dark roast kept at room temperature.',
       'The light roasts changed less with storage, in both the smell test and the lab measurements.',
       'The authors wrote: "we recommend storing newly roasted beans in a freezer and refrain from storing at room temperature."',
-      'In a second study, three coffees were kept for 1 month in foil bags at 5 °C or 20 °C. They were Arabica, Robusta and an 80/20 mix. An electronic nose found the colder beans changed less in their smell compounds.',
-      'A trained panel found cold brew made from the 5 °C beans similar to cold brew from unstored beans. For espresso, the authors report similar profiles at both temperatures, and both differed from unstored beans.',
-      'In a third study, ground Colombian coffee was kept at 22 °C or -23 °C for up to 3 weeks. Untrained coffee drinkers then tasted it brewed.',
+      'In a second study, three coffees were kept for 1 month in foil bags at 41 °F or 68 °F. They were Arabica, Robusta and an 80/20 mix. An electronic nose found the colder beans changed less in their smell compounds.',
+      'A trained panel found cold brew made from the 41 °F beans similar to cold brew from unstored beans. For espresso, the authors report similar profiles at both temperatures, and both differed from unstored beans.',
+      'In a third study, ground Colombian coffee was kept at 72 °F or -9 °F for up to 3 weeks. Untrained coffee drinkers then tasted it brewed.',
       'At room temperature, tasters found coffee from 2-week-old grounds weaker in aroma than fresh (22 of 30). They found it more bitter (20 of 30) and preferred the fresh coffee (20 of 30).',
       'In the freezer, a triangle test did not reliably tell fresh from 2-week grounds (7 of 15 correct). A direct comparison found the 2-week coffee stronger in aroma and more bitter.',
       'A Barista Hustle tasting compared one Panama Geisha from two harvests, vacuum sealed and frozen for 3 or 15 months. Four coffee professionals found no significant difference in scores.',
       'Yet they picked the older coffee in 9 of 10 pairs, noting frozen vacuum-sealed pouches still undergo slow volatile drift over 12+ months.',
       'A 2012 review for the SCA says most studies of fridge or freezer storage found staling slowed. It adds: "none of these included any measure of differences that might have resulted from freezing or the associated temperature fluctuation."',
-      'In a lab test on one grinder, colder beans gave a smaller most common particle size. The biggest change came between 20 °C and -19 °C.',
+      'In a lab test on one grinder, colder beans gave a smaller most common particle size. The biggest change came between 68 °F and -2 °F.',
       'Penn State News quotes Helene Hopfer, who supervised the first study. Many people are against freezing beans "to avoid condensation", but the lead author found no evidence of that harm in earlier research.'],
     limits:['The first study tested smell only, with one lot, two roasts and 9 weeks. The second tested a fridge, not a freezer, for 1 month. The first two studies declared public funding and no conflict of interest.',
       'The ground-coffee study used one coffee and a small panel, and its results were uneven: 3-week grounds did not differ from fresh. The authors think the fresh sample may have lost aroma before it was tested.',
@@ -25240,7 +25592,7 @@ const FOLK_D = [
       'The Barista Hustle tasting compared two different harvests with four tasters. It is a training company\'s own test, not peer reviewed.',
       'The grinding test used one grinder, the EK43, and did not test taste. One of its authors works for the grinder\'s maker, Mahlkoenig.',
       'Portioning into single-dose airtight tubes, thawing sealed, and avoiding refreezing are sound physical practices to prevent moisture condensation rather than standalone clinical trials.'],
-    app:'BeanTelligence\'s Living Bag Cryo-Vault models the 12.3x Arrhenius staling slowdown at -18 C (Smrke et al. 2018), applies a +12 um frozen-grind shift for single-dose tubes, and computes a Magnus dew-point sealed thaw timer for bulk bags.',
+    app:'BeanTelligence\'s Living Bag Cryo-Vault models the 12.3x Arrhenius staling slowdown at 0 °F (Smrke et al. 2018), applies a +12 um frozen-grind shift for single-dose tubes, and computes a Magnus dew-point sealed thaw timer for bulk bags.',
     sources:[{ kind:'paper', cite:'Cotter AR, Hopfer H (2018). The effects of storage temperature on the aroma of whole bean arabica coffee evaluated by coffee consumers and HS-SPME-GC-MS. Beverages 4(3):68.', link:'https://doi.org/10.3390/beverages4030068' },
       { kind:'paper', cite:'Gantner M, Kostyra E, Gorska-Horczyczak E, Piotrowska A (2024). Effect of temperature and storage on coffee\'s volatile compound profile and sensory characteristics. Foods 13(24):3995.', link:'https://www.mdpi.com/2304-8158/13/24/3995' },
       { kind:'paper', cite:'Ross CF, Pecka K, Weller K (2006). Effect of storage conditions on the sensory quality of ground Arabica coffee. Journal of Food Quality 29(6):596-606.', link:'https://doi.org/10.1111/j.1745-4557.2006.00093.x' },
@@ -25253,11 +25605,11 @@ const FOLK_D = [
     verdict:'Reviews say ground coffee stales faster than whole beans, and tasters noticed 2-week-old grounds. We found no taste test of grinding minutes or hours ahead.',
     found:['A 2012 review for the SCA says grinding raises the surface area compared with volume, which speeds the loss of gas and staling.',
       'Ross and colleagues cite earlier headspace work (Leino et al., 1992) showing volatile ageing markers rise significantly faster in ground coffee than in whole beans.',
-      'In Ross\'s own study, ground Colombian coffee was kept at 22 °C for up to 3 weeks, then brewed for untrained tasters.',
+      'In Ross\'s own study, ground Colombian coffee was kept at 72 °F for up to 3 weeks, then brewed for untrained tasters.',
       'Coffee from 2-week-old grounds differed from fresh in a triangle test (9 of 15 picked the odd cup). Fresh had more aroma (22 of 30) and was preferred (20 of 30). The 2-week coffee was more bitter (20 of 30).',
       'Coffee from 1-week-old grounds was already more bitter than fresh (23 of 30). Aroma and liking did not differ.',
       'Ross and colleagues also cite sensory panel data showing the sweet caramel aroma of freshly ground coffee drops noticeably within 15 minutes of grinding.',
-      'In an Italian study, ground dark-roast Arabica was kept at 30 °C in bottles opened for 1 minute a day. Panelists sniffed it and said whether they would still use it.',
+      'In an Italian study, ground dark-roast Arabica was kept at 86 °F in bottles opened for 1 minute a day. Panelists sniffed it and said whether they would still use it.',
       'The model puts the point where half of tasters reject the driest sample at about 20 days (95% range 17–23). For the most humid sample it is about 13 days (10–16).',
       'A 2022 electronic nose test by the company Aryballe, done for the coffee group MaxiCoffee, found ground coffee lost smell fastest in the first hours. It reports more than 15% lost in 24 hours without oxygen exposure and more than 50% in an open container.'],
     limits:['Published brewed-cup triangle tests compare multi-day or multi-week storage rather than grinding 5 minutes vs. 2 hours before brewing.',
@@ -25295,7 +25647,7 @@ const FOLK_D = [
       'A home filter machine left 0.7 mg of caffeine per gram of grounds, which is 5.6% of what the beans held. Two home capsule machines left 0.5–1.1 mg/g, or 2.7–9.3%.',
       'A moka pot left 2.1 mg/g (16.4%). A bakery and two restaurants using high-pressure machines left 2.8–4.0 mg/g (21.5–30.8%).',
       'The authors put the filter brew at several minutes and 120 mL of water, against 30 seconds and 30 mL for the high-pressure machines.',
-      'Wet grounds kept in a closed bucket grew white moss and green fungus. Their caffeine was 96.4% intact after 1 week and 69.3% after 4 weeks. Grounds dried for 24 hours at 50 °C showed no loss over the same time.',
+      'Wet grounds kept in a closed bucket grew white moss and green fungus. Their caffeine was 96.4% intact after 1 week and 69.3% after 4 weeks. Grounds dried for 24 hours at 122 °F showed no loss over the same time.',
       'A 2023 physics model of brewing says coffee grains are only partly soluble, so there is a maximum extraction yield that cannot be exceeded. The authors write: "Usually up to around 30% of the coffee is removed during the extraction."',
       'Their best-fit maximum was 33.8% of the coffee mass, compared with 30.3% from an earlier estimate.'],
     limits:['Published studies quantify residual caffeine and soluble mass ceilings in spent grounds rather than running sensory panels on second-pass brews.',
@@ -25318,10 +25670,10 @@ const FOLK_D = [
     sources:[{ kind:'paper', cite:'Lovallo WR, Whitsett TL, al\'Absi M, Sung BH, Vincent AS, Wilson MF (2005). Caffeine stimulation of cortisol secretion across the waking hours in relation to caffeine intake levels. Psychosomatic Medicine 67(5):734-739.', link:'https://doi.org/10.1097/01.psy.0000181270.20036.06' },
       { kind:'paper', cite:'Gardiner C, Weakley J, Burke LM, Roach GD, Sargent C, Maniar N, Townshend A, Halson SL (2023). The effect of caffeine on subsequent sleep: a systematic review and meta-analysis. Sleep Medicine Reviews 69:101764.', link:'https://doi.org/10.1016/j.smrv.2023.101764' }] },
   { id:'decaf-solvents', claim:'Decaf coffee has no health benefits and solvent decaf leaves dangerous chemicals in your cup.', tier:'not',
-    verdict:'No. Large human cohorts show decaf retains most of regular coffee\'s cardiometabolic and gut-microbiome benefits, and roasting above 200 °C drives volatile solvent residues far below strict safety limits.',
+    verdict:'No. Large human cohorts show decaf retains most of regular coffee\'s cardiometabolic and gut-microbiome benefits, and roasting above 392 °F drives volatile solvent residues far below strict safety limits.',
     found:['In a BMJ umbrella review of over 200 meta-analyses (Poole et al., 2017), habitual decaf coffee consumption tracked closely with regular coffee for lower all-cause mortality and type 2 diabetes risk because chlorogenic polyphenols and trigonelline derivatives remain intact.',
       'Across 22,800+ participants (Manghi et al., 2024, Nature Microbiology), decaf drinkers showed nearly the same 4.5- to 8-fold enrichment of beneficial Lawsonibacter asaccharolyticus gut bacteria as regular coffee drinkers.',
-      'Methylene chloride boils at 39.6 °C (103 °F), whereas coffee roasting reaches 200–230 °C (392–446 °F). FDA regulation 21 CFR 173.255 caps roasted-bean residue at <= 10 ppm (EU Directive 2009/32/EC caps it at <= 2 ppm), and independent lab tests routinely measure < 1 ppm or non-detectable levels.',
+      'Methylene chloride boils at 103 °F, whereas coffee roasting reaches 392–446 °F. FDA regulation 21 CFR 173.255 caps roasted-bean residue at <= 10 ppm (EU Directive 2009/32/EC caps it at <= 2 ppm), and independent lab tests routinely measure < 1 ppm or non-detectable levels.',
       'Drinkers who prefer zero synthetic solvent contact at the green-mill stage can choose Swiss Water Process, Mountain Water, Supercritical CO2, or Sugarcane Ethyl Acetate decaf.'],
     limits:['Decaf does not provide acute A1/A2A adenosine-blocking alertness or ergogenic endurance gains, which require caffeine.',
       'Cohort studies remain observational, though polyphenol and gut-microbiome mechanisms are replicated across independent populations.'],

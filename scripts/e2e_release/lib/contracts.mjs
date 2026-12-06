@@ -16,10 +16,10 @@ export const EXTRA_VIEWPORTS = [
 export const ALL_VIEWPORTS = [...VIEWPORTS, ...EXTRA_VIEWPORTS];
 
 export const STATIONS_6 = [
-  { key: 'start', dock: 'bar', dockAliases: ['bar', 'start'], label: 'Bar', sectionId: 'mob-start' },
-  { key: 'beans', dock: 'beans', dockAliases: ['beans'], label: 'Beans', sectionId: 'mob-beans' },
-  { key: 'gear', dock: 'gear', dockAliases: ['gear'], label: 'Gear', sectionId: 'mob-gear' },
-  { key: 'recipe', dock: 'recipe', dockAliases: ['recipe'], label: 'Pour', sectionId: 'mob-recipe' },
+  { key: 'start', dock: 'bar', dockAliases: ['bar', 'start'], label: 'Home', sectionId: 'mob-start' },
+  { key: 'beans', dock: 'beans', dockAliases: ['beans'], label: 'Coffee', sectionId: 'mob-beans' },
+  { key: 'gear', dock: 'gear', dockAliases: ['gear'], label: 'Brewer', sectionId: 'mob-gear' },
+  { key: 'recipe', dock: 'recipe', dockAliases: ['recipe'], label: 'Recipe', sectionId: 'mob-recipe' },
   { key: 'timer', dock: 'timer', dockAliases: ['timer'], label: 'Timer', sectionId: 'mob-timer' },
   { key: 'taste', dock: 'taste', dockAliases: ['taste'], label: 'Taste', sectionId: 'mob-taste' }
 ];
@@ -183,7 +183,7 @@ export const FEATURE_GROUPS = {
   'FG-08': 'Station 3 (Pour) — Walnut Drums, Carafe & Pour Sculptor',
   'FG-09': 'Station 4 (Timer) — Pocket Chrono, 3-Wave Kinetics & BLE Sync',
   'FG-10': 'Station 5 (Taste) — Cup Doctor, Gauge, SCA Map, Wheel & CVA',
-  'FG-11': 'Station 6 (Out at a Café & -18°C Cellar)',
+  'FG-11': 'Station 6 (Out at a Café & 0°F Cellar)',
   'FG-12': 'Lab/BLE Bench, Palate DNA & Academy/Vault Overhaul',
   'FG-13': 'Sunlit Hero Stage Polish, Reduced Motion & Real Gemini TTS / BTAudio',
   'FG-14': 'Persistence (BTStorage), xBloom 0xFFE1/0xFE & PWA/SW/Version'

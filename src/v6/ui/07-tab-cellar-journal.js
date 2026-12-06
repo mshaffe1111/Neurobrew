@@ -111,12 +111,12 @@
         chips: ['Peak Window']
       },
       shelf_freezer: {
-        title: 'Freezer Vault (-18 C)',
+        title: 'Freezer Vault (0 \u00B0F)',
         pose: 'detective',
         look: 'Open the Freezer Vault drawer on any bag card to freeze or pull a dose.',
         say: 'Freezing slows staling roughly 12x so peak flavor lasts months.',
         why: 'Keep sealed while thawing so room-temperature moisture never condenses onto cold beans.',
-        script: 'Got three bags open at once? Freeze the extras at -18 C to pause staling about 12x slower — just keep the bag sealed while it warms up!',
+        script: 'Got three bags open at once? Freeze the extras at 0 \u00B0F to pause staling about 12x slower — just keep the bag sealed while it warms up!',
         beginnerScript: 'Tap Freeze Bag Now to keep extra beans tasting fresh for weeks.',
         expertScript: 'Applies Arrhenius 12.3x slowdown factor from frozen_date and computes mass-scaled sealed thaw time.',
         chips: ['Freeze Bag Now']
@@ -1038,7 +1038,7 @@
       var sT = parseFloat(tp.startTempC != null ? tp.startTempC : tp.start_c);
       var eT = parseFloat(tp.tailTempC != null ? tp.tailTempC : (tp.endTempC != null ? tp.endTempC : tp.tail_c));
       if (isFinite(sT) && sT > 0 && isFinite(eT) && eT > 0) {
-        tempProfileLabel = Math.round(sT) + ' \u2192 ' + Math.round(eT) + ' \u00B0C' + (tp.type === 'step-down' ? ' (Step-Down)' : '');
+        tempProfileLabel = Math.round(sT * 9 / 5 + 32) + ' \u2192 ' + Math.round(eT * 9 / 5 + 32) + ' \u00B0F' + (tp.type === 'step-down' ? ' (Step-Down)' : '');
       }
     } else if (typeof tp === 'string' && tp.trim()) {
       tempProfileLabel = tp.trim();
@@ -1133,7 +1133,9 @@
       }
     }
     if (nTempC > 0) {
-      diffs.push((bTempC > 0 && bTempC !== nTempC) ? (bTempC + ' \u2192 ' + nTempC + '\u00B0C') : (nTempC + '\u00B0C'));
+      var bTempF = bTempC > 0 ? Math.round(bTempC * 9 / 5 + 32) : 0;
+      var nTempF = Math.round(nTempC * 9 / 5 + 32);
+      diffs.push((bTempF > 0 && bTempF !== nTempF) ? (bTempF + ' \u2192 ' + nTempF + '\u00B0F') : (nTempF + '\u00B0F'));
     }
     if (nRatio > 0) {
       diffs.push((bRatio > 0 && Math.abs(bRatio - nRatio) >= 0.05) ? ('1:' + bRatio + ' \u2192 1:' + nRatio) : ('1:' + nRatio));
@@ -1142,8 +1144,8 @@
       diffs.push((bAgit && bAgit !== nAgit) ? (bAgit + ' \u2192 ' + nAgit + ' agitation') : (nAgit + ' agitation'));
     }
 
-    var brewedParts = [bGrind, bTempC > 0 ? (bTempC + '\u00B0C') : '', bRatio > 0 ? ('1:' + bRatio) : ''].filter(Boolean);
-    var nextParts = [nGrind, nTempC > 0 ? (nTempC + '\u00B0C') : '', nRatio > 0 ? ('1:' + nRatio) : '', nAgit].filter(Boolean);
+    var brewedParts = [bGrind, bTempC > 0 ? (Math.round(bTempC * 9 / 5 + 32) + '\u00B0F') : '', bRatio > 0 ? ('1:' + bRatio) : ''].filter(Boolean);
+    var nextParts = [nGrind, nTempC > 0 ? (Math.round(nTempC * 9 / 5 + 32) + '\u00B0F') : '', nRatio > 0 ? ('1:' + nRatio) : '', nAgit].filter(Boolean);
 
     return {
       hasRec: true,
@@ -1500,8 +1502,8 @@
       var origIdx = hiddenCount + relIdx;
       var tryNum = (+tr.brew_attempt > 0) ? Math.round(+tr.brew_attempt) : (origIdx + 1);
       var clicksTxt = unneutCellar(tr.brew_grind_setting || '') || (+tr.brew_grind_target_um > 0 ? (+tr.brew_grind_target_um + ' \u00B5m') : '');
-      var tempC = +tr.brew_temp_c > 0 ? Math.round(+tr.brew_temp_c) : (+tr.brew_temp_f > 0 ? Math.round((+tr.brew_temp_f - 32) * 5 / 9) : 0);
-      var tempTxt = tempC > 0 ? (tempC + '\u00B0C') : '';
+      var tempFNode = +tr.brew_temp_f > 0 ? Math.round(+tr.brew_temp_f) : (+tr.brew_temp_c > 0 ? Math.round(+tr.brew_temp_c * 9 / 5 + 32) : 0);
+      var tempTxt = tempFNode > 0 ? (tempFNode + '\u00B0F') : '';
       var tdsEyTxt = tr.brew_tds_pct ? (tr.brew_tds_pct + '% TDS' + (tr.brew_ey_pct ? (' / ' + tr.brew_ey_pct + '% EY') : '')) : '';
       var starsVal = parseFloat(tr.my_rating_stars) || 0;
       var scaVal = parseFloat(tr.total_score) || 0;
@@ -1605,12 +1607,12 @@
           var cName = unneutCellar(r.coffee_name || '') || 'Golden Brew';
           var rName = unneutCellar(r.roaster || '');
           var goldBlend = extractRowBlendInfo(r);
-          var tempC = +r.brew_temp_c > 0 ? Math.round(+r.brew_temp_c) : (+r.brew_temp_f > 0 ? Math.round((+r.brew_temp_f - 32) * 5 / 9) : 0);
+          var tempFGold = +r.brew_temp_f > 0 ? Math.round(+r.brew_temp_f) : (+r.brew_temp_c > 0 ? Math.round(+r.brew_temp_c * 9 / 5 + 32) : 0);
           var specs = [
             S.humanMethodName(r.brew_method),
             (r.brew_dose_g && r.brew_water_g) ? (r.brew_dose_g + 'g:' + r.brew_water_g + 'g') : '',
             unneutCellar(r.brew_grind_setting || '') || (r.brew_grind_target_um ? (r.brew_grind_target_um + ' \u00B5m') : ''),
-            tempC > 0 ? (tempC + '\u00B0C') : ''
+            tempFGold > 0 ? (tempFGold + '\u00B0F') : ''
           ].filter(Boolean).join(' \u00B7 ');
           return S.h('article', {
             class: 'bt-tc-well bt-golden-showcase-item',
@@ -2527,7 +2529,8 @@
     var svgSubLine = blendInfo.isBlend
       ? blendInfo.pillText
       : [cOrigin, cProc, cRoast].filter(Boolean).join(' \u00B7 ');
-    var svgTempDisp = v74Meta.tempProfileLabel || (tempC + ' \u00B0C');
+    var tempFCard = Math.round(tempC * 9 / 5 + 32);
+    var svgTempDisp = v74Meta.tempProfileLabel || (tempFCard + ' \u00B0F');
     var svgFooterLine = blendInfo.isBlend
       ? ('Blend: ' + blendInfo.detailLine.slice(0, 58))
       : (notes ? ('Notes: ' + notes.slice(0, 56)) : '');
@@ -2563,7 +2566,7 @@
         originLine: [cOrigin, cProc, cRoast].filter(Boolean).join(' \u00B7 '),
         methodLabel: S.humanMethodName(method),
         recipeLine: doseG + ' g \u2192 ' + waterG + ' g (1:' + ratio + ')',
-        grindTempLine: gSet + ' (~' + um + ' \u00B5m) \u00B7 ' + (v74Meta.tempProfileLabel || (tempC + ' \u00B0C')),
+        grindTempLine: gSet + ' (~' + um + ' \u00B5m) \u00B7 ' + (v74Meta.tempProfileLabel || (tempFCard + ' \u00B0F')),
         stars: stars,
         isLocked: !!(rowOrBag && (rowOrBag.dial_locked === 'yes' || rowOrBag.dial_locked === '1')),
         notes: notes,
@@ -2602,12 +2605,13 @@
       var ncWater = 240;
       var ncRatio = Math.round((ncWater / Math.max(1, ncDose)) * 10) / 10;
       var ncTemp = kind === 'matcha' ? 78 : (kind === 'hotchoc' ? 68 : (kind === 'tea' ? 88 : 94));
+      var ncTempF = Math.round(ncTemp * 9 / 5 + 32);
       var ncMilk = (drinkObj && drinkObj.milk && drinkObj.milk !== 'none') ? drinkObj.milk : (kind === 'tea' ? 'none' : 'oat');
       var ncSteps = kind === 'matcha'
-        ? ('Sift ' + ncDose + ' g ceremonial matcha into 60 mL water @ ' + ncTemp + ' \u00B0C, whisk briskly in a W-motion 20s, and pour over ' + (isIced ? ('ice + 180 mL cold ' + ncMilk + ' milk.') : ('180 mL silky 60 \u00B0C ' + ncMilk + ' milk.')))
+        ? ('Sift ' + ncDose + ' g ceremonial matcha into 60 mL water @ ' + ncTempF + ' \u00B0F, whisk briskly in a W-motion 20s, and pour over ' + (isIced ? ('ice + 180 mL cold ' + ncMilk + ' milk.') : ('180 mL silky 140 \u00B0F ' + ncMilk + ' milk.')))
         : (kind === 'hotchoc'
-          ? ('Whisk ' + ncDose + ' g shaved dark chocolate into 60 mL hot water @ ' + ncTemp + ' \u00B0C until glossy, then fold in 180 mL steamed ' + ncMilk + ' milk.')
-          : ('Steep ' + ncDose + ' g ' + (kind === 'chai' ? 'spiced chai' : 'loose-leaf tea') + ' in ' + ncWater + ' mL @ ' + ncTemp + ' \u00B0C for 4 min' + (ncMilk !== 'none' ? (' and top with warm ' + ncMilk + ' milk.') : '.')));
+          ? ('Whisk ' + ncDose + ' g shaved dark chocolate into 60 mL hot water @ ' + ncTempF + ' \u00B0F until glossy, then fold in 180 mL steamed ' + ncMilk + ' milk.')
+          : ('Steep ' + ncDose + ' g ' + (kind === 'chai' ? 'spiced chai' : 'loose-leaf tea') + ' in ' + ncWater + ' mL @ ' + ncTempF + ' \u00B0F for 4 min' + (ncMilk !== 'none' ? (' and top with warm ' + ncMilk + ' milk.') : '.')));
       var ncCost = kind === 'matcha' ? 1.45 : (kind === 'hotchoc' ? 1.15 : 0.75);
       return {
         isNonCoffee: true,
@@ -2680,8 +2684,8 @@
       tempC = 94;
       grindUm = isIced ? 480 : 545;
       stepsLine = isIced
-        ? ('Brew ' + doseG + ' g coffee with 155 g @ 94 \u00B0C directly onto 95 g carafe ice.')
-        : ('Pour ' + doseG + ' g : ' + waterG + ' g @ 94 \u00B0C in 3 gentle spirals.');
+        ? ('Brew ' + doseG + ' g coffee with 155 g @ 201 \u00B0F directly onto 95 g carafe ice.')
+        : ('Pour ' + doseG + ' g : ' + waterG + ' g @ 201 \u00B0F in 3 gentle spirals.');
     } else if (isCold) {
       methodKey = 'cold';
       brewerLabel = 'Home Cold Brew Concentrate';
@@ -2700,7 +2704,7 @@
       tempC = 93;
       grindUm = 235;
       var milkTxt = (drinkObj && drinkObj.milk && drinkObj.milk !== 'none')
-        ? (isIced ? (' + pour over 110 g ice & 140 g cold ' + drinkObj.milk + ' milk') : (' + 130 g silky 60 \u00B0C ' + drinkObj.milk + ' microfoam'))
+        ? (isIced ? (' + pour over 110 g ice & 140 g cold ' + drinkObj.milk + ' milk') : (' + 130 g silky 140 \u00B0F ' + drinkObj.milk + ' microfoam'))
         : '';
       stepsLine = 'Pull ' + doseG + ' g \u2192 ' + waterG + ' g shot (~28s)' + milkTxt + '.';
     } else if (hasPhilips) {
@@ -2720,7 +2724,7 @@
       ratio = 3.2;
       tempC = 95;
       grindUm = 360;
-      stepsLine = 'Steep ' + doseG + ' g fine coffee in 60 g @ 95 \u00B0C for 75s (stir 10s, press gently) + ' + (isIced ? '120 g cold milk over ice.' : '125 g warm 60 \u00B0C frothed milk.');
+      stepsLine = 'Steep ' + doseG + ' g fine coffee in 60 g @ 203 \u00B0F for 75s (stir 10s, press gently) + ' + (isIced ? '120 g cold milk over ice.' : '125 g warm 140 \u00B0F frothed milk.');
     }
 
     var gMapped = '';
@@ -3384,7 +3388,7 @@
         },
           S.h('span', { style: 'display:inline-flex;align-items:center;gap:6px' },
             S.iconEl('cryo-snowflake', { size: 16 }),
-            S.h('span', { text: 'Freezer Vault (-18 \u00B0C \u00B7 12\u00D7 Slower Aging \u00B7 Freeze / Pull Dose)' })
+            S.h('span', { text: 'Freezer Vault (0 \u00B0F \u00B7 12\u00D7 Slower Aging \u00B7 Freeze / Pull Dose)' })
           ),
           S.h('span', { class: 'mono', style: 'font-size:0.78rem', text: 'Open +' })
         );
@@ -3406,7 +3410,7 @@
 
         cryoBlock = S.h('div', { class: 'bt-tc-well' },
           S.h('div', { class: 'bt-tc-row-between' },
-            S.h('b', { style: 'font-size:0.875rem;color:var(--science)', text: lens === 'scientist' ? 'Freezer Calendar (-18 \u00B0C \u00B7 Arrhenius 12.3\u00D7 Slowdown)' : 'Freezer Calendar (-18 \u00B0C \u00B7 12\u00D7 Slower Aging)' }),
+            S.h('b', { style: 'font-size:0.875rem;color:var(--science)', text: lens === 'scientist' ? 'Freezer Calendar (0 \u00B0F \u00B7 Arrhenius 12.3\u00D7 Slowdown)' : 'Freezer Calendar (0 \u00B0F \u00B7 12\u00D7 Slower Aging)' }),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-soft',
@@ -3486,10 +3490,10 @@
                   a.coffee.frozen_date = nextFrzDate;
                   S.saveDraftSafe();
                 }
-                S.toastSafe(nextFrz ? 'Bag marked Frozen at -18 \u00B0C (12\u00D7 slower aging)!' : 'Moved bag back to counter shelf');
+                S.toastSafe(nextFrz ? 'Bag marked Frozen at 0 \u00B0F (12\u00D7 slower aging)!' : 'Moved bag back to counter shelf');
                 repaint();
               }
-            }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: ev.isFrozen ? 'Frozen at -18 \u00B0C' : 'Freeze Bag Now' })),
+            }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: ev.isFrozen ? 'Frozen at 0 \u00B0F' : 'Freeze Bag Now' })),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-copper bt-pull-dose-btn' + (ev.isEmpty ? ' is-disabled' : ''),
@@ -3718,14 +3722,14 @@
               navigateToHomeRecipe();
             }
           }, icon3d('brew', { size: 17 }), S.h('span', { text: bagGuardArmed ? 'Confirm Switch \u2192' : 'Brew Again \u2192' })),
-          bag._priceIdx >= 0 ? S.h('button', {
+          S.h('button', {
             type: 'button',
             class: 'bt-tc-pill is-soft',
             text: 'Edit Bag',
             onclick: function () {
               ui.seg = 'prices';
               if (a.tabSegments) a.tabSegments.cellar = 'prices';
-              ui.priceEditIdx = bag._priceIdx;
+              ui.priceEditIdx = bag._priceIdx >= 0 ? bag._priceIdx : -1;
               ui.priceAddOpen = true;
               var pd = ui.priceDraft;
               pd.coffee = bag.coffee || '';
@@ -3745,7 +3749,7 @@
               pd.elevation_m = cardElev || '';
               repaint();
             }
-          }) : null,
+          }),
           S.h('button', {
             type: 'button',
             class: 'bt-tc-pill is-soft',
@@ -4643,7 +4647,7 @@
       var cVal = +r.brew_temp_c > 0 ? +r.brew_temp_c : (+r.brew_temp_f > 0 ? ((+r.brew_temp_f - 32) * 5 / 9) : null);
       if (cVal == null || !isFinite(cVal)) return { disp: '\u2014', cmp: '\u2014' };
       var normC = Math.round(cVal);
-      var disp = tempPref === 'F' ? (Math.round(normC * 9 / 5 + 32) + ' \u00B0F') : (normC + ' \u00B0C');
+      var disp = Math.round(normC * 9 / 5 + 32) + ' \u00B0F';
       return { disp: disp, cmp: 'c:' + normC };
     }
 
@@ -7363,18 +7367,11 @@
     var v74Meta = extractRowV74Meta(r);
     var detailNextRec = !isLocked ? extractRowRecommendation(r) : { hasRec: false };
 
-    var aDet = S.getApp();
-    var detTempUnit = (aDet && aDet.prefs && aDet.prefs.tempUnit === 'F') ? 'F' : 'C';
     var detTempC = parseFloat(r.brew_temp_c);
     var detTempF = parseFloat(r.brew_temp_f);
     var detTempStr = '';
-    if (detTempUnit === 'F') {
-      if (isFinite(detTempF) && detTempF > 0) detTempStr = detTempF + ' \u00B0F';
-      else if (isFinite(detTempC) && detTempC > 0) detTempStr = Math.round(detTempC * 9 / 5 + 32) + ' \u00B0F';
-    } else {
-      if (isFinite(detTempC) && detTempC > 0) detTempStr = detTempC + ' \u00B0C';
-      else if (isFinite(detTempF) && detTempF > 0) detTempStr = Math.round((detTempF - 32) * 5 / 9) + ' \u00B0C';
-    }
+    if (isFinite(detTempF) && detTempF > 0) detTempStr = detTempF + ' \u00B0F';
+    else if (isFinite(detTempC) && detTempC > 0) detTempStr = Math.round(detTempC * 9 / 5 + 32) + ' \u00B0F';
 
     var kvPairs = [
       ['Date', r.cupping_date],
@@ -7554,31 +7551,25 @@
     var storage = (typeof window !== 'undefined' && window.BTStorage) ? window.BTStorage : null;
     var un = function (v) { return typeof unneutralize === 'function' ? unneutralize(v || '') : String(v || ''); };
 
-    var aEd = S.getApp();
-    var tempPref = (aEd && aEd.prefs && aEd.prefs.tempUnit === 'F') ? 'F' : 'C';
+    var tempPref = 'F';
 
     var editTab = payload.tab || 'tasting';
     var baseEdit = (typeof tastingEditFromRow === 'function') ? tastingEditFromRow(r) : {
+      cupping_date: r.cupping_date || r.brew_date || '',
       brew: { dose: r.brew_dose_g || '15', water: r.brew_water_g || '250', temp_f: r.brew_temp_f || '200', actual_s: r.brew_actual_time_s || '', out_g: r.brew_out_g || '', tds: r.brew_tds_pct || '' },
       notes: un(r.general_notes),
       quick: { stars: parseFloat(r.my_rating_stars) || 4.25, makeAgain: r.make_again || 'yes', sym: r.fix_symptom || '' }
     };
+    if (baseEdit.cupping_date == null) baseEdit.cupping_date = r.cupping_date || r.brew_date || '';
     if (!baseEdit.brew) baseEdit.brew = {};
     if (!baseEdit.quick) baseEdit.quick = { stars: '', makeAgain: 'yes', sym: '' };
 
     var tempEdited = false;
     var tempDisplayVal = '';
-    if (tempPref === 'C') {
-      var initC = parseFloat(r.brew_temp_c);
-      var initF = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
-      if (isFinite(initC) && initC > 0) tempDisplayVal = String(initC);
-      else if (isFinite(initF) && initF > 0) tempDisplayVal = String(Math.round(((initF - 32) * 5 / 9) * 10) / 10);
-    } else {
-      var initF2 = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
-      var initC2 = parseFloat(r.brew_temp_c);
-      if (isFinite(initF2) && initF2 > 0) tempDisplayVal = String(initF2);
-      else if (isFinite(initC2) && initC2 > 0) tempDisplayVal = String(Math.round((initC2 * 9 / 5 + 32) * 10) / 10);
-    }
+    var initF2 = parseFloat(baseEdit.brew.temp_f || r.brew_temp_f);
+    var initC2 = parseFloat(r.brew_temp_c);
+    if (isFinite(initF2) && initF2 > 0) tempDisplayVal = String(initF2);
+    else if (isFinite(initC2) && initC2 > 0) tempDisplayVal = String(Math.round((initC2 * 9 / 5 + 32) * 10) / 10);
 
     var rowAdMeta = readRowAdapMetaSafe(r) || {};
     var rowCe = (rowAdMeta && rowAdMeta.coffee_extra) || {};
@@ -7655,10 +7646,24 @@
         updateLiveEy();
 
         container.appendChild(S.h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px' },
+          S.h('label', { style: 'font-size:0.75rem;font-weight:700;display:flex;flex-direction:column;gap:4px' },
+            S.h('span', { text: 'Brew Date' }),
+            S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
+              S.h('input', {
+                type: 'date',
+                id: 'bt-edit-cupping-date',
+                max: S.isoDaysAgo(0),
+                value: String(baseEdit.cupping_date || '').slice(0, 10),
+                'aria-label': 'Brew date',
+                oninput: function (e) { baseEdit.cupping_date = e.target.value; },
+                onchange: function (e) { baseEdit.cupping_date = e.target.value; }
+              })
+            )
+          ),
           [
             ['Dose (g)', 'dose'],
             ['Water (g)', 'water'],
-            [tempPref === 'C' ? 'Temp (\u00B0C)' : 'Temp (\u00B0F)', '_temp'],
+            ['Temp (\u00B0F)', '_temp'],
             ['Actual Time (s)', 'actual_s'],
             ['Mug Yield (g)', 'out_g'],
             ['Strength (%TDS)', 'tds']
@@ -7677,19 +7682,7 @@
                     if (isTempField) {
                       tempEdited = true;
                       tempDisplayVal = valStr;
-                      var tTrim = valStr.trim();
-                      if (tempPref === 'C') {
-                        if (tTrim === '') {
-                          baseEdit.brew.temp_f = '';
-                        } else {
-                          var cNum = parseFloat(tTrim);
-                          if (isFinite(cNum) && cNum >= 0 && cNum <= 100) {
-                            baseEdit.brew.temp_f = String(Math.round((cNum * 9 / 5 + 32) * 10) / 10);
-                          }
-                        }
-                      } else {
-                        baseEdit.brew.temp_f = tTrim;
-                      }
+                      baseEdit.brew.temp_f = valStr.trim();
                     } else {
                       baseEdit.brew[fd[1]] = valStr;
                       updateLiveEy();
@@ -7778,17 +7771,17 @@
             style: 'flex:1 1 200px;width:auto',
             onclick: function () {
               if (storage && typeof storage.commitTastingEdit === 'function') {
-                if (tempPref === 'C' && tempEdited) {
+                if (tempEdited) {
                   var rawTempStr = String(tempDisplayVal || '').trim();
                   if (rawTempStr === '') {
                     baseEdit.brew.temp_f = '';
                   } else {
-                    var cVal = parseFloat(rawTempStr);
-                    if (!isFinite(cVal) || !/^\d+(\.\d+)?$/.test(rawTempStr) || cVal < 0 || cVal > 100) {
-                      S.toastSafe('The temperature needs a number from 0 to 100 \u00B0C.');
+                    var fVal = parseFloat(rawTempStr);
+                    if (!isFinite(fVal) || !/^\d+(\.\d+)?$/.test(rawTempStr) || fVal < 32 || fVal > 212) {
+                      S.toastSafe('The temperature needs a number from 32 to 212 \u00B0F.');
                       return;
                     }
-                    baseEdit.brew.temp_f = String(Math.round((cVal * 9 / 5 + 32) * 10) / 10);
+                    baseEdit.brew.temp_f = String(Math.round(fVal * 10) / 10);
                   }
                 }
                 var preEditInvSnap = captureInventorySnapshot();
@@ -7955,9 +7948,11 @@
               S.h('span', { text: cf[0] }),
               S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
                 S.h('input', {
-                  type: 'text',
-                  value: coffeeEdit[cf[1]] || '',
-                  oninput: function (e) { coffeeEdit[cf[1]] = e.target.value; }
+                  type: cf[1] === 'roast_date' ? 'date' : 'text',
+                  id: cf[1] === 'roast_date' ? 'bt-edit-roast-date' : undefined,
+                  value: cf[1] === 'roast_date' ? String(coffeeEdit[cf[1]] || '').slice(0, 10) : (coffeeEdit[cf[1]] || ''),
+                  oninput: function (e) { coffeeEdit[cf[1]] = e.target.value; },
+                  onchange: function (e) { coffeeEdit[cf[1]] = e.target.value; }
                 })
               )
             );
@@ -8363,7 +8358,7 @@
       return base;
     }
 
-    var sec = S.h('section', { id: 'mob-cafe', class: 'bt-mob-cafe-station', 'aria-label': 'Out at a Caf\u00E9 & -18\u00B0C Cellar' });
+    var sec = S.h('section', { id: 'mob-cafe', class: 'bt-mob-cafe-station', 'aria-label': 'Out at a Caf\u00E9 & 0\u00B0F Cellar' });
 
     /* 1. Floating Honey-Oak Café Tray (4 Gouache Drinks + +13 Menu) */
     var drawerEl = S.h('div', { id: 'all-drinks-drawer', hidden: !ui.cafeDrawerOpen });
@@ -8487,7 +8482,7 @@
       [
         { key: 'order', label: '5-Sec Order' },
         { key: 'passport', label: 'Passport & $' },
-        { key: 'vault', label: '-18\u00B0C Cellar' }
+        { key: 'vault', label: '0\u00B0F Cellar' }
       ].map(function (tb) {
         var btn = S.h('button', {
           type: 'button',
@@ -8747,7 +8742,7 @@
     var tubeCountLbl = (14 + userFrozenCount) + ' Frozen 15g Tubes' + (userFrozenCount ? (' (+' + userFrozenCount + ' Shelf Bag' + (userFrozenCount === 1 ? '' : 's') + ')') : '');
 
     paneVault.appendChild(S.h('div', { class: 'tnum bt-cafe-vault-head' },
-      S.h('span', { text: '-18\u00B0C Single-Dose Glass Vault' }),
+      S.h('span', { text: '0\u00B0F Single-Dose Glass Vault' }),
       S.h('span', { id: 'vault-tube-lbl', class: 'bt-cafe-vault-lbl', text: tubeCountLbl })
     ));
 
@@ -8765,26 +8760,38 @@
             });
             var a = S.getApp();
             a.coffee = a.coffee || {};
-            a.coffee.name = v.lot + ' (-18\u00B0C)';
+            a.coffee.name = v.lot + ' (0\u00B0F)';
             a.coffee.is_frozen = 'yes';
             a.coffee.frozen_date = S.isoDaysAgo(14);
             a.brew = a.brew || {};
+            delete a.brew.xbloomProfile;
+            delete a.brew.customPours;
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+              window.BTBrewStudio.synthesizeForApp(a, a.brew.method || 'xbloom', { force: true });
+            }
+            var activeGKey = (a.brew && a.brew.grinderKey) || 'xbloom-studio';
+            var stepUm = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+              ? Math.round(+window.micronsForGrinderSetting(activeGKey, v.step) || 0)
+              : 0;
+            if (!(stepUm > 40)) stepUm = Math.round(350 + (v.step - 20) * 12);
             a.brew.grindStep = v.step;
-            a.brew.grindUm = Math.round(140 + v.step * 10.5);
-            a.brew.grind_um = a.brew.grindUm;
             a.brew.grindClicks = v.step;
+            a.brew.grindUm = stepUm;
+            a.brew.grind_um = stepUm;
             a.brew.grind_setting = 'Step ' + v.step;
-            if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = v.step;
+            a.brew._manualDialMethod = a.brew.method || 'xbloom';
+            if (a.brew.xbloomProfile) {
+              a.brew.xbloomProfile.grindStep = v.step;
+              a.brew.xbloomProfile.d50Um = stepUm;
+            }
             var tagCoffeeEl = document.getElementById('tag-coffee');
             if (tagCoffeeEl) {
               if ('value' in tagCoffeeEl) tagCoffeeEl.value = a.coffee.name;
               else tagCoffeeEl.textContent = a.coffee.name;
             }
-            var dialValEl = document.getElementById('dial-main-val');
-            if (dialValEl) dialValEl.textContent = String(v.step);
             S.saveDraftSafe();
-            S.toastSafe('Pulled 15g -18\u00B0C tube of ' + v.lot + ' (Step ' + v.step + ')');
-            speakStation6Cue('Pulled a 15g minus 18 Celsius tube of ' + v.lot + '! Set dial to Step ' + v.step + ' — grind straight from frozen.', 'shelf_freezer');
+            S.toastSafe('Pulled 15g 0\u00B0F tube of ' + v.lot + ' (' + (a.brew.grind_setting || 'dialed') + ')');
+            speakStation6Cue('Pulled a frozen tube of ' + v.lot + '! Recipe tuned for frozen grinding.', 'shelf_freezer');
             S.navGo('gear');
           }
         },
@@ -8803,7 +8810,7 @@
         type: 'button',
         class: 'ink-stamp bt-cafe-myth-btn',
         onclick: function () {
-          speakStation6Cue('True! Brittle minus 18 Celsius beans shatter into tighter unimodal particles with about 18 percent fewer bitter fines — never thaw before grinding!', 'shelf_freezer');
+          speakStation6Cue('True! Brittle 0 Fahrenheit beans shatter into tighter unimodal particles with about 18 percent fewer bitter fines — never thaw before grinding!', 'shelf_freezer');
           S.haptic('tick');
         }
       }, S.h('strong', { text: 'Myth #1 \u00B7 Grind Straight From Frozen?' }), S.h('span', { text: ' \u00B7 Cuts fines ~18%; never thaw first!' })),

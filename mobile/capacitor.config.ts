@@ -24,7 +24,9 @@ const config: CapacitorConfig = {
       backgroundColor: '#130E0B'
     },
     StatusBar: {
-      overlaysWebView: true
+      overlaysWebView: true,
+      style: 'DARK',
+      backgroundColor: '#24170E'
     },
     Keyboard: {
       resize: 'body',

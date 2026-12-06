@@ -1114,7 +1114,7 @@ var BTBrewCellarShared = (function () {
     { key: 'room_ceramic',       label: 'Room-Temp Ceramic Mug', t0C: 67.5, kBase: 0.00175, tip: '' },
     { key: 'glass_server',       label: 'Glass Server',          t0C: 72.0, kBase: 0.00205, tip: '' },
     { key: 'espresso_demitasse', label: 'Espresso Demitasse',    t0C: 66.0, kBase: 0.00285, tip: '' },
-    { key: 'travel_mug',         label: 'Insulated Travel Mug',  t0C: 76.0, kBase: 0.00042, tip: 'Take lid off! Sealed lid traps >65 °C heat & masks sweetness for 20+ min.' }
+    { key: 'travel_mug',         label: 'Insulated Travel Mug',  t0C: 76.0, kBase: 0.00042, tip: 'Take lid off! Sealed lid traps >149 \u00B0F heat & masks sweetness for 20+ min.' }
   ];
 
   function computeGoldenSipState(opts) {
@@ -1179,15 +1179,15 @@ var BTBrewCellarShared = (function () {
     var zone = tempC > 65.0 ? 'hot' : (tempC >= 55.0 && tempC <= 62.5) ? 'golden' : (tempC > 62.5 ? 'hot' : 'clarity');
     var zoneLabel = tempC > 65.0
       ? (isSciLens
-        ? 'Aroma Only — Too Hot (>65 °C suppresses TRPM5 sweet receptors · Sweet Sip in ' + mmSs + ')'
-        : 'Aroma Only — Too Hot (>65 °C masks natural sweetness · Sweet Sip in ' + mmSs + ')')
+        ? 'Aroma Only — Too Hot (>149 \u00B0F suppresses TRPM5 sweet receptors · Sweet Sip in ' + mmSs + ')'
+        : 'Aroma Only — Too Hot (>149 \u00B0F masks natural sweetness · Sweet Sip in ' + mmSs + ')')
       : tempC > 62.5
-      ? 'First Warm Sips (62–65 °C · Sweet Sip Window in ' + mmSs + ')'
+      ? 'First Warm Sips (144\u2013149 \u00B0F · Sweet Sip Window in ' + mmSs + ')'
       : tempC >= 55.0
       ? (isSciLens
-        ? 'SWEET SIP WINDOW (55–62 °C / 131–144 °F · TRPM5 Sweetness Unlocked!)'
-        : 'SWEET SIP WINDOW (55–62 °C / 131–144 °F · Natural Sweetness Unlocked!)')
-      : 'Clarity & Fruit Brightness Peak (42–54 °C · Clean Finish Stage)';
+        ? 'SWEET SIP WINDOW (131\u2013144 \u00B0F · TRPM5 Sweetness Unlocked!)'
+        : 'SWEET SIP WINDOW (131\u2013144 \u00B0F · Natural Sweetness Unlocked!)')
+      : 'Clarity & Fruit Brightness Peak (108\u2013129 \u00B0F · Clean Finish Stage)';
 
     return {
       vessel: vObj,
@@ -1208,8 +1208,8 @@ var BTBrewCellarShared = (function () {
           : 'Your sweet taste buds are wide open — natural caramel & fruit sweetness peaks right now!')
         : (tempC > 62.5
           ? (isSciLens
-            ? 'Smell volatile florals first; TRPM5 sweet taste channels unlock below 62 °C.'
-            : 'Enjoy the aroma first; your sweet taste buds open up below 62 °C (144 °F).')
+            ? 'Smell volatile florals first; TRPM5 sweet taste channels unlock below 144 \u00B0F.'
+            : 'Enjoy the aroma first; your sweet taste buds open up below 144 \u00B0F.')
           : 'Heat masking has faded — sparkling origin fruit brightness and clean finish shine clearest here.'),
       lidTip: vObj.tip
     };
@@ -1283,7 +1283,7 @@ var BTBrewCellarShared = (function () {
     var lblGoldenPt = _svgPolar(CX, CY, R_ARC - 17, tempToDeg(58.5));
 
     var svgWrap = shDom('div', { style: 'position:relative;display:flex;align-items:center;justify-content:center' });
-    svgWrap.innerHTML = '<svg class="bt-horology-svg" viewBox="0 0 240 236" role="slider" aria-label="Cup Cooling Timer · Sweetest at 60 C (140 F)">' +
+    svgWrap.innerHTML = '<svg class="bt-horology-svg" viewBox="0 0 240 236" role="slider" aria-label="Cup Cooling Timer \u00B7 Sweetest at 140 \u00B0F">' +
       '<circle cx="' + CX + '" cy="' + CY + '" r="112" fill="var(--well, #F3ECE2)" stroke="var(--line, #D8C8B6)" stroke-width="1.5"/>' +
       ticksMarkup +
       '<path d="' + arcBase + '" fill="none" stroke="var(--line, #D8C8B6)" stroke-width="10" stroke-linecap="round" opacity="0.35"/>' +
@@ -1291,9 +1291,9 @@ var BTBrewCellarShared = (function () {
       '<path d="' + arcWarm + '" fill="none" stroke="#E59838" stroke-width="9" stroke-linecap="round"/>' +
       '<path d="' + arcGolden + '" fill="none" stroke="#2BA86E" stroke-width="13" stroke-linecap="round"/>' +
       '<path d="' + arcClarity + '" fill="none" stroke="#3FA9C4" stroke-width="9" stroke-linecap="round"/>' +
-      '<text x="' + lblGoldenPt[0] + '" y="' + lblGoldenPt[1] + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="#2BA86E">55-62C</text>' +
-      '<text x="48" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#D95A38">82C HOT</text>' +
-      '<text x="192" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#3FA9C4">38C COOL</text>' +
+      '<text x="' + lblGoldenPt[0] + '" y="' + lblGoldenPt[1] + '" text-anchor="middle" font-size="7.5" font-weight="800" fill="#2BA86E">131-144F</text>' +
+      '<text x="48" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#D95A38">180F HOT</text>' +
+      '<text x="192" y="196" text-anchor="middle" font-size="8" font-weight="700" fill="#3FA9C4">100F COOL</text>' +
       '<g class="bt-gs-needle" transform="rotate(-180 ' + CX + ' ' + CY + ')">' +
         '<line x1="' + CX + '" y1="' + CY + '" x2="' + (CX + R_ARC + 4) + '" y2="' + CY + '" stroke="var(--ink, #1A1412)" stroke-width="2.6" stroke-linecap="round"/>' +
         '<circle cx="' + (CX + R_ARC) + '" cy="' + CY + '" r="5.5" fill="var(--gold, #D98B26)" stroke="#FFFDF9" stroke-width="1.8"/>' +
@@ -1301,15 +1301,15 @@ var BTBrewCellarShared = (function () {
       '</g>' +
       '<rect x="70" y="162" width="100" height="38" rx="9" fill="var(--surface, #FFFDF9)" stroke="var(--line, #D8C8B6)" stroke-width="1.2"/>' +
       '<text class="bt-gs-svg-mmss" x="120" y="179" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink, #1A1412)">00:00</text>' +
-      '<text class="bt-gs-svg-temp" x="120" y="194" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink-secondary, #5C493B)">60.0 °C · 140 °F</text>' +
+      '<text class="bt-gs-svg-temp" x="120" y="194" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--ink-secondary, #5C493B)">140 \u00B0F</text>' +
       '</svg>';
 
     var svgEl = svgWrap.firstElementChild;
     var needleG = svgEl.querySelector('.bt-gs-needle');
     var mmssSvgTxt = svgEl.querySelector('.bt-gs-svg-mmss');
     var tempSvgTxt = svgEl.querySelector('.bt-gs-svg-temp');
-    var stageBadge = shDom('span', { class: 'bt-ep-badge bt-ep-verified', text: 'SWEET SIP WINDOW (60 °C)' });
-    var regTemp = shDom('span', { class: 'bt-num', style: 'font-size:1.05rem;font-weight:700', text: '60.0 °C / 140 °F' });
+    var stageBadge = shDom('span', { class: 'bt-ep-badge bt-ep-verified', text: 'SWEET SIP WINDOW (140 \u00B0F)' });
+    var regTemp = shDom('span', { class: 'bt-num', style: 'font-size:1.05rem;font-weight:700', text: '140 \u00B0F' });
     var regStageDetail = shDom('p', { class: 'bt-subcopy', style: 'font-size:0.8rem', text: '' });
 
     var scrubbing = false;
@@ -1322,9 +1322,9 @@ var BTBrewCellarShared = (function () {
       var deg = tempToDeg(tc);
       if (needleG) needleG.setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' ' + CX + ' ' + CY + ')');
       if (mmssSvgTxt) mmssSvgTxt.textContent = isScrubPreview ? 'PREVIEW' : (gs.secsToGolden > 0 ? (gs.countdownMmSs || '01:00') : 'READY');
-      if (tempSvgTxt) tempSvgTxt.textContent = tc.toFixed(1) + ' °C · ' + tf + ' °F';
-      regTemp.textContent = tc.toFixed(1) + ' °C (' + tf + ' °F)';
-      stageBadge.textContent = isScrubPreview ? ('Preview @ ' + tc.toFixed(1) + ' °C') : (tc > 62.5 ? 'Cooling Toward 60 °C' : tc >= 55 ? 'SWEET SIP READY (55–62 °C)' : 'Clarity Peak');
+      if (tempSvgTxt) tempSvgTxt.textContent = tf + ' \u00B0F';
+      regTemp.textContent = tf + ' \u00B0F';
+      stageBadge.textContent = isScrubPreview ? ('Preview @ ' + tf + ' \u00B0F') : (tc > 62.5 ? 'Cooling Toward 140 \u00B0F' : tc >= 55 ? 'SWEET SIP READY (131\u2013144 \u00B0F)' : 'Clarity Peak');
       regStageDetail.textContent = gs.zoneLabel || '';
     }
     svgEl.addEventListener('pointerdown', function (ev) {
@@ -1334,7 +1334,8 @@ var BTBrewCellarShared = (function () {
       if (!rect.width) return;
       var ang = Math.atan2(((ev.clientY - rect.top) / rect.height) * 236 - CY, ((ev.clientX - rect.left) / rect.width) * 240 - CX) * 180 / Math.PI;
       var pTemp = degToTemp(ang);
-      applyVisualState({ tempC: pTemp, tempF: Math.round(pTemp * 9 / 5 + 32), secsToGolden: 0, zoneLabel: 'Previewing ' + pTemp.toFixed(1) + ' °C' }, true);
+      var pTempF = Math.round(pTemp * 9 / 5 + 32);
+      applyVisualState({ tempC: pTemp, tempF: pTempF, secsToGolden: 0, zoneLabel: 'Previewing ' + pTempF + ' \u00B0F' }, true);
     });
     svgEl.addEventListener('pointerup', function () { scrubbing = false; if (lastLiveState) applyVisualState(lastLiveState, false); });
     svgEl.addEventListener('pointercancel', function () { scrubbing = false; if (lastLiveState) applyVisualState(lastLiveState, false); });
@@ -1342,7 +1343,7 @@ var BTBrewCellarShared = (function () {
     var layout = shDom('div', { class: 'bt-horology-layout' },
       svgWrap,
       shDom('div', { class: 'bt-chrono-registers' }, stageBadge, regTemp, regStageDetail,
-        shDom('span', { class: 'bt-subcopy', style: 'font-size:0.75rem;opacity:0.8', text: 'Drag around the copper bezel anytime to preview flavor stages from 82 °C → 38 °C.' })
+        shDom('span', { class: 'bt-subcopy', style: 'font-size:0.75rem;opacity:0.8', text: 'Drag around the copper bezel anytime to preview flavor stages from 180 \u00B0F \u2192 100 \u00B0F.' })
       )
     );
     if (cfg.initialState) applyVisualState(cfg.initialState, false);
@@ -2504,7 +2505,7 @@ if (typeof window !== 'undefined') {
           rg.dose_g ? (rg.dose_g + 'g dose') : '',
           rg.water_g ? (rg.water_g + 'g water') : '',
           rg.ratio ? ('1:' + rg.ratio) : '',
-          rg.temp_c ? (rg.temp_c + ' °C') : (rg.temp_f ? (rg.temp_f + ' °F') : ''),
+          rg.temp_f ? (rg.temp_f + ' \u00B0F') : (rg.temp_c ? (Math.round(rg.temp_c * 9 / 5 + 32) + ' \u00B0F') : ''),
           rg.time_sec ? (Math.floor(rg.time_sec / 60) + ':' + String(Math.round(rg.time_sec % 60)).padStart(2, '0')) : ''
         ].filter(Boolean).join(' · ');
         pushField('roaster_guide', 'Roaster Brew Guide (Step 3 1-Tap Pill)', rgParts || rg.notes, {
@@ -2788,7 +2789,7 @@ if (typeof window !== 'undefined') {
     var rawDays = S.daysSinceIso(c.roast_date);
     if (rawDays == null) rawDays = 7;
 
-    /* -18 °C Cryo-Vault slowdown (Ea = 40.1 kJ/mol -> 12.3x slower aging) */
+    /* 0 \u00B0F Cryo-Vault slowdown (Ea = 40.1 kJ/mol -> 12.3x slower aging) */
     var effDays = rawDays;
     if (c.is_frozen === 'yes' || c.is_frozen === true) {
       var freezeDaysAgo = S.daysSinceIso(c.frozen_date);
@@ -2799,11 +2800,11 @@ if (typeof window !== 'undefined') {
         effDays = Math.round(Math.min(rawDays, 7) * 10) / 10;
       }
       return {
-        label: 'Frozen at -18 °C · Day ' + Math.round(effDays) + ' Peak Locked',
+        label: 'Frozen at 0 \u00B0F · Day ' + Math.round(effDays) + ' Peak Locked',
         shortState: 'Frozen Peak Locked',
         detail: isSci
           ? 'Arrhenius cryo-storage (Ea = 40.1 kJ/mol) slows volatile loss & CO2 aging 12.3x (grind straight from frozen!).'
-          : 'Freezing at -18 °C locks peak flavor & slows bean aging ~12x (you can grind straight from frozen!).',
+          : 'Freezing at 0 \u00B0F locks peak flavor & slows bean aging ~12x (you can grind straight from frozen!).',
         tone: 'is-sci',
         effectiveDays: effDays,
         window: w
@@ -3332,7 +3333,7 @@ if (typeof window !== 'undefined') {
         } else if (lastBrew) {
           applyRecipeNumericParams(lastBrew);
         } else if (a.brew) {
-          /* Reset stale overrides from previously loaded coffee so Step 3 synthesizes clean recipe */
+          /* Reset stale overrides from previously loaded coffee so engine synthesizes clean recipe */
           delete a.brew.dose;
           delete a.brew.water;
           delete a.brew.ratio;
@@ -3340,12 +3341,23 @@ if (typeof window !== 'undefined') {
           delete a.brew.tempF;
           delete a.brew.grindUm;
           delete a.brew.grind_um;
+          delete a.brew.grindStep;
+          delete a.brew.grindClicks;
           delete a.brew.grind_setting;
+          delete a.brew.customPours;
           delete a.brew.customizedNote;
           delete a.brew.dialAdaptation;
+          delete a.brew._savedDialedMethod;
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
           delete a.brew.aidenCustom;
           delete a.brew.xbloomProfile;
           a.dialNote = null;
+          try {
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+              window.BTBrewStudio.synthesizeForApp(a, a.brew.method || 'xbloom', { force: true });
+            }
+          } catch (_) {}
         }
         if (lastBrew && !a.brew.grind_um && a.brew.grindUm) a.brew.grind_um = a.brew.grindUm;
         if (a.brew && a.brew.dialAdaptation && a.brew.dialAdaptation.adapted === false) {
@@ -3757,10 +3769,35 @@ if (typeof window !== 'undefined') {
         a.brew.actualFromTimer = false;
         a.brew.yieldOut = null;
         a.brew.measuredBeverageG = null;
+        if (!a.recipeLocked) {
+          delete a.brew.dose;
+          delete a.brew.water;
+          delete a.brew.ratio;
+          delete a.brew.tempC;
+          delete a.brew.tempF;
+          delete a.brew.grindUm;
+          delete a.brew.grind_um;
+          delete a.brew.grindStep;
+          delete a.brew.grindClicks;
+          delete a.brew.grind_setting;
+          delete a.brew.customPours;
+          delete a.brew.customizedNote;
+          delete a.brew.dialAdaptation;
+          delete a.brew._savedDialedMethod;
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
+          delete a.brew.aidenCustom;
+          delete a.brew.xbloomProfile;
+        }
       }
       try {
-        if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') {
-          window.BTBrewStudio.resetTimerSession();
+        if (typeof window !== 'undefined' && window.BTBrewStudio) {
+          if (typeof window.BTBrewStudio.resetTimerSession === 'function') {
+            window.BTBrewStudio.resetTimerSession();
+          }
+          if (!a.recipeLocked && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true });
+          }
         }
         if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
           window.BTTasteStep.resetSession();
@@ -3772,6 +3809,8 @@ if (typeof window !== 'undefined') {
       }
       S.upsertStep1CoffeeToVault(a.coffee, a.brew);
 
+      var needsRoastDatePrompt = !a.coffee.roast_date && a.coffee.is_frozen !== 'yes';
+      ceUi.highlightRoastDateAfterAi = needsRoastDatePrompt;
       pasteUi.rawText = '';
       pasteUi.reviewModel = null;
       ceUi.aiLookupOpen = false;
@@ -3785,10 +3824,22 @@ if (typeof window !== 'undefined') {
       }
       S.notifyChromeSafe();
 
+      if (needsRoastDatePrompt && typeof setTimeout === 'function') {
+        setTimeout(function () {
+          try {
+            var rdEl = document.getElementById('bt-step1-roast-date-card');
+            if (rdEl && typeof rdEl.scrollIntoView === 'function') {
+              rdEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          } catch (_) {}
+        }, 90);
+      }
+
       var extras = [];
-      if (a.coffee.roasterGuide) extras.push('Roaster Guide ready on Step 3');
+      if (needsRoastDatePrompt) extras.push('Tap Roast Date below to finish');
+      if (a.coffee.roasterGuide) extras.push('Roaster Guide ready');
       if (shouldSyncPrice) extras.push('Bag synced to Cellar');
-      S.toastSafe('Applied ' + checkedItems.length + ' verified fields to ' + (a.coffee.name || 'your coffee') + (extras.length ? ' · ' + extras.join(' · ') : ''));
+      S.toastSafe('Applied ' + checkedItems.length + ' fields to ' + (a.coffee.name || 'your coffee') + (extras.length ? ' \u00B7 ' + extras.join(' \u00B7 ') : ''));
     }
 
     function paintReviewOnly() {
@@ -4130,7 +4181,7 @@ if (typeof window !== 'undefined') {
         ['Med-Light / Medium', 'Balanced caramelization · Ripe berry, stone fruit, milk chocolate & round body.'],
         ['Med-Dark / Dark', 'Porous, brittle structure · Bittersweet cocoa, roasted nuts & smoky richness.']
       ],
-      brew: 'Major recipe driver! Dense Light roasts need hotter water (94–98 °C / 201–208 °F) and longer ratios (1:16.5–1:17) to unlock sweetness. Porous Dark roasts extract fast and burn easily, so Step 3 lowers water temp (84–89 °C / 183–192 °F) and tightens ratio (1:14.5–1:15.5) for syrupy cocoa without bitterness.',
+      brew: 'Major recipe driver! Dense Light roasts need hotter water (201\u2013208 \u00B0F) and longer ratios (1:16.5\u20131:17) to unlock sweetness. Porous Dark roasts extract fast and burn easily, so Step 3 lowers water temp (183\u2013192 \u00B0F) and tightens ratio (1:14.5\u20131:15.5) for syrupy cocoa without bitterness.',
       prefs: 'Roast Level is the #1 driver in Preferences & "Will I Love This Bag?". If your bag omits roast level, tapping "Don\'t Know" brews safely at a balanced middle temp while marking roast as Unknown so it NEVER pollutes your Light vs Dark preference score!'
     },
     process: {
@@ -4148,7 +4199,7 @@ if (typeof window !== 'undefined') {
         ['Wet-Hulled', 'Traditional Sumatra style (Giling Basah) → deep cocoa, warm spice & heavy body.'],
         ['Anaerobic / Co-Ferment', 'Fermented in sealed oxygen-free tanks → vivid tropical fruit & winey aromatics.']
       ],
-      brew: 'Natural, Honey, and Anaerobic processes create micro-porous cell walls that dissolve faster than Washed beans. Step 3 lowers water temperature by 1.0–2.5 °C (2–4.5 °F) and softens pour agitation so fruit sweetness stays silky instead of harsh or boozy.',
+      brew: 'Natural, Honey, and Anaerobic processes create micro-porous cell walls that dissolve faster than Washed beans. Step 3 lowers water temperature by 2\u20134.5 \u00B0F and softens pour agitation so fruit sweetness stays silky instead of harsh or boozy.',
       prefs: 'Many coffee lovers strongly prefer either crisp Washed lots or fruity Natural/Anaerobic lots. Tapping "Don\'t Know" uses neutral physics today and protects your Process preference ranking from guesswork!'
     },
     origin: {
@@ -4181,7 +4232,7 @@ if (typeof window !== 'undefined') {
         ['High (1,600–1,950 m / 5,250–6,400 ft)', 'Hard, dense highland beans · Juicy citrus, stone fruit & high sweetness.'],
         ['Ultra-High (2,000 m+ / 6,550+ ft)', 'Ultra-dense mountain lots · Sparkling florals & layered fruit complexity.']
       ],
-      brew: 'Higher-elevation dense beans resist water penetration, so Step 3 nudges water temp +0.5 to +1.0 °C higher for full sweetness; lower-elevation softer beans brew sweeter a touch cooler.',
+      brew: 'Higher-elevation dense beans resist water penetration, so Step 3 nudges water temp +1 to +2 \u00B0F higher for full sweetness; lower-elevation softer beans brew sweeter a touch cooler.',
       prefs: 'Tracks your favorite Altitude Band (Low Smooth vs Mid Balanced vs High-Altitude Bright) in Preferences & "Will I Love This Bag?". Tap "Don\'t Know" when unlisted on the bag!'
     },
     varietal: {
@@ -4204,7 +4255,7 @@ if (typeof window !== 'undefined') {
     date: {
       key: 'date',
       pill: 'Roast Date',
-      title: 'Printed Roast Date & -18 °C Cryo-Freeze',
+      title: 'Printed Roast Date & 0 \u00B0F Cryo-Freeze',
       subtitle: 'Tracks CO2 rest gas so Step 3 sets the exact right bloom time.',
       icon: 'calendar-date',
       dontKnowLabel: 'Don\'t Know / Not on Bag',
@@ -4212,7 +4263,7 @@ if (typeof window !== 'undefined') {
       bullets: [
         ['Resting (Days 0–4 post-roast)', 'High trapped CO2 gas pushes water away if brewed too fast.'],
         ['Peak Window (Days 5–26)', 'Sweet spot where excess gas has settled and aromatics shine brightest.'],
-        ['Frozen at -18 °C (0 °F)', 'Sealing rested beans in the freezer slows aging ~12x — grind straight from frozen!']
+        ['Frozen at 0 \u00B0F', 'Sealing rested beans in the freezer slows aging ~12x — grind straight from frozen!']
       ],
       brew: 'Directly sets your Step 3 Bloom Time & Grind! Very fresh beans (Days 0–4) get an extended 42–50s bloom pour so CO2 bubbles escape cleanly; older beans get a crisp 25s bloom and slightly finer grind to boost body.',
       prefs: 'Helps reveal your ideal post-roast rest day for light vs medium roasts. Grocery or gift bag with no "Roasted On" stamp? Tap "Don\'t Know / Not on Bag" for a safe 35s bloom baseline!'
@@ -4307,7 +4358,7 @@ if (typeof window !== 'undefined') {
       if (c.is_frozen === 'yes' || parseIsoParts(c.roast_date)) {
         var dAgo = parseIsoParts(c.roast_date) ? S.daysSinceIso(c.roast_date) : null;
         var dtTxt = c.is_frozen === 'yes'
-          ? ('Frozen -18 °C' + (parseIsoParts(c.roast_date) ? ' · ' + formatHumanIsoDate(c.roast_date) : ''))
+          ? ('Frozen 0 \u00B0F' + (parseIsoParts(c.roast_date) ? ' · ' + formatHumanIsoDate(c.roast_date) : ''))
           : (formatHumanIsoDate(c.roast_date) + (dAgo != null ? ' (' + (dAgo === 0 ? 'Today' : dAgo + 'd') + ')' : ''));
         return { state: 'answered', valueText: dtTxt };
       }
@@ -4963,7 +5014,7 @@ if (typeof window !== 'undefined') {
     var onSync = typeof cfg.onSync === 'function' ? cfg.onSync : function () { S.saveDraftSafe(); };
     var showDetailLine = cfg.showDetailLine !== false;
     var showHeaderBadge = cfg.showHeaderBadge !== false;
-    var headerTitle = cfg.headerTitle || 'Printed Roast Date & -18 °C Cryo-Freeze';
+    var headerTitle = cfg.headerTitle || 'Printed Roast Date & 0 \u00B0F Cryo-Freeze';
     var kickerOverride = cfg.kickerText || '';
 
     if (cfg.defaultOpen && !ui._calInitOpened) {
@@ -5121,7 +5172,7 @@ if (typeof window !== 'undefined') {
           var metaTxt = c.dateUnsure
             ? 'Unstamped bag · Uses safe 35s bloom'
             : (c.is_frozen === 'yes'
-              ? ('Frozen -18 °C' + (c.roast_date ? ' · Roasted ' + formatHumanIsoDate(c.roast_date) : ''))
+              ? ('Frozen 0 \u00B0F' + (c.roast_date ? ' · Roasted ' + formatHumanIsoDate(c.roast_date) : ''))
               : (formatHumanIsoDate(c.roast_date) + ' · ' + freshObj.shortState));
           detailSlot.appendChild(S.h('span', { class: 'bt-ce-date-hint', text: metaTxt }));
         }
@@ -5196,7 +5247,7 @@ if (typeof window !== 'undefined') {
             paintAllInPlace();
             onSync(c.roast_date || '');
           }
-        }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: 'Frozen at -18 °C' }))
+        }, S.iconEl('cryo-snowflake', { size: 14 }), S.h('span', { text: 'Frozen at 0 \u00B0F' }))
       );
 
       if (c.is_frozen === 'yes') {
@@ -5297,7 +5348,7 @@ if (typeof window !== 'undefined') {
           S.h('div', {
             class: 'bt-ce-cal-subtitle',
             text: target === 'frozen'
-              ? 'Tap the day this bag entered your -18 °C freezer'
+              ? 'Tap the day this bag entered your 0 \u00B0F freezer'
               : 'Tap printed roast date · Future dates disabled'
           })
         ),
@@ -5451,7 +5502,7 @@ if (typeof window !== 'undefined') {
               paintAllInPlace();
               onSync(c.roast_date || '');
             }
-          }, S.iconEl('cryo-snowflake', { size: 13 }), S.h('span', { text: 'Frozen -18 °C' })) : null
+          }, S.iconEl('cryo-snowflake', { size: 13 }), S.h('span', { text: 'Frozen 0 \u00B0F' })) : null
         ),
         S.h('label', { class: 'bt-ce-cal-native-wrap' },
           S.h('span', { text: 'Type year:' }),
@@ -7160,37 +7211,47 @@ if (typeof window !== 'undefined') {
       }
 
       var curArchIdx = resolveArchIdx();
-      if (!ceUi._kraftTab) ceUi._kraftTab = 'notes';
-
-      /* ==================== ZONE 1: 5-SLOT HONEY-OAK SHELF ==================== */
-      var curShelfKey = isBlendOn ? 'blend' : (ceUi.aiLookupOpen ? 'scan' : (ceUi._shelfBagKey || 'onyx'));
-      if (!isBlendOn && !ceUi.aiLookupOpen) {
-        var lowName = String(c.name || '').toLowerCase();
-        var lowRoast = String(c.roaster || '').toLowerCase();
-        if (c.is_frozen === 'yes' || lowRoast.indexOf('sey') >= 0) curShelfKey = 'sey';
-        else if (lowRoast.indexOf('dak') >= 0 || lowName.indexOf('milky') >= 0) curShelfKey = 'dak';
-        else if (lowRoast.indexOf('onyx') >= 0 || lowName.indexOf('tropical') >= 0 || !lowName) curShelfKey = 'onyx';
+      function fmtBeanTemp(cVal) {
+        var cNum = isFinite(+cVal) ? +cVal : 94;
+        return Math.round(cNum * 9 / 5 + 32) + '\u00B0F';
+      }
+      function fmtCryoTemp() {
+        return '0\u00B0F';
+      }
+      function resynthesizeForBeanChange(optsArg) {
+        var o = optsArg || {};
+        var shellApp = (typeof window !== 'undefined' && window.BTShell && window.BTShell.app) ? window.BTShell.app : null;
+        var isLocked = !!((a && a.recipeLocked) || (shellApp && shellApp.recipeLocked));
+        if (isLocked || !a || !a.brew) return;
+        delete a.brew.customPours;
+        delete a.brew.xbloomProfile;
+        delete a.brew.aidenCustom;
+        delete a.brew._roastArchTempF;
+        if (!o.keepManualDial) {
+          delete a.brew._manualDialMethod;
+          delete a.brew._manualDialVariant;
+          a.brew.grindStep = 0;
+          a.brew.grindClicks = 0;
+          delete a.brew.grindUm;
+          delete a.brew.grind_um;
+          delete a.brew.tempC;
+          delete a.brew.tempF;
+          delete a.brew.customizedNote;
+        }
+        if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
+          try {
+            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true, preserveBatch: !o.resetBatch, ignoreHistory: true });
+          } catch (_) {}
+        }
       }
 
+      /* ==================== ZONE 1: CLEAR COFFEE ACTIONS & YOUR SAVED BAGS ==================== */
       function makeShelfSlotImg(gKey, alt) {
         if (gouache && typeof gouache.el === 'function') {
-          return gouache.el(gKey, { alt: alt, width: 52, height: 64, eager: true, style: 'width:52px;height:64px;object-fit:contain;' });
+          return gouache.el(gKey, { alt: alt, width: 46, height: 56, eager: true, style: 'width:46px;height:56px;object-fit:contain;' });
         }
-        return S.iconEl('fresh-bag', { size: 46 });
+        return S.iconEl('fresh-bag', { size: 42 });
       }
-
-      var blendSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
-        S.svgEl('rect', { x: '13', y: '8', width: '28', height: '7', rx: '3', fill: '#C89B54', stroke: '#3A2210', 'stroke-width': '2.2' }),
-        S.svgEl('rect', { x: '9', y: '15', width: '36', height: '43', rx: '9', fill: '#F6EFE0', stroke: '#3A2210', 'stroke-width': '2.4' }),
-        S.svgEl('path', { d: 'M11 38 Q27 33 43 38 L43 55 Q27 57 11 55 Z', fill: '#C86D51' }),
-        S.svgEl('path', { d: 'M11 47 L43 47 L43 56 Q27 58 11 56 Z', fill: '#D59B42' })
-      ]);
-
-      var scanSvg = S.svgEl('svg', { width: '46', height: '56', viewBox: '0 0 54 64', 'aria-hidden': 'true' }, [
-        S.svgEl('circle', { cx: '25', cy: '28', r: '15', fill: '#E4F2EC', stroke: '#3A2210', 'stroke-width': '3' }),
-        S.svgEl('circle', { cx: '25', cy: '28', r: '11', fill: 'none', stroke: '#C89B54', 'stroke-width': '2.2' }),
-        S.svgEl('path', { d: 'M 36 39 L 46 51', stroke: '#7A4820', 'stroke-width': '5', 'stroke-linecap': 'round' })
-      ]);
 
       function applyShelfPreset(key) {
         flushPendingStep1Drafts(c);
@@ -7200,23 +7261,24 @@ if (typeof window !== 'undefined') {
           var hasBag1Content = !!(String(c.name || '').trim() || String(c.roaster || '').trim());
           ceUi.activeBagIdx = isBlendOn ? 0 : (hasBag1Content ? 1 : 0);
           setBlendMode(!isBlendOn);
-          S.sayStudio('Dual-hopper blend beam open! Slide the brass weight to balance your bags.', { speak: true, clipId: 'blend' });
+          S.sayStudio('Blend mode open! Slide the split to balance your bags.', { speak: true, clipId: 'blend' });
           repaintAll();
           return;
         }
         if (key === 'scan') {
           ceUi.aiLookupOpen = !ceUi.aiLookupOpen;
           S.haptic('tick');
-          S.sayStudio('Paste or scan any roaster label and I will stamp every tag field for you.', { speak: true, clipId: 'beans_scan' });
+          S.sayStudio('Copy the AI prompt or paste your coffee specs and I will fill every field for you.', { speak: true, clipId: 'beans_scan' });
           repaintAll();
           return;
         }
         if (isBlendOn) setBlendMode(false, { silent: true });
         ceUi.aiLookupOpen = false;
+        ceUi.highlightRoastDateAfterAi = false;
         var presetMap = {
-          onyx: { roaster: 'Onyx Coffee Lab', name: 'Tropical Weather', roast: 'light', agtron: 82, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2050, elevText: '2050 masl', density: 'very-high', bag_notes: 'White Peach, Jasmine, Bergamot', roast_date: S.isoDaysAgo(11), is_frozen: '', bag_weight_g: 284, price: '23', msg: 'Pulled Onyx Tropical Weather off the shelf! Peak Day 11 white-peach clarity.' },
-          dak:  { roaster: 'Dak Roasters', name: 'Milky Cake', roast: 'medium-light', agtron: 74, process: 'anaerobic', origin: 'Colombia', varietal: 'Pink Bourbon', elevation_m: 1850, elevText: '1850 masl', density: 'high', bag_notes: 'Cardamom, Vanilla, Raw Honey', roast_date: S.isoDaysAgo(16), is_frozen: '', bag_weight_g: 250, price: '24', msg: 'Dak Milky Cake loaded! Thermal-shock cardamom and vanilla notes.' },
-          sey:  { roaster: 'Sey Coffee', name: 'Worka Sakaro (-18C)', roast: 'ultra-light', agtron: 89, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2150, elevText: '2150 masl', density: 'very-high', bag_notes: 'Jasmine, Bergamot, White Peach', roast_date: S.isoDaysAgo(10), is_frozen: 'yes', frozen_date: S.isoDaysAgo(3), bag_weight_g: 250, price: '25', msg: 'Pulled a frozen 15g glass tube of Sey Worka Sakaro! Grinding frozen cuts bitter fines.' }
+          onyx: { roaster: 'Onyx Coffee Lab', name: 'Tropical Weather', roast: 'light', agtron: 82, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2050, elevText: '2050 masl', density: 'very-high', bag_notes: 'White Peach, Jasmine, Bergamot', roast_date: S.isoDaysAgo(11), is_frozen: '', bag_weight_g: 284, price: '23', msg: 'Loaded Onyx Tropical Weather! Peak Day 11 white-peach clarity.' },
+          dak:  { roaster: 'Dak Roasters', name: 'Milky Cake', roast: 'medium-light', agtron: 74, process: 'anaerobic', origin: 'Colombia', varietal: 'Pink Bourbon', elevation_m: 1850, elevText: '1850 masl', density: 'high', bag_notes: 'Cardamom, Vanilla, Raw Honey', roast_date: S.isoDaysAgo(16), is_frozen: '', bag_weight_g: 250, price: '24', msg: 'Dak Milky Cake loaded! Anaerobic cardamom and vanilla profile.' },
+          sey:  { roaster: 'Sey Coffee', name: 'Worka Sakaro (Frozen)', roast: 'ultra-light', agtron: 89, process: 'washed', origin: 'Ethiopia', varietal: 'Heirloom', elevation_m: 2150, elevText: '2150 masl', density: 'very-high', bag_notes: 'Jasmine, Bergamot, White Peach', roast_date: S.isoDaysAgo(10), is_frozen: 'yes', frozen_date: S.isoDaysAgo(3), bag_weight_g: 250, price: '25', msg: 'Loaded frozen Sey Worka Sakaro! Grinding frozen reduces bitter fines.' }
         };
         var p = presetMap[key];
         if (p) {
@@ -7235,76 +7297,31 @@ if (typeof window !== 'undefined') {
             c.id = 'cf_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
           }
           c.coffee_id = c.id;
-          if (matchedVaultRec && matchedVaultRec.openBag) {
-            c.openBag = Object.assign({}, matchedVaultRec.openBag);
-          } else {
-            delete c.openBag;
-          }
+          if (matchedVaultRec && matchedVaultRec.openBag) c.openBag = Object.assign({}, matchedVaultRec.openBag);
+          else delete c.openBag;
           c._v64Touched = 'yes';
           c.answered = 'yes';
-          c.roaster = p.roaster;
-          c.name = p.name;
-          c.roast = p.roast;
-          c.agtron = p.agtron;
-          c.ground_agtron = p.agtron;
-          c.process = p.process;
-          c.origin = p.origin;
-          c.varietal = p.varietal;
-          c.elevation_m = p.elevation_m;
-          c.elevText = p.elevText;
-          c.density = p.density;
-          c.bag_notes = p.bag_notes;
-          c.notes = p.bag_notes;
-          c.roast_date = p.roast_date;
-          c.is_frozen = p.is_frozen;
-          c.frozen_date = p.frozen_date || '';
-          c.bag_weight_g = p.bag_weight_g;
-          c.bagWeightG = p.bag_weight_g;
-          c.remaining_g = (matchedVaultRec && matchedVaultRec.remaining_g != null && matchedVaultRec.remaining_g !== '' && isFinite(+matchedVaultRec.remaining_g))
-            ? +matchedVaultRec.remaining_g
-            : p.bag_weight_g;
-          c.price = p.price;
-          c.pendingNextRecipe = null;
-          c.roasterGuide = null;
-          c._loadedCoffeeSig = targetSig;
-          initialCoffeeSig = targetSig;
-          ceUi.moreDetailsCoffeeId = String(c.id || '');
+          c.roaster = p.roaster; c.name = p.name; c.roast = p.roast; c.agtron = p.agtron; c.ground_agtron = p.agtron;
+          c.process = p.process; c.origin = p.origin; c.varietal = p.varietal;
+          c.elevation_m = p.elevation_m; c.elevText = p.elevText; c.density = p.density;
+          c.bag_notes = p.bag_notes; c.notes = p.bag_notes;
+          c.roast_date = p.roast_date; c.is_frozen = p.is_frozen; c.frozen_date = p.frozen_date || '';
+          c.bag_weight_g = p.bag_weight_g; c.bagWeightG = p.bag_weight_g;
+          c.remaining_g = (matchedVaultRec && matchedVaultRec.remaining_g != null && matchedVaultRec.remaining_g !== '' && isFinite(+matchedVaultRec.remaining_g)) ? +matchedVaultRec.remaining_g : p.bag_weight_g;
+          c.price = p.price; c.pendingNextRecipe = null; c.roasterGuide = null;
+          c._loadedCoffeeSig = targetSig; initialCoffeeSig = targetSig; ceUi.moreDetailsCoffeeId = String(c.id || '');
           c.roastUnsure = ''; c.processUnsure = ''; c.originUnsure = ''; c.elevUnsure = ''; c.notesUnsure = ''; c.dateUnsure = '';
-
-          a.attempt = 0;
-          a.recipeLocked = false;
-          a.lockedMethod = '';
-          a.dialNote = null;
-          a.cupBrew = null;
-          a.freshCoffeeMode = false;
+          a.attempt = 0; a.recipeLocked = false; a.lockedMethod = ''; a.dialNote = null; a.cupBrew = null; a.freshCoffeeMode = false;
           if (a.brew) {
             delete a.brew._preDeducted;
-            a.brew.actualSecs = null;
-            a.brew.actualFromTimer = false;
-            a.brew.measuredBeverageG = null;
-            a.brew.yieldOut = null;
-            a.brew.dialAdaptation = null;
-            a.brew._savedDialedMethod = '';
-            a.brew._manualDialMethod = '';
-            a.brew._manualDialVariant = '';
-            delete a.brew.customizedNote;
-            delete a.brew.aidenCustom;
-            delete a.brew.xbloomProfile;
+            a.brew.actualSecs = null; a.brew.actualFromTimer = false; a.brew.measuredBeverageG = null; a.brew.yieldOut = null;
+            a.brew.dialAdaptation = null; a.brew._savedDialedMethod = '';
           }
+          resynthesizeForBeanChange({ resetBatch: true });
           try {
-            if (typeof window !== 'undefined' && window.BTBrewStudio) {
-              if (typeof window.BTBrewStudio.resetTimerSession === 'function') {
-                window.BTBrewStudio.resetTimerSession();
-              }
-              if (typeof window.BTBrewStudio.synthesizeForApp === 'function') {
-                window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'v60', { force: true });
-              }
-            }
-            if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') {
-              window.BTTasteStep.resetSession();
-            }
+            if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.resetTimerSession === 'function') window.BTBrewStudio.resetTimerSession();
+            if (typeof window !== 'undefined' && window.BTTasteStep && typeof window.BTTasteStep.resetSession === 'function') window.BTTasteStep.resetSession();
           } catch (_) {}
-
           S.haptic('snap');
           S.saveDraftSafe();
           S.notifyChromeSafe();
@@ -7316,82 +7333,122 @@ if (typeof window !== 'undefined') {
       var curMatchedIdx = unifiedRecs.findIndex(function (r) {
         return !!(c.name && r.name && c.name === r.name && (c.roaster || '') === (r.roaster || ''));
       });
-      var pickBagBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-pick-bag-btn',
-        class: 'brass-pill',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () {
-          flushPendingStep1Drafts(c);
-          if (c.isBlend === true) S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
-          else openMyCoffeesSheet();
-        }
-      }, S.h('span', { text: (isBlendOn ? 'Vault Bag 1' : 'Vault') + ' (' + unifiedRecs.length + ')' }));
 
-      var factsBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-facts-btn',
-        class: 'ink-stamp',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () { openCoffeeFactsSheet(); }
-      }, S.h('span', { text: 'Bag X-Ray' }));
-
-      var newBagBtn = S.h('button', {
-        type: 'button',
-        id: 'bt-step1-new-blank-btn',
-        class: 'ink-stamp',
-        style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:34px',
-        onclick: function () { resetToFreshBlankCoffee(); }
-      }, S.h('span', { text: 'New Bag' }));
-
-      var shelfStage = S.h('div', { class: 'bt-m2-shelf-stage' },
-        S.h('div', { class: 'bt-m2-shelf-util-row' },
-          S.h('div', { style: 'display:inline-flex;gap:5px;flex-wrap:wrap;align-items:center' },
-            pickBagBtn,
-            factsBtn,
-            newBagBtn
-          ),
-          agMode !== 'off' ? buildStep1OmniControls(repaintAll, c) : null
+      var topActionCard = S.h('section', { class: 'kraft-tag', id: 'bt-step1-top-actions', style: 'padding:12px;display:flex;flex-direction:column;gap:9px' },
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+          S.h('div', null,
+            S.h('div', { class: 'font-roaster', style: 'font-size:17px;font-weight:700;color:var(--kraft-ink,#2B1B10)', text: 'Step 1: Pick or Add Your Coffee' }),
+            S.h('div', { style: 'font-size:12px;color:var(--kraft-ink-sec,#5A4230)', text: 'Type below, use AI Bag Prompt, or pick a saved bag. Everything updates your recipe live.' })
+          )
         ),
-        S.h('div', { class: 'bt-m2-shelf-grid', role: 'tablist', 'aria-label': 'Coffee Bag Shelf' },
+        S.h('div', { style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px' },
           S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'onyx',
-            'aria-selected': String(curShelfKey === 'onyx'),
-            onclick: function () { applyShelfPreset('onyx'); }
-          }, makeShelfSlotImg('bagCoral', 'Onyx Tropical Weather'), S.h('span', { text: 'Onyx' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'dak',
-            'aria-selected': String(curShelfKey === 'dak'),
-            onclick: function () { applyShelfPreset('dak'); }
-          }, makeShelfSlotImg('bagGold', 'Dak Milky Cake'), S.h('span', { text: 'Dak' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', 'data-sbag': 'sey',
-            'aria-selected': String(curShelfKey === 'sey'),
-            onclick: function () { applyShelfPreset('sey'); }
-          }, makeShelfSlotImg('bagTeal', 'Sey Frozen Tube'), S.h('span', { text: 'Frozen' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', id: 'bt-step1-mix-toggle-btn', 'data-sbag': 'blend',
-            'aria-selected': String(isBlendOn), 'aria-pressed': String(isBlendOn),
-            onclick: function () { applyShelfPreset('blend'); }
-          }, blendSvg, S.h('span', { text: 'Blend' })),
-          S.h('button', {
-            type: 'button', class: 'shelf-bag', id: 'bt-step1-scan-bag-btn', 'data-sbag': 'scan',
-            'aria-selected': String(!!ceUi.aiLookupOpen), 'aria-expanded': String(!!ceUi.aiLookupOpen),
+            type: 'button',
+            id: 'bt-step1-scan-bag-btn',
+            'data-sbag': 'scan',
+            class: 'ink-stamp',
+            style: 'min-height:42px;padding:8px 10px;font-size:13px;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:6px',
+            'aria-expanded': String(!!ceUi.aiLookupOpen),
             onclick: function () { applyShelfPreset('scan'); }
-          }, scanSvg, S.h('span', { text: 'Scan' }))
+          }, S.h('span', { text: ceUi.aiLookupOpen ? 'Close AI Prompt' : 'AI Bag Prompt / Paste' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-new-blank-btn',
+            class: 'brass-pill',
+            style: 'min-height:42px;padding:8px 10px;font-size:13px;border-radius:11px',
+            onclick: function () { ceUi.highlightRoastDateAfterAi = false; resetToFreshBlankCoffee(); }
+          }, S.h('span', { text: '+ New Blank Coffee' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-pick-bag-btn',
+            class: 'ink-stamp',
+            style: 'min-height:38px;padding:6px 10px;font-size:12.5px;border-radius:10px',
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              if (c.isBlend === true) S.openSheetSafe('my-coffees', { pickFor: 'blendA' }, { title: 'Pick Bag 1 from Cellar', detent: 'full' });
+              else openMyCoffeesSheet();
+            }
+          }, S.h('span', { text: (isBlendOn ? 'Cellar Bag 1' : 'My Cellar') + ' (' + unifiedRecs.length + ')' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-mix-toggle-btn',
+            'data-sbag': 'blend',
+            class: 'ink-stamp',
+            style: 'min-height:38px;padding:6px 10px;font-size:12.5px;border-radius:10px',
+            'aria-pressed': String(isBlendOn),
+            onclick: function () { applyShelfPreset('blend'); }
+          }, S.h('span', { text: isBlendOn ? 'Blend Mode: ON' : 'Blend 2+ Bags' }))
+        ),
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-facts-btn',
+            class: 'ink-stamp',
+            style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:32px',
+            onclick: function () { openCoffeeFactsSheet(); }
+          }, S.h('span', { text: 'Bag X-Ray' })),
+          S.h('button', {
+            type: 'button',
+            id: 'bt-step1-samples-toggle',
+            class: 'ink-stamp',
+            style: 'border-radius:999px;padding:4px 10px;font-size:11.5px;min-height:32px',
+            'aria-expanded': String(!!ceUi.showSampleBags),
+            onclick: function () { ceUi.showSampleBags = !ceUi.showSampleBags; repaintAll(); }
+          }, S.h('span', { text: ceUi.showSampleBags ? 'Hide Sample Bags' : 'Try Sample Bags' })),
+          agMode !== 'off' ? buildStep1OmniControls(repaintAll, c) : null
         )
       );
-      root.appendChild(shelfStage);
-      root.appendChild(S.h('div', { class: 'oak-ledge bt-m2-oak-ledge' }));
+      root.appendChild(topActionCard);
 
-      /* Vault Drawer Picker (zero <select>) + Quick Saved Bag Chips */
-      if (unifiedRecs.length) {
+      /* Quick Sample Bags Shelf (collapsed by default so Roaster, Coffee Name & Roast Date fit above the fold) */
+      if (ceUi.showSampleBags) {
+        root.appendChild(S.h('div', { class: 'kraft-tag', style: 'padding:10px 12px' },
+          S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--kraft-ink-sec,#5A4230);margin-bottom:6px', text: 'Quick Demo Bags' }),
+          S.h('div', { style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px' },
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'onyx', 'aria-selected': String(/onyx/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('onyx'); } }, makeShelfSlotImg('bagCoral', 'Onyx Tropical Weather'), S.h('span', { text: 'Onyx Light' })),
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'dak', 'aria-selected': String(/dak/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('dak'); } }, makeShelfSlotImg('bagGold', 'Dak Milky Cake'), S.h('span', { text: 'Dak Anaer.' })),
+            S.h('button', { type: 'button', class: 'shelf-bag', 'data-sbag': 'sey', 'aria-selected': String(/sey/i.test(c.roaster || '')), onclick: function () { applyShelfPreset('sey'); } }, makeShelfSlotImg('bagTeal', 'Sey Frozen Tube'), S.h('span', { text: 'Sey Frozen' }))
+          )
+        ));
+      }
+
+      /* Saved Bag Quick Chips & Searchable Picker */
+      if (openAndRecent.length) {
+        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row bt-m2-quick-bags-kraft', role: 'group', 'aria-label': 'Your Saved Coffees' });
+        openAndRecent.forEach(function (rec) {
+          var isSelected = !!(c.name && rec.name && c.name === rec.name && (c.roaster || '') === (rec.roaster || ''));
+          var rCol = S.roastColorFor(rec.roast || rec.ground_agtron);
+          var bag = rec.openBag;
+          var ageDays = S.daysSinceIso(rec.roast_date || (bag && (bag.roast || bag.rdate)));
+          var suffix = ageDays != null ? (' \u00B7 ' + ageDays + 'd') : '';
+          quickRow.appendChild(S.h('button', {
+            type: 'button',
+            class: 'bt-ce-quick-bag-pill' + (isSelected ? ' is-active' : ''),
+            'aria-pressed': String(isSelected),
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              ceUi.highlightRoastDateAfterAi = false;
+              if (c.isBlend === true && Number(ceUi.activeBagIdx || 0) >= 1 && !rec.isBlend) {
+                applySavedCoffeeSelection(rec, { targetBagIndex: Number(ceUi.activeBagIdx), stayOnCoffee: true });
+              } else {
+                applySavedCoffeeSelection(rec, { stayOnCoffee: true });
+              }
+            }
+          },
+            S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + rCol }),
+            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix })
+          ));
+        });
+        root.appendChild(quickRow);
+      }
+
+      if (unifiedRecs.length > 4) {
         var savedPicker = (tac && typeof tac.renderDrawerPicker === 'function')
           ? tac.renderDrawerPicker({
               id: 'bt-step1-saved-picker',
-              title: 'Previously Brewed Coffees (' + unifiedRecs.length + ')',
-              ariaLabel: 'Previously Brewed Coffee',
-              placeholder: 'Previously Brewed Coffee (' + unifiedRecs.length + ' saved)...',
+              title: 'All Saved Coffees (' + unifiedRecs.length + ')',
+              ariaLabel: 'Pick a Saved Coffee',
+              placeholder: 'Search all ' + unifiedRecs.length + ' saved coffees...',
               searchable: true,
               value: curMatchedIdx >= 0 ? String(curMatchedIdx) : '',
               options: unifiedRecs.map(function (r, idx) {
@@ -7407,7 +7464,7 @@ if (typeof window !== 'undefined') {
                 if (!isFinite(idx) || !unifiedRecs[idx]) return;
                 flushPendingStep1Drafts(c);
                 ceUi.savedSearch = '';
-                ceUi.freshPromptOpen = true;
+                ceUi.highlightRoastDateAfterAi = false;
                 if (c.isBlend === true && ceUi.activeBagIdx >= 1 && !unifiedRecs[idx].isBlend) {
                   setBlendCoffeeBFromRec(unifiedRecs[idx], ceUi.activeBagIdx);
                   repaintAll();
@@ -7420,36 +7477,7 @@ if (typeof window !== 'undefined') {
         if (savedPicker) root.appendChild(savedPicker);
       }
 
-      if (openAndRecent.length) {
-        var quickRow = S.h('div', { class: 'bt-ce-quick-bags-row bt-m2-quick-bags-kraft', role: 'group', 'aria-label': 'Quick Saved Bags' });
-        var activeDoseG = Math.max(1, +((a && a.brew && a.brew.dose) || 15));
-        openAndRecent.forEach(function (rec) {
-          var isSelected = !!(c.name && rec.name && c.name === rec.name && (c.roaster || '') === (rec.roaster || ''));
-          var rCol = S.roastColorFor(rec.roast || rec.ground_agtron);
-          var bag = rec.openBag;
-          var ageDays = S.daysSinceIso(rec.roast_date || (bag && (bag.roast || bag.rdate)));
-          var suffix = ageDays != null ? (' \u00B7 ' + ageDays + 'd') : '';
-          quickRow.appendChild(S.h('button', {
-            type: 'button',
-            class: 'bt-ce-quick-bag-pill' + (isSelected ? ' is-active' : ''),
-            'aria-pressed': String(isSelected),
-            onclick: function () {
-              flushPendingStep1Drafts(c);
-              if (c.isBlend === true && Number(ceUi.activeBagIdx || 0) >= 1 && !rec.isBlend) {
-                applySavedCoffeeSelection(rec, { targetBagIndex: Number(ceUi.activeBagIdx), stayOnCoffee: true });
-              } else {
-                applySavedCoffeeSelection(rec, { stayOnCoffee: true });
-              }
-            }
-          },
-            S.h('span', { class: 'bt-ce-roast-dot', style: 'background:' + rCol }),
-            S.h('span', { class: 'bt-ce-quick-bag-lbl', text: (rec.name || 'Saved Bag') + suffix })
-          ));
-        });
-        root.appendChild(quickRow);
-      }
-
-      /* Conditional Blend Drawer (#blend-drawer) with interactive #blend-bar-svg + buildBlendCoffeeBCard */
+      /* Conditional Blend Drawer (#blend-drawer) */
       if (isBlendOn) {
         function getBlendBarState() {
           var curComps = ensureBlendComponents(c, a);
@@ -7494,66 +7522,25 @@ if (typeof window !== 'undefined') {
           var nextPct = Math.max(10, Math.min(90, Math.round(nx * 20) * 5));
           applyBlendSplitToComps(liveComps, 0, nextPct, a);
           c.blendComponents = liveComps;
+          resynthesizeForBeanChange();
           S.haptic('tick');
           syncLiveSummariesOnly();
-          repaintAll();
         });
-        var blendDrawer = S.h('div', { id: 'blend-drawer', class: 'bt-m2-drawer-wrap' },
+        root.appendChild(S.h('div', { id: 'blend-drawer', class: 'bt-m2-drawer-wrap' },
           S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
             S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700' }, blendTxtA, blendTxtB),
             blendBarSvg
           ),
           buildBlendCoffeeBCard(c, a, repaintAll, syncLiveSummariesOnly, liveCardSyncFns, unifiedRecs)
-        );
-        root.appendChild(blendDrawer);
+        ));
       }
 
-      /* Conditional Scan Drawer (#scan-drawer) with quick stamp + buildAiPasteSheet */
+      /* Conditional AI Bag Prompt / Paste Drawer (#scan-drawer) */
       if (ceUi.aiLookupOpen) {
         var blendCompsForAi = Array.isArray(c.blendComponents) ? c.blendComponents : [];
         var activeAiTargetBag = (isBlendOn && ceUi.activeBagIdx >= 1 && blendCompsForAi[ceUi.activeBagIdx]) ? blendCompsForAi[ceUi.activeBagIdx] : c;
-        var quickScanInp = S.h('input', {
-          type: 'text',
-          class: 'dotted-ink-input',
-          placeholder: 'Paste bag notes or roaster line (e.g. Ethiopia 2050m peach)...',
-          value: [c.roaster, c.name, c.origin, c.elevation_m ? (c.elevation_m + 'm') : '', c.bag_notes].filter(Boolean).join(' '),
-          'aria-label': 'Quick bag label stamp',
-          style: 'font-size:16px;flex:1'
-        });
-        var scanDrawer = S.h('div', { id: 'scan-drawer', class: 'bt-m2-drawer-wrap' },
+        root.appendChild(S.h('div', { id: 'scan-drawer', class: 'bt-m2-drawer-wrap' },
           S.h('div', { class: 'kraft-tag bt-m2-drawer-card' },
-            S.h('div', { style: 'display:flex;align-items:center;gap:8px' },
-              quickScanInp,
-              S.h('button', {
-                type: 'button',
-                class: 'brass-pill',
-                style: 'border-radius:10px;padding:6px 12px;font-size:12.5px;min-height:38px',
-                text: 'Stamp',
-                onclick: function () {
-                  var parsed = parseScanReplyV6Safe(quickScanInp.value || '');
-                  if (parsed && parsed.ok && parsed.data) {
-                    Object.keys(parsed.data).forEach(function (pk) {
-                      if (parsed.data[pk] != null && parsed.data[pk] !== '') c[pk] = parsed.data[pk];
-                    });
-                  } else {
-                    var txt = String(quickScanInp.value || '').trim();
-                    var mElev = txt.match(/(\d{3,4})\s*m/i);
-                    if (mElev) { c.elevation_m = parseInt(mElev[1], 10); c.elevText = c.elevation_m + ' masl'; }
-                    if (/ethiopia/i.test(txt)) c.origin = 'Ethiopia';
-                    else if (/colombia/i.test(txt)) c.origin = 'Colombia';
-                    else if (/kenya/i.test(txt)) c.origin = 'Kenya';
-                    if (/natural/i.test(txt)) c.process = 'natural';
-                    else if (/washed/i.test(txt)) c.process = 'washed';
-                    else if (/honey/i.test(txt)) c.process = 'honey';
-                  }
-                  c._v64Touched = 'yes';
-                  S.haptic('snap');
-                  S.saveDraftSafe();
-                  S.sayStudio('Stamped parsed label details onto your bag hang-tag!', { speak: true, clipId: 'beans_stamped' });
-                  repaintAll();
-                }
-              })
-            ),
             buildAiPasteSheet({
               inlineMode: true,
               prefillQuery: [activeAiTargetBag.roaster, activeAiTargetBag.name].filter(Boolean).join(' \u2014 '),
@@ -7564,18 +7551,279 @@ if (typeof window !== 'undefined') {
               }
             })
           )
-        );
-        root.appendChild(scanDrawer);
+        ));
       }
 
-      /* ==================== ZONE 2: 11-BEAN ROAST SPECTRUM ARCH ==================== */
+      /* ==================== ZONE 2: COFFEE NAME, ROASTER & ROAST DATE (ALWAYS VISIBLE!) ==================== */
+      var roasterInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-roaster',
+        value: c.roaster || '',
+        placeholder: 'e.g. Onyx, Sey',
+        'aria-label': 'Roaster',
+        style: 'font-size:15px;min-height:40px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.roaster = e.target.value;
+          if (String(c.roaster || '').trim()) c.roasterUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
+      var coffeeInp = S.h('input', {
+        type: 'text',
+        class: 'dotted-ink-input',
+        id: 'tag-coffee',
+        value: c.nameUnsure === 'yes' ? '' : (c.name || ''),
+        placeholder: 'e.g. Ethiopia Worka',
+        'aria-label': 'Coffee Name',
+        style: 'font-size:15px;min-height:40px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          c.name = e.target.value;
+          if (String(c.name || '').trim()) c.nameUnsure = '';
+          syncLiveSummariesOnly();
+        }
+      });
+
+      var rawDaysNow = S.daysSinceIso(c.roast_date);
+      var hasRoastDate = !!(c.roast_date && rawDaysNow != null && isFinite(rawDaysNow));
+      var curDays = hasRoastDate ? Math.max(0, Math.min(90, Math.round(rawDaysNow))) : null;
+      var dateStatusTxt = c.is_frozen === 'yes'
+        ? ('Frozen (' + fmtCryoTemp() + ')' + (hasRoastDate ? (' \u00B7 Roasted ' + curDays + 'd ago') : ''))
+        : hasRoastDate
+          ? (formatHumanIsoDate(c.roast_date) + ' \u00B7 ' + (curDays === 0 ? 'Day 0 · Roasted Today' : ('Day ' + curDays + ' off roast')) + (curDays < 6 ? ' \u00B7 Fresh CO2' : curDays <= 24 ? ' \u00B7 Peak' : ' \u00B7 Rested'))
+          : (c.dateUnsure === 'yes' ? 'Marked "Don\'t Know" (balanced baseline)' : 'Not set yet \u2014 tap a chip or Pick Date below');
+
+      var roastDateDirectInp = S.h('input', {
+        type: 'date',
+        id: 'bt-step1-roast-date-input',
+        class: 'dotted-ink-input tnum',
+        'aria-label': 'Roast Date',
+        max: S.isoDaysAgo(0),
+        value: (c.dateUnsure === 'yes' ? '' : (c.roast_date || '')),
+        style: 'font-size:14px;min-height:38px;max-width:170px',
+        onchange: function (e) {
+          var v = String(e.target.value || '').trim();
+          c.roast_date = v;
+          c.dateUnsure = v ? '' : c.dateUnsure;
+          c.date_unknown = v ? '' : c.date_unknown;
+          c._v64Touched = 'yes';
+          ceUi.highlightRoastDateAfterAi = false;
+          resynthesizeForBeanChange();
+          S.haptic('tick');
+          S.saveDraftSafe();
+          syncLiveSummariesOnly();
+          repaintAll();
+        }
+      });
+
+      var degasDayVal = Math.max(1, Math.min(42, Math.round(curDays != null ? Math.max(1, curDays) : 11)));
+      var degasSvg = S.svgEl('svg', { id: 'kraft-degas-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 92', width: '100%', style: 'margin-top:8px;display:block' });
+      var degasLblNode = S.h('span', { id: 'degas-lbl', class: 'tnum', style: 'font-size:12px;font-weight:700;color:' + (hasRoastDate || c.is_frozen === 'yes' ? 'var(--jade)' : '#94301B'), text: dateStatusTxt });
+
+      function paintDegasSvg(dayVal) {
+        var d = Math.max(1, Math.min(42, Math.round(dayVal)));
+        var xOf = function (day) { return 16 + (day / 42) * 278; };
+        var path = 'M 16 74 ';
+        for (var i = 1; i <= 42; i += 2) {
+          var y = 74 - Math.exp(-Math.pow((i - 13) / 10.5, 2)) * 54;
+          path += 'L ' + xOf(i).toFixed(1) + ' ' + y.toFixed(1) + ' ';
+        }
+        var cx = xOf(d);
+        var cy = 74 - Math.exp(-Math.pow((d - 13) / 10.5, 2)) * 54;
+        degasSvg.textContent = '';
+        degasSvg.appendChild(S.svgEl('rect', { width: '310', height: '92', rx: '10', fill: 'rgba(255,252,244,0.68)' }));
+        degasSvg.appendChild(S.svgEl('rect', { x: xOf(7).toFixed(1), y: '10', width: (xOf(24) - xOf(7)).toFixed(1), height: '64', rx: '6', fill: 'rgba(31,110,80,0.14)' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: '16', y1: '74', x2: '294', y2: '74', stroke: 'rgba(78,50,26,0.35)', 'stroke-width': '1.5' }));
+        degasSvg.appendChild(S.svgEl('path', { d: path, fill: 'none', stroke: '#1F6E50', 'stroke-width': '3' }));
+        degasSvg.appendChild(S.svgEl('line', { x1: cx.toFixed(1), y1: '12', x2: cx.toFixed(1), y2: '74', stroke: '#C84B31', 'stroke-width': '1.8', 'stroke-dasharray': '3 2' }));
+        degasSvg.appendChild(S.svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6.5', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '18', y: '87', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 1' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '155', y: '87', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', text: 'Peak (d8-24)' }));
+        degasSvg.appendChild(S.svgEl('text', { x: '292', y: '87', 'text-anchor': 'end', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 42' }));
+      }
+      paintDegasSvg(degasDayVal);
+      S.bindPointerScrub(degasSvg, function (nx) {
+        var day = Math.max(1, Math.min(42, Math.round(nx * 42)));
+        c.roast_date = S.isoDaysAgo(day);
+        c.dateUnsure = '';
+        c.date_unknown = '';
+        c._v64Touched = 'yes';
+        roastDateDirectInp.value = c.roast_date;
+        degasLblNode.textContent = (c.is_frozen === 'yes' ? 'Frozen 0\u00B0F \u00B7 ' : '') + 'Day ' + day + ' \u00B7 ' + (day < 6 ? (c.is_frozen === 'yes' ? 'Cryo-Locked (35s bloom)' : 'Fresh CO2 (45s bloom)') : day <= 24 ? 'Peak Floral Window' : 'Rested (grind finer)');
+        paintDegasSvg(day);
+      }, function () {
+        resynthesizeForBeanChange();
+        S.haptic('tick');
+        syncLiveSummariesOnly();
+        S.saveDraftSafe();
+      });
+
+      function applyQuickRoastDate(daysAgo) {
+        c.roast_date = S.isoDaysAgo(daysAgo);
+        c.dateUnsure = '';
+        c.date_unknown = '';
+        c._v64Touched = 'yes';
+        ceUi.highlightRoastDateAfterAi = false;
+        ceUi.showDatePicker = false;
+        resynthesizeForBeanChange();
+        S.haptic('tick');
+        S.saveDraftSafe();
+        syncLiveSummariesOnly();
+        repaintAll();
+      }
+
+      var calHost = S.h('div', { hidden: !ceUi.showDatePicker, style: 'margin-top:8px' });
+      if (ceUi.showDatePicker) {
+        calHost.appendChild(buildRoastCalendarControl({
+          coffee: c,
+          uiState: ceUi,
+          showHeaderBadge: false,
+          showQuickChips: false,
+          onSync: function () {
+            ceUi.highlightRoastDateAfterAi = false;
+            resynthesizeForBeanChange();
+            syncLiveSummariesOnly();
+            repaintAll();
+          }
+        }));
+      }
+
+      var activeKtab = ceUi.activeKraftTab || 'fresh';
+      var ktabButtons = [];
+      root.appendChild(S.h('div', { class: 'bt-m2-kraft-tabs', role: 'tablist', 'aria-label': 'Bag Details Sections', style: 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px' },
+        [
+          { key: 'fresh', label: 'Roast & Bag', targetId: 'bt-step1-roast-date-card' },
+          { key: 'notes', label: 'Process & Notes', targetId: 'bt-step1-notes-card' },
+          { key: 'origin', label: 'Origin & Peak', targetId: 'bt-step1-origin-card' }
+        ].map(function (kt) {
+          var btn = S.h('button', {
+            type: 'button',
+            role: 'tab',
+            class: 'diecut-tab',
+            'data-ktab': kt.key,
+            'aria-selected': String(activeKtab === kt.key),
+            text: kt.label,
+            onclick: function () {
+              ceUi.activeKraftTab = kt.key;
+              ktabButtons.forEach(function (b) {
+                b.setAttribute('aria-selected', String(b.getAttribute('data-ktab') === kt.key));
+              });
+            }
+          });
+          ktabButtons.push(btn);
+          return btn;
+        })
+      ));
+
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-identity-card', style: 'padding:12px;display:flex;flex-direction:column;gap:10px' },
+        S.h('div', { class: 'bt-m2-id-grid', style: 'margin-bottom:0' },
+          S.h('div', null,
+            S.h('div', { class: 'bt-m2-id-lbl', text: 'Roaster' }),
+            roasterInp
+          ),
+          S.h('div', null,
+            S.h('div', { class: 'bt-m2-id-lbl', text: 'Coffee Name' }),
+            coffeeInp
+          )
+        ),
+        S.h('div', {
+          id: 'bt-step1-roast-date-card',
+          style: 'padding:10px;border-radius:12px;background:' + (ceUi.highlightRoastDateAfterAi ? 'rgba(200,75,49,0.12)' : 'rgba(255,252,244,0.65)') + ';border:' + (ceUi.highlightRoastDateAfterAi ? '2px solid #C84B31' : '1.5px solid rgba(90,58,28,0.22)')
+        },
+          ceUi.highlightRoastDateAfterAi ? S.h('div', {
+            style: 'font-size:12.5px;font-weight:800;color:#A6341B;margin-bottom:6px',
+            text: 'AI filled your bag specs! Now tap your printed Roast Date below (or Don\'t Know):'
+          }) : null,
+          S.h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px' },
+            S.h('span', { class: 'font-roaster', style: 'font-size:15.5px;font-weight:700;color:#2B1B10', text: 'Roast Date & Freshness' }),
+            degasLblNode
+          ),
+          S.h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px' },
+            S.h('label', { for: 'bt-step1-roast-date-input', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Roast Date:' }),
+            roastDateDirectInp
+          ),
+          S.h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' },
+            [
+              [0, 'Today'],
+              [3, '3d ago'],
+              [7, '7d ago'],
+              [14, '14d ago'],
+              [21, '21d ago']
+            ].map(function (qd) {
+              var on = hasRoastDate && Math.abs(curDays - qd[0]) <= (qd[0] === 0 ? 0 : 1);
+              return S.h('button', {
+                type: 'button',
+                class: 'ink-stamp',
+                style: 'min-height:36px;padding:5px 10px;font-size:12px',
+                'aria-selected': String(on),
+                text: qd[1],
+                onclick: function () { applyQuickRoastDate(qd[0]); }
+              });
+            }),
+            S.h('button', {
+              type: 'button',
+              id: 'bt-step1-pick-date-btn',
+              class: 'brass-pill',
+              style: 'min-height:36px;padding:5px 11px;font-size:12px;border-radius:10px',
+              text: ceUi.showDatePicker ? 'Hide Calendar' : 'Pick Exact Date',
+              onclick: function () {
+                ceUi.showDatePicker = !ceUi.showDatePicker;
+                repaintAll();
+              }
+            }),
+            S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'aria-pressed': String(c.is_frozen === 'yes'),
+              style: 'min-height:36px;padding:5px 10px;font-size:12px',
+              text: c.is_frozen === 'yes' ? ('Frozen (' + fmtCryoTemp() + '): ON') : ('Frozen (' + fmtCryoTemp() + ')'),
+              onclick: function () {
+                c.is_frozen = c.is_frozen === 'yes' ? '' : 'yes';
+                if (c.is_frozen === 'yes' && !c.frozen_date) c.frozen_date = S.isoDaysAgo(0);
+                c._v64Touched = 'yes';
+                ceUi.highlightRoastDateAfterAi = false;
+                resynthesizeForBeanChange();
+                S.saveDraftSafe();
+                S.haptic('tick');
+                repaintAll();
+              }
+            }),
+            S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'aria-selected': String(c.dateUnsure === 'yes' && !hasRoastDate),
+              style: 'min-height:36px;padding:5px 10px;font-size:12px',
+              text: 'Don\'t Know',
+              onclick: function () {
+                c.roast_date = '';
+                c.dateUnsure = 'yes';
+                c.date_unknown = 'yes';
+                c._v64Touched = 'yes';
+                ceUi.highlightRoastDateAfterAi = false;
+                ceUi.showDatePicker = false;
+                resynthesizeForBeanChange();
+                S.saveDraftSafe();
+                S.haptic('tick');
+                repaintAll();
+              }
+            })
+          ),
+          calHost,
+          degasSvg
+        )
+      ));
+
+      /* ==================== ZONE 3: ROAST LEVEL (SPECTRUM ARCH + REAL ENGINE SYNC) ==================== */
       var curArchStop = ARCH_STOPS_11[curArchIdx];
-      var roastReadoutEl = S.h('span', { class: 'tnum', id: 'roast-arch-readout', style: 'font-size:12.5px;font-weight:700;color:var(--terracotta)', text: curArchStop.name + ' \u00B7 ' + curArchStop.tempF + '\u00B0F Target' });
+      var liveBrewTempC = (a && a.brew && +a.brew.tempC > 0) ? +a.brew.tempC : ((curArchStop.tempF - 32) * 5 / 9);
+      var roastReadoutEl = S.h('span', { class: 'tnum', id: 'roast-arch-readout', style: 'font-size:12.5px;font-weight:700;color:var(--terracotta)', text: curArchStop.name + ' \u00B7 ' + fmtBeanTemp(liveBrewTempC) + ' Water' });
       var labAgtronLine = S.h('div', {
         class: 'lens-lab tnum',
         id: 'lab-agtron-line',
-        style: 'text-align:center;font-size:12.5px;color:var(--jade);font-weight:700;margin-top:2px',
-        text: 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || curArchStop.ag) + ' Agtron Gourmet \u00B7 Step ' + curArchStop.step
+        style: 'text-align:center;font-size:12px;color:var(--jade);font-weight:700;margin-top:2px',
+        text: 'Agtron Gourmet: ' + (c.ground_agtron || c.bean_agtron || c.agtron || curArchStop.ag) + ' \u00B7 Grind: ' + ((a && a.brew && a.brew.grind_setting) || 'Auto')
       });
 
       var archBeansLayer = S.svgEl('g', { id: 'arch-beans-layer' });
@@ -7596,8 +7844,8 @@ if (typeof window !== 'undefined') {
         S.svgEl('circle', { cx: '170', cy: '100', r: '20', fill: '#F6EFE0', stroke: '#7A5426', 'stroke-width': '1.5' }),
         archNeedle,
         archKnobTxt,
-        S.svgEl('text', { x: '26', y: '123', fill: '#6E523B', 'font-size': '11.5', 'font-weight': '700', text: 'Cinnamon' }),
-        S.svgEl('text', { x: '314', y: '123', 'text-anchor': 'end', fill: '#3A1D0D', 'font-size': '11.5', 'font-weight': '700', text: 'Espresso' })
+        S.svgEl('text', { x: '26', y: '123', fill: '#6E523B', 'font-size': '11.5', 'font-weight': '700', text: 'Lightest' }),
+        S.svgEl('text', { x: '314', y: '123', 'text-anchor': 'end', fill: '#3A1D0D', 'font-size': '11.5', 'font-weight': '700', text: 'Darkest' })
       ]);
 
       function paintArchSvg(idx) {
@@ -7630,8 +7878,9 @@ if (typeof window !== 'undefined') {
         var needleDeg = -65 + (curArchIdx / (ARCH_STOPS_11.length - 1)) * 130;
         archNeedle.setAttribute('transform', 'rotate(' + needleDeg.toFixed(1) + ' 170 100)');
         archKnobTxt.textContent = stNow.ag + ' Ag';
-        roastReadoutEl.textContent = stNow.name + ' \u00B7 ' + stNow.tempF + '\u00B0F Target';
-        labAgtronLine.textContent = 'Lab Optical Density: ' + (c.ground_agtron || c.bean_agtron || c.agtron || stNow.ag) + ' Agtron Gourmet \u00B7 Step ' + stNow.step;
+        var curT = (a && a.brew && +a.brew.tempC > 0) ? +a.brew.tempC : ((stNow.tempF - 32) * 5 / 9);
+        roastReadoutEl.textContent = stNow.name + ' \u00B7 ' + fmtBeanTemp(curT) + ' Water';
+        labAgtronLine.textContent = 'Agtron Gourmet: ' + (c.ground_agtron || c.bean_agtron || c.agtron || stNow.ag) + ' \u00B7 Grind: ' + ((a && a.brew && a.brew.grind_setting) || 'Auto');
       }
 
       function commitRoastArchIdx(idx, quiet) {
@@ -7642,66 +7891,17 @@ if (typeof window !== 'undefined') {
         c.ground_agtron = st.ag;
         c.roastUnsure = '';
         c.roast_unknown = '';
-        var shellApp = (typeof window !== 'undefined' && window.BTShell && window.BTShell.app) ? window.BTShell.app : null;
-        var isLocked = !!((a && a.recipeLocked) || (shellApp && shellApp.recipeLocked));
-        if (!quiet && !isLocked && a && a.brew) {
-          delete a.brew.customPours;
-          delete a.brew.xbloomProfile;
-          if (!a.brew._manualDialMethod) a.brew.grindStep = 0;
-          if (typeof window !== 'undefined' && window.BTBrewStudio && typeof window.BTBrewStudio.synthesizeForApp === 'function') {
-            window.BTBrewStudio.synthesizeForApp(a, (a.brew && a.brew.method) || 'xbloom', { force: true, preserveBatch: true, ignoreHistory: true });
-          }
-          var curMethod = String((a.brew && a.brew.method) || 'xbloom').toLowerCase();
-          var isNonFilterArchMethod = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethod);
-          if (isNonFilterArchMethod) {
-            delete a.brew._roastArchTempF;
-          } else {
-            var archTempC = Math.round(((st.tempF - 32) * 5 / 9) * 2) / 2;
-            a.brew.tempC = archTempC;
-            a.brew.tempF = st.tempF;
-            a.brew._roastArchTempF = st.tempF;
-            if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && !a.brew.xbloomProfile.customPours) {
-              var xbPoursArch = a.brew.xbloomProfile.pours;
-              for (var pi = 0; pi < xbPoursArch.length; pi++) {
-                if (!xbPoursArch[pi]) continue;
-                if (xbPoursArch[pi].temp === 'RT' || xbPoursArch[pi].temp === 'rt') continue;
-                xbPoursArch[pi].temp = (pi === xbPoursArch.length - 1 && xbPoursArch.length > 1)
-                  ? Math.max(40, Math.round(archTempC - 2))
-                  : Math.round(archTempC);
-              }
-            }
-            if (!a.brew._manualDialMethod) {
-              var archUm = Math.round(140 + st.step * 10.5);
-              a.brew.grindUm = archUm;
-              a.brew.grind_um = archUm;
-              var curGkArch = String(a.brew.grinderKey || a.brew.grinder || '').toLowerCase();
-              if (curGkArch === 'xbloom-studio' || (!curGkArch && curMethod === 'xbloom')) {
-                a.brew.grindStep = st.step;
-                a.brew.grindClicks = st.step;
-                a.brew.grind_setting = 'Step ' + st.step;
-                if (a.brew.xbloomProfile) a.brew.xbloomProfile.grindStep = st.step;
-              } else if (curGkArch && typeof window !== 'undefined' && window.BTCoreV6 && window.BTCoreV6.psd && typeof window.BTCoreV6.psd.mapMicronsToGrinder === 'function') {
-                try {
-                  var calibArch = (a.prefs && (a.prefs.pocketMicronCalib || a.prefs.calib)) || null;
-                  var mappedArch = window.BTCoreV6.psd.mapMicronsToGrinder(archUm, curGkArch, calibArch, curMethod);
-                  if (mappedArch && typeof mappedArch === 'object') {
-                    var shortArch = mappedArch.shortDisplay || mappedArch.display || mappedArch.label || (mappedArch.clicks != null ? (mappedArch.clicks + ' clicks') : '');
-                    if (shortArch) a.brew.grind_setting = shortArch;
-                  }
-                } catch (_) {}
-              }
-            }
-          }
+        if (!quiet) {
+          /* Always let real BTCoreV6 physics compute grind, temp, ratio & xBloom pours — ZERO fake linear overrides */
+          resynthesizeForBeanChange();
         }
         paintArchSvg(idx);
         syncLiveSummariesOnly();
         if (!quiet) {
           S.haptic('tick');
-          var curMethodSay = String((a && a.brew && a.brew.method) || 'xbloom').toLowerCase();
-          var isNonFilterSay = /^(cold|cold_drip|cold-drip|french_cold|french-cold|press|french_press|french-press|sca_cupping|cupping|aeropress|siphon|phin|espresso|lever_espresso|lever-espresso|turkish|moka|philips5500|philips_5500|philips-5500|pod|instant)$/.test(curMethodSay);
-          S.sayStudio(isNonFilterSay
-            ? (st.name + ' roast (' + st.ag + ' Agtron): ' + curMethodSay.replace(/_/g, ' ') + ' recipe adapted.')
-            : (st.name + ' roast (' + st.ag + ' Agtron): water tuned to ' + st.tempF + '\u00B0F and dial Step ' + st.step + '.'), { speak: true, clipId: 'beans_roast_set' });
+          var liveTDisp = fmtBeanTemp((a && a.brew && a.brew.tempC) || 94);
+          var liveGDisp = (a && a.brew && a.brew.grind_setting) || 'auto grind';
+          S.sayStudio(st.name + ' roast set! Engine tuned water to ' + liveTDisp + ' and ' + liveGDisp + '.', { speak: true, clipId: 'beans_roast_set' });
           S.saveDraftSafe();
         }
       }
@@ -7728,75 +7928,36 @@ if (typeof window !== 'undefined') {
         commitRoastArchIdx(archStopFromPointer(nx, ny, ev), false);
       });
 
-      root.appendChild(S.h('div', { class: 'kraft-tag', style: 'padding:9px 12px 7px' },
+      root.appendChild(S.h('section', { class: 'kraft-tag', style: 'padding:10px 12px 8px' },
         S.h('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:6px' },
-          S.h('span', { class: 'font-roaster', style: 'font-size:17px;font-weight:700', text: 'Roast Spectrum Arch' }),
+          S.h('span', { class: 'font-roaster', style: 'font-size:16px;font-weight:700', text: 'Roast Level' }),
           roastReadoutEl
         ),
         roastArchSvg,
+        S.h('div', { style: 'display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:4px' },
+          [
+            [2, 'Ultra'],
+            [3, 'Light'],
+            [5, 'Med-Lt'],
+            [6, 'Med'],
+            [7, 'Med-Dk'],
+            [9, 'Dark']
+          ].map(function (rb) {
+            var active = ARCH_STOPS_11[curArchIdx].key === ARCH_STOPS_11[rb[0]].key;
+            return S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              style: 'padding:4px 2px;font-size:11px;min-height:32px',
+              'aria-selected': String(active),
+              text: rb[1],
+              onclick: function () { commitRoastArchIdx(rb[0], false); repaintAll(); }
+            });
+          })
+        ),
         labAgtronLine
       ));
 
-      /* ==================== ZONE 3: 3-TAB STITCHED KRAFT HANG-TAG ==================== */
-      var roasterInp = S.h('input', {
-        type: 'text',
-        class: 'dotted-ink-input',
-        id: 'tag-roaster',
-        value: c.roaster || '',
-        placeholder: 'Onyx Coffee Lab',
-        'aria-label': 'Roaster',
-        oninput: function (e) {
-          c._v64Touched = 'yes';
-          c.roaster = e.target.value;
-          if (String(c.roaster || '').trim()) c.roasterUnsure = '';
-          syncLiveSummariesOnly();
-        }
-      });
-      var coffeeInp = S.h('input', {
-        type: 'text',
-        class: 'dotted-ink-input',
-        id: 'tag-coffee',
-        value: c.nameUnsure === 'yes' ? '' : (c.name || ''),
-        placeholder: 'Tropical Weather',
-        'aria-label': 'Coffee Lot',
-        oninput: function (e) {
-          c._v64Touched = 'yes';
-          c.name = e.target.value;
-          if (String(c.name || '').trim()) c.nameUnsure = '';
-          syncLiveSummariesOnly();
-        }
-      });
-
-      var tabBtns = [];
-      var panes = {};
-      function switchKraftTab(k) {
-        ceUi._kraftTab = k;
-        Object.keys(panes).forEach(function (pk) { panes[pk].hidden = (pk !== k); });
-        tabBtns.forEach(function (tb) { tb.setAttribute('aria-selected', String(tb.getAttribute('data-ktab') === k)); });
-        S.haptic('tick');
-      }
-
-      var tabBar = S.h('div', { class: 'bt-m2-diecut-tabs', role: 'tablist', 'aria-label': 'Coffee Tag Details' },
-        [
-          ['notes', 'Process & Notes'],
-          ['origin', 'Origin & Ridge'],
-          ['fresh', 'Freshness & $']
-        ].map(function (td) {
-          var b = S.h('button', {
-            type: 'button',
-            role: 'tab',
-            class: 'diecut-tab',
-            'data-ktab': td[0],
-            'aria-selected': String(ceUi._kraftTab === td[0]),
-            text: td[1],
-            onclick: function () { switchKraftTab(td[0]); }
-          });
-          tabBtns.push(b);
-          return b;
-        })
-      );
-
-      /* --- Tab 1: Process & Notes --- */
+      /* ==================== ZONE 4: PROCESS & TASTING NOTES (ALWAYS VISIBLE!) ==================== */
       var curProc = String(c.process || 'washed').toLowerCase();
       var procStampDefs = [
         ['washed', 'Washed', false],
@@ -7806,7 +7967,7 @@ if (typeof window !== 'undefined') {
         ['co-ferment', 'Co-Ferment', false],
         ['decaf', 'Decaf EA', true]
       ];
-      var procRow = S.h('div', { class: 'bt-m2-stamp-grid-3', role: 'group', 'aria-label': 'Processing stamp' },
+      var procRow = S.h('div', { class: 'bt-m2-stamp-grid-3', role: 'group', 'aria-label': 'Processing method' },
         procStampDefs.map(function (ps) {
           var isOn = ps[2] ? (c.decaf === 'yes') : (curProc === ps[0] || (ps[0] === 'honey' && curProc.indexOf('honey') >= 0));
           return S.h('button', {
@@ -7826,9 +7987,10 @@ if (typeof window !== 'undefined') {
                 c.processUnsure = '';
                 c.process_unknown = '';
               }
+              resynthesizeForBeanChange();
               S.haptic('tick');
               S.saveDraftSafe();
-              S.sayStudio(ps[1] + ' process stamped! Tuned thermal profile for clean sweetness.', { speak: true, clipId: 'beans_process_set' });
+              S.sayStudio(ps[1] + ' process selected! Recipe updated for this bean.', { speak: true, clipId: 'beans_process_set' });
               repaintAll();
             }
           });
@@ -7840,9 +8002,9 @@ if (typeof window !== 'undefined') {
         ['Wild Berry', '#B8335E'], ['Raw Honey', '#C77D24'], ['Milk Choc', '#6B3E26'], ['Cardamom', '#4C7A34']
       ];
       var curNotesArr = parseBagNotesList(c.bag_notes);
-      var noteWidgetHost = S.h('div', { hidden: !ceUi._showAllNoteWidgets });
+      var noteWidgetHost = S.h('div', { hidden: !ceUi._showAllNoteWidgets, style: 'margin-top:6px' });
       if (ceUi._showAllNoteWidgets) {
-        noteWidgetHost.appendChild(buildBagFlavorNotesWidget(c, { onSync: function () { syncLiveSummariesOnly(); } }));
+        noteWidgetHost.appendChild(buildBagFlavorNotesWidget(c, { onSync: function () { resynthesizeForBeanChange(); syncLiveSummariesOnly(); } }));
       }
       var stickersRow = S.h('div', { class: 'bt-m2-stickers-wrap', id: 'bag-note-chips' },
         botNotesList.map(function (bn) {
@@ -7860,6 +8022,7 @@ if (typeof window !== 'undefined') {
               c.notes = c.bag_notes;
               c._v64Touched = 'yes';
               this.setAttribute('aria-pressed', String(idx < 0));
+              resynthesizeForBeanChange();
               S.haptic('tick');
               syncLiveSummariesOnly();
             }
@@ -7877,17 +8040,17 @@ if (typeof window !== 'undefined') {
         })
       );
 
-      panes.notes = S.h('div', { id: 'ktab-pane-notes', hidden: ceUi._kraftTab !== 'notes' },
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Processing stamp' }),
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-notes-card', style: 'padding:12px;display:flex;flex-direction:column;gap:8px' },
+        S.h('div', { class: 'font-roaster', style: 'font-size:16px;font-weight:700;color:#2B1B10', text: 'Process & Tasting Notes' }),
         procRow,
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin:8px 0 4px', text: 'Botanical tasting notes' }),
+        S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--ink-sec);margin-top:2px', text: 'Bag tasting notes (optional)' }),
         stickersRow,
         noteWidgetHost
-      );
+      ));
 
-      /* --- Tab 2: Origin & Ridge (#ridge-svg 800-2400 MASL) --- */
+      /* ==================== ZONE 5: ORIGIN, VARIETAL, ALTITUDE & BAG SIZE/PRICE (ALWAYS ACCESSIBLE!) ==================== */
       var originPills6 = ['Ethiopia', 'Colombia', 'Kenya', 'Panama', 'Guatemala', 'Brazil'];
-      var curOrigStr = String(c.origin || 'Ethiopia');
+      var curOrigStr = String(c.origin || '');
       var all52Origins = getAllOriginNames52();
       var originPicker = (tac && typeof tac.renderDrawerPicker === 'function')
         ? tac.renderDrawerPicker({
@@ -7902,6 +8065,7 @@ if (typeof window !== 'undefined') {
               c._v64Touched = 'yes';
               c.origin = val;
               c.originUnsure = '';
+              resynthesizeForBeanChange();
               S.haptic('tick');
               syncLiveSummariesOnly();
               repaintAll();
@@ -7910,11 +8074,11 @@ if (typeof window !== 'undefined') {
         : null;
 
       var varietals4 = ['Heirloom', 'Gesha', 'Pink Bourbon', 'SL28'];
-      var curMasl = Math.max(800, Math.min(2400, Math.round(+(c.elevation_m || 2050))));
+      var curMasl = Math.max(800, Math.min(2400, Math.round(+(c.elevation_m || 1650))));
       var ridgeRatio = (curMasl - 800) / 1600;
       var ridgeX = Math.round(Math.max(0.06, Math.min(0.94, ridgeRatio)) * 310);
       var ridgeY = Math.round(60 - Math.max(0.06, Math.min(0.94, ridgeRatio)) * 44);
-      var ridgeReadout = S.h('span', { id: 'ridge-readout', style: 'color:var(--jade)', text: curMasl.toLocaleString() + ' MASL \u00B7 ' + (curMasl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow') });
+      var ridgeReadout = S.h('span', { id: 'ridge-readout', style: 'color:var(--jade)', text: curMasl.toLocaleString() + ' MASL \u00B7 ' + (curMasl >= 1750 ? 'High Density' : curMasl <= 1200 ? 'Low Density' : 'Medium Density') });
       var ridgeLine = S.svgEl('line', { id: 'ridge-line', x1: String(ridgeX), y1: '8', x2: String(ridgeX), y2: '72', stroke: '#C84B31', 'stroke-width': '2', 'stroke-dasharray': '3 2' });
       var ridgePin = S.svgEl('circle', { id: 'ridge-pin', cx: String(ridgeX), cy: String(ridgeY), r: '7', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' });
       var ridgeSvg = S.svgEl('svg', { id: 'ridge-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 72', width: '100%' }, [
@@ -7924,7 +8088,7 @@ if (typeof window !== 'undefined') {
         ridgeLine,
         ridgePin,
         S.svgEl('text', { x: '10', y: '66', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '800m Lowland' }),
-        S.svgEl('text', { x: '300', y: '66', 'text-anchor': 'end', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '2,400m Cloud Peak' })
+        S.svgEl('text', { x: '300', y: '66', 'text-anchor': 'end', fill: '#FAF6EE', 'font-size': '11', 'font-weight': '700', text: '2,400m High Peak' })
       ]);
       function updateMaslFromRatio(nx) {
         var r = Math.max(0.06, Math.min(0.94, nx));
@@ -7940,117 +8104,13 @@ if (typeof window !== 'undefined') {
         ridgeLine.setAttribute('x2', String(x));
         ridgePin.setAttribute('cx', String(x));
         ridgePin.setAttribute('cy', String(y));
-        ridgeReadout.textContent = masl.toLocaleString() + ' MASL \u00B7 ' + (masl >= 1750 ? 'Dense (+2\u00B0F)' : 'Mellow');
+        ridgeReadout.textContent = masl.toLocaleString() + ' MASL \u00B7 ' + (masl >= 1750 ? 'High Density' : masl <= 1200 ? 'Low Density' : 'Medium Density');
       }
       S.bindPointerScrub(ridgeSvg, function (nx) { updateMaslFromRatio(nx); }, function (nx) {
         updateMaslFromRatio(nx);
+        resynthesizeForBeanChange();
         S.haptic('tick');
         syncLiveSummariesOnly();
-      });
-
-      panes.origin = S.h('div', { id: 'ktab-pane-origin', hidden: ceUi._kraftTab !== 'origin' },
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Origin belt (52 countries)' }),
-        S.h('div', { class: 'bt-m2-stamp-grid-3', style: 'margin-bottom:6px' },
-          originPills6.map(function (o) {
-            var on = curOrigStr.toLowerCase().indexOf(o.toLowerCase()) >= 0;
-            return S.h('button', {
-              type: 'button',
-              class: 'ink-stamp',
-              'data-ostamp': o,
-              'aria-selected': String(on),
-              text: o,
-              onclick: function () {
-                c._v64Touched = 'yes';
-                c.origin = o;
-                c.originUnsure = '';
-                S.haptic('tick');
-                S.sayStudio(o + ' origin stamped onto your bag tag!', { speak: true, clipId: 'beans_origin_set' });
-                repaintAll();
-              }
-            });
-          })
-        ),
-        originPicker ? S.h('div', { style: 'margin-bottom:7px' }, originPicker) : null,
-        S.h('div', { style: 'font-size:12.5px;font-weight:700;color:var(--ink-sec);margin-bottom:4px', text: 'Varietal lineage' }),
-        S.h('div', { class: 'bt-m2-stickers-wrap', style: 'margin-bottom:8px' },
-          varietals4.map(function (v) {
-            var on = String(c.varietal || '').toLowerCase().indexOf(v.toLowerCase()) >= 0;
-            return S.h('button', {
-              type: 'button',
-              class: 'flavor-sticker',
-              'data-vstamp': v,
-              'aria-pressed': String(on),
-              text: v,
-              onclick: function () {
-                c._v64Touched = 'yes';
-                c.varietal = v;
-                c.varietalUnsure = '';
-                S.haptic('tick');
-                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
-                repaintAll();
-              }
-            });
-          })
-        ),
-        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:3px' },
-          S.h('span', { text: 'Drag ridge for farm altitude' }),
-          ridgeReadout
-        ),
-        ridgeSvg
-      );
-
-      /* --- Tab 3: Freshness & $ (#kraft-degas-svg Day 1-42 + Cryo + Bag Size/Price) --- */
-      var curDays = S.daysSinceIso(c.roast_date);
-      if (curDays == null || !isFinite(curDays)) curDays = 11;
-      curDays = Math.max(1, Math.min(42, Math.round(curDays)));
-      var degasLbl = S.h('span', { id: 'degas-lbl', style: 'color:var(--jade)' });
-      var degasSvg = S.svgEl('svg', { id: 'kraft-degas-svg', class: 'bt-m2-scrub-svg', viewBox: '0 0 310 92', width: '100%', style: 'margin-bottom:8px' });
-
-      function paintDegasSvg(dayVal) {
-        var d = Math.max(1, Math.min(42, Math.round(dayVal)));
-        curDays = d;
-        var xOf = function (day) { return 16 + (day / 42) * 278; };
-        var path = 'M 16 74 ';
-        for (var i = 1; i <= 42; i += 2) {
-          var y = 74 - Math.exp(-Math.pow((i - 13) / 10.5, 2)) * 54;
-          path += 'L ' + xOf(i).toFixed(1) + ' ' + y.toFixed(1) + ' ';
-        }
-        var cx = xOf(d);
-        var cy = 74 - Math.exp(-Math.pow((d - 13) / 10.5, 2)) * 54;
-        degasSvg.textContent = '';
-        degasSvg.appendChild(S.svgEl('rect', { width: '310', height: '92', rx: '10', fill: 'rgba(255,252,244,0.68)' }));
-        degasSvg.appendChild(S.svgEl('rect', { x: xOf(7).toFixed(1), y: '10', width: (xOf(24) - xOf(7)).toFixed(1), height: '64', rx: '6', fill: 'rgba(31,110,80,0.14)' }));
-        degasSvg.appendChild(S.svgEl('line', { x1: '16', y1: '74', x2: '294', y2: '74', stroke: 'rgba(78,50,26,0.35)', 'stroke-width': '1.5' }));
-        degasSvg.appendChild(S.svgEl('path', { d: path, fill: 'none', stroke: '#1F6E50', 'stroke-width': '3' }));
-        degasSvg.appendChild(S.svgEl('line', { x1: cx.toFixed(1), y1: '12', x2: cx.toFixed(1), y2: '74', stroke: '#C84B31', 'stroke-width': '1.8', 'stroke-dasharray': '3 2' }));
-        degasSvg.appendChild(S.svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6.5', fill: '#F2D28B', stroke: '#3A1D0D', 'stroke-width': '2' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '18', y: '87', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 1' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '155', y: '87', 'text-anchor': 'middle', fill: '#1F6E50', 'font-size': '10.5', 'font-weight': '700', text: 'Peak (d8-24)' }));
-        degasSvg.appendChild(S.svgEl('text', { x: '292', y: '87', 'text-anchor': 'end', fill: '#6E523B', 'font-size': '10.5', 'font-weight': '700', text: 'Day 42' }));
-        degasLbl.textContent = (c.is_frozen === 'yes' ? 'Frozen -18C \u00B7 ' : '') + 'Day ' + d + ' \u00B7 ' + (d < 6 ? (c.is_frozen === 'yes' ? 'Cryo-Locked (35s bloom)' : 'Fresh CO2 (45s bloom)') : d <= 24 ? 'Peak Floral Window' : 'Rested (grind finer)');
-      }
-      paintDegasSvg(curDays);
-      S.bindPointerScrub(degasSvg, function (nx) {
-        var day = Math.max(1, Math.min(42, Math.round(nx * 42)));
-        c.roast_date = S.isoDaysAgo(day);
-        c.dateUnsure = '';
-        c.date_unknown = '';
-        c._v64Touched = 'yes';
-        if (a && a.brew) {
-          var nextBloomPauseS = (day < 6 && c.is_frozen !== 'yes') ? 45 : 35;
-          a.brew.bloomPauseS = nextBloomPauseS;
-          if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
-            a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
-          }
-          if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
-            a.brew.customPours[0].pauseS = nextBloomPauseS;
-          }
-        }
-        paintDegasSvg(day);
-      }, function () {
-        S.haptic('tick');
-        syncLiveSummariesOnly();
-        S.saveDraftSafe();
       });
 
       var curBagG = Math.max(50, Math.round(+(c.bag_weight_g || 284)));
@@ -8067,24 +8127,108 @@ if (typeof window !== 'undefined') {
       }
       syncCostSeal();
 
-      var calHost = S.h('div', { hidden: !ceUi.showDatePicker });
-      if (ceUi.showDatePicker) {
-        calHost.appendChild(buildRoastCalendarControl({
-          coffee: c,
-          uiState: ceUi,
-          showHeaderBadge: false,
-          showQuickChips: true,
-          onSync: function () { syncLiveSummariesOnly(); repaintAll(); }
-        }));
-      }
+      var bagWeightInp = S.h('input', {
+        type: 'number',
+        id: 'bt-step1-bag-weight-inp',
+        name: 'bag_weight_g',
+        class: 'dotted-ink-input tnum',
+        min: '20',
+        max: '5000',
+        step: '1',
+        placeholder: '250',
+        'aria-label': 'Bag weight in grams',
+        value: c.bag_weight_g || '',
+        style: 'width:84px;font-size:14px;min-height:38px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          var rawW = String(e.target.value || '').replace(/[^\d]/g, '');
+          c.bag_weight_g = rawW ? parseInt(rawW, 10) : '';
+          c.bagWeightG = c.bag_weight_g;
+          curBagG = Math.max(50, Math.round(+(c.bag_weight_g || 284)));
+          syncCostSeal();
+          syncLiveSummariesOnly();
+        }
+      });
+      var bagPriceInp = S.h('input', {
+        type: 'number',
+        id: 'bt-step1-bag-price-inp',
+        name: 'price_usd',
+        class: 'dotted-ink-input tnum',
+        min: '1',
+        max: '500',
+        step: '0.5',
+        placeholder: '21',
+        'aria-label': 'Bag price in dollars',
+        value: c.price || '',
+        style: 'width:76px;font-size:14px;min-height:38px',
+        oninput: function (e) {
+          c._v64Touched = 'yes';
+          var rawP = String(e.target.value || '').replace(/[^\d.]/g, '');
+          c.price = rawP;
+          curBagPrice = Math.max(1, +(rawP || 23));
+          syncCostSeal();
+          syncLiveSummariesOnly();
+        }
+      });
 
-      panes.fresh = S.h('div', { id: 'ktab-pane-fresh', hidden: ceUi._kraftTab !== 'fresh' },
-        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:4px' },
-          S.h('span', { text: 'Drag curve for days off roast' }),
-          degasLbl
+      root.appendChild(S.h('section', { class: 'kraft-tag', id: 'bt-step1-origin-card', style: 'padding:12px;display:flex;flex-direction:column;gap:8px' },
+        S.h('div', { class: 'font-roaster', style: 'font-size:16px;font-weight:700;color:#2B1B10', text: 'Origin, Elevation & Bag Cost' }),
+        S.h('div', { class: 'bt-m2-stamp-grid-3' },
+          originPills6.map(function (o) {
+            var on = curOrigStr.toLowerCase().indexOf(o.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'ink-stamp',
+              'data-ostamp': o,
+              'aria-selected': String(on),
+              text: o,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.origin = o;
+                c.originUnsure = '';
+                resynthesizeForBeanChange();
+                S.haptic('tick');
+                S.sayStudio(o + ' origin set! Recipe adjusted for origin density.', { speak: true, clipId: 'beans_origin_set' });
+                repaintAll();
+              }
+            });
+          })
         ),
-        degasSvg,
-        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px' },
+        originPicker ? S.h('div', null, originPicker) : null,
+        S.h('div', { style: 'font-size:12px;font-weight:700;color:var(--ink-sec)', text: 'Varietal' }),
+        S.h('div', { class: 'bt-m2-stickers-wrap' },
+          varietals4.map(function (v) {
+            var on = String(c.varietal || '').toLowerCase().indexOf(v.toLowerCase()) >= 0;
+            return S.h('button', {
+              type: 'button',
+              class: 'flavor-sticker',
+              'data-vstamp': v,
+              'aria-pressed': String(on),
+              text: v,
+              onclick: function () {
+                c._v64Touched = 'yes';
+                c.varietal = v;
+                c.varietalUnsure = '';
+                resynthesizeForBeanChange();
+                S.haptic('tick');
+                S.sayStudio(v + ' varietal selected!', { speak: true, clipId: 'beans_varietal_set' });
+                repaintAll();
+              }
+            });
+          })
+        ),
+        S.h('div', { class: 'tnum', style: 'display:flex;justify-content:space-between;font-size:12px;font-weight:700' },
+          S.h('span', { text: 'Farm elevation (drag)' }),
+          ridgeReadout
+        ),
+        ridgeSvg,
+        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px' },
+          S.h('label', { for: 'bt-step1-bag-weight-inp', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Weight (g):' }),
+          bagWeightInp,
+          S.h('label', { for: 'bt-step1-bag-price-inp', style: 'font-size:12px;font-weight:700;color:#5A4230', text: 'Price ($):' }),
+          bagPriceInp
+        ),
+        S.h('div', { class: 'tnum', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:2px' },
           S.h('div', { style: 'display:inline-flex;gap:4px;flex-wrap:wrap' },
             [
               [250, 21, '250g \u00B7 $21'],
@@ -8096,11 +8240,13 @@ if (typeof window !== 'undefined') {
                 type: 'button',
                 class: 'ink-stamp',
                 'aria-selected': String(on),
-                style: 'padding:4px 7px;min-height:36px',
+                style: 'padding:4px 8px;min-height:36px',
                 text: bp[2],
                 onclick: function () {
                   curBagG = bp[0]; curBagPrice = bp[1];
-                  c.bag_weight_g = bp[0]; c.price = String(bp[1]);
+                  c.bag_weight_g = bp[0]; c.bagWeightG = bp[0]; c.price = String(bp[1]);
+                  bagWeightInp.value = String(bp[0]);
+                  bagPriceInp.value = String(bp[1]);
                   c._v64Touched = 'yes';
                   syncCostSeal();
                   syncLiveSummariesOnly();
@@ -8110,104 +8256,75 @@ if (typeof window !== 'undefined') {
             })
           ),
           sealCostEl
-        ),
-        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap' },
-          S.h('button', {
-            type: 'button',
-            class: 'ink-stamp',
-            'aria-pressed': String(c.is_frozen === 'yes'),
-            style: 'min-height:36px',
-            text: c.is_frozen === 'yes' ? '-18C Cryo Tube: ON' : 'Cryo-Freeze (-18C)',
-            onclick: function () {
-              c.is_frozen = c.is_frozen === 'yes' ? '' : 'yes';
-              if (c.is_frozen === 'yes' && !c.frozen_date) c.frozen_date = S.isoDaysAgo(0);
-              c._v64Touched = 'yes';
-              var useDays = S.daysSinceIso(c.roast_date);
-              var nextBloomPauseS = (useDays != null && isFinite(useDays) && useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
-              if (a && a.brew) {
-                a.brew.bloomPauseS = nextBloomPauseS;
-                if (a.brew.xbloomProfile && Array.isArray(a.brew.xbloomProfile.pours) && a.brew.xbloomProfile.pours[0] && !a.brew.xbloomProfile.customPours) {
-                  a.brew.xbloomProfile.pours[0].pauseS = nextBloomPauseS;
-                }
-                if (Array.isArray(a.brew.customPours) && a.brew.customPours[0] && !a.brew._userCustomPours) {
-                  a.brew.customPours[0].pauseS = nextBloomPauseS;
-                }
-              }
-              S.saveDraftSafe();
-              S.haptic('tick');
-              repaintAll();
-            }
-          }),
-          S.h('button', {
-            type: 'button',
-            class: 'ink-stamp',
-            style: 'min-height:36px',
-            text: ceUi.showDatePicker ? 'Hide Calendar' : 'Exact Roast Date',
-            onclick: function () {
-              ceUi.showDatePicker = !ceUi.showDatePicker;
-              repaintAll();
-            }
-          })
-        ),
-        calHost
-      );
-
-      var hangTagWrap = S.h('div', { class: 'bt-m2-hangtag-wrap' },
-        tabBar,
-        S.h('div', { class: 'kraft-tag bt-m2-hangtag-card' },
-          S.h('div', { class: 'bt-m2-hangtag-grommet', 'aria-hidden': 'true' }),
-          S.h('div', { class: 'kraft-stitched bt-m2-hangtag-inner' },
-            S.h('div', { class: 'bt-m2-id-grid' },
-              S.h('div', null,
-                S.h('div', { class: 'bt-m2-id-lbl', text: 'Roaster' }),
-                roasterInp
-              ),
-              S.h('div', null,
-                S.h('div', { class: 'bt-m2-id-lbl', text: 'Coffee Lot' }),
-                coffeeInp
-              )
-            ),
-            panes.notes,
-            panes.origin,
-            panes.fresh
-          )
         )
-      );
-      root.appendChild(hangTagWrap);
+      ));
 
-      /* ==================== ZONE 4: WALNUT BOTTOM SYNC BAR & PRIMARY CTA ==================== */
-      var syncTitleEl = S.h('strong', { id: 'bottom-sync-title', style: 'display:block;color:#F6DF9E' });
-      var syncSpecEl = S.h('span', { id: 'bottom-sync-spec', style: 'color:#DECBB0' });
+      /* ==================== ZONE 6: WALNUT BOTTOM SYNC BAR & CLEAR NEXT-STEP CTAs ==================== */
+      var syncTitleEl = S.h('strong', { id: 'bottom-sync-title', style: 'display:block;color:#F6DF9E;font-size:13.5px' });
+      var syncSpecEl = S.h('span', { id: 'bottom-sync-spec', style: 'color:#DECBB0;font-size:12px' });
       function updateWalnutSyncText() {
-        var stStop = ARCH_STOPS_11[curArchIdx];
-        var lotTxt = (c.name && c.nameUnsure !== 'yes') ? c.name : 'Active Bag';
+        var lotTxt = (c.name && c.nameUnsure !== 'yes') ? c.name : 'Active Coffee';
         var procTxt = (c.process || 'Washed');
         procTxt = procTxt.charAt(0).toUpperCase() + procTxt.slice(1);
-        var liveDays = S.daysSinceIso(c.roast_date);
-        var useDays = (liveDays != null && isFinite(liveDays)) ? Math.max(1, Math.min(42, Math.round(liveDays))) : curDays;
-        curDays = useDays;
-        var bloomS = (useDays < 6 && c.is_frozen !== 'yes') ? 45 : 35;
+        var liveTempTxt = fmtBeanTemp((a && a.brew && a.brew.tempC) || 94);
+        var liveGrindTxt = (a && a.brew && a.brew.grind_setting) || 'Auto Grind';
+        var liveMethodTxt = String((a && a.brew && a.brew.method) || 'xbloom').toUpperCase();
+        var curDaysSync = S.daysSinceIso(c.roast_date);
+        var p0Pause = (a && a.brew && Array.isArray(a.brew.pours) && a.brew.pours[0] && +a.brew.pours[0].pauseS > 0) ? Math.round(+a.brew.pours[0].pauseS) : 0;
+        var bloomSecTxt = (curDaysSync != null && curDaysSync < 6 && c.is_frozen !== 'yes') ? '45s Bloom' : ((p0Pause > 0 ? p0Pause : 35) + 's Bloom');
         syncTitleEl.textContent = lotTxt + ' \u00B7 ' + procTxt;
-        syncSpecEl.textContent = stStop.tempF + '\u00B0F \u00B7 ' + bloomS + 's Bloom \u00B7 Step ' + stStop.step;
+        syncSpecEl.textContent = liveMethodTxt + ' \u00B7 ' + liveTempTxt + ' \u00B7 ' + liveGrindTxt + ' \u00B7 ' + bloomSecTxt;
       }
       updateWalnutSyncText();
       liveCardSyncFns.push(updateWalnutSyncText);
 
       ctaSubEl.textContent = formatActiveCoffeeSublabel(c);
-      root.appendChild(S.h('div', { class: 'walnut-deck bt-m2-walnut-sync', id: 'bt-ce-sticky-cta' },
-        S.h('div', { class: 'tnum', style: 'font-size:12.5px;min-width:0;flex:1' },
+      root.appendChild(S.h('div', { class: 'walnut-deck bt-m2-walnut-sync', id: 'bt-ce-sticky-cta', style: 'flex-wrap:wrap;gap:8px' },
+        S.h('div', { class: 'tnum', style: 'font-size:12.5px;min-width:140px;flex:1' },
           syncTitleEl,
           syncSpecEl
         ),
-        S.h('button', {
-          type: 'button',
-          class: 'copper-paddle bt-ce-cta-primary',
-          onclick: advanceToBrewer
-        },
-          S.h('span', { text: inSheet ? 'Save & Gear \u2192' : 'Dial Gear \u2192' }),
-          ctaSubEl
+        S.h('div', { style: 'display:inline-flex;gap:6px;flex-wrap:wrap' },
+          S.h('button', {
+            type: 'button',
+            class: 'copper-paddle bt-ce-cta-primary',
+            style: 'min-height:42px;padding:8px 13px;border-radius:11px;font-size:13px',
+            text: 'Choose Brewer & Gear \u2192',
+            onclick: advanceToBrewer
+          }),
+          S.h('button', {
+            type: 'button',
+            class: 'brass-pill',
+            style: 'min-height:42px;padding:8px 12px;border-radius:11px;font-size:13px',
+            onclick: function () {
+              flushPendingStep1Drafts(c);
+              c.answered = 'yes';
+              c._v64Touched = 'yes';
+              resynthesizeForBeanChange();
+              if (String(c.name || '').trim() || String(c.roaster || '').trim()) {
+                S.upsertStep1CoffeeToVault(c, a.brew);
+              }
+              S.haptic('snap');
+              S.saveDraftSafe();
+              if (inSheet) S.closeSheetSafe();
+              S.navGo('recipe');
+              S.rerenderSafe();
+            }
+          }, S.h('span', { text: 'See Brew Recipe \u2192' }))
         )
       ));
+
+      /* Honor deep-link to Roast Date from Recipe header ("+ Add Roast Date") */
+      if (a && a._focusRoastDateOnBeans) {
+        delete a._focusRoastDateOnBeans;
+        ceUi.highlightRoastDateAfterAi = true;
+        setTimeout(function () {
+          try {
+            var rdNode = document.getElementById('bt-step1-roast-date-card');
+            if (rdNode && typeof rdNode.scrollIntoView === 'function') rdNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } catch (_) {}
+        }, 60);
+      }
     }
 
     _activeStep1Hook = function () {
@@ -9661,7 +9778,7 @@ if (typeof window !== 'undefined') {
                   vaultUi.freshFreeze = vFreshDraft.is_frozen === 'yes';
                   vApplyBtn.textContent = vFreshDraft.dateUnsure
                     ? 'Use Unstamped Bag & Brew \u2192'
-                    : ('Use ' + (formatHumanIsoDate(vFreshDraft.roast_date) || 'Selected Date') + (vFreshDraft.is_frozen === 'yes' ? ' (-18 \u00B0C)' : '') + ' & Brew \u2192');
+                    : ('Use ' + (formatHumanIsoDate(vFreshDraft.roast_date) || 'Selected Date') + (vFreshDraft.is_frozen === 'yes' ? ' (0 \u00B0F)' : '') + ' & Brew \u2192');
                 }
               }),
               vApplyBtn
@@ -9703,7 +9820,7 @@ if (typeof window !== 'undefined') {
             rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Rest ' + Math.round(+rec.recommended_rest_days) + 'd' }));
           }
           if (isVaultRecFrozen(rec)) {
-            rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Frozen -18 \u00B0C' }));
+            rowChips.push(S.h('span', { class: 'bt-ce-badge', text: 'Frozen 0 \u00B0F' }));
           }
           if (isVaultRecLocked(rec)) {
             rowChips.push(S.h('span', { class: 'bt-ce-badge is-good', text: 'Golden Locked' }));
@@ -9841,13 +9958,13 @@ if (typeof window !== 'undefined') {
       name: procKey || 'Washed',
       what: 'Post-harvest fruit removal and drying shape fruit brightness, sweetness, and bean porosity.',
       cup: 'Washed yields crisp clarity; Natural & Honey boost berry/stone-fruit sweetness and body.',
-      brew: 'More fermented or porous lots extract faster — Step 3 lowers water temp 1.2–2.5 °C to prevent harshness.'
+      brew: 'More fermented or porous lots extract faster — Step 3 lowers water temp 2\u20135 \u00B0F to prevent harshness.'
     };
     var roastKey = c.roast || 'light';
     var roastGuide = (typeof ROAST_GUIDE === 'object' && ROAST_GUIDE && ROAST_GUIDE[roastKey]) || {
       what: 'Roast development controls bean density, CO2 rest gas, and natural sugar browning.',
       cup: 'Lighter roasts highlight origin florals & fruit; medium-to-dark roasts emphasize caramel & cocoa.',
-      brew: 'Lighter dense beans love hotter water (94–98 °C); darker porous beans brew sweeter cooler (84–90 °C).'
+      brew: 'Lighter dense beans love hotter water (201\u2013208 \u00B0F); darker porous beans brew sweeter cooler (183\u2013194 \u00B0F).'
     };
     var fresh = computeSmrkeFreshnessStatus(c);
 
@@ -10020,7 +10137,7 @@ if (typeof window !== 'undefined') {
     /* PART 4: Brew Physics Strategy & Cup Expectations */
     var expBars = (exObj && Array.isArray(exObj.bars) && exObj.bars.length) ? exObj.bars : [
       { label: 'Acidity',   level: roastKey.indexOf('light') >= 0 ? 4 : roastKey.indexOf('dark') >= 0 ? 2 : 3, text: roastKey.indexOf('light') >= 0 ? 'Vibrant citrus & orchard sparkle' : 'Smooth, low-sharpness balance' },
-      { label: 'Sweetness', level: 4, text: 'Ripe caramel, cane sugar & fruit sweetness around 60 °C (140 °F)' },
+      { label: 'Sweetness', level: 4, text: 'Ripe caramel, cane sugar & fruit sweetness around 140 \u00B0F' },
       { label: 'Body',      level: procKey === 'natural' || procKey === 'wet-hulled' || roastKey.indexOf('dark') >= 0 ? 4 : 3, text: procKey === 'washed' ? 'Silky tea-clean clarity' : 'Plush, syrupy mouthfeel' }
     ];
 
@@ -10053,8 +10170,8 @@ if (typeof window !== 'undefined') {
         S.h('span', { class: 'bt-ce-eyebrow', text: 'How Your Bag Shapes Step 3 Recipe' }),
         S.h('span', { style: 'font-size:12.5px;color:var(--ink-secondary);line-height:1.42', text: simPreview && simPreview.tempC
           ? (lens === 'scientist'
-            ? ('Target Slurry: ' + Math.round(simPreview.tempC * 10) / 10 + ' °C · Target D50: ' + Math.round(simPreview.d50Um || 540) + ' µm · Ratio 1:' + (simPreview.ratio || 16.5))
-            : ('Water Temp: ' + Math.round(simPreview.tempC * 10) / 10 + ' °C (' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' °F) · Grind ~' + Math.round(simPreview.d50Um || 540) + ' µm · Brew Ratio 1:' + (simPreview.ratio || 16.5)))
+            ? ('Target Slurry: ' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' \u00B0F · Target D50: ' + Math.round(simPreview.d50Um || 540) + ' µm · Ratio 1:' + (simPreview.ratio || 16.5))
+            : ('Water Temp: ' + Math.round(simPreview.tempC * 9 / 5 + 32) + ' \u00B0F · Grind ~' + Math.round(simPreview.d50Um || 540) + ' µm · Brew Ratio 1:' + (simPreview.ratio || 16.5)))
           : (procGuide.brew + ' ' + roastGuide.brew) })
       ),
       S.h('div', { class: 'bt-facts-journey' },

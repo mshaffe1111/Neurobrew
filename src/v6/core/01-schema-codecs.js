@@ -1010,6 +1010,7 @@ function coffeeEditFromRow(o){
 }
 
 const TASTING_EDIT_COLUMNS = [
+  'cupping_date', 'days_since_roast',
   'brew_dose_g', 'brew_water_g', 'brew_ratio', 'brew_temp_f', 'brew_temp_c', 'brew_actual_time_s', 'brew_out_g', 'brew_tds_pct', 'brew_ey_pct',
   'brew_style', 'brew_ey_total_pct',
   'general_notes', 'my_rating_stars', 'make_again', 'fix_symptom',
@@ -1028,6 +1029,7 @@ function tastingEditFromRow(o){
   const hasCva = o.mode === 'single_cup' || o.score_kind === CVA_KIND || cv.sections.some(s => s.final != null);
   if (hasCva) cv.sections.forEach(s => { scores[s.key] = s.final == null ? '' : s.final; });
   return {
+    cupping_date:_btValidIsoDate(o.cupping_date) ? o.cupping_date : '',
     brew:{ dose:num('brew_dose_g'), water:num('brew_water_g'), temp_f:num('brew_temp_f'), actual_s:num('brew_actual_time_s'), out_g:num('brew_out_g'), tds:num('brew_tds_pct'), style:unneutralize(o.brew_style || ''), ey_total:num('brew_ey_total_pct') },
     notes:unneutralize(o.general_notes || ''),
     quick:{ stars:validStars(o.my_rating_stars) || '', makeAgain:q.makeAgain, areas:Object.assign({}, q.areas), sym:String(o.fix_symptom || '').trim() },
@@ -1068,6 +1070,22 @@ function applyTastingEdit(header, rows, idx, edit){
   const next = {};
   const set = (k, v) => { if ((cur[k] || '') !== v) next[k] = v; };
   const val = k => (k in next ? next[k] : (cur[k] || ''));
+  const hasCdTop = 'cupping_date' in edit;
+  const hasCdBrew = !!(edit.brew && 'cupping_date' in edit.brew);
+  if (hasCdTop || hasCdBrew){
+    const rawCd = String((hasCdTop ? edit.cupping_date : edit.brew.cupping_date) == null ? '' : (hasCdTop ? edit.cupping_date : edit.brew.cupping_date)).trim();
+    if (rawCd !== '' && !_btValidIsoDate(rawCd)) return { error:'The brew date needs a valid YYYY-MM-DD date.' };
+    set('cupping_date', rawCd);
+    if ('cupping_date' in next && _btValidIsoDate(cur.roast_date)){
+      if (!rawCd){
+        set('days_since_roast', '');
+      } else {
+        const cdObj = new Date(rawCd + 'T12:00:00');
+        const ds = !isNaN(cdObj) ? _btDaysSinceRoast(cur.roast_date, cdObj) : null;
+        set('days_since_roast', ds == null ? '' : String(ds));
+      }
+    }
+  }
   if (edit.brew){
     const b = edit.brew, got = {};
     for (const k of Object.keys(TE_LIMITS)){
@@ -1158,6 +1176,7 @@ function applyTastingEdit(header, rows, idx, edit){
   });
   const has = (...a) => a.some(k => k in next);
   const summary = [];
+  if (has('cupping_date')) summary.push('brew date');
   if (has('brew_dose_g', 'brew_water_g', 'brew_ratio', 'brew_temp_f', 'brew_actual_time_s', 'brew_style')) summary.push('brew numbers');
   if (has('brew_out_g')) summary.push('finished weight');
   if (has('brew_tds_pct', 'brew_ey_total_pct')) summary.push('TDS');
@@ -1851,7 +1870,7 @@ function _cleanImmersionBasis(v){
 function setupDefaults(){
   return {
     level:'', waterUnit:'g', coffeeUnit:'g', sound:'voice', coach:'guide', cupView:'', taste:'',
-    theme:'', tempUnit:'', elevUnit:'', cupMode:'', coachTips:true, palateSeed:null,
+    theme:'', tempUnit:'F', elevUnit:'', cupMode:'', coachTips:true, palateSeed:null,
     scienceLens:'', immersionBasis:'',
     toolModes:setupToolModesDefaults(),
     brewerMaterials:{}, cryoTubes:[], pocketMicronCalib:null, philipsProfiles:null,
@@ -1913,7 +1932,7 @@ function setupClean(raw, ctx){
     cupView:pick(raw.cupView, ['compact', 'full'], d.cupView),
     taste:pick(raw.taste, ['quickonly', 'cuppingfirst'], d.taste),
     theme:pick(raw.theme, ['system', 'light', 'dark'], ''),
-    tempUnit:pick(raw.tempUnit, ['F', 'C'], ''),
+    tempUnit:pick(raw.tempUnit, ['F', 'C'], d.tempUnit),
     elevUnit:pick(raw.elevUnit, ['m', 'ft'], ''),
     cupMode:pick(raw.cupMode, ['quick', 'guided', 'cva'], ''),
     coachTips:raw.coachTips !== false,
@@ -2453,7 +2472,7 @@ function shareRecipeText(r, coffee, st){
     if (r.ice > 0) lines.push(dose + ' g coffee, ' + shNum(r.hot, 1) + ' g hot water over ' + shNum(r.ice, 1) + ' g ice (1:' + shNum(r.ratio, 1) + ' in total)');
     else lines.push(dose + ' g coffee, ' + water + ' g water (' + _btFmtRatio(r.ratio) + ')');
   }
-  if (r.temp && r.temp.kind === 'hot' && r.temp.f) lines.push('Water ' + r.temp.f + '\u00b0F (' + r.temp.c + '\u00b0C)');
+  if (r.temp && r.temp.kind === 'hot' && r.temp.f) lines.push('Water ' + r.temp.f + '\u00b0F');
   if (r.grind && r.grind.name) lines.push('Grind ' + r.grind.name.toLowerCase() + (r.grind.um ? ', about ' + r.grind.um + ' \u00b5m' : ''));
   const t = [];
   if (r.bloom && r.bloom.secs) t.push('Bloom ' + r.bloom.secs + ' s');

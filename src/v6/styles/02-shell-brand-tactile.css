@@ -1315,9 +1315,10 @@ html.bt-kb-open #mount {
   position: sticky;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--safe-bottom, 0px);
   order: 2;
   margin-top: auto;
+  margin-bottom: var(--safe-bottom, 0px);
   z-index: var(--z-dock, 38);
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1326,7 +1327,7 @@ html.bt-kb-open #mount {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 6px max(8px, calc(50% - 332px + var(--safe-right))) calc(8px + var(--safe-bottom)) max(8px, calc(50% - 332px + var(--safe-left)));
+  padding: 6px max(8px, calc(50% - 332px + var(--safe-right))) 6px max(8px, calc(50% - 332px + var(--safe-left)));
   min-height: 58px;
   border-radius: 0;
   background: linear-gradient(180deg, #472810 0%, #2E1909 100%);
@@ -1335,6 +1336,17 @@ html.bt-kb-open #mount {
   border-right: none;
   border-bottom: none;
   box-shadow: 0 -6px 18px rgba(18, 10, 4, 0.28);
+}
+#bottom-dock::after,
+#bottom-dock.bt-tactile-dock::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--safe-bottom, 0px);
+  background: linear-gradient(180deg, #2E1909 0%, #24170E 100%);
+  pointer-events: none;
 }
 
 /* Keyboard viewport guard: hide dock when typing on mobile so viewport never crushes */
@@ -4077,7 +4089,7 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
   width: 100%;
   background: linear-gradient(180deg, var(--wall-top, #C3D2BC) 0%, var(--wall-bot, #D7E0CF) 100%);
   border-bottom: 1.5px solid rgba(74, 48, 22, 0.26);
-  padding: calc(6px + var(--safe-top)) 8px 6px;
+  padding: calc(10px + var(--safe-top)) calc(10px + var(--safe-right)) 8px calc(10px + var(--safe-left));
   position: relative;
   z-index: 25;
 }
@@ -4086,41 +4098,42 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .bt-studio-top-nav-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  flex-wrap: nowrap;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 .bt-studio-top-left,
 .bt-studio-top-right {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: nowrap;
   min-width: 0;
+  max-width: 100%;
 }
 .bt-studio-pill {
   border-radius: 999px;
-  padding: 4px 8px;
-  min-height: 32px;
-  font-size: 11px;
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 12.5px;
   line-height: 1.1;
   white-space: nowrap;
 }
 .bt-studio-cafe-pill,
 .bt-studio-util-pill {
   border-radius: 999px;
-  padding: 4px 7px;
-  min-height: 32px;
-  font-size: 11px;
+  padding: 6px 11px;
+  min-height: 36px;
+  font-size: 12.5px;
   line-height: 1.1;
   white-space: nowrap;
   font-weight: 700;
-  background: rgba(247, 240, 226, 0.88);
+  background: rgba(247, 240, 226, 0.92);
   border: 1.5px solid rgba(90, 58, 28, 0.38);
   color: #2B1B10;
   cursor: pointer;
@@ -4147,9 +4160,9 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
   border: none;
   background: transparent;
   border-radius: 999px;
-  padding: 3px 6px;
-  min-height: 26px;
-  font-size: 10.5px;
+  padding: 5px 9px;
+  min-height: 30px;
+  font-size: 11.5px;
   line-height: 1.1;
   white-space: nowrap;
   font-weight: 700;
@@ -4167,26 +4180,29 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
   color: #2B1B10;
   box-shadow: 0 1px 2px rgba(24, 14, 6, 0.20);
 }
-@media (max-width: 420px) {
+@media (max-width: 460px) {
   .bt-studio-top-nav-row {
-    gap: 3px;
+    row-gap: 5px;
+    column-gap: 5px;
   }
   .bt-studio-top-left,
   .bt-studio-top-right {
-    gap: 3px;
+    gap: 4px;
   }
-  .bt-studio-pill {
-    padding: 4px 6px;
-    font-size: 10.5px;
+  .bt-studio-top-right {
+    margin-left: auto;
   }
+  .bt-studio-pill,
   .bt-studio-cafe-pill,
   .bt-studio-util-pill {
-    padding: 4px 6px;
-    font-size: 10.5px;
+    padding: 5px 9px;
+    min-height: 34px;
+    font-size: 12px;
   }
   .bt-studio-lens-pill button {
-    padding: 3px 5px;
-    font-size: 10px;
+    padding: 4px 7px;
+    min-height: 28px;
+    font-size: 11px;
   }
 }
 .bt-studio-companion-row {
@@ -4259,23 +4275,29 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
 .bt-bar-hero {
   position: relative;
   width: 100%;
-  height: 274px;
+  min-height: calc(274px + var(--safe-top));
+  height: auto;
+  padding-top: calc(14px + var(--safe-top));
   overflow: hidden;
   background: var(--wall-top, #C3D2BC);
 }
 #hero-stage-img,
 #hero-stage-video {
+  position: absolute;
+  top: calc(14px + var(--safe-top));
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 14px - var(--safe-top));
   object-fit: cover;
   object-position: center bottom;
   display: block;
+  z-index: 0;
   filter: var(--stage-filter, none);
   transition: filter 220ms ease;
 }
 #hero-stage-video {
-  position: absolute;
-  inset: 0;
   z-index: 1;
 }
 #hero-stage-video[hidden] {
@@ -4381,9 +4403,9 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
 }
 .bt-bar-hero-topbar {
   position: absolute;
-  top: 10px;
-  left: 12px;
-  right: 12px;
+  top: calc(10px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4416,9 +4438,9 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
 }
 .bt-bar-bubble-wrap {
   position: absolute;
-  top: 50px;
-  left: 12px;
-  right: 12px;
+  top: calc(54px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
   z-index: 4;
   display: flex;
   justify-content: center;
@@ -4546,7 +4568,9 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
     box-shadow: 0 10px 22px rgba(18, 10, 4, 0.28);
   }
   .bt-bar-hero {
-    height: 292px;
+    min-height: calc(292px + var(--safe-top));
+    height: auto;
+    padding-top: calc(14px + var(--safe-top));
   }
   #hero-stage-img,
   #hero-stage-video {
@@ -4568,7 +4592,9 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
   }
   #bottom-dock,
   #bottom-dock.bt-tactile-dock {
-    padding: 4px 10px;
+    bottom: var(--safe-bottom, 0px);
+    margin-bottom: var(--safe-bottom, 0px);
+    padding: 4px calc(10px + var(--safe-right)) 4px calc(10px + var(--safe-left));
     min-height: 50px;
     gap: 6px;
   }
@@ -4587,19 +4613,21 @@ body.speaking .wbar:nth-child(5) { animation: waveHop 0.35s ease-in-out 0.09s in
     border-radius: 16px;
   }
   .bt-bar-hero {
-    height: 204px;
+    min-height: calc(204px + var(--safe-top));
+    height: auto;
+    padding-top: calc(14px + var(--safe-top));
   }
   #hero-stage-img,
   #hero-stage-video {
     object-position: center 48%;
   }
   .bt-bar-hero-topbar {
-    top: 6px;
+    top: calc(6px + var(--safe-top));
     left: 8px;
     right: 8px;
   }
   .bt-bar-bubble-wrap {
-    top: 42px;
+    top: calc(44px + var(--safe-top));
     left: 8px;
     right: 8px;
   }

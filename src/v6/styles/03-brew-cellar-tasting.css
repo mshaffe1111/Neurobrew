@@ -867,6 +867,8 @@ html[data-lamp="evening"] .bt-xbloom-cockpit-card .bt-badge-v62.is-warn {
 
 .bt-spec-tile-v62 {
   min-height: 92px;
+  min-width: 0;
+  max-width: 100%;
   padding: 11px 12px;
   border-radius: 15px;
   background: var(--surface);
@@ -877,7 +879,19 @@ html[data-lamp="evening"] .bt-xbloom-cockpit-card .bt-badge-v62.is-warn {
   justify-content: space-between;
   gap: 3px;
   position: relative;
+  overflow: visible;
   transition: border-color 0.15s ease, transform 0.14s var(--spring-snappy), box-shadow 0.15s ease;
+}
+
+#bt-step3-6tiles > div,
+#bt-step3-6tiles > div > div {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .bt-spec-tile-v62:hover {
@@ -1306,6 +1320,13 @@ html[data-lamp="evening"] :is(.kraft-tag, .sage-plaque, .coaster-plaque, .bt-car
   font-size: 0.75rem;
   color: var(--ink-secondary);
   line-height: 1.32;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .bt-kettle-banner {
@@ -1369,9 +1390,26 @@ html[data-lamp="evening"] :is(.kraft-tag, .sage-plaque, .coaster-plaque, .bt-car
 .bt-timer-stage-v62 {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
+  height: auto;
+  overflow: visible;
+}
+.bt-timer-stage-v62 > .bt-timer-dial-card {
+  order: 1;
+}
+.bt-timer-stage-v62 > .bt-timer-waves-card {
+  order: 2;
+}
+.bt-timer-stage-v62 > #bt-timer-steps-card {
+  order: 3;
+}
+.bt-timer-stage-v62 > #bt-step4-pocket-stage {
+  order: 4;
+}
+.bt-timer-stage-v62 > :last-child {
+  order: 5;
 }
 
 .bt-timer-audio-card {
@@ -2348,22 +2386,24 @@ html[data-lamp="evening"] :is(.kraft-tag, .sage-plaque, .coaster-plaque, .bt-car
     display: contents;
   }
   .bt-timer-dial-card > *,
-  .bt-timer-dial-rhs > * { order: 8; }
+  .bt-timer-dial-rhs > * { order: 9; }
   .bt-timer-dial-card > .bt-timer-giant-hero { order: 1; }
   .bt-timer-dial-rhs > .bt-timer-locked-banner { order: 2; }
   .bt-timer-dial-rhs > .bt-timer-transport-wrap { order: 3; }
   .bt-timer-dial-card > .bt-timer-approx-grams-hero,
   .bt-timer-dial-rhs > .bt-timer-approx-grams-hero { order: 4; }
+  .bt-timer-dial-rhs > .bt-next-cue-banner { order: 5; }
+  .bt-timer-dial-rhs > .bt-timer-audio-card { order: 6; }
   .bt-timer-dial-card > #bt-timer-flow-coach,
   .bt-timer-dial-card > .bt-timer-flow-coach,
   .bt-timer-dial-rhs > #bt-timer-flow-coach,
-  .bt-timer-dial-rhs > .bt-timer-flow-coach { order: 5; }
+  .bt-timer-dial-rhs > .bt-timer-flow-coach { order: 7; }
   .bt-timer-dial-card > .bt-timer-agitation-cue,
-  .bt-timer-dial-rhs > .bt-timer-agitation-cue { order: 6; }
+  .bt-timer-dial-rhs > .bt-timer-agitation-cue { order: 8; }
   .bt-timer-dial-card > .bt-timer-dial-wrap,
-  .bt-timer-dial-rhs > .bt-timer-dial-wrap { order: 7; }
-  .bt-timer-dial-rhs > .bt-active-step-card { order: 9; }
-  .bt-timer-dial-rhs > .bt-timer-waves-card { order: 10; }
+  .bt-timer-dial-rhs > .bt-timer-dial-wrap { order: 8; }
+  .bt-timer-dial-rhs > .bt-active-step-card { order: 10; }
+  .bt-timer-dial-rhs > .bt-timer-waves-card { order: 11; }
   .bt-timer-transport-subrow .bt-tctrl-btn {
     min-height: var(--tap-min, 44px);
     font-size: 0.75rem;

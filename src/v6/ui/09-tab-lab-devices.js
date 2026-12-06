@@ -111,8 +111,7 @@
   }
 
   function getPrefTempUnit() {
-    const a = getApp();
-    return (a && a.prefs && a.prefs.tempUnit === 'C') ? 'C' : 'F';
+    return 'F';
   }
 
   function cToF(c) {
@@ -121,7 +120,7 @@
 
   function fmtTempPref(c, dec) {
     const d = dec != null ? dec : 1;
-    return getPrefTempUnit() === 'F' ? (cToF(c).toFixed(d) + ' °F') : (Number(c).toFixed(d) + ' °C');
+    return cToF(c).toFixed(d) + ' °F';
   }
 
   function fmtGrinderUnit(unit, val) {
@@ -978,16 +977,15 @@
   function evaluateR2SampleTemp(tempC) {
     const t = clamp(Number.isFinite(+tempC) ? +tempC : 23.4, 2, 95, 23.4);
     const tf = +(t * 9 / 5 + 32).toFixed(1);
-    const isF = getPrefTempUnit() === 'F';
-    const dispT = isF ? (tf.toFixed(1) + ' °F') : (t.toFixed(1) + ' °C');
-    const idealRng = isF ? '68–77 °F (20–25 °C)' : '20–25 °C';
+    const dispT = tf.toFixed(1) + ' °F';
+    const idealRng = '68–77 °F';
     if (t >= 18.0 && t <= 29.0) {
       return {
         state: 'ideal',
         tempC: +t.toFixed(1),
         tempF: tf,
         badgeText: 'Prism Temp Ideal (' + dispT + ')',
-        detail: 'Ideal 20–25 °C (68–77 °F) window locked — zero dn/dT prism gradient or micro-drop evaporation drift.'
+        detail: 'Ideal 68–77 °F window locked — zero dn/dT prism gradient or micro-drop evaporation drift.'
       };
     }
     if (t > 29.0) {
@@ -996,7 +994,7 @@
         tempC: +t.toFixed(1),
         tempF: tf,
         badgeText: 'Sample Too Warm (' + dispT + ') — Metal-Spoon Cool to ' + idealRng + ' to Avoid Evaporation Drift',
-        detail: 'Piping-hot drops (>32–60 °C) create sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS!'
+        detail: 'Piping-hot drops (>90–140 °F) create sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop evaporation that falsely inflates %TDS!'
       };
     }
     return {
@@ -1004,7 +1002,7 @@
       tempC: +t.toFixed(1),
       tempF: tf,
       badgeText: 'Sample Chilled (' + dispT + ') — Equilibrate Toward ' + idealRng + ' Prism Temp',
-      detail: 'Let chilled sample sit 15s on room-temp prism (±2 °C equilibrium) before locking optical shadowline.'
+      detail: 'Let chilled sample sit 15s on room-temp prism (±4 °F equilibrium) before locking optical shadowline.'
     };
   }
 
@@ -1057,14 +1055,14 @@
       why = isScienceXray()
         ? (t80 + ' bypass lowers polyphenol concentration immediately without scalding aromatics, while ~' + actualNaclMg + ' mg Na+ selectively blocks TAS2R bitter receptors (Breslin & Beauchamp, Nature 1997) so natural sweetness pops.')
         : ('A warm splash of ' + t80 + ' water opens up heavy bitterness without cooking delicate aromas, while a tiny pinch of salt (~' + actualNaclMg + ' mg) naturally mutes bitter taste buds so caramel sweetness comes forward.');
-      nextBrewFix = 'Next cup: grind 1–2 clicks coarser, drop kettle -2 °C (-4 °F), or pull dripper 15s earlier.';
+      nextBrewFix = 'Next cup: grind 1–2 clicks coarser, drop kettle -4 °F, or pull dripper 15s earlier.';
     } else if (symptom === 'sour') {
       actualBypassG = 0;
       actualDrops = Math.max(1, saline20Drops - 1);
       actualNaclMg = Math.max(2, Math.round(naclMg * 0.7));
       headline = 'Cool cup to ' + tSweetWin + ' + add ' + actualDrops + ' drops 20% saline (~' + actualNaclMg + ' mg salt)' + (milkOk ? (' or ' + warmMilk60CG + ' g ' + t60 + ' milk') : '');
       why = 'Letting the cup cool to ' + tSweetWin + ' unlocks your tongue\'s natural sweetness, and a tiny touch of salt softens sharp lemony edges.' + (isScienceXray() && bicarb5PctDrops ? (' Scientist option: ' + bicarb5PctDrops + ' micro-drop(s) 5% baking soda solution neutralizes ~0.15 pH units (never exceed 3 drops or soapy sodium forms).') : '');
-      nextBrewFix = 'Next cup: grind 1–2 clicks finer, raise kettle +2 °C (+4 °F), or extend bloom to 45s.';
+      nextBrewFix = 'Next cup: grind 1–2 clicks finer, raise kettle +4 °F, or extend bloom to 45s.';
     } else if (symptom === 'strong') {
       actualBypassG = Math.max(minBypass, bypass80CG || Math.round(mugG * 0.14));
       actualDrops = 0;
@@ -2026,10 +2024,10 @@
     }, ic('info-circle', { size: 14 }), guideBtnSpan);
 
     const guideCard = domH('div', { class: 'bt-r2-guide-card', hidden: true },
-      domH('strong', { text: 'DiFluid R2 Optical Precision & Spoon-Chill Protocol (20\u201325 \u00B0C / 68\u201377 \u00B0F)' }),
+      domH('strong', { text: 'DiFluid R2 Optical Precision & Spoon-Chill Protocol (68\u201377 \u00B0F)' }),
       domH('ul', { class: 'bt-r2-guide-list' },
-        domH('li', { text: 'Ideal Sample Temp (20\u201325 \u00B0C / 68\u201377 \u00B0F, within \u00B12 \u00B0C of room/prism): Piping-hot drops (>32\u201360 \u00B0C) cause sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop flash evaporation that falsely inflates %TDS!' }),
-        domH('li', { text: '15\u201320s Metal-Spoon Chill: Stir 3\u20135 mL in a room-temp metal spoon for 15\u201320s (cools 75 \u00B0C \u2192 ~24 \u00B0C with zero evaporation), zero prism with 20\u201325 \u00B0C distilled water, apply 3\u20134 drops, and wait 5\u201310s for prism lock.' }),
+        domH('li', { text: 'Ideal Sample Temp (68\u201377 \u00B0F, within \u00B14 \u00B0F of room/prism): Piping-hot drops (>90\u2013140 \u00B0F) cause sapphire-prism dn/dT thermal-gradient drift AND rapid 0.3 mL micro-drop flash evaporation that falsely inflates %TDS!' }),
+        domH('li', { text: '15\u201320s Metal-Spoon Chill: Stir 3\u20135 mL in a room-temp metal spoon for 15\u201320s (cools 167 \u00B0F \u2192 ~75 \u00B0F with zero evaporation), zero prism with 68\u201377 \u00B0F distilled water, apply 3\u20134 drops, and wait 5\u201310s for prism lock.' }),
         domH('li', { text: 'Espresso & Immersion Syringe Filter: Pass espresso or French press/AeroPress samples through a 0.22\u20130.45 um syringe filter so suspended fines and lipids do not scatter the CCD shadowline.' })
       ),
       o.onCoolSim ? domH('div', { class: 'bt-lab-btn-row' },
@@ -3022,7 +3020,7 @@
           CK.haptic('sweetSpotLock');
           refreshBenchLive();
         }
-      }, 'Sim R2 (23.4 \u00B0C)')
+      }, 'Sim R2 (74.1 \u00B0F)')
     );
     const r2ConnectedRow = domH('div', { class: 'bt-lab-btn-row', hidden: true },
       domH('button', {
@@ -3078,7 +3076,7 @@
         '), ',
         labAbbr('Brix', 'Sugar-scale optical reading from the prism'),
         ' & ',
-        labAbbr('nD20', 'Refractive Index at 20 °C — raw light bending reading'),
+        labAbbr('nD20', 'Refractive Index at 68 °F — raw light bending reading'),
         ' and auto-fills Studio 1 & Step 5.'
       ),
       r2Readout.el,
@@ -3256,7 +3254,7 @@
             runBleAsync(b.setKettleTemp(targetC, true), 'Kettle target');
           }
           CK.haptic('snap');
-          notify('Pushed ' + targetC + ' \u00B0C (' + targetF + ' \u00B0F) target to Stagg EKG+ Kettle.');
+          notify('Pushed ' + targetF + ' \u00B0F target to Stagg EKG+ Kettle.');
         }
       }, ic('kettle-gooseneck', { size: 14 }), kettlePushLbl),
       domH('button', {
@@ -4613,13 +4611,13 @@
             flat_chalky: {
               short: 'H2: Water Alkalinity / Sip Temp / Lipids',
               prob: 0.91,
-              human: 'Bulk extraction succeeded, so flat/chalky notes point to water buffer (' + Math.round(khNow) + ' ppm KH), >65 °C sip masking, or aged lipids. Blend RO water toward ~40 ppm KH and sip at 55–62 °C.',
+              human: 'Bulk extraction succeeded, so flat/chalky notes point to water buffer (' + Math.round(khNow) + ' ppm KH), >149 °F sip masking, or aged lipids. Blend RO water toward ~40 ppm KH and sip at 131–144 °F.',
               sci: 'nD20 is blind to bicarbonate acid neutralization (HA + HCO3- -> A- + H2CO3) and TRPM5 thermal gating.'
             },
             not_my_style: {
               short: 'H4: Bean / Process Style Mismatch',
               prob: 0.98,
-              human: 'Clean physical extraction — this bean\'s ferment/roast style simply isn\'t your preference. Protecting your extraction targets; try -3 °C + 15 g hot bypass to soften.',
+              human: 'Clean physical extraction — this bean\'s ferment/roast style simply isn\'t your preference. Protecting your extraction targets; try -5 °F + 15 g hot bypass to soften.',
               sci: 'Separates cultivar/process volatile preference vector from physical extraction target (TDS*, EY*).'
             }
           }[s.sensoryTag];
@@ -4683,8 +4681,8 @@
       if (isScienceXray() || s.measTds > 0) {
         let diagExtra = '';
         if (s.measTds > 0 && s.measTempC > 29) {
-          const idealWin = getPrefTempUnit() === 'F' ? '68–77 °F (20–25 °C)' : '20–25 °C';
-          diagExtra = '  ·  Thermal Guard: Sample ' + fmtTempPref(s.measTempC, 1) + ' (>29 °C; cool to ' + idealWin + ' for ±0.02% ATC)';
+          const idealWin = '68–77 °F';
+          diagExtra = '  ·  Thermal Guard: Sample ' + fmtTempPref(s.measTempC, 1) + ' (>84 °F; cool to ' + idealWin + ' for ±0.02% ATC)';
         } else if ((s.sensoryTag === 'drying' || s.sensoryTag === 'sour_bitter') && s.targetEy >= 17.5 && s.targetEy <= 22.5) {
           diagExtra = '  ·  Channeling Trap Detected: Fast channels (>26% EY) + dry clumps (<14% EY) average to mid EY \u2192 go 1 step coarser & calmer pour!';
         }
@@ -4961,7 +4959,7 @@
 
     const ndPill = CK.buildSliderStepperPair({
       label: 'nD20',
-      title: 'Refractive Index at 20 °C — raw optical light-bending reading (pure water = 1.3330)',
+      title: 'Refractive Index at 68 °F — raw optical light-bending reading (pure water = 1.3330)',
       value: s.measNd,
       min: 1.3330,
       max: 1.3680,
@@ -5010,7 +5008,7 @@
 
     tempSamplePill = CK.buildSliderStepperPair({
       label: 'R2 Temp',
-      title: 'Coffee drop temperature on your refractometer prism — cool to 20–25 °C (68–77 °F) before reading',
+      title: 'Coffee drop temperature on your refractometer prism — cool to 68–77 °F before reading',
       value: s.measTempC,
       min: 10.0,
       max: 65.0,
@@ -5029,7 +5027,7 @@
       title: 'Touch-to-Brew Sweet-Spot Control Chart',
       whatItDoes: 'Maps Cup Strength (%TDS) against Extraction Yield (%EY) with SCA Classic Zone + your Personal Sweet Island.',
       howToUse: 'Tap anywhere on the chart (or pick Tea-Like, Juicy, or Syrupy) and press Brew Aiming Here to load your recipe!',
-      proTip: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (20–25 °C / 68–77 °F) before reading DiFluid R2 to prevent evaporation drift!'
+      proTip: 'Stir 3–5 mL in a room-temp metal spoon for 15–20s (68–77 °F) before reading DiFluid R2 to prevent evaporation drift!'
     });
 
     const aimBtn = domH('button', {
@@ -5140,7 +5138,7 @@
       if (conn) {
         const metaParts = ['DiFluid R2 Connected \u00B7 Auto-Sync Active'];
         if (stNow.lastTempC != null && Number.isFinite(+stNow.lastTempC) && +stNow.lastTempC > 0) {
-          metaParts.push((+stNow.lastTempC).toFixed(1) + ' \u00B0C');
+          metaParts.push(fmtTempPref(+stNow.lastTempC, 1));
         }
         if (stNow.refractometerBatteryPct != null && Number.isFinite(+stNow.refractometerBatteryPct) && +stNow.refractometerBatteryPct >= 0) {
           metaParts.push(Math.round(+stNow.refractometerBatteryPct) + '%');
@@ -5221,7 +5219,7 @@
         ', ',
         labAbbr('Brix', 'Sugar-scale reading (°Bx) from standard handheld refractometers; coffee %TDS ≈ 0.85 × Brix'),
         ', or raw ',
-        labAbbr('nD20', 'Refractive Index at 20 °C — exact light-bending value on the prism'),
+        labAbbr('nD20', 'Refractive Index at 68 °F — exact light-bending value on the prism'),
         ' reading to plot your actual cup on the chart and diagnose channeling if the number disagrees with taste.'
       ]),
       domH('div', { class: 'bt-lab-inline-inputs' },
@@ -5974,7 +5972,7 @@
     const matPills = [
       { k: 'plastic', lbl: 'Plastic V60 (51 J/K)', tip: 'Low thermal mass — absorbs very little heat from your brew slurry' },
       { k: 'glass', lbl: 'Glass (100 J/K)', tip: 'Medium thermal mass — give a quick hot rinse before brewing' },
-      { k: 'ceramic', lbl: 'Ceramic (177 J/K)', tip: 'High thermal mass — steals 4–6 °C if not preheated with hot water' },
+      { k: 'ceramic', lbl: 'Ceramic (177 J/K)', tip: 'High thermal mass — steals 7–11 °F if not preheated with hot water' },
       { k: 'vacuum', lbl: 'Vacuum SS (14 J/K)', tip: 'Insulated steel — holds slurry heat steady throughout drawdown' }
     ].map(function (m) {
       return domH('button', {
@@ -5997,7 +5995,7 @@
 
     const prePills = [
       { k: 'cold', lbl: 'Cold Dripper', tip: 'Room-temp unheated dripper — steals heat from the bloom' },
-      { k: 'warm', lbl: 'Tap Warm', tip: 'Rinsed with warm tap water (~35 °C) — halves heat loss' },
+      { k: 'warm', lbl: 'Tap Warm', tip: 'Rinsed with warm tap water (~95 °F) — halves heat loss' },
       { k: 'boiling', lbl: 'Boiling Rinse', tip: 'Preheated with boiling kettle water — preserves maximum slurry heat' }
     ].map(function (pr) {
       return domH('button', {
@@ -6022,7 +6020,7 @@
       title: 'Live 3-Wave Extraction Telemetry',
       whatItDoes: 'Simulates early Acids, mid Sugars, and late Bitters kinetics alongside slurry temperature T_slurry(t).',
       howToUse: 'Drag the diamond pour knots to reshape bloom & pulse timing, or scrub left/right to inspect any second.',
-      proTip: 'Toggle Cold Ceramic vs Boiling Plastic V60 to watch dripper thermal mass steal or preserve 4–6 °C of heat!'
+      proTip: 'Toggle Cold Ceramic vs Boiling Plastic V60 to watch dripper thermal mass steal or preserve 7–11 °F of heat!'
     });
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
@@ -6062,11 +6060,9 @@
         max: 100,
         step: 0.5,
         decimals: 1,
-        unit: '°C',
+        unit: '°F',
         formatValue: function (v) {
-          return getPrefTempUnit() === 'F'
-            ? (Number(v).toFixed(1) + ' °C · ' + cToF(v).toFixed(1) + ' °F')
-            : (Number(v).toFixed(1) + ' °C');
+          return cToF(v).toFixed(0) + ' °F';
         },
         compact: true,
         onChange: function (v) { w.kettleC = v; renderWaveCanvasAndOverlay(); }
@@ -6087,7 +6083,7 @@
     card.appendChild(stage);
     card.appendChild(buildAxisCaption([
       { kicker: 'X-Axis (Brew Time)', text: 'Left: 0:00 Bloom (Acids) \u2192 Mid: Main Pour (Sugars) \u2192 Right: Final Drain (Bitters)' },
-      { kicker: 'Y-Axis', text: 'Top: Pour Weight (g) & Slurry Temp (°C) · Bottom Band: Pour Flow Rate (g/s)' }
+      { kicker: 'Y-Axis', text: 'Top: Pour Weight (g) & Slurry Temp (°F) · Bottom Band: Pour Flow Rate (g/s)' }
     ], { ariaLabel: '3-Wave Chart Axis Guide' }));
     card.appendChild(domH('div', { class: 'bt-cutoff-scrubber-box' },
       domH('div', { class: 'bt-cutoff-head' },
@@ -6233,7 +6229,7 @@
     const symptoms = [
       { k: 'bitter', lbl: 'Too Bitter / Harsh', tip: 'Cup tastes dry, roasty, or harsh — calculates exact hot bypass water & saline drops to calm bitterness' },
       { k: 'sour', lbl: 'Too Sour / Sharp', tip: 'Cup tastes sharp, lemony, or under-extracted — calculates gentle cooling/saline & next-brew finer grind' },
-      { k: 'strong', lbl: 'Too Strong / Heavy', tip: 'Cup tastes syrupy or overly intense — calculates exact 80 °C hot water dilution to hit balanced %TDS' },
+      { k: 'strong', lbl: 'Too Strong / Heavy', tip: 'Cup tastes syrupy or overly intense — calculates exact 176 °F hot water dilution to hit balanced %TDS' },
       { k: 'sour_bitter', lbl: 'Sour + Bitter (Channeled)', tip: 'Both sharp and drying at once from uneven water channeling — balances the mug now and fixes pour agitation' },
       { k: 'weak', lbl: 'Too Weak / Watery', tip: 'Cup tastes thin or hollow — avoids adding water and guides cooling + tighter ratio next brew' }
     ];
@@ -6418,7 +6414,7 @@
           domH('p', {
             class: 'bt-lab-sub',
             text: isScienceXray()
-              ? '80 °C bypass dilution + 20% culinary saline TAS2R bitter blocker (~44 mg NaCl) + 60 °C milk chelation'
+              ? '176 °F bypass dilution + 20% culinary saline TAS2R bitter blocker (~44 mg NaCl) + 140 °F milk chelation'
               : 'Fix an overly bitter, sour, or strong cup right in your mug using a splash of hot water, a tiny pinch of salt, or warm milk'
           })
         )
@@ -8465,7 +8461,7 @@
         readoutBanner.appendChild(domH('p', {
           class: 'bt-studio-xray-line num-tab',
           text: (vs.flashOn ? ('Melted: ' + fl.meltedIceG + 'g · Unmelted Cubes: ' + fl.remIceG + 'g (only melted ice dilutes %TDS!)  ·  ') : '') +
-            (vs.paragonOn ? ('Paragon 48g Phase-Change Core chills early 40% extract by -' + fl.paragonDropC + ' °C (+' + fl.esterBoostPct + '% volatile esters)  ·  ') : '') +
+            (vs.paragonOn ? ('Paragon 48g Phase-Change Core chills early 40% extract by -' + Math.round(fl.paragonDropC * 9 / 5) + ' °F (+' + fl.esterBoostPct + '% volatile esters)  ·  ') : '') +
             'Darcy Bed-Depth Factor = ' + darcyScale.toFixed(2) + 'x'
         }));
       }
@@ -8494,12 +8490,12 @@
 
     /* Static Milk Steaming Lab skeleton + persistent vernier pills (prevents pill teardown mid-drag!) */
     const milkTypeDefs = [
-      { k: 'dairy', lbl: 'Whole Dairy (' + fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) + ')', tip: 'Peak natural lactose sweetness at 55–65 °C; proteins scald and taste cooked above 68 °C' },
+      { k: 'dairy', lbl: 'Whole Dairy (' + fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) + ')', tip: 'Peak natural lactose sweetness at 131–149 °F; proteins scald and taste cooked above 154 °F' },
       { k: 'lactose_free', lbl: 'Lactose-Free (3.1x Sweet)', tip: 'Enzymatically split into glucose + galactose — tastes ~3× sweeter with zero added sugar' },
       { k: 'eisbock', lbl: 'Freeze-Distilled Eisbock', tip: 'Freeze milk and thaw half to concentrate natural fats, protein, and lactose for competition lattes' },
-      { k: 'oat', lbl: 'Barista Oat', tip: 'Creamy maltose sweetness; keep <=56 °C with bright light-roast espresso to avoid curdling' },
-      { k: 'almond', lbl: 'Almond', tip: 'Nutty & light-bodied; steam gently <=56 °C and temper into espresso to prevent splitting' },
-      { k: 'soy', lbl: 'Soy', tip: 'Rich plant protein foam; sensitive to high acidity above 58 °C' }
+      { k: 'oat', lbl: 'Barista Oat', tip: 'Creamy maltose sweetness; keep <=133 °F with bright light-roast espresso to avoid curdling' },
+      { k: 'almond', lbl: 'Almond', tip: 'Nutty & light-bodied; steam gently <=133 °F and temper into espresso to prevent splitting' },
+      { k: 'soy', lbl: 'Soy', tip: 'Rich plant protein foam; sensitive to high acidity above 136 °F' }
     ];
     const milkTypeBtns = milkTypeDefs.map(function (m) {
       return domH('button', {
@@ -8524,7 +8520,7 @@
     });
     const steamTempPill = CK.buildSliderStepperPair({
       label: 'Steam Temp',
-      title: 'Stop-steaming pitcher temperature — 55–65 °C is peak sweetness; 68 °C+ denatures whey protein and scalds milk',
+      title: 'Stop-steaming pitcher temperature — 131–149 °F is peak sweetness; 154 °F+ denatures whey protein and scalds milk',
       value: vs.steamTempC,
       min: 45,
       max: 78,
@@ -8559,7 +8555,7 @@
       'Compare dairy vs plant milk sweetness & foaming heat. Dairy tastes sweetest at ',
       domH('strong', { text: fmtTempPref(55, 0) + '\u2013' + fmtTempPref(65, 0) }),
       '; steaming past ',
-      labAbbr(fmtTempPref(68, 0) + '+ Denaturation', 'Above 68 °C / 154 °F, milk whey proteins irreversibly unfold, releasing cooked/egg-like sulfur notes and collapsing silky microfoam'),
+      labAbbr(fmtTempPref(68, 0) + '+ Denaturation', 'Above 154 °F, milk whey proteins irreversibly unfold, releasing cooked/egg-like sulfur notes and collapsing silky microfoam'),
       ' scalds milk flat (and curdles oat/almond/soy in bright light-roast coffee above ' + fmtTempPref(58, 0) + ').'
     ]));
     milkBanner.appendChild(domH('div', { class: 'bt-lab-chip-row' }, milkTypeBtns));
@@ -8782,7 +8778,7 @@
       title: 'Vessel Meniscus, Flash-Ice & Milk Steaming Lab',
       whatItDoes: 'Calculates exact liquid in your mug, Japanese Flash-Iced ice-to-hot-water split, Paragon chilling, and milk steaming sweetness.',
       howToUse: 'Drag the liquid line up or down directly on the carafe; toggle Flash-Iced, Paragon Sphere, or Milk types.',
-      proTip: 'Steaming plant milk for bright light-roast espresso? Check the curdle warning and <=56 °C cooler steam fix!'
+      proTip: 'Steaming plant milk for bright light-roast espresso? Check the curdle warning and <=133 °F cooler steam fix!'
     });
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
@@ -8801,7 +8797,7 @@
       '. Toggle ',
       domH('strong', { text: 'Flash-Iced' }),
       ' to split total brew water into hot pour + ice cubes (',
-      labAbbr('% Ice Share', 'Percent of total brew water placed as solid ice in the carafe — ~35–42% chills coffee to 0 °C without watering it down'),
+      labAbbr('% Ice Share', 'Percent of total brew water placed as solid ice in the carafe — ~35–42% chills coffee to 32 °F without watering it down'),
       ') and check how much ice melts.'
     ]));
     card.appendChild(vesselHow.panel);
@@ -9394,7 +9390,7 @@
       });
 
       const scorchMsg = delta >= 12
-        ? ('High Radial Gradient (Delta ' + deltaSigned + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -1.5 \u00B0C to avoid bitterness.')
+        ? ('High Radial Gradient (Delta ' + deltaSigned + ' >= 12): Outer bean shell roasted darker than dense core \u2192 drop late-pulse temp -3 \u00B0F to avoid bitterness.')
         : (delta < 0
           ? ('Inverted Core Gradient (Delta ' + deltaSigned + '): Ground interior reads darker than bean surface.')
           : (delta <= 6 ? ('Uniform Convective Core (Delta ' + deltaSigned + ' <= 6): Even cellular solubility from rim to center.') : ('Balanced Drum Development (Delta ' + deltaSigned + ').')));
@@ -9414,17 +9410,17 @@
       const recBrewTemp = rf.groundG >= 80 ? 95 : (rf.groundG >= 65 ? 93 : (rf.groundG >= 52 ? 90 : 87));
       if (delta >= 12) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): bean exterior roasted much darker than the inside. Brew gentler (~' + (recBrewTemp - 2) + ' \u00B0C).',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): bean exterior roasted much darker than the inside. Brew gentler (~' + fmtTempPref(recBrewTemp - 2, 0) + ').',
           'warn'
         );
       } else if (delta < 0) {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): re-check whole-bean vs ground scan or start around ' + recBrewTemp + ' \u00B0C.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): re-check whole-bean vs ground scan or start around ' + fmtTempPref(recBrewTemp, 0) + '.',
           'warn'
         );
       } else {
         agtronTakeaway.set(
-          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): start your kettle near ' + recBrewTemp + ' \u00B0C.',
+          roastBandName + ' (Ground ' + rf.groundG.toFixed(1) + ', Delta ' + deltaSigned + '): start your kettle near ' + fmtTempPref(recBrewTemp, 0) + '.',
           'good'
         );
       }
@@ -9632,7 +9628,7 @@
     const frSvg = CK.svgEl('svg', {
       viewBox: '0 0 460 264',
       class: 'bt-chart-svg bt-fresh-svg',
-      'aria-label': 'Arrhenius -18C Cryo-Vault Freshness and Remaining Grams Curve'
+      'aria-label': 'Arrhenius 0F Cryo-Vault Freshness and Remaining Grams Curve'
     });
     const frG = CK.svgEl('g');
     frSvg.appendChild(frG);
@@ -9761,7 +9757,7 @@
 
       const flbl = CK.svgEl('text', { x: '230', y: (FP.B + 36).toFixed(1), 'text-anchor': 'middle', class: 'bt-chart-tick' });
       flbl.textContent = (rf.freezeOn && rf.daysToday > rf.freezeDay)
-        ? ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Freezer Age ' + tEffToday.toFixed(1) + 'd (-18 \u00B0C)')
+        ? ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Freezer Age ' + tEffToday.toFixed(1) + 'd (0 \u00B0F)')
         : ('Day ' + Math.round(rf.daysToday) + ' off roast \u00B7 Room-Temp Aging');
       frG.appendChild(flbl);
 
@@ -9825,7 +9821,7 @@
             onMove: function (p) {
               rf.freezeDay = Math.round(clamp(((p.ux - FP.L) / FP.PW) * MAX_DAYS, 1, 45, rf.freezeDay));
               redrawFreshness();
-              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (-18C 12.3x slower)' };
+              return { detentValue: rf.freezeDay, ariaNow: rf.freezeDay, ariaText: 'Freeze on Day ' + rf.freezeDay, loupe: 'Freeze on Day ' + rf.freezeDay + ' (0F 12.3x slower)' };
             }
           },
           {
@@ -9860,17 +9856,17 @@
         rf.freezeOn = !rf.freezeOn;
         freezeCurveBtn.classList.toggle('is-active', !!rf.freezeOn);
         freezeCurveBtn.setAttribute('aria-pressed', String(!!rf.freezeOn));
-        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF';
+        freezeCurveBtn.lastChild.textContent = rf.freezeOn ? 'Freeze Curve ON (0 °F)' : 'Freeze Curve OFF';
         CK.haptic('tick');
         redrawFreshness();
       }
-    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (-18 °C)' : 'Freeze Curve OFF' }));
+    }, ic('cryo-snowflake', { size: 14 }), domH('span', { text: rf.freezeOn ? 'Freeze Curve ON (0 °F)' : 'Freeze Curve OFF' }));
 
     card.appendChild(domH('div', { class: 'bt-lab-card-head' },
       domH('div', { class: 'bt-lab-title-group' },
         ic('calc-freshness', { size: 24 }),
         domH('div', null,
-          domH('h3', { text: 'Bean Freshness & Freezer Calendar (-18 \u00B0C \u00B7 12x Slower Aging)' }),
+          domH('h3', { text: 'Bean Freshness & Freezer Calendar (0 \u00B0F \u00B7 12x Slower Aging)' }),
           domH('p', { class: 'bt-lab-sub', text: 'Track peak rest windows and remaining grams across your My Beans shelf' })
         )
       ),
@@ -11614,7 +11610,7 @@
     { id: 'ratio', category: 'calculators', title: 'Ratio & Dose', sub: 'Solve beans, water, mug yield & retention', icon: 'calc-ratio', helpKey: 'ratio', build: buildRatio4AndYieldLabCard },
     { id: 'yield', category: 'calculators', title: 'Cup Yield & Flash-Iced', sub: 'Carafe volume & ice-melt dilution math', icon: 'calc-yield', helpKey: 'yield', build: buildStudioVesselAlchemist },
     { id: 'cost', category: 'calculators', title: 'Cost & 2-Bag Compare', sub: 'g / oz / lb $/100g, $/cup & gear ROI', icon: 'calc-cost', helpKey: 'cost', build: buildBagCompareAndRoiCard },
-    { id: 'freshness', category: 'calculators', title: 'Bean Freshness Calendar', sub: 'Peak rest dates & -18 \u00B0C freezer timeline', icon: 'calc-freshness', helpKey: 'freshness', build: buildFreshnessCalendarCard },
+    { id: 'freshness', category: 'calculators', title: 'Bean Freshness Calendar', sub: 'Peak rest dates & 0 \u00B0F freezer timeline', icon: 'calc-freshness', helpKey: 'freshness', build: buildFreshnessCalendarCard },
     { id: 'caffeine', category: 'calculators', title: 'Daily Caffeine & Cutoff', sub: 'Alertness curve & Last Safe Sip before bed', icon: 'calc-caffeine', helpKey: 'caffeine', build: buildStudioCircadianCaffeine },
     { id: 'grinder', category: 'calculators', title: 'Grinder Click Converter', sub: 'Translate settings across 52 grinders + 3 preground', icon: 'grinder-burr', helpKey: 'grinder', build: buildGrinderTranslatorCard },
     /* Category 2: Tasting & Brew Helpers */

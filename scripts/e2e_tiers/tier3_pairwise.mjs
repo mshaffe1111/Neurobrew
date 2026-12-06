@@ -317,7 +317,7 @@ export function getTier3Tests(ctx) {
         assertNoRuntimeErrors(page, 'T3-18');
       })
     ),
-    makeCase('T3-19', 'F12,F13,F17', 'BTAudio Witty x Step 4 Timer x Beanjamin pour animation + live Mute toggle', async (runner) =>
+    makeCase('T3-19', 'F12,F13,F17', 'BTAudio Witty x Step 4 Timer zero Beanjamin mascot + live Mute toggle', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootV8(page, mobileVp);
         const hasAudio = await evalFn(page, () => typeof window.BTAudio === 'object' && window.BTAudio !== null);
@@ -328,10 +328,16 @@ export function getTier3Tests(ctx) {
         await advanceBrewStep(page, 2);
         await advanceBrewStep(page, 3);
         await advanceBrewStep(page, 4);
-        const hasMascot = await evalFn(page, () =>
-          Boolean(document.querySelector('[data-beanjamin], .bt-beanjamin, img[alt*="Beanjamin"]'))
-        );
-        assert.equal(hasMascot, true, 'Beanjamin mascot missing on Step 4 Timer');
+        const hasVisibleMascot = await evalFn(page, () => {
+          const els = Array.from(document.querySelectorAll('[data-beanjamin], .bt-beanjamin, img[alt*="Beanjamin"]'));
+          return els.some((el) => {
+            if (!el || el.hidden || el.closest('[hidden]')) return false;
+            const st = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+          });
+        });
+        assert.equal(hasVisibleMascot, false, 'Timer screen must hide Beanjamin completely');
         await clickByText(page, /Start/i, { rootSelector: '#mount' });
         let muted = false;
         for (let i = 0; i < 4; i++) {

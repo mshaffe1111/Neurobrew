@@ -244,7 +244,7 @@ var BTTasteCellarShared = (function () {
         tabSegments: { brew: 'studio', cellar: 'shelf' },
         coffee: { id: 'cf_1', name: '', roaster: '', roast: 'light', process: 'washed', roast_date: '', bag_notes: '' },
         brew: { method: 'v60', dose: 15, water: 250, ratio: 16.7, tempF: 200, tempC: 93, grindUm: 550, grinderKey: 'comandante_c40' },
-        prefs: { tempUnit: 'C', toolModes: { refractometer: 'optional', scale: 'optional' }, gear: {} }
+        prefs: { tempUnit: 'F', toolModes: { refractometer: 'optional', scale: 'optional' }, gear: {} }
       };
       return window._btFallbackApp;
     }
@@ -641,7 +641,7 @@ var BTTasteCellarShared = (function () {
       : clamp(Math.round(((tPourFinish - tempC) / Math.max(1, tPourFinish - 61.5)) * 100), 6, 99);
 
     var lidTip = (vKey === 'travel_mug' && !cfg.lidOff && tempC > 63.0)
-      ? 'Sealed travel mug traps >65 \u00B0C heat for 20+ min \u2014 switch to Travel Mug Lid Off to cool 3\u00D7 faster!'
+      ? 'Sealed travel mug traps >149 \u00B0F heat for 20+ min \u2014 switch to Travel Mug Lid Off to cool 3\u00D7 faster!'
       : '';
     return {
       tempC: tempC,
@@ -1173,8 +1173,7 @@ if (typeof window !== 'undefined') {
       flowTone = 'slow';
     }
 
-    var useFNow = !(a && a.prefs && a.prefs.tempUnit === 'C');
-    var tempDisp = useFNow ? (Math.round(tempC * 9 / 5 + 32) + ' \u00B0F') : (tempC + ' \u00B0C');
+    var tempDisp = Math.round(tempC * 9 / 5 + 32) + ' \u00B0F';
     var summaryBadge = methodLabel + ' \u00B7 ' + doseG + 'g:' + Math.round(waterG) + 'g \u00B7 ' +
       (actualS > 0 && targetS <= 1200
         ? (S.fmtMmSs(actualS) + ' (Target ' + S.fmtMmSs(targetS) + ')')
@@ -1377,25 +1376,25 @@ if (typeof window !== 'undefined') {
     var scienceWhy = '';
 
     if (sym === 'strong') {
-      primaryHeadline = 'Add +' + bypassG + ' g of 80 \u00B0C (176 \u00B0F) hot water right into your mug (' + mugG + ' \u2192 ' + (mugG + bypassG) + ' g)';
+      primaryHeadline = 'Add +' + bypassG + ' g of 176 \u00B0F hot water right into your mug (' + mugG + ' \u2192 ' + (mugG + bypassG) + ' g)';
       secondaryHeadline = 'Opens hidden stone-fruit & caramel aromatics immediately without changing extraction.';
-      scienceWhy = 'Exact mass-balance dilution lowers beverage concentration toward ' + tgtTds.toFixed(2) + '% TDS while warm 80 \u00B0C water preserves volatile esters.';
+      scienceWhy = 'Exact mass-balance dilution lowers beverage concentration toward ' + tgtTds.toFixed(2) + '% TDS while warm 176 \u00B0F water preserves volatile esters.';
     } else if (sym === 'bitter') {
-      primaryHeadline = 'Add ' + salineDrops + ' drop' + (salineDrops === 1 ? '' : 's') + ' of 20% saline (~' + saltMg + ' mg salt, 1 tiny knife-tip pinch) OR +' + bypassG + ' g of 80 \u00B0C water';
+      primaryHeadline = 'Add ' + salineDrops + ' drop' + (salineDrops === 1 ? '' : 's') + ' of 20% saline (~' + saltMg + ' mg salt, 1 tiny knife-tip pinch) OR +' + bypassG + ' g of 176 \u00B0F water';
       secondaryHeadline = 'Blocks bitter taste receptors by ~45% and brings forward natural sweetness without tasting salty.';
       scienceWhy = 'Sub-threshold Na+ ions (0.02% w/v, Breslin & Beauchamp 1997 Nature) allosterically inhibit peripheral TAS2R bitter transduction.';
     } else if (sym === 'dry' || sym === 'astringent') {
-      primaryHeadline = 'Stir in +' + milkG + ' g warm 60 \u00B0C milk / barista oat (or +' + bypassG + ' g 80 \u00B0C water + ' + Math.max(1, salineDrops - 1) + ' saline drops)';
+      primaryHeadline = 'Stir in +' + milkG + ' g warm 140 \u00B0F milk / barista oat (or +' + bypassG + ' g 176 \u00B0F water + ' + Math.max(1, salineDrops - 1) + ' saline drops)';
       secondaryHeadline = 'Milk proteins immediately bind tongue-drying tannins so the finish turns silky.';
       scienceWhy = 'Casein/oat globulins chelate high-MW chlorogenic polyphenol oligomers before they precipitate salivary PRPs (Siebert 1999).';
     } else if (sym === 'sour') {
-      primaryHeadline = 'Let cool to 55 \u00B0C + add ' + Math.max(1, salineDrops - 1) + ' drop' + (salineDrops <= 2 ? '' : 's') + ' 20% saline (~' + Math.round(saltMg * 0.8) + ' mg salt)';
+      primaryHeadline = 'Let cool to 131 \u00B0F + add ' + Math.max(1, salineDrops - 1) + ' drop' + (salineDrops <= 2 ? '' : 's') + ' 20% saline (~' + Math.round(saltMg * 0.8) + ' mg salt)';
       secondaryHeadline = 'Rounds sharp tangy edges and boosts perceived ripe-fruit sweetness in the cup.';
-      scienceWhy = 'TRPM5 sweet channels peak near 55 \u00B0C while trace Na+ rounds sour-bitter edge contrast.';
+      scienceWhy = 'TRPM5 sweet channels peak near 131 \u00B0F while trace Na+ rounds sour-bitter edge contrast.';
     } else {
-      primaryHeadline = 'Enjoy at 56\u201358 \u00B0C as a delicate tea-like cup (or top with a 15 g concentrated shot)';
+      primaryHeadline = 'Enjoy at 133\u2013136 \u00B0F as a delicate tea-like cup (or top with a 15 g concentrated shot)';
       secondaryHeadline = 'You cannot boil water out of a light cup without cooking aromatics \u2014 let floral & fruit notes shine as it cools!';
-      scienceWhy = 'Retronasal floral terpenes (linalool, geraniol) remain clearest at lower TDS when sipped at 55\u201358 \u00B0C.';
+      scienceWhy = 'Retronasal floral terpenes (linalool, geraniol) remain clearest at lower TDS when sipped at 131\u2013136 \u00B0F.';
     }
 
     if (extRes && extRes.headline && !primaryHeadline) primaryHeadline = extRes.headline;
@@ -1420,28 +1419,35 @@ if (typeof window !== 'undefined') {
     if (core && core.mass && typeof core.mass.evaluateR2SampleReadiness === 'function') {
       try {
         var r = core.mass.evaluateR2SampleReadiness(sampleTempC, 23.0);
-        if (r && r.badgeText) return r;
+        if (r && r.badgeText) {
+          if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+            r.badgeText = window.localizeTempText(r.badgeText, 'F');
+            if (r.why) r.why = window.localizeTempText(r.why, 'F');
+          }
+          return r;
+        }
       } catch (_) {}
     }
     var tc = Math.round((parseFloat(sampleTempC) || 23.5) * 10) / 10;
+    var tf = Math.round((tc * 9 / 5 + 32) * 10) / 10;
     if (tc >= 18.0 && tc <= 29.0) {
       return {
         ok: true, tempC: tc, status: 'ideal', ready: true,
-        badgeText: 'Sample Temp Ideal (' + tc.toFixed(1) + ' \u00B0C \u00B7 Ready to Read)',
+        badgeText: 'Sample Temp Ideal (' + tf.toFixed(1) + ' \u00B0F \u00B7 Ready to Read)',
         why: 'Room-temp sample prevents evaporation drift on the prism.'
       };
     }
     if (tc > 29.0) {
       return {
         ok: true, tempC: tc, status: 'too_warm', ready: false,
-        badgeText: 'Sample Warm (' + tc.toFixed(1) + ' \u00B0C) \u2014 Stir 15s in Metal Spoon First',
-        why: 'Hot drops (>30 \u00B0C) evaporate on the prism and inflate %TDS.'
+        badgeText: 'Sample Warm (' + tf.toFixed(1) + ' \u00B0F) \u2014 Stir 15s in Metal Spoon First',
+        why: 'Hot drops (>86 \u00B0F) evaporate on the prism and inflate %TDS.'
       };
     }
     return {
       ok: true, tempC: tc, status: 'too_cold', ready: false,
-      badgeText: 'Sample Chilled (' + tc.toFixed(1) + ' \u00B0C) \u2014 Let Warm 10s on Prism',
-      why: 'Cold drops (<18 \u00B0C) risk room humidity condensation.'
+      badgeText: 'Sample Chilled (' + tf.toFixed(1) + ' \u00B0F) \u2014 Let Warm 10s on Prism',
+      why: 'Cold drops (<64 \u00B0F) risk room humidity condensation.'
     };
   }
 
@@ -1657,7 +1663,7 @@ if (typeof window !== 'undefined') {
     var mk = String(methodKey || '').toLowerCase();
     var isEsp = (mk === 'espresso' || mk === 'lever_espresso');
     var isCold = (mk === 'cold' || mk === 'cold_drip');
-    var minPhys = mk === 'turkish' ? 55 : (isEsp ? 130 : (mk === 'moka' ? 280 : (isCold ? 680 : 250)));
+    var minPhys = mk === 'turkish' ? 55 : (isEsp ? 130 : (mk === 'moka' ? 280 : (isCold ? 680 : 275)));
     var maxPhys = mk === 'turkish' ? 130 : (isEsp ? 420 : (mk === 'moka' ? 500 : 1450));
     var defaultUm = mk === 'turkish' ? 90 : (isEsp ? 230 : (mk === 'moka' ? 360 : (isCold ? 1120 : 580)));
     var fallbackStepUm = mk === 'turkish' ? 10 : (isEsp ? 18 : (mk === 'moka' ? 20 : 32));
@@ -1928,18 +1934,18 @@ if (typeof window !== 'undefined') {
           tabuPivotReason = 'Smart Dial Memory (Skipping Past Dip): Pivoted axis instead of repeating a failed move.';
         }
         if (coreDiag.steppedThermalSpilloverC) {
-          thermalSpilloverNote = 'Fine-Tune Between Grinder Clicks: paired with ' + nextTempC + ' \u00B0C water so extraction lands in the sweet spot.';
+          thermalSpilloverNote = 'Fine-Tune Between Grinder Clicks: paired with ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F water so extraction lands in the sweet spot.';
         }
         if (coreDiag.primaryActionHuman) {
           var cleanHeadline = String(coreDiag.primaryActionHuman).replace(/^\s*\[[^\]]+\]\s*/, '').replace(/\.$/, '').trim();
-          var useFHl = !(a && a.prefs && a.prefs.tempUnit === 'C');
-          if (useFHl) {
-            cleanHeadline = cleanHeadline
-              .replace(/\+\s*Temp\s*([+-]?\d+(?:\.\d+)?)\s*\u00B0?C\s*\((?:->|\u2192)\s*(\d+(?:\.\d+)?)\s*\u00B0?C\)/gi, function (_, dC, tC) {
-                var dF = Math.round(+dC * 9 / 5);
-                var tF = Math.round(+tC * 9 / 5 + 32);
-                return '+ Water ' + (dF > 0 ? '+' : '') + dF + ' \u00B0F (\u2192 ' + tF + ' \u00B0F)';
-              });
+          cleanHeadline = cleanHeadline
+            .replace(/\+\s*Temp\s*([+-]?\d+(?:\.\d+)?)\s*\u00B0?C\s*\((?:->|\u2192)\s*(\d+(?:\.\d+)?)\s*\u00B0?C\)/gi, function (_, dC, tC) {
+              var dF = Math.round(+dC * 9 / 5);
+              var tF = Math.round(+tC * 9 / 5 + 32);
+              return '+ Water ' + (dF > 0 ? '+' : '') + dF + ' \u00B0F (\u2192 ' + tF + ' \u00B0F)';
+            });
+          if (typeof window !== 'undefined' && typeof window.localizeTempText === 'function') {
+            cleanHeadline = window.localizeTempText(cleanHeadline, 'F');
           }
           if (lens !== 'scientist') {
             cleanHeadline = cleanHeadline.replace(/,\s*[+-]?\d+\s*(?:um|\u00B5m)/gi, '');
@@ -1947,13 +1953,14 @@ if (typeof window !== 'undefined') {
           headline = cleanHeadline || String(coreDiag.primaryActionHuman);
         } else if (primaryLever === 'grind') {
           var gCoreNext = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
+          var nextTempFDisp = Math.round(nextTempC * 9 / 5 + 32);
           if (gInfo.curClicks != null && gCoreNext.clicks != null && !gCoreNext.incompatible) {
             var dCl = Math.max(1, Math.abs(Math.round((nextUm - curUm) / Math.max(1, gInfo.umPerStep))));
             headline = 'Move ' + gInfo.grinderLabel + ' ' + dCl + ' ' + (dCl === 1 ? gInfo.unit.replace(/s$/, '') : gInfo.unit) + ' ' + (nextUm < curUm ? 'finer' : 'coarser') +
-              ' (' + gInfo.curClicks + ' \u2192 ' + gCoreNext.clicks + ')' + (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              ' (' + gInfo.curClicks + ' \u2192 ' + gCoreNext.clicks + ')' + (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempFDisp + ' \u00B0F') : '');
           } else {
             headline = 'Grind ' + (nextUm < curUm ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' +
-              (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempFDisp + ' \u00B0F') : '');
           }
         }
       }
@@ -1995,7 +2002,8 @@ if (typeof window !== 'undefined') {
             primaryLever = 'temp_pivot';
             var dT = wantFiner ? Math.min(3.0, Math.round((1.5 + Math.abs(mx) * 2.0) * 2) / 2) : -Math.min(3.0, Math.round((1.5 + Math.abs(mx) * 2.0) * 2) / 2);
             nextTempC = clamp(curTempC + dT, minTempC, maxTempC);
-            headline = (dT > 0 ? 'Raise' : 'Lower') + ' Water Temp ' + (dT > 0 ? '+' : '') + dT + ' \u00B0C (' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C) \u00B7 Keep ' + gInfo.grinderLabel + ' steady';
+            var dTF = Math.round(dT * 9 / 5);
+            headline = (dT > 0 ? 'Raise' : 'Lower') + ' Water Temp ' + (dTF > 0 ? '+' : '') + dTF + ' \u00B0F (' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F) \u00B7 Keep ' + gInfo.grinderLabel + ' steady';
           } else {
             primaryLever = 'ratio_pivot';
             var dR = wantFiner ? (isEsp ? 0.25 : 0.8) : (isEsp ? -0.25 : -0.8);
@@ -2009,7 +2017,7 @@ if (typeof window !== 'undefined') {
           nextTempC = clamp(curTempC + dTPg, minTempC, maxTempC);
           headline = isColdMethod
             ? ('Pre-Ground Cold Fix: ' + (wantFiner ? 'Steep 2h longer' : 'Steep 2h shorter'))
-            : ('Pre-Ground Fix: ' + (dTPg > 0 ? 'Raise' : 'Lower') + ' Water ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C + ' + (wantFiner ? '45s bloom stir' : 'calm single pour'));
+            : ('Pre-Ground Fix: ' + (dTPg > 0 ? 'Raise' : 'Lower') + ' Water ' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F + ' + (wantFiner ? '45s bloom stir' : 'calm single pour'));
         } else {
           primaryLever = 'grind';
           var maxSpan = isEsp ? 46 : 150;
@@ -2026,10 +2034,11 @@ if (typeof window !== 'undefined') {
             var spillOnlyT = clamp(Math.round((-0.092 * rawDeltaUm) * 2) / 2, -2.5, 2.5);
             if (Math.abs(spillOnlyT) < 1.0) spillOnlyT = wantFiner ? 1.5 : -1.5;
             nextTempC = clamp(curTempC + spillOnlyT, minTempC, maxTempC);
+            var spillOnlyF = Math.round(spillOnlyT * 9 / 5);
             thermalSpilloverNote = lens === 'scientist'
-              ? ('Fine-Tune Between Grinder Clicks: 1 click (' + gInfo.umPerStep + ' \u00B5m) exceeds ideal ' + Math.abs(Math.round(rawDeltaUm)) + ' \u00B5m micro-tweak \u2014 shifting kettle ' + (spillOnlyT > 0 ? '+' : '') + spillOnlyT + ' \u00B0C instead.')
-              : ('Fine-Tune Between Grinder Clicks: 1 click would be too big a jump here, so nudging water temp ' + (spillOnlyT > 0 ? '+' : '') + spillOnlyT + ' \u00B0C instead!');
-            headline = 'Keep ' + gInfo.grinderLabel + ' at ' + gInfo.curDisplay + ' & ' + (spillOnlyT > 0 ? 'raise' : 'lower') + ' water ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C';
+              ? ('Fine-Tune Between Grinder Clicks: 1 click (' + gInfo.umPerStep + ' \u00B5m) exceeds ideal ' + Math.abs(Math.round(rawDeltaUm)) + ' \u00B5m micro-tweak \u2014 shifting kettle ' + (spillOnlyF > 0 ? '+' : '') + spillOnlyF + ' \u00B0F instead.')
+              : ('Fine-Tune Between Grinder Clicks: 1 click would be too big a jump here, so nudging water temp ' + (spillOnlyF > 0 ? '+' : '') + spillOnlyF + ' \u00B0F instead!');
+            headline = 'Keep ' + gInfo.grinderLabel + ' at ' + gInfo.curDisplay + ' & ' + (spillOnlyT > 0 ? 'raise' : 'lower') + ' water ' + Math.round(curTempC * 9 / 5 + 32) + ' \u2192 ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F';
           } else {
             if (rawClicks === 0) rawClicks = wantFiner ? -1 : 1;
             var mBoundsGr = getMethodGrindBounds(methodKey);
@@ -2039,21 +2048,22 @@ if (typeof window !== 'undefined') {
               var spillT = clamp(Math.round((-0.092 * residualUm) * 2) / 2, -2.0, 2.0);
               if (Math.abs(spillT) >= 0.5) {
                 nextTempC = clamp(curTempC + spillT, minTempC, maxTempC);
+                var spillF = Math.round(spillT * 9 / 5);
+                var nextFSpill = Math.round(nextTempC * 9 / 5 + 32);
                 thermalSpilloverNote = lens === 'scientist'
-                  ? ('Fine-Tune Between Grinder Clicks: paired with ' + (spillT > 0 ? '+' : '') + spillT + ' \u00B0C (' + nextTempC + ' \u00B0C) to balance ' + Math.round(Math.abs(residualUm)) + ' \u00B5m step residual.')
-                  : ('Fine-Tune Between Grinder Clicks: paired with ' + nextTempC + ' \u00B0C water so the grind step lands right in the sweet spot.');
+                  ? ('Fine-Tune Between Grinder Clicks: paired with ' + (spillF > 0 ? '+' : '') + spillF + ' \u00B0F (' + nextFSpill + ' \u00B0F) to balance ' + Math.round(Math.abs(residualUm)) + ' \u00B5m step residual.')
+                  : ('Fine-Tune Between Grinder Clicks: paired with ' + nextFSpill + ' \u00B0F water so the grind step lands right in the sweet spot.');
               }
             }
             var gNext = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
+            var nextWaterFStr = nextTempC !== curTempC ? (' \u00B7 Water ' + Math.round(nextTempC * 9 / 5 + 32) + ' \u00B0F') : '';
             if (gInfo.curClicks != null && gNext.clicks != null && !gNext.incompatible) {
               var absCl = Math.abs(rawClicks);
               var unitSing = absCl === 1 ? gInfo.unit.replace(/s$/, '') : gInfo.unit;
               headline = 'Move ' + gInfo.grinderLabel + ' ' + absCl + ' ' + unitSing + ' ' + (rawClicks < 0 ? 'finer' : 'coarser') +
-                ' (' + gInfo.curClicks + ' \u2192 ' + gNext.clicks + ')' +
-                (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+                ' (' + gInfo.curClicks + ' \u2192 ' + gNext.clicks + ')' + nextWaterFStr;
             } else {
-              headline = 'Grind ' + (rawClicks < 0 ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' +
-                (nextTempC !== curTempC ? (' \u00B7 Water ' + nextTempC + ' \u00B0C') : '');
+              headline = 'Grind ' + (rawClicks < 0 ? 'finer' : 'coarser') + ' (' + curUm + ' \u2192 ' + nextUm + ' \u00B5m)' + nextWaterFStr;
             }
           }
         }
@@ -2116,8 +2126,10 @@ if (typeof window !== 'undefined') {
     if (dBitterPct < 0) cfDeltaParts.push('\u2212' + Math.abs(dBitterPct) + '% dry bitterness');
     if (!cfDeltaParts.length && !isBalanced) cfDeltaParts.push('smoother body & cleaner finish');
 
+    var curTempFOut = Math.round(curTempC * 9 / 5 + 32);
+    var nextTempFOut = Math.round(nextTempC * 9 / 5 + 32);
     var counterfactualLine = isBalanced
-      ? ('Try #' + tryNum + ' hit the Sweet Bullseye (' + effStars.toFixed(2) + '/5) \u00B7 Recipe ' + doseG + ' g : ' + waterG + ' g (' + gInfo.curDisplay + ', ' + curTempC + ' \u00B0C).')
+      ? ('Try #' + tryNum + ' hit the Sweet Bullseye (' + effStars.toFixed(2) + '/5) \u00B7 Recipe ' + doseG + ' g : ' + waterG + ' g (' + gInfo.curDisplay + ', ' + curTempFOut + ' \u00B0F).')
       : ('Try #' + tryNum + ' \u2192 Try #' + nextTryNum + ' Forecast: Expected ' + cfDeltaParts.join(', ') + (flowNoteInRx ? (' \u00B7 ' + flowNoteInRx) : ''));
 
     var nextDisp = mapNextGrinderDisplay(nextUm, gInfo, a, methodKey);
@@ -2151,7 +2163,7 @@ if (typeof window !== 'undefined') {
     }
 
     var xrayLine = 'D50 ' + curUm + ' \u2192 ' + nextUm + ' \u00B5m \u00B7 Ratio 1:' + curRatio + ' \u2192 1:' + nextRatio +
-      ' \u00B7 Temp ' + curTempC + ' \u2192 ' + nextTempC + ' \u00B0C' +
+      ' \u00B7 Temp ' + curTempFOut + ' \u2192 ' + nextTempFOut + ' \u00B0F' +
       (actualS > 0 ? (' \u00B7 Time ' + actualS + 's/' + targetS + 's') : '') +
       (dEyPct ? (' \u00B7 \u0394EY ' + (dEyPct > 0 ? '+' : '') + dEyPct + '%') : '') +
       (dTdsPct ? (' \u00B7 \u0394TDS ' + (dTdsPct > 0 ? '+' : '') + dTdsPct + '%') : '');
@@ -2273,26 +2285,31 @@ if (typeof window !== 'undefined') {
           ? (symDoc === 'sour' || symDoc === 'bitter' || symDoc === 'dry' || symDoc === 'astringent' || grindMovedDoc || headlineLeakDoc)
           : (symDoc === 'dry' || symDoc === 'astringent' || grindMovedDoc || headlineLeakDoc);
         if (shouldSnapXb) {
-          var curStepDoc = (a.brew && +a.brew.grindStep >= 10 && +a.brew.grindStep <= 80)
+          var mapXbDoc = (typeof window !== 'undefined' && window.BTCoreV6 && window.BTCoreV6.psd && typeof window.BTCoreV6.psd.mapMicronsToGrinder === 'function')
+            ? window.BTCoreV6.psd.mapMicronsToGrinder : null;
+          var invXbDoc = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+            ? window.micronsForGrinderSetting : null;
+          var curStepMap = mapXbDoc ? mapXbDoc(curUmDoc || 580, 'xbloom-studio', null, curMethod) : null;
+          var curStepDoc = (a.brew && +a.brew.grindStep >= 1 && +a.brew.grindStep <= 80)
             ? Math.round(+a.brew.grindStep)
-            : Math.max(10, Math.min(80, Math.round(((curUmDoc || 580) - 140) / 10.5)));
+            : ((curStepMap && curStepMap.clicks != null) ? Math.round(curStepMap.clicks) : 43);
+          var rawNextMap = mapXbDoc ? mapXbDoc(rawNextUmInit || curUmDoc || 580, 'xbloom-studio', null, curMethod) : null;
+          var rawNextStep = (rawNextMap && rawNextMap.clicks != null) ? Math.round(rawNextMap.clicks) : curStepDoc;
           if (opts.forceXbThreeStep && (symDoc === 'sour' || symDoc === 'bitter' || symDoc === 'dry' || symDoc === 'astringent')) {
             forcedStepDoc = symDoc === 'sour'
-              ? Math.max(12, curStepDoc - 3)
-              : Math.min(78, curStepDoc + 3);
+              ? Math.max(1, curStepDoc - 3)
+              : Math.min(80, curStepDoc + 3);
           } else if (symDoc === 'dry' || symDoc === 'astringent') {
-            var rawDryStep = Math.round((rawNextUmInit - 140) / 10.5);
-            forcedStepDoc = Math.min(78, Math.max(curStepDoc + 1, rawDryStep));
-            if (curStepDoc >= 78) forcedStepDoc = 78;
+            forcedStepDoc = Math.min(80, Math.max(curStepDoc + 1, rawNextStep));
           } else {
-            forcedStepDoc = Math.max(12, Math.min(78, Math.round((rawNextUmInit - 140) / 10.5)));
+            forcedStepDoc = Math.max(1, Math.min(80, rawNextStep));
             if (forcedStepDoc === curStepDoc && Math.abs(rawNextUmInit - (curUmDoc || 580)) >= 5) {
               forcedStepDoc = rawNextUmInit < (curUmDoc || 580)
-                ? Math.max(12, curStepDoc - 1)
-                : Math.min(78, curStepDoc + 1);
+                ? Math.max(1, curStepDoc - 1)
+                : Math.min(80, curStepDoc + 1);
             }
           }
-          var nextUmDoc = Math.round(140 + forcedStepDoc * 10.5);
+          var nextUmDoc = (invXbDoc && invXbDoc('xbloom-studio', forcedStepDoc)) ? Math.round(invXbDoc('xbloom-studio', forcedStepDoc)) : Math.round(rawNextUmInit || curUmDoc || 580);
           rxDoctor.nextRecipe = rxDoctor.nextRecipe || {
             methodKey: curMethod,
             doseG: doseNow,
@@ -2304,13 +2321,13 @@ if (typeof window !== 'undefined') {
           rxDoctor.nextRecipe.grindUm = nextUmDoc;
           rxDoctor.nextRecipe.d50Um = nextUmDoc;
           rxDoctor.nextRecipe.grindClicks = forcedStepDoc;
-          rxDoctor.nextRecipe.grindSetting = 'Step ' + forcedStepDoc;
+          rxDoctor.nextRecipe.grindSetting = 'Setting ' + forcedStepDoc;
           rxDoctor.nextRecipe.incompatible = false;
           var dStepDoc = Math.abs(forcedStepDoc - curStepDoc);
           if (symDoc !== 'weak' || grindMovedDoc || headlineLeakDoc) {
             rxDoctor.headline = dStepDoc > 0
-              ? ('Grind ' + dStepDoc + ' ' + (dStepDoc === 1 ? 'step' : 'steps') + ' ' + (forcedStepDoc < curStepDoc ? 'finer' : 'coarser') + ' (Step ' + curStepDoc + ' \u2192 Step ' + forcedStepDoc + ')')
-              : ('Hold grind at Step ' + forcedStepDoc + ' (' + nextUmDoc + ' \u00B5m)');
+              ? ('Grind ' + dStepDoc + ' ' + (dStepDoc === 1 ? 'step' : 'steps') + ' ' + (forcedStepDoc < curStepDoc ? 'finer' : 'coarser') + ' (Setting ' + curStepDoc + ' \u2192 Setting ' + forcedStepDoc + ')')
+              : ('Hold grind at Setting ' + forcedStepDoc + ' (' + nextUmDoc + ' \u00B5m)');
           }
         }
       } else {
@@ -2439,15 +2456,12 @@ if (typeof window !== 'undefined') {
     }
 
     if (Math.abs((+nxt.tempC || 0) - (+cur.tempC || 0)) >= 0.4) {
-      var aPref = S.getApp();
-      var useF = !(aPref && aPref.prefs && aPref.prefs.tempUnit === 'C');
-      var dTemp = Math.round((nxt.tempC - cur.tempC) * 10) / 10;
       var dTempF = Math.round((nxt.tempC * 9 / 5 + 32) - (cur.tempC * 9 / 5 + 32));
       rows.push({
         label: 'Water',
-        before: useF ? (Math.round(cur.tempC * 9 / 5 + 32) + '\u00B0F') : (cur.tempC + '\u00B0C'),
-        after: useF ? (Math.round(nxt.tempC * 9 / 5 + 32) + '\u00B0F') : (nxt.tempC + '\u00B0C'),
-        delta: useF ? ((dTempF > 0 ? '+' : '') + dTempF + '\u00B0F') : ((dTemp > 0 ? '+' : '') + dTemp + '\u00B0C')
+        before: Math.round(cur.tempC * 9 / 5 + 32) + '\u00B0F',
+        after: Math.round(nxt.tempC * 9 / 5 + 32) + '\u00B0F',
+        delta: (dTempF > 0 ? '+' : '') + dTempF + '\u00B0F'
       });
     }
 
@@ -4470,8 +4484,8 @@ if (typeof window !== 'undefined') {
         ),
         S.h('div', { class: 'bt-tc-guide-grid' },
           S.h('div', { class: 'bt-tc-guide-step' },
-            S.h('b', { text: '1. Let It Cool Near 60 \u00B0C (140 \u00B0F)' }),
-            S.h('span', { text: 'Piping-hot coffee (>70 \u00B0C) numbs sweetness and tastes extra bitter. Sip again warm for real fruit & caramel.' })
+            S.h('b', { text: '1. Let It Cool Near 140 \u00B0F' }),
+            S.h('span', { text: 'Piping-hot coffee (>158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again warm for real fruit & caramel.' })
           ),
           S.h('div', { class: 'bt-tc-guide-step' },
             S.h('b', { text: '2. Rate Beans & Tap the Bullseye' }),
@@ -4511,19 +4525,23 @@ if (typeof window !== 'undefined') {
         lidOff: tSt.lidOff
       });
 
+      var sweetTargetLbl = '140 \u00B0F';
+      function fmtCoolTemp(gs) {
+        return Math.round(gs.tempF) + ' \u00B0F';
+      }
       function formatCoolingLine(gs) {
         if (gs.secsToGolden > 0) {
-          return 'Ready for Sweet Sip in ' + gs.countdownMmSs + ' \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) now';
+          return 'Ready for Sweet Sip in ' + gs.countdownMmSs + ' \u00B7 Est. ~' + fmtCoolTemp(gs) + ' now';
         }
         if (gs.inGoldenSipWindow) {
-          return 'Sweet Sip Ready Now! (00:00) \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) \u2014 Peak Flavor';
+          return 'Sweet Sip Ready Now! (00:00) \u00B7 Est. ~' + fmtCoolTemp(gs) + ' \u2014 Peak Flavor';
         }
-        return 'Warm Clarity Window (00:00) \u00B7 Est. ~' + gs.tempC.toFixed(0) + ' \u00B0C (' + gs.tempF + ' \u00B0F) \u2014 Bright Notes Open';
+        return 'Warm Clarity Window (00:00) \u00B7 Est. ~' + fmtCoolTemp(gs) + ' \u2014 Bright Notes Open';
       }
 
       var liveCountdownTxt = S.h('div', { class: 'bt-tc-cool-clock-txt', text: formatCoolingLine(gsInit) });
       var liveProgressFill = S.h('i', { style: 'width:' + gsInit.progressPct + '%' });
-      var liveLidTipEl = S.h('div', { class: 'bt-tc-sub', style: 'font-size:0.77rem;color:var(--warn);margin:0', hidden: !gsInit.lidTip, text: gsInit.lidTip });
+      var liveLidTipEl = S.h('div', { class: 'bt-tc-sub', style: 'font-size:0.77rem;color:var(--warn);margin:0', hidden: !gsInit.lidTip, text: (typeof window.localizeTempText === 'function') ? window.localizeTempText(gsInit.lidTip, 'F') : gsInit.lidTip });
       var liveCoolBar = S.h('div', { class: 'bt-tc-cool-livebar' + (gsInit.inGoldenSipWindow ? ' is-ready' : '') },
         S.h('div', { class: 'bt-tc-row-between' },
           liveCountdownTxt,
@@ -4546,7 +4564,7 @@ if (typeof window !== 'undefined') {
       var slimCoolingLabel = S.h('span', {
         class: 'mono bt-tc-cooling-label',
         style: 'font-size:0.78rem;font-weight:700;color:var(--ink-secondary);min-width:0;flex:1 1 165px;white-space:normal;line-height:1.3',
-        text: 'Cup Cooling: ~' + gsInit.tempC.toFixed(0) + ' \u00B0C \u00B7 ' + (gsInit.secsToGolden > 0 ? (gsInit.countdownMmSs + ' to 60 \u00B0C') : '60 \u00B0C Sweet Sip Ready')
+        text: 'Cup Cooling: ~' + fmtCoolTemp(gsInit) + ' \u00B7 ' + (gsInit.secsToGolden > 0 ? (gsInit.countdownMmSs + ' to ' + sweetTargetLbl) : (sweetTargetLbl + ' Sweet Sip Ready'))
       });
 
       if (tSt.coolingCardCollapsed) {
@@ -4563,7 +4581,7 @@ if (typeof window !== 'undefined') {
                 if (tSt.bell60On) S.ringGoldenSipBell();
                 paintAll();
               }
-            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? '60 \u00B0C' : 'Muted' })),
+            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? sweetTargetLbl : 'Muted' })),
             S.h('button', {
               type: 'button',
               id: 'bt-step5-cooling-expand-btn',
@@ -4578,7 +4596,7 @@ if (typeof window !== 'undefined') {
         gsCard.appendChild(S.h('div', { class: 'bt-tc-row-between' },
           S.h('div', null,
             S.h('div', { class: 'bt-tc-kicker', text: 'Optional Cup Cooling Countdown' }),
-            S.h('b', { style: 'font-size:0.98rem', text: 'Cup Cooling Timer \u2014 Best Flavor at 60 \u00B0C (140 \u00B0F)' })
+            S.h('b', { style: 'font-size:0.98rem', text: 'Cup Cooling Timer \u2014 Best Flavor at ' + sweetTargetLbl })
           ),
           S.h('div', { class: 'bt-tc-pill-wrap' },
             S.h('button', {
@@ -4590,7 +4608,7 @@ if (typeof window !== 'undefined') {
                 if (tSt.bell60On) S.ringGoldenSipBell();
                 paintAll();
               }
-            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? '60 \u00B0C Chime: ON' : '60 \u00B0C Chime: OFF' })),
+            }, S.iconEl('bell', { size: 18 }), S.h('span', { text: tSt.bell60On ? (sweetTargetLbl + ' Chime: ON') : (sweetTargetLbl + ' Chime: OFF') })),
             S.h('button', {
               type: 'button',
               class: 'bt-tc-pill is-compact is-soft',
@@ -4608,7 +4626,7 @@ if (typeof window !== 'undefined') {
 
         gsCard.appendChild(S.h('p', {
           class: 'bt-tc-trait-desc',
-          text: 'Hot coffee (>70 \u00B0C / 158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again around 60 \u00B0C (140 \u00B0F) when natural fruit & caramel open up.'
+          text: 'Hot coffee (>158 \u00B0F) numbs sweetness and tastes extra bitter. Sip again around 140 \u00B0F when natural fruit & caramel open up.'
         }));
         gsCard.appendChild(liveCoolBar);
 
@@ -4655,7 +4673,7 @@ if (typeof window !== 'undefined') {
         }
         var elNow = st.brewFinishedAtMs ? Math.max(0, (Date.now() - st.brewFinishedAtMs) / 1000) : 0;
         var curGs = S.computeGoldenSipState({ vesselKey: tSt.vessel, bevMassG: tSt.bevOutG, elapsedS: elNow, lidOff: tSt.lidOff });
-        slimCoolingLabel.textContent = 'Cup Cooling: ~' + curGs.tempC.toFixed(0) + ' \u00B0C \u00B7 ' + (curGs.secsToGolden > 0 ? (curGs.countdownMmSs + ' to 60 \u00B0C') : '60 \u00B0C Sweet Sip Ready');
+        slimCoolingLabel.textContent = 'Cup Cooling: ~' + fmtCoolTemp(curGs) + ' \u00B7 ' + (curGs.secsToGolden > 0 ? (curGs.countdownMmSs + ' to ' + sweetTargetLbl) : (sweetTargetLbl + ' Sweet Sip Ready'));
         liveCountdownTxt.textContent = formatCoolingLine(curGs);
         liveProgressFill.style.width = curGs.progressPct + '%';
         liveCoolBar.classList.toggle('is-ready', !!curGs.inGoldenSipWindow);
@@ -4711,7 +4729,7 @@ if (typeof window !== 'undefined') {
               ? '<rect x="15" y="' + Math.max(13, 83 - mugFillPct - topUpPct) + '" width="78" height="' + topUpPct + '" rx="5" fill="rgba(43,131,184,0.42)"/>'
               : '') +
             '<text x="118" y="34" font-size="13" font-weight="800" fill="var(--ink)">In Mug: ' + tSt.rescueMugG + ' g</text>' +
-            '<text x="118" y="54" font-size="12" font-weight="700" fill="var(--good)">+' + rescueSol.bypassWaterG + ' g @ 80 \u00B0C OR ' + rescueSol.salineDrops20Pct + ' saline drops</text>' +
+            '<text x="118" y="54" font-size="12" font-weight="700" fill="var(--good)">+' + rescueSol.bypassWaterG + ' g @ 176 \u00B0F OR ' + rescueSol.salineDrops20Pct + ' saline drops</text>' +
             '<text x="118" y="74" font-size="12" fill="var(--ink-muted)">(~' + rescueSol.saltMg + ' mg tiny pinch of salt)</text>' +
             '</svg>';
 
@@ -4849,10 +4867,21 @@ if (typeof window !== 'undefined') {
       var starDescPill = S.h('span', {
         class: 'bt-tc-star-desc-pill' + (tSt.hasUserRated ? ' is-rated' : ''),
         id: 'bt-step5-star-desc',
+        style: 'font-size:13px;font-weight:800',
         text: tSt.hasUserRated
-          ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars))
-          : 'Tap beans (0.5\u20135.0)'
+          ? (tSt.stars.toFixed(1) + ' / 5 \u00B7 ' + starTierWord(tSt.stars))
+          : 'Tap stars to rate (1\u20135)'
       });
+
+      function makeStarBtnSvg(mode, idx) {
+        var fillCol = mode === 'full' ? '#D98B26' : (mode === 'half' ? 'url(#btHalfStarGrad' + idx + ')' : 'none');
+        var strokeCol = (mode === 'full' || mode === 'half') ? '#B8731E' : '#A08B75';
+        var gid = 'btHalfStarGrad' + idx;
+        return '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="display:block">'
+          + (mode === 'half' ? ('<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="0"><stop offset="50%" stop-color="#D98B26"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>') : '')
+          + '<path d="M12 2.4l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.2l-5.8 3.1 1.1-6.5L2.6 9.2l6.5-.9L12 2.4z" fill="' + fillCol + '" stroke="' + strokeCol + '" stroke-width="1.9" stroke-linejoin="round"/>'
+          + '</svg>';
+      }
 
       var starButtons = [];
       function syncStarBarDom() {
@@ -4863,7 +4892,11 @@ if (typeof window !== 'undefined') {
           var isHalf = !isFull && curS >= starNum - 0.65;
           sb.className = 'bt-tc-star-btn' + (isFull ? ' is-filled' : (isHalf ? ' is-half' : ''));
           sb.setAttribute('aria-pressed', String(curS >= starNum - 0.65));
-          sb.style.opacity = (isFull || isHalf) ? '1' : '0.38';
+          sb.style.color = isFull ? '#D98B26' : (isHalf ? '#E5A94C' : '#B8A896');
+          sb.style.background = isFull ? 'rgba(217,139,38,0.16)' : (isHalf ? 'rgba(217,139,38,0.08)' : 'rgba(255,252,245,0.85)');
+          sb.style.borderColor = (isFull || isHalf) ? '#B8731E' : 'rgba(90,58,28,0.28)';
+          sb.style.opacity = '1';
+          sb.innerHTML = makeStarBtnSvg(isFull ? 'full' : (isHalf ? 'half' : 'empty'), idx);
         });
       }
 
@@ -4882,29 +4915,30 @@ if (typeof window !== 'undefined') {
       function syncRatingVisuals() {
         if (ratedStatusBadge) {
           ratedStatusBadge.className = 'bt-tc-badge ' + (tSt.hasUserRated ? 'is-good' : 'is-gold');
-          ratedStatusBadge.textContent = tSt.hasUserRated ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars)) : 'Fast 10s Review';
+          ratedStatusBadge.textContent = tSt.hasUserRated ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars)) : 'Tap Stars to Rate';
         }
         starDescPill.className = 'bt-tc-star-desc-pill' + (tSt.hasUserRated ? ' is-rated' : '');
         starDescPill.textContent = tSt.hasUserRated
-          ? (tSt.stars.toFixed(1) + '/5 \u00B7 ' + starTierWord(tSt.stars))
-          : 'Tap beans (0.5\u20135.0)';
+          ? (tSt.stars.toFixed(1) + ' / 5 \u00B7 ' + starTierWord(tSt.stars))
+          : 'Tap stars to rate (1\u20135)';
         syncStarBarDom();
       }
 
-      var starsGroup = S.h('div', { id: 'bean-rating-row', class: 'bt-tc-stars-group bt-m2-bean-rating-row', role: 'radiogroup', 'aria-label': 'Bean Star Rating 0.5 to 5.0' });
+      var starsGroup = S.h('div', { id: 'bean-rating-row', class: 'bt-tc-stars-group bt-m2-bean-rating-row', role: 'radiogroup', 'aria-label': 'Cup Star Rating 0.5 to 5.0', style: 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%' });
       [1, 2, 3, 4, 5].forEach(function (starNum) {
         var btn = S.h('button', {
           type: 'button',
           class: 'bt-tc-star-btn',
           'data-star-val': String(starNum),
           'aria-label': 'Rate ' + starNum + ' stars (tap again for half star)',
+          style: 'min-height:44px;font-size:24px;line-height:1;border-radius:11px;border:1.5px solid rgba(90,58,28,0.28);cursor:pointer;display:flex;align-items:center;justify-content:center',
           onclick: function () {
             var cur = tSt.hasUserRated ? (+tSt.stars || 0) : 0;
             var next = Math.abs(cur - starNum) < 0.05 ? Math.max(0.5, starNum - 0.5) : starNum;
             S.haptic(next >= 4.5 ? 'celebrate' : 'snap');
             applyStarRatingInPlace(next, true);
           }
-        }, S.iconEl('bean-star', { size: 20 }));
+        });
         starButtons.push(btn);
         starsGroup.appendChild(btn);
       });
@@ -4932,49 +4966,45 @@ if (typeof window !== 'undefined') {
         }
       });
 
-      var fineTuneGroup = S.h('div', { class: 'bt-tc-finetune-group bt-m2-taste-finetune-row' },
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-min-btn',
-          'aria-label': 'Set 0.5 star minimum rating',
-          text: '0.5 min',
-          onclick: function () {
-            S.haptic('tick');
-            applyStarRatingInPlace(0.5, true);
-          }
-        }),
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-minus-btn',
-          'aria-label': 'Decrease rating by 0.5 stars',
-          text: '-0.5',
-          onclick: function () {
-            var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
-            S.haptic('tick');
-            applyStarRatingInPlace(Math.max(0.5, base - 0.5), true);
-          }
-        }),
-        S.h('button', {
-          type: 'button',
-          class: 'bt-tc-finetune-btn',
-          id: 'bt-step5-star-plus-btn',
-          'aria-label': 'Increase rating by 0.5 stars',
-          text: '+0.5',
-          onclick: function () {
-            var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
-            S.haptic('tick');
-            applyStarRatingInPlace(Math.min(5.0, base + 0.5), true);
-          }
-        }),
-        starDescPill,
+      var fineTuneGroup = S.h('div', { class: 'bt-tc-finetune-group bt-m2-taste-finetune-row', style: 'display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:4px' },
+        S.h('div', { style: 'display:inline-flex;gap:6px;align-items:center' },
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-finetune-btn',
+            id: 'bt-step5-star-minus-btn',
+            'aria-label': 'Decrease rating by 0.5 stars',
+            style: 'min-height:36px;padding:4px 11px;font-weight:800',
+            text: '\u2212 0.5 Stars',
+            onclick: function () {
+              var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
+              S.haptic('tick');
+              applyStarRatingInPlace(Math.max(0.5, base - 0.5), true);
+            }
+          }),
+          S.h('button', {
+            type: 'button',
+            class: 'bt-tc-finetune-btn',
+            id: 'bt-step5-star-plus-btn',
+            'aria-label': 'Increase rating by 0.5 stars',
+            style: 'min-height:36px;padding:4px 11px;font-weight:800',
+            text: '+ 0.5 Stars',
+            onclick: function () {
+              var base = tSt.hasUserRated && +tSt.stars > 0 ? +tSt.stars : 4.0;
+              S.haptic('tick');
+              applyStarRatingInPlace(Math.min(5.0, base + 0.5), true);
+            }
+          })
+        ),
         notMyStyleBtn
       );
 
-      var starBarEl = S.h('div', { class: 'bt-tc-star-bar-wrap bt-step5-star-compact', id: 'bt-step5-star-bar' },
-        S.h('span', { style: 'font-size:12px;font-weight:700;color:var(--kraft-ink-sec,#5A4230);white-space:nowrap;flex-shrink:0', text: 'Rate your cup:' }),
-        starsGroup
+      var starBarEl = S.h('div', { class: 'bt-tc-star-bar-wrap bt-step5-star-compact', id: 'bt-step5-star-bar', style: 'display:flex;flex-direction:column;gap:7px;padding:10px;border-radius:12px;background:rgba(255,252,244,0.75);border:1.5px solid rgba(90,58,28,0.2);margin-bottom:8px' },
+        S.h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
+          S.h('span', { class: 'font-roaster', style: 'font-size:15.5px;font-weight:700;color:#2B1B10', text: '1. Grade This Cup' }),
+          starDescPill
+        ),
+        starsGroup,
+        fineTuneGroup
       );
 
       var curMethod = flowInfo.methodKey;
@@ -5121,9 +5151,9 @@ if (typeof window !== 'undefined') {
             : '';
           var liveR2MetaParts = ['DiFluid R2 Connected \u00B7 Auto-Sync Active'];
           if (bleLive.lastTempC != null && isFinite(+bleLive.lastTempC) && +bleLive.lastTempC > 0) {
-            liveR2MetaParts.push((+bleLive.lastTempC).toFixed(1) + ' \u00B0C');
+            liveR2MetaParts.push((+bleLive.lastTempC * 9 / 5 + 32).toFixed(1) + ' \u00B0F');
           } else if (tSt.r2TempC != null && isFinite(+tSt.r2TempC) && +tSt.r2TempC > 0) {
-            liveR2MetaParts.push((+tSt.r2TempC).toFixed(1) + ' \u00B0C');
+            liveR2MetaParts.push((+tSt.r2TempC * 9 / 5 + 32).toFixed(1) + ' \u00B0F');
           }
           if (bleLive.refractometerBatteryPct != null && isFinite(+bleLive.refractometerBatteryPct) && +bleLive.refractometerBatteryPct >= 0) {
             liveR2MetaParts.push(Math.round(+bleLive.refractometerBatteryPct) + '%');
@@ -5173,8 +5203,8 @@ if (typeof window !== 'undefined') {
             }
           }, S.iconEl('ble-wave', { size: 18 }), S.h('span', { 'data-scale-mug-txt': '1', text: scaleMugBtnLabel }));
 
-          var useFR2 = !(a && a.prefs && a.prefs.tempUnit === 'C');
-          var r2DispTempVal = useFR2 ? Math.round((tSt.r2TempC * 9 / 5 + 32) * 10) / 10 : Math.round(tSt.r2TempC * 10) / 10;
+          var useFR2 = true;
+          var r2DispTempVal = Math.round((tSt.r2TempC * 9 / 5 + 32) * 10) / 10;
 
           r2Host = S.h('div', { class: 'bt-tc-r2-card', id: 'bt-step5-r2-card' },
             S.h('div', { class: 'bt-tc-row-between' },
@@ -5254,15 +5284,15 @@ if (typeof window !== 'undefined') {
                 scaleMugBtn
               ),
               S.h('label', { style: 'display:flex;flex-direction:column;gap:4px;font-size:0.76rem;font-weight:700' },
-                S.h('span', { text: useFR2 ? 'Drop Temp (\u00B0F)' : 'Drop Temp (\u00B0C)' }),
+                S.h('span', { text: 'Drop Temp (\u00B0F)' }),
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' },
                   S.h('input', {
                     type: 'number',
                     id: 'bt-step5-r2-temp-input',
                     inputmode: 'decimal',
                     step: '0.5',
-                    min: useFR2 ? '50' : '10',
-                    max: useFR2 ? '167' : '75',
+                    min: '50',
+                    max: '167',
                     value: String(r2DispTempVal),
                     onchange: function (e) {
                       var rawT = parseFloat(e.target.value);
@@ -5875,8 +5905,8 @@ if (typeof window !== 'undefined') {
           var nextBtnDocRes = computeDoctorBtnPrescription(tSt);
           var nextBtnDoc = nextBtnDocRes.rx;
           doctorFixBtn.textContent = lockGoldDoc
-            ? 'Gold Standard Locked! ->'
-            : (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe ->' : ('Apply Doctor Fix: ' + nextBtnDoc.headline + ' ->'));
+            ? 'Gold Standard Locked! \u2192'
+            : (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe \u2192' : ('Apply Doctor Fix: ' + nextBtnDoc.headline + ' \u2192'));
           S.toastSafe(lockGoldDoc
             ? ('Locked Gold Standard recipe for ' + resolveStep5CoffeeLabel().name + '.')
             : ('Applied Doctor fix: ' + (rxDoctor.headline || 'Next-cup recipe updated') + '.'));
@@ -5929,7 +5959,7 @@ if (typeof window !== 'undefined') {
             + '<text x="10" y="108" fill="#6E523B" font-size="9" font-weight="700">1.10%</text>';
         }
         var rxDocNow = computeDoctorBtnPrescription(tSt).rx;
-        doctorFixBtn.textContent = (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe ->' : ('Apply Doctor Fix: ' + rxDocNow.headline + ' ->'));
+        doctorFixBtn.textContent = (tSt.selectedSymptom === 'great' ? 'Apply Gold Standard Recipe \u2192' : ('Apply Doctor Fix: ' + rxDocNow.headline + ' \u2192'));
       }
 
       if (scaControlSvg && S5.bindPointerScrub) {
@@ -6160,7 +6190,9 @@ if (typeof window !== 'undefined') {
       var tasteTabBtns = [];
       var paneScaEl = S.h('div', { id: 'ttab-pane-sca', hidden: tSt.m2TasteTab !== 'sca' },
         starBarEl,
+        S.h('div', { class: 'font-roaster', style: 'font-size:15px;font-weight:700;color:#2B1B10;margin:4px 0 5px', text: '2. How Did It Taste?' }),
         verdictRow5,
+        S.h('div', { style: 'margin:10px 0 12px' }, doctorFixBtn),
         S.h('div', { class: 'sage-plaque bt-m2-sage-gauge' },
           S.h('div', { style: 'display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#243025;flex-wrap:wrap;gap:6px', class: 'mono' },
             S.h('span', { text: 'Extraction Balance' }),
@@ -6172,9 +6204,7 @@ if (typeof window !== 'undefined') {
           S.h('span', { text: 'SCA Control Map (Tap or scrub to plot R2 TDS)' }),
           scaTrailLbl
         ),
-        scaControlSvg,
-        doctorFixBtn,
-        fineTuneGroup
+        scaControlSvg
       );
       var paneWheelEl = S.h('div', { id: 'ttab-pane-wheel', hidden: tSt.m2TasteTab !== 'wheel' },
         S.h('div', { class: 'sage-plaque bt-m2-wheel-frame' },
@@ -6502,7 +6532,7 @@ if (typeof window !== 'undefined') {
       if (sym === 'balanced') sym = 'great';
       var isSweet = (sym === 'great' || rx.inGoldZone);
       var cName = resolveCoffeeTitle();
-      var useF = !(a && a.prefs && a.prefs.tempUnit === 'C');
+      var useF = true;
       var freshInfo = bagCheck145(a.coffee || {});
       var waterFirstNote = applyWaterFirst145(a, sym);
       var storage = (typeof window !== 'undefined' && window.BTStorage) ? window.BTStorage : null;
@@ -6713,7 +6743,7 @@ if (typeof window !== 'undefined') {
               S.h('span', { text: 'Philips 5500 Dial: ' + (rx.philipsFix.summary || JSON.stringify(rx.philipsFix)) })
             ) : null,
             (rx.xbloomFix && !rx.isExternalGrinder && rx.curRecipe && rx.curRecipe.methodKey === 'xbloom') ? S.h('div', { class: 'bt-tc-tabu-banner', style: 'margin-top:6px' },
-              S.h('span', { text: 'xBloom Micro-Adjust: ' + (rx.xbloomFix.summary || ('Temp ' + (rx.xbloomFix.tempC || rx.nextRecipe.tempC) + ' \u00B0C')) })
+              S.h('span', { text: 'xBloom Micro-Adjust: ' + ((typeof window.localizeTempText === 'function') ? window.localizeTempText(rx.xbloomFix.summary || ('Temp ' + Math.round(((rx.xbloomFix.tempC || rx.nextRecipe.tempC || 93) * 9 / 5 + 32)) + ' \u00B0F'), 'F') : (rx.xbloomFix.summary || ('Temp ' + Math.round(((rx.xbloomFix.tempC || rx.nextRecipe.tempC || 93) * 9 / 5 + 32)) + ' \u00B0F'))) })
             ) : null
           )
         )
@@ -6731,7 +6761,7 @@ if (typeof window !== 'undefined') {
           S.h('div', {
             class: 'mono',
             style: 'font-size:0.86rem;font-weight:700',
-            text: (rx.curRecipe.doseG + 'g : ' + Math.round(rx.curRecipe.waterG) + 'g (1:' + rx.curRecipe.ratio + ') \u00B7 ' + (useF ? (rx.curRecipe.tempF + '\u00B0F') : (rx.curRecipe.tempC + '\u00B0C')) + ' \u00B7 ' + (rx.curRecipe.grindSetting || (rx.curRecipe.grindUm + ' \u00B5m')))
+            text: (rx.curRecipe.doseG + 'g : ' + Math.round(rx.curRecipe.waterG) + 'g (1:' + rx.curRecipe.ratio + ') \u00B7 ' + (rx.curRecipe.tempF + '\u00B0F') + ' \u00B7 ' + (rx.curRecipe.grindSetting || (rx.curRecipe.grindUm + ' \u00B5m')))
           })
         ));
       }
@@ -6868,7 +6898,7 @@ if (typeof window !== 'undefined') {
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' }, ovGrindIn)
               ),
               S.h('label', { class: 'bt-actual-log-field' },
-                S.h('span', { text: 'Water Temp (' + (useF ? '100\u2013212 \u00B0F' : '4\u2013100 \u00B0C') + ')' }),
+                S.h('span', { text: 'Water Temp (100\u2013212 \u00B0F)' }),
                 S.h('div', { class: 'bt-tc-spotlight', style: 'min-height:44px' }, ovTempIn)
               ),
               S.h('label', { class: 'bt-actual-log-field' },

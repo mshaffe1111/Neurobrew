@@ -63,13 +63,13 @@ const PHILIPS_GROUPS = [
   { v:'Other', label:'Hot water & milk' }
 ];
 const PHILIPS_MILKS = [
-  { v:'whole',       label:'Whole milk',           tested:true,  note:'Full-fat cow milk (~4 C from fridge) builds dense, creamy LatteGo micro-foam.' },
-  { v:'semi',        label:'2% (semi-skimmed)',    tested:true,  note:'Semi-skimmed cow milk (~4 C) froths reliably in the two-piece LatteGo carafe.' },
+  { v:'whole',       label:'Whole milk',           tested:true,  note:'Full-fat cow milk (~39\u00B0F from fridge) builds dense, creamy LatteGo micro-foam.' },
+  { v:'semi',        label:'2% (semi-skimmed)',    tested:true,  note:'Semi-skimmed cow milk (~39\u00B0F) froths reliably in the two-piece LatteGo carafe.' },
   { v:'skim',        label:'Skim milk',            tested:false, note:'Skim milk builds tall, dry protein foam with lighter mouthfeel.' },
   { v:'lactosefree', label:'Lactose-free milk',    tested:true,  note:'Hydrolyzed glucose + galactose delivers ~3.1x natural perceived sweetness without added sugar.' },
   { v:'oatbarista',  label:'Oat milk (barista)',   tested:false, note:'Dipotassium-phosphate buffered Barista Oat resists acid curdling and foams smoothly.' },
   { v:'oat',         label:'Oat milk (regular)',   tested:false, note:'Unbuffered oat milk creates looser bubbles and may feather with bright light-roast shots.' },
-  { v:'soyalmond',   label:'Soy or almond milk',   tested:false, note:'Chilled soy froths richly via high protein; almond milk settles quickly and prefers <58 C.' }
+  { v:'soyalmond',   label:'Soy or almond milk',   tested:false, note:'Chilled soy froths richly via high protein; almond milk settles quickly and prefers <136\u00B0F.' }
 ];
 
 function mkBars5(lo, hi){
@@ -226,10 +226,16 @@ function philipsRecs(coffee, pref, now){
 function philipsSetup(coffee, sel, now){
   sel = Object.assign({}, sel || {});
   const d = philipsDrink(sel.drink) || philipsDrink('cappuccino');
-  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(coffee || {}, now) : { roastObj:{ v:'medium' }, age:{ effectiveDays:12 } };
+  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(coffee || {}, now) : { roastObj:{ v:'medium' }, procObj:{ v:'washed' }, age:{ effectiveDays:12 } };
   const roast = bSum.roastObj.v || 'medium';
+  const proc = String((bSum.procObj && bSum.procObj.v) || (coffee && coffee.process) || 'washed').toLowerCase();
   const light = roast === 'ultra-light' || roast === 'light' || roast === 'medium-light';
   const dark = roast === 'dark' || roast === 'medium-dark';
+  const recHopperStep = _clamp(
+    (roast === 'ultra-light' ? 2 : roast === 'light' ? 2 : roast === 'medium-light' ? 3 : roast === 'medium' ? 4 : roast === 'medium-dark' ? 5 : 6) +
+    (/wet-?hulled/.test(proc) || bSum.isDecaf ? 1 : 0),
+    2, 7, 4
+  );
 
   const st = enforcePhilipsInterlocks({
     drink:d.v,
@@ -237,7 +243,7 @@ function philipsSetup(coffee, sel, now){
     extra:!!sel.extra,
     twoX:!!sel.twoX || sel.cups === 2,
     scoopMode:!!sel.scoopMode || !!sel.scoop,
-    hopperStep:sel.hopperStep || 4,
+    hopperStep:sel.hopperStep != null ? sel.hopperStep : recHopperStep,
     globalTemp:sel.temp || sel.globalTemp
   });
 
@@ -245,7 +251,8 @@ function philipsSetup(coffee, sel, now){
   if (!d.iced && light) recStrength = Math.min(5, recStrength + 1);
   else if (!d.iced && roast === 'dark') recStrength = Math.max(1, recStrength - 1);
 
-  const recTempLevel = light ? 3 : roast === 'dark' ? 1 : 2;
+  const recTempLevel = light ? 3 : dark ? 1 : 2;
+  const recCoffeeBar = sel.coffeeBar != null ? sel.coffeeBar : (dark ? 2 : 3);
   const rawTempIn = sel.temp != null ? +sel.temp : (sel.globalTemp != null ? +sel.globalTemp : NaN);
   /* PH2 Hardware Interlock: ExtraShot ALWAYS locks Aroma Strength to 5 even when sel.strength is omitted */
   const useStrength = d.coffee
@@ -256,15 +263,15 @@ function philipsSetup(coffee, sel, now){
   /* PH3 & PH4 Authentic Firmware Thermal & Venturi Guidance */
   const activeT = useTempLevel || recTempLevel;
   const thermalWhy = d.iced
-    ? 'Iced Auto Cool Pulse active (~76-82 C slow pulse): EP5500 firmware automatically overrides global Menu Temperature on all Iced drinks.'
+    ? 'Iced Auto Cool Pulse active (~169-180\u00B0F slow pulse): EP5500 firmware automatically overrides global Menu Temperature on all Iced drinks.'
     : (activeT === 3
-        ? 'Global Menu Temp High (Level 3, ~93 C) boosts thermal diffusivity on dense lighter roasts.'
+        ? 'Global Menu Temp High (Level 3, ~199\u00B0F) boosts thermal diffusivity on dense lighter roasts.'
         : activeT === 1
-        ? 'Global Menu Temp Low (Level 1, ~88 C) suppresses bitter phenylindanes on dark roasts.'
-        : 'Global Menu Temp Medium (Level 2, ~91 C) balances sweetness and crema.');
+        ? 'Global Menu Temp Low (Level 1, ~190\u00B0F) suppresses bitter phenylindanes on dark roasts.'
+        : 'Global Menu Temp Medium (Level 2, ~196\u00B0F) balances sweetness and crema.');
 
   const venturiHackNote = d.venturiWarmFoam
-    ? 'LatteGo Steam-Venturi Physics: milk froth dispenses warm (~56-60 C) even on Iced Milk icons, melting extra ice. For zero-melt ultra-cold texture, use the Cold-Milk Barista Hack: pour 4 C fridge milk directly over ice and brew Iced Espresso on top!'
+    ? 'LatteGo Steam-Venturi Physics: milk froth dispenses warm (~133-140\u00B0F) even on Iced Milk icons, melting extra ice. For zero-melt ultra-cold texture, use the Cold-Milk Barista Hack: pour 39\u00B0F fridge milk directly over ice and brew Iced Espresso on top!'
     : '';
 
   const ceramicGuard = {
@@ -286,7 +293,7 @@ function philipsSetup(coffee, sel, now){
     hopperStep:st.hopperStep,
     globalTemp:useTempLevel || 2,
     travelSizeMl:sel.travelSizeMl,
-    coffeeBar:sel.coffeeBar,
+    coffeeBar:recCoffeeBar,
     waterBar:sel.waterBar,
     milkBar:sel.milkBar,
     milkType:mk.v
@@ -295,12 +302,12 @@ function philipsSetup(coffee, sel, now){
   steps.push(d.none ? 'Fill tank with carbon-filtered water.' : 'Fill hopper with dry non-oily whole beans and tank with filtered water (~40-70 ppm KH).');
   if (d.iced) steps.push('Fill a tall glass 2/3 full (~' + snap.recommendedIceG + ' g) with large freezer ice cubes.');
   if (d.milk) steps.push(sel.coldMilkHack && d.venturiWarmFoam
-    ? 'Cold-Milk Barista Hack: Pour chilled (~4 C) ' + mk.label.toLowerCase() + ' straight over ice, then run Iced Espresso on top.'
-    : 'Pour cold (~4 C) ' + mk.label.toLowerCase() + ' into the two-piece LatteGo carafe and click onto front mount.');
+    ? 'Cold-Milk Barista Hack: Pour chilled (~39\u00B0F) ' + mk.label.toLowerCase() + ' straight over ice, then run Iced Espresso on top.'
+    : 'Pour cold (~39\u00B0F) ' + mk.label.toLowerCase() + ' into the two-piece LatteGo carafe and click onto front mount.');
   if (d.coffee){
     steps.push('Select ' + d.label + ' (' + (d.panel === 'front' ? 'Front Touch Icon' : 'More Drinks Menu') + '). ' +
       (st.scoopMode ? ('Pre-ground Scoop Mode active (~' + PHILIPS_SCOOP_DOSE_G + ' g level scoop in bypass chute; ExtraShot & 2x disabled).') : ('Set Aroma Strength ' + useStrength + (st.extra ? ' + ExtraShot (+25 mL Ristretto)' : '') + (st.twoX ? ' (2x Cups)' : '') + '.')) +
-      (d.iced ? ' Firmware runs Auto Cool Pulse automatically.' : (' Verify Settings \u2192 Temperature is Level ' + useTempLevel + ' (' + PHILIPS_GLOBAL_TEMPS_C[useTempLevel] + ' C).')));
+      (d.iced ? ' Firmware runs Auto Cool Pulse automatically.' : (' Verify Settings \u2192 Temperature is Level ' + useTempLevel + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[useTempLevel] * 9 / 5 + 32) + '\u00B0F).')));
   }
 
   return {
@@ -369,7 +376,7 @@ function philipsFix(sym, used, ctx){
         nextStrength:sCur,
         nextTempLevel:nextT,
         nextHopperStep:hCur,
-        primary:'Raise Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
+        primary:'Raise Global Menu Temperature to Level ' + nextT + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[nextT] * 9 / 5 + 32) + '\u00B0F).',
         why:'Dense beans under-extracted in short super-auto contact; hotter water accelerates pore diffusion.',
         secondary:'Still sour? Step coffee volume down 1 bar or turn ceramic burr 1 notch FINER ONLY WHILE GRINDING (wait 3-5 SAS shots).',
         change:{ strength:0, temp:1 }
@@ -406,7 +413,7 @@ function philipsFix(sym, used, ctx){
         nextStrength:sCur,
         nextTempLevel:nextT,
         nextHopperStep:hCur,
-        primary:'Lower Global Menu Temperature to Level ' + nextT + ' (' + PHILIPS_GLOBAL_TEMPS_C[nextT] + ' C).',
+        primary:'Lower Global Menu Temperature to Level ' + nextT + ' (' + Math.round(PHILIPS_GLOBAL_TEMPS_C[nextT] * 9 / 5 + 32) + '\u00B0F).',
         why:'Cooler brew water throttles high-Ea (48 kJ/mol) bitter phenylindanes and chlorogenic lactones.',
         secondary:'Prefer Americano (clean bypass) over Lungo, or turn ceramic burr 1 notch COARSER while grinding.',
         change:{ strength:0, temp:-1 }
@@ -551,7 +558,7 @@ function snapshotMachine(machineState, coffee, extraArg){
   const detail = [
     d.label,
     d.coffee ? (m.scoopMode ? 'pre-ground scoop' : ('strength ' + m.strength + (m.extra ? ' + ExtraShot' : '') + (m.twoX ? ' (2x)' : ''))) : 'utility',
-    d.iced ? ('Auto Cool Pulse + ' + recommendedIceG + 'g ice') : ('temperature ' + (m.globalTemp || 2) + ' (' + tempC + ' C)'),
+    d.iced ? ('Auto Cool Pulse + ' + recommendedIceG + 'g ice') : ('temperature ' + (m.globalTemp || 2) + ' (' + tempF + '\u00B0F)'),
     grindSetting,
     bevMl + ' mL'
   ].join(', ');
@@ -836,14 +843,15 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     });
   }
   const bloomPourEnd = Math.min(bloomDuration, 12);
+  const bloomTempF = Math.round(bloomTemperature * 9 / 5 + 32);
   aidenSteps.push({
     t:0, pourStartS:0, pourEndS:bloomPourEnd, holdUntilS:bloomDuration, fromG:0, toG:bloomWaterMl,
     targetG:bloomWaterMl, scale:bloomWaterMl, targetFlowGs:_rnd(bloomWaterMl / Math.max(1, bloomPourEnd), 1),
     targetTempC:bloomTemperature, actionKind:'machine_bloom', valveState:null, phase:'AIDEN BLOOM',
-    label:'Step 1: ' + (basketMode === 'ss' ? '1-Dot Green Cone' : '3-Dot Blue Batch') + ' Bloom (' + bloomTemperature + ' C) \u2192 ' + bloomWaterMl + ' g',
-    title:'Aiden Bloom · ' + bloomWaterMl + ' mL @ ' + bloomTemperature + ' C',
-    human:'Load ' + doseG + ' g (' + d50Um + ' um) into ' + (basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat Basket') + '. Aiden blooms ' + bloomWaterMl + ' mL at ' + bloomTemperature + ' C for ' + bloomDuration + 's.',
-    scientist:'PID bloom dispersion saturates bed at ' + bloomTemperature + ' C (' + (styleKey === 'aiden_samo_bloom' ? '60 C Samo low-volatilization bloom' : 'thermal-matched bloom') + ').',
+    label:'Step 1: ' + (basketMode === 'ss' ? '1-Dot Green Cone' : '3-Dot Blue Batch') + ' Bloom (' + bloomTempF + '\u00B0F) \u2192 ' + bloomWaterMl + ' g',
+    title:'Aiden Bloom · ' + bloomWaterMl + ' mL @ ' + bloomTempF + '\u00B0F',
+    human:'Load ' + doseG + ' g (' + d50Um + ' um) into ' + (basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat Basket') + '. Aiden blooms ' + bloomWaterMl + ' mL at ' + bloomTempF + '\u00B0F for ' + bloomDuration + 's.',
+    scientist:'PID bloom dispersion saturates bed at ' + bloomTempF + '\u00B0F (' + (styleKey === 'aiden_samo_bloom' ? '140\u00B0F Samo low-volatilization bloom' : 'thermal-matched bloom') + ').',
     epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec'
   });
   let cumAidenG = bloomWaterMl;
@@ -851,6 +859,7 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
   for (let pi = 0; pi < pulseVolumesMl.length; pi++){
     const pv = pulseVolumesMl[pi];
     const pTemp = activePulseTemperatures[pi] != null ? activePulseTemperatures[pi] : tPeak;
+    const pTempF = Math.round(pTemp * 9 / 5 + 32);
     const pPourDur = Math.max(6, Math.min(18, Math.round(pv / 6.0)));
     const isLastP = pi === pulseVolumesMl.length - 1;
     const holdUntil = isLastP ? (curAidenT + pPourDur) : (curAidenT + Math.max(pPourDur, activePulsesInterval));
@@ -862,10 +871,10 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
       targetFlowGs:_rnd(pv / Math.max(1, pPourDur), 1),
       targetTempC:pTemp, actionKind:'machine_pulses', valveState:null,
       phase:'PULSE ' + (pi + 1) + ' OF ' + pulseVolumesMl.length,
-      label:'Pulse ' + (pi + 1) + ': +' + pv + ' mL @ ' + pTemp + ' C \u2192 ' + cumAidenG + ' g',
-      title:'Pulse ' + (pi + 1) + ' · +' + pv + ' mL @ ' + pTemp + ' C',
-      human:'Pulse ' + (pi + 1) + ' delivers +' + pv + ' mL at ' + pTemp + ' C (to ' + cumAidenG + ' g)' + (isLastP ? '.' : (' then rests until ' + activePulsesInterval + 's interval.')),
-      scientist:'PID temperature staircase (' + pTemp + ' C) refreshes concentration gradient while throttling late bitters.',
+      label:'Pulse ' + (pi + 1) + ': +' + pv + ' mL @ ' + pTempF + '\u00B0F \u2192 ' + cumAidenG + ' g',
+      title:'Pulse ' + (pi + 1) + ' · +' + pv + ' mL @ ' + pTempF + '\u00B0F',
+      human:'Pulse ' + (pi + 1) + ' delivers +' + pv + ' mL at ' + pTempF + '\u00B0F (to ' + cumAidenG + ' g)' + (isLastP ? '.' : (' then rests until ' + activePulsesInterval + 's interval.')),
+      scientist:'PID temperature staircase (' + pTempF + '\u00B0F) refreshes concentration gradient while throttling late bitters.',
       epistemicTier:'verified_science', citations:'Fellow Aiden PID Spec; Batali et al. 2020'
     });
     curAidenT = holdUntil;
@@ -939,7 +948,7 @@ function synthesizeAidenProfile(bean, recipe, adapt, batch){
     overflowWarning,
     totalSecs:finalEndS,
     steps:aidenSteps,
-    summaryText:(basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat') + ' · 1:' + firmwareRatio + ' · Bloom 1:' + bloomRatio + ' @ ' + bloomTemperature + ' C · Pulses: ' + activePulseTemperatures.join('\u2192') + ' C',
+    summaryText:(basketMode === 'ss' ? 'Green SS Cone' : 'Blue Batch Flat') + ' · 1:' + firmwareRatio + ' · Bloom 1:' + bloomRatio + ' @ ' + bloomTempF + '\u00B0F · Pulses: ' + activePulseTemperatures.map(t => Math.round(t * 9 / 5 + 32)).join('\u2192') + '\u00B0F',
     json
   };
 }
@@ -953,11 +962,31 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const c = bean || {};
   const b = batch || {};
   const r = recipe || {};
-  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(c) : { roastObj:{ v:c.roast || 'medium' }, agtron:65, isDecaf:c.decaf === 'yes', isEthLandrace:false, isGesha:false };
-  const roast = bSum.roastObj.v || 'medium';
+  const bSum = typeof G.beanPhysicsSummary === 'function' ? G.beanPhysicsSummary(c) : { roastObj:{ v:c.roast || 'medium' }, procObj:{ v:c.process || 'washed' }, agtron:65, isDecaf:c.decaf === 'yes', isEthLandrace:false, isGesha:false, isFloralTea:false, isChocolateNut:false, isFermentFruit:false };
+  const roast = String((bSum.roastObj && bSum.roastObj.v) || c.roast || 'medium').toLowerCase();
+  const proc = String((bSum.procObj && bSum.procObj.v) || c.process || 'washed').toLowerCase();
   const agtron = bSum.agtron != null ? bSum.agtron : 65;
-  const isDark = roast === 'dark' || roast === 'medium-dark' || agtron < 50;
-  const isFermented = typeof G.isFerment === 'function' && G.isFerment(c.process || '');
+  const isUltraLight = roast === 'ultra-light' || agtron >= 85;
+  const isLight = isUltraLight || roast === 'light' || agtron >= 74;
+  const isDark = roast === 'dark' || roast === 'medium-dark' || agtron < 52;
+  const isVeryDark = roast === 'dark' || agtron < 44;
+  const isWetHulled = proc === 'wet-hulled' || proc === 'wet_hulled' || /sumatra|sulawesi|giling\s*basah/i.test((c.origin || '') + ' ' + (c.name || ''));
+  const isNatural = proc === 'natural' || /natural/i.test(proc);
+  const isHoney = /honey|pulped/i.test(proc);
+  const isCoFerment = /co-?ferment|carbonic|thermal|infus|koji|yeast/i.test(proc + ' ' + (c.process_sub || '') + ' ' + (c.process_details || ''));
+  const isFermented = isCoFerment || proc === 'anaerobic' || (typeof G.isFerment === 'function' && G.isFerment(c.process || '')) || !!bSum.isFermentFruit;
+  const isKenya = /kenya|sl28|sl34|ruiru|nyeri|kirinyaga/i.test((c.origin || '') + ' ' + (c.varietal || '') + ' ' + (c.name || ''));
+  const elevRaw = b.elevMasl != null && isFinite(+b.elevMasl) ? +b.elevMasl : parseFloat(c.elevation_m || c.elevation_masl || c.elevation || String(c.elevText || '').replace(/[^\d.]/g, ''));
+  const elevM = isFinite(elevRaw) && elevRaw > 200 ? elevRaw : 1500;
+  const densKey = String(b.densKey || c.density || (elevM >= 1950 ? 'very-high' : elevM >= 1650 ? 'high' : elevM < 1150 ? 'low' : 'mid')).toLowerCase();
+  const isHighDense = densKey === 'very-high' || densKey === 'ultra-high' || elevM >= 1800 || bSum.isEthLandrace || bSum.isGesha || isKenya;
+  const isFrozen = !!(b.isFrozen || c.is_frozen === 'yes');
+  const rawAgeDays = (b.daysOffRoast != null && isFinite(+b.daysOffRoast))
+    ? +b.daysOffRoast
+    : (bSum.age && bSum.age.effectiveDays != null && isFinite(+bSum.age.effectiveDays))
+      ? +bSum.age.effectiveDays
+      : (c.daysOffRoast != null && isFinite(+c.daysOffRoast) ? +c.daysOffRoast : 12);
+  const ageDays = Math.max(0, Math.min(90, Math.round(rawAgeDays)));
 
   const model = String(b.xbModel || b.model || r.xbModel || r.model || 'studio').toLowerCase() === 'original' ? 'original' : 'studio';
   const rawVessel = String(b.xbVessel || b.vessel || r.xbVessel || r.vessel || 'omni2').toLowerCase();
@@ -1004,34 +1033,52 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     machinePourRatio = _rnd(targetPourMl / Math.max(1, doseG), 2);
   }
 
-  /* FIXES BUG C7: xBloom Studio 48mm Conical RPM Physics!
-     - 60-70 RPM: Low-fines clarity & gentle feed for Ethiopian landraces, Decaf, Dark roasts, Ferments & Clarity profiles!
-     - 80-90 RPM: Balanced sweetness & clarity for Medium / Honey / Natural lots!
-     - 100-120 RPM: Higher fine surface area & body/sweetness boost on fast-draining washed lots when body is requested! */
+  /* Bean-matched xBloom Studio 48mm Conical RPM Physics (60-120 RPM):
+     - 60 RPM: Low-fines shear for Ethiopian landraces, Kenya, Decaf, Dark/Wet-Hulled lots
+     - 70 RPM: Clean precision shear for Gesha, Fermented/Anaerobic, Naturals & Ultra-Light florals
+     - 80-90 RPM: Balanced sweetness & clarity for Medium-Light / Honey / Washed Latin America
+     - 100-110 RPM: Higher surface-area shear to boost creamy chocolate/nut body on medium washed/body profiles */
   let grindRpm = null;
   let rpmWhy = preGround ? 'Pre-ground / external grinder mode: integrated burr OFF (0 RPM).' : 'xBloom Original fixed ~85 RPM drive.';
   if (preGround){
     grindRpm = 0;
   } else if (model === 'studio'){
-    const wantsBody = styleKey === 'xb_hyperflow_body' || b.goal === 'body';
-    const needsLowFinesClarity = bSum.isEthLandrace || bSum.isDecaf || isDark || isFermented || bSum.isGesha || styleKey === 'xb_clarity_3p' || b.goal === 'clarity';
+    const wantsBody = styleKey === 'xb_hyperflow_body' || b.goal === 'body' || (bSum.isChocolateNut && !isDark && !bSum.isDecaf && !isFermented);
     if (b.grindRpm != null && isFinite(+b.grindRpm)){
       grindRpm = _clamp(Math.round(+b.grindRpm / 10) * 10, 60, 120, 80);
-    } else if (needsLowFinesClarity && !wantsBody){
-      grindRpm = (bSum.isDecaf || isDark || bSum.isEthLandrace) ? 60 : 70;
-    } else if (wantsBody && !bSum.isDecaf && !isDark && !bSum.isEthLandrace){
-      grindRpm = roast === 'ultra-light' || roast === 'light' ? 110 : 100;
-    } else {
+    } else if (bSum.isDecaf || isDark || isWetHulled || bSum.isEthLandrace || isKenya){
+      grindRpm = 60;
+    } else if (isFermented || isNatural || bSum.isGesha || bSum.isFloralTea || styleKey === 'xb_samo_declining' || b.goal === 'clarity'){
+      grindRpm = 70;
+    } else if (wantsBody){
+      grindRpm = (roast === 'medium' || isHoney) ? 100 : 110;
+    } else if (isUltraLight || isLight){
       grindRpm = 80;
+    } else {
+      grindRpm = 90;
     }
     rpmWhy = grindRpm <= 70
-      ? (grindRpm + ' RPM low-fines clarity shear: slower burr feed minimizes secondary bean shatter and <60 um micro-fines on Ethiopian, Decaf, Dark, and high-clarity pours.')
+      ? (grindRpm + ' RPM low-fines clarity shear: slower burr feed minimizes secondary bean shatter and <60 um micro-fines on ' + (bSum.isDecaf ? 'decaf' : isDark ? 'dark roasts' : isFermented ? 'fermented lots' : 'high-fines/floral lots') + '.')
       : grindRpm >= 100
-      ? (grindRpm + ' RPM high-surface-area shear: generates slightly more fine surface area to boost body and sweetness on fast-draining washed coffees.')
-      : (grindRpm + ' RPM balanced conical feed for medium texture and sweet fruit clarity.');
+      ? (grindRpm + ' RPM high-surface-area shear: boosts fine surface area for creamy chocolate body and sweetness.')
+      : (grindRpm + ' RPM balanced conical feed for syrupy sweetness and crisp clarity.');
   }
 
-  const d50Um = _clamp(+r.d50Um || +r.grindUm || (isIced ? 535 : 600), 350, 980, 600);
+  /* Bean-calibrated micron & stepper tuning (preserve explicit user/engine d50Um, add gentle xBloom bed compensation for brittle/high-fines vs ultra-dense lots) */
+  let baseD50 = _clamp(+r.d50Um || +r.grindUm || (isIced ? 535 : 580), 350, 980, 580);
+  if (!b.preserveD50 && styleKey !== 'xb_iced' && styleKey !== 'xb_kasuya_46'){
+    let bedShiftUm = 0;
+    if (isVeryDark || isWetHulled) bedShiftUm += 45;
+    else if (isDark || bSum.isDecaf) bedShiftUm += 30;
+    else if (isFermented) bedShiftUm += 22;
+    else if (isNatural) bedShiftUm += 15;
+    else if (isUltraLight && isHighDense) bedShiftUm -= 22;
+    else if (isLight && isHighDense) bedShiftUm -= 10;
+    if (ageDays >= 24 && !isFrozen) bedShiftUm -= 14;
+    if (isFrozen) bedShiftUm -= 8;
+    baseD50 = _clamp(Math.round((baseD50 + bedShiftUm) / 5) * 5, 440, 760, baseD50);
+  }
+  const d50Um = baseD50;
   const stCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-studio', d50Um, 'xbloom') : null;
   const ogCurve = typeof G.grinderSettingForMicrons === 'function' ? G.grinderSettingForMicrons('xbloom-original', d50Um, 'xbloom') : null;
   const studioStep = preGround ? 0xFE : ((stCurve && stCurve.clicks != null) ? _clamp(Math.round(stCurve.clicks), 1, 80, 45) : _clamp(Math.round(18 + (d50Um - 350) * (58 / 550)), 1, 80, 45));
@@ -1039,43 +1086,131 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
   const grindStep = preGround ? 0xFE : (model === 'studio' ? studioStep : originalStep);
   const opcode = preGround ? 0x44 : 0x41;
 
-  const peakC = _clamp(+r.tempC || +r.kettleTempC || (isDark ? 87 : 93), 40, 98, 93);
-  const dropC = (bSum.isDecaf || isDark || isFermented) ? 4.0 : 2.0;
+  const peakC = _clamp(+r.tempC || +r.kettleTempC || (isDark ? 88 : 93), 40, 98, 93);
+  const dropC = (bSum.isDecaf || isDark || isWetHulled) ? 4.0 : (isFermented ? 5.0 : (isNatural ? 3.0 : 2.0));
   const safeShake = val => agitationLockedOff ? 'none' : val;
 
-  const vBloom = Math.round(Math.min(targetPourMl * 0.32, doseG * 3.0));
+  /* Dynamic CO2 & Roast-Age Bloom Solver */
+  const isFreshGassy = !isFrozen && ageDays <= 5;
+  const isYoungGassy = !isFrozen && ageDays > 5 && ageDays <= 10;
+  const isRested = !isFrozen && ageDays >= 22;
+  const bloomMult = (isDark || bSum.isDecaf) ? 2.5 : (isFreshGassy ? 3.2 : isYoungGassy ? 3.0 : isRested ? 2.4 : 2.8);
+  const vBloom = Math.max(25, Math.round(Math.min(targetPourMl * 0.34, doseG * bloomMult)));
   const rem = Math.max(20, targetPourMl - vBloom);
+  let dynBloomPauseS = isFreshGassy ? 46 : isYoungGassy ? 40 : isRested ? 26 : 34;
+  if (b.bloomS != null && isFinite(+b.bloomS) && +b.bloomS >= 20){
+    dynBloomPauseS = _clamp(Math.round(+b.bloomS), 24, 52, dynBloomPauseS);
+  }
+  if (isDark || bSum.isDecaf || isWetHulled) dynBloomPauseS = Math.min(dynBloomPauseS, 28);
+  const bloomShake = isFreshGassy ? safeShake('both') : (isRested || isVeryDark || bSum.isDecaf ? 'none' : safeShake('after'));
+
   let rawPours;
+  let architectureKey = styleKey;
+  let architectureLabel = 'Auto Bean-Matched';
+  let architectureWhy = '';
+
   if (styleKey === 'xb_samo_declining'){
+    architectureKey = 'xb_samo_declining';
+    architectureLabel = 'Samo Cool-Bloom Declining (3-Pour)';
+    architectureWhy = 'Room-temp bloom locks delicate aromatic volatiles before a hot core and declining center finish.';
     rawPours = [
-      { volumeMl:vBloom, temp:'RT', pattern:'spiral', flowRateMls:3.3, pauseS:42, agitation:safeShake('after') },
+      { volumeMl:vBloom, temp:'RT', pattern:'spiral', flowRateMls:3.3, pauseS:Math.max(36, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:Math.round(rem * 0.52), temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:16, agitation:'none' },
       { volumeMl:rem - Math.round(rem * 0.52), temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   } else if (styleKey === 'xb_hyperflow_body'){
+    architectureKey = 'xb_hyperflow_body';
+    architectureLabel = 'Hyperflow Rich Body (4-Pour)';
+    architectureWhy = 'Higher 3.5->3.0 mL/s flow with four circular pulses builds syrupy texture and sweetness.';
     const pBody = Math.round(rem / 3);
     rawPours = [
-      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.5, pauseS:34, agitation:safeShake('after') },
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.5, pauseS:Math.min(36, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:pBody, temp:quantizeXBloomTemp(peakC), pattern:'circular', flowRateMls:3.3, pauseS:15, agitation:'none' },
       { volumeMl:pBody, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:14, agitation:'none' },
       { volumeMl:rem - 2 * pBody, temp:quantizeXBloomTemp(peakC - 2), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   } else if (styleKey === 'xb_kasuya_46'){
+    architectureKey = 'xb_kasuya_46';
+    architectureLabel = 'Kasuya 4:6 Balance (5-Pour)';
+    architectureWhy = 'Five staggered pulses separate early acidity/sweetness (40%) from controlled body concentration (60%).';
     const p1 = Math.round(targetPourMl * 0.20), p2 = Math.round(targetPourMl * 0.20);
     const tail = Math.round((targetPourMl - p1 - p2) / 3);
     rawPours = [
-      { volumeMl:p1, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.4, pauseS:35, agitation:safeShake('after') },
+      { volumeMl:p1, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.4, pauseS:Math.max(30, dynBloomPauseS), agitation:safeShake('after') },
       { volumeMl:p2, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:24, agitation:'none' },
       { volumeMl:tail, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:20, agitation:'none' },
       { volumeMl:tail, temp:quantizeXBloomTemp(peakC - 2), pattern:'circular', flowRateMls:3.0, pauseS:20, agitation:'none' },
       { volumeMl:targetPourMl - p1 - p2 - 2 * tail, temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
-  } else {
-    const v2 = Math.round(rem * 0.54);
+  } else if (isIced){
+    architectureKey = 'xb_iced';
+    architectureLabel = 'Flash-Iced Concentrated 3-Pour';
+    architectureWhy = 'Concentrated hot pour over carafe ice locks crisp fruit aromatics without watery dilution.';
+    const v2i = Math.round(rem * 0.55);
     rawPours = [
-      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:36, agitation:safeShake('after') },
-      { volumeMl:v2, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:16, agitation:'none' },
-      { volumeMl:rem - v2, temp:quantizeXBloomTemp(peakC - dropC), pattern:(bSum.isDecaf || bSum.isEthLandrace) ? 'center' : 'circular', flowRateMls:3.0, pauseS:0, agitation:'none' }
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.2, pauseS:Math.max(32, dynBloomPauseS), agitation:safeShake('after') },
+      { volumeMl:v2i, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:16, agitation:'none' },
+      { volumeMl:rem - v2i, temp:quantizeXBloomTemp(peakC - 2), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isVeryDark || isWetHulled || bSum.isDecaf || (isDark && !isNatural)){
+    /* ARCH A: Dark / Wet-Hulled / Decaf -> 2-Pour Gentle Low-Fines Body */
+    architectureKey = 'xb_gentle_2p';
+    architectureLabel = '2-Pour Gentle Low-Fines';
+    const dropF = Math.round(dropC * 9 / 5);
+    architectureWhy = (bSum.isDecaf ? 'Decaf' : isWetHulled ? 'Wet-hulled' : 'Darker roast') + ' dissolves fast and creates fragile fines: 2 gentle low-flow pours at 60 RPM and a -' + dropF + '\u00B0F center finish keep cocoa smooth without bitter bite.';
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.0, pauseS:dynBloomPauseS, agitation:isFreshGassy ? safeShake('before') : 'none' },
+      { volumeMl:rem, temp:quantizeXBloomTemp(peakC - dropC), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isFermented){
+    /* ARCH B: Anaerobic / Co-Ferment / Carbonic -> 3-Pour Ester-Lock Thermal Decline */
+    architectureKey = 'xb_ester_decline_3p';
+    architectureLabel = isCoFerment ? '3-Pour Cool-Bloom Ester Lock' : '3-Pour Ferment Thermal Decline';
+    architectureWhy = 'Fermented lot with volatile fruit esters: ' + (isCoFerment ? 'a cool 149\u00B0F bloom' : 'a softened bloom') + ', 70 RPM burr shear, and a steep -9\u00B0F center finish keep fruit juicy without boozy harshness.';
+    const v2f = Math.round(rem * 0.55);
+    const bloomTempF = isCoFerment ? 65 : Math.max(82, peakC - 3);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(bloomTempF), pattern:'spiral', flowRateMls:3.1, pauseS:Math.max(30, dynBloomPauseS), agitation:bloomShake },
+      { volumeMl:v2f, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:14, agitation:'none' },
+      { volumeMl:rem - v2f, temp:quantizeXBloomTemp(peakC - 5), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isUltraLight || (isLight && isHighDense && !isNatural)){
+    /* ARCH C: Ultra-Light & High-Altitude Dense Washed (Ethiopia, Kenya, Gesha, 1800m+) -> 4-Pour High-Clarity Staged Pulses */
+    architectureKey = 'xb_clarity_4p';
+    architectureLabel = '4-Pour High-Clarity Pulse';
+    const peakF = Math.round(peakC * 9 / 5 + 32), endF = Math.round((peakC - 4) * 9 / 5 + 32);
+    architectureWhy = 'Dense ' + (elevM >= 1750 ? (Math.round(elevM) + 'm ') : '') + roast + ' washed coffee needs high thermal energy: 4 staged pulses refresh extraction (' + peakF + '\u2192' + endF + '\u00B0F) with a clean center finish.';
+    const p2c = Math.round(rem * 0.36);
+    const p3c = Math.round(rem * 0.36);
+    const p4c = rem - p2c - p3c;
+    const midPulseShake = (isUltraLight && !bSum.isEthLandrace && !isKenya) ? safeShake('after') : 'none';
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:dynBloomPauseS, agitation:bloomShake },
+      { volumeMl:p2c, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.3, pauseS:18, agitation:midPulseShake },
+      { volumeMl:p3c, temp:quantizeXBloomTemp(peakC - 2), pattern:'circular', flowRateMls:3.1, pauseS:15, agitation:'none' },
+      { volumeMl:p4c, temp:quantizeXBloomTemp(peakC - 4), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else if (isNatural){
+    /* ARCH D: Natural Process -> 3-Pour Fruit Sweetness (Low-Chaff Turbulence) */
+    architectureKey = 'xb_natural_fruit_3p';
+    architectureLabel = '3-Pour Natural Fruit Sweetness';
+    architectureWhy = 'Natural-process fruit sugars & chaff: steady 3.1->3.0 mL/s flow at 70 RPM and a -5\u00B0F finish protect syrupy berry sweetness without clogging.';
+    const v2n = Math.round(rem * 0.58);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:3.1, pauseS:dynBloomPauseS, agitation:isFreshGassy ? safeShake('both') : safeShake('before') },
+      { volumeMl:v2n, temp:quantizeXBloomTemp(peakC - 1), pattern:'circular', flowRateMls:3.1, pauseS:18, agitation:'none' },
+      { volumeMl:rem - v2n, temp:quantizeXBloomTemp(peakC - 3), pattern:'center', flowRateMls:3.0, pauseS:0, agitation:'none' }
+    ];
+  } else {
+    /* ARCH E: Balanced Medium / Medium-Light / Honey / Sweet Latin America -> 3-Pour Caramel Body */
+    architectureKey = 'xb_balanced_sweet_3p';
+    architectureLabel = bSum.isChocolateNut ? '3-Pour Caramel & Cocoa Body' : '3-Pour Balanced Sweetness';
+    architectureWhy = (isHoney ? 'Honey-processed' : roast.replace(/-/g, ' ')) + ' sweetness balance: ' + (grindRpm || 85) + ' RPM burr feed and ' + (bSum.isChocolateNut ? 'higher-flow circular pours' : 'spiral-to-circular pours') + ' highlight caramel sweetness and round body.';
+    const v2b = Math.round(rem * 0.52);
+    rawPours = [
+      { volumeMl:vBloom, temp:quantizeXBloomTemp(peakC), pattern:'spiral', flowRateMls:bSum.isChocolateNut ? 3.4 : 3.3, pauseS:dynBloomPauseS, agitation:bloomShake },
+      { volumeMl:v2b, temp:quantizeXBloomTemp(peakC), pattern:bSum.isChocolateNut ? 'circular' : 'spiral', flowRateMls:bSum.isChocolateNut ? 3.3 : 3.2, pauseS:15, agitation:'none' },
+      { volumeMl:rem - v2b, temp:quantizeXBloomTemp(peakC - dropC), pattern:bSum.isEthLandrace ? 'center' : 'circular', flowRateMls:3.0, pauseS:0, agitation:'none' }
     ];
   }
 
@@ -1108,7 +1243,7 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     const hEnd = pEnd + Math.max(0, Math.round(p.pauseS || 0));
     const fromG = cumMl;
     cumMl += p.volumeMl;
-    const tempDisp = p.temp === 'RT' ? 'Room Temp' : (p.temp === 'BP' ? '100 C' : (p.temp + ' C'));
+    const tempDisp = p.temp === 'RT' ? 'Room Temp' : (p.temp === 'BP' ? '212\u00B0F (Boil)' : (Math.round(+p.temp * 9 / 5 + 32) + '\u00B0F'));
     xbSteps.push({
       t:pStart, pourStartS:pStart, pourEndS:pEnd, holdUntilS:hEnd,
       fromG, toG:cumMl, targetG:cumMl, scale:cumMl,
@@ -1151,6 +1286,9 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     opcode,
     styleKey,
     templateId:styleKey,
+    architectureKey,
+    architectureLabel,
+    architectureWhy,
     doseG,
     ratio:machinePourRatio,
     totalRatio,
@@ -1170,7 +1308,7 @@ function synthesizeXBloomProfile(bean, recipe, adapt, batch){
     pours:bal.pours,
     steps:xbSteps,
     totalSecs,
-    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · ' + (preGround ? 'Pre-Ground (0xFE)' : ('Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : ''))) + ' · Sum ' + bal.sumMl + ' mL'
+    summaryText:(model === 'studio' ? 'Studio' : 'Original') + ' · ' + architectureLabel + ' · ' + (preGround ? 'Pre-Ground (0xFE)' : ('Step ' + grindStep + (grindRpm ? ' @ ' + grindRpm + ' RPM' : ''))) + ' · Sum ' + bal.sumMl + ' mL'
   };
 }
 
@@ -1222,7 +1360,7 @@ function xbloomFix(sym, used, ctx){
       return {
         lever:'temp', model, vessel, preGround,
         grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
-        primary:'Raise xBloom pour temperature +2 C (-> ' + nextT + ' C).',
+        primary:'Raise xBloom pour temperature +4\u00B0F (-> ' + Math.round(nextT * 9 / 5 + 32) + '\u00B0F).',
         why:(preGround ? 'Pre-ground mode locks burr step (0xFE); ' : 'Burr is at finest limit; ') + 'hotter water accelerates pore diffusion.'
       };
     }
@@ -1261,7 +1399,7 @@ function xbloomFix(sym, used, ctx){
     return {
       lever:'temp', model, vessel, preGround,
       grindStep, rpm:curRpm, tempC:nextT, ratio:curRatio, doseG:curDoseG, pours:nextPours,
-      primary:'Step down xBloom tail pour temps -2 C (-> ' + nextT + ' C).',
+      primary:'Step down xBloom tail pour temps -4\u00B0F (-> ' + Math.round(nextT * 9 / 5 + 32) + '\u00B0F).',
       why:'Cooler tail water suppresses late high-Ea bitter lactones.'
     };
   }
@@ -1464,13 +1602,13 @@ function solveBypassCutoff(cfg){
   const cutStr = fmtMmSs(cutoffSec);
   const plainSummary = earlySec > 0
     ? ('Pull brewer at ' + cutStr + ' (' + Math.round(earlySec) + 's early) to block ' + Math.round(bittersBlockedPct) + '% of late dry bitters while keeping ' + Math.round(sugarsKeptPct) + '% of sweet caramel sugars' +
-       (bypassTopUp80CG >= 5 ? (' — then top mug with +' + Math.round(bypassTopUp80CG) + ' g clean 80 C water for full ' + Math.round(finalBeverageG) + ' g cup.') : '.'))
+       (bypassTopUp80CG >= 5 ? (' — then top mug with +' + Math.round(bypassTopUp80CG) + ' g clean 176\u00B0F water for full ' + Math.round(finalBeverageG) + ' g cup.') : '.'))
     : earlySec < -2
     ? ('Running +' + Math.round(Math.abs(earlySec)) + 's overtime (' + cutStr + ') adds +' + Math.round(overtimeExtraBittersPct) + '% extra late dry bitters — pull dripper right at ' + fmtMmSs(totalTargetSec) + ' for a cleaner finish.')
     : ('Full drain at ' + cutStr + ' delivers ' + Math.round(fullYieldG) + ' g balanced cup (' + _rnd(finalTdsPct, 2) + '% TDS).');
 
   const eaBitter = (G.BTCoreV6 && G.BTCoreV6.SPECIES_EA_KJ) ? G.BTCoreV6.SPECIES_EA_KJ[2] : 44.0;
-  const scientistSummary = 'Early cutoff at ' + cutStr + ' truncates high-Ea (' + eaBitter + ' kJ/mol) CQA-lactone & phenylindane tail elution (-' + Math.round(bittersBlockedPct) + '% Wave-3 bitters, ' + Math.round(sugarsKeptPct) + '% Wave-2 sugars retained; ' + cutoffTdsPct + '% \u2192 ' + finalTdsPct + '% TDS with +' + Math.round(bypassTopUp80CG) + ' g 80 C clean solvent bypass).';
+  const scientistSummary = 'Early cutoff at ' + cutStr + ' truncates high-Ea (' + eaBitter + ' kJ/mol) CQA-lactone & phenylindane tail elution (-' + Math.round(bittersBlockedPct) + '% Wave-3 bitters, ' + Math.round(sugarsKeptPct) + '% Wave-2 sugars retained; ' + cutoffTdsPct + '% \u2192 ' + finalTdsPct + '% TDS with +' + Math.round(bypassTopUp80CG) + ' g 176\u00B0F clean solvent bypass).';
 
   return {
     ok:true,
@@ -1555,8 +1693,8 @@ function evaluateLivingBag(cfg){
     dewPointC,
     sealedThawMinutes,
     condensationRule:remG <= 30
-      ? 'Single-dose tube: grind straight from -18 C (+10 um burr setting compensation for finer, narrower cryo-fracture PSD per Uman & Hendon 2016) and return tube immediately — NEVER open a bulk freezer bag cold!'
-      : ('Bulk freezer bag condensation guard: room dew point is ' + dewPointC + ' C (' + ambRhPct + '% RH). Rest sealed bag at room temp for ' + sealedThawMinutes + ' min before opening so moisture never condenses onto beans!')
+      ? 'Single-dose tube: grind straight from 0\u00B0F (+10 um burr setting compensation for finer, narrower cryo-fracture PSD per Uman & Hendon 2016) and return tube immediately — NEVER open a bulk freezer bag cold!'
+      : ('Bulk freezer bag condensation guard: room dew point is ' + Math.round(dewPointC * 9 / 5 + 32) + '\u00B0F (' + ambRhPct + '% RH). Rest sealed bag at room temp for ' + sealedThawMinutes + ' min before opening so moisture never condenses onto beans!')
   };
 
   /* 2. Bidirectional DriftShield (Smrke Weibull G(t_now) - G(t_last)) */
@@ -1666,14 +1804,15 @@ function solveDrinkChemistry(cfg){
     : seiRegularDairy;
   const sweetnessMultiplierVsDairy = _rnd(milkSei / 0.864, 2);
 
+  const steamTempF = Math.round(steamTempC * 9 / 5 + 32);
   const scaldWarning = steamTempC > 66.5
-    ? 'Scald Warning (' + steamTempC + ' C > 65 C): beta-lactoglobulin irreversibly denatures above 66-68 C, releasing cooked sulfurous volatiles and collapsing micro-foam!'
+    ? 'Scald Warning (' + steamTempF + '\u00B0F > 149\u00B0F): beta-lactoglobulin irreversibly denatures above 151-154\u00B0F, releasing cooked sulfurous volatiles and collapsing micro-foam!'
     : '';
   const curdleRisk = (isPlant && coffeePh < 5.05 && (isUnbufferedPlant || steamTempC > 60)) || (coffeePh < 4.75 && steamTempC > 63);
   const safePlantTempMaxC = isUnbufferedPlant ? 55.0 : 60.0;
   const curdleGuardNote = curdleRisk
-    ? ('Isoelectric Curdle Guard (Coffee pH ' + coffeePh.toFixed(2) + ' < 5.1): keep ' + milkType + ' <= ' + safePlantTempMaxC + ' C, use dipotassium-phosphate buffered Barista edition, and temper slowly into espresso.')
-    : 'Safe protein emulsion stability inside 55-62 C sweet spot.';
+    ? ('Isoelectric Curdle Guard (Coffee pH ' + coffeePh.toFixed(2) + ' < 5.1): keep ' + milkType + ' <= ' + Math.round(safePlantTempMaxC * 9 / 5 + 32) + '\u00B0F, use dipotassium-phosphate buffered Barista edition, and temper slowly into espresso.')
+    : 'Safe protein emulsion stability inside 131-144\u00B0F sweet spot.';
 
   /* 2. Flash-Iced 3-Regime Enthalpy */
   const flashIce = G.BTCoreV6.thermo.solveFlashIcedEnthalpy({
@@ -1863,7 +2002,7 @@ function encodeBrewPassport(input){
   };
   const jsonStr = JSON.stringify(compactObj);
   const uri = 'bt1:' + toBase64UrlUtf8(jsonStr);
-  const textBlock = 'BT-code: V1 ' + uri + '\n(' + compactObj.n + ' · ' + compactObj.m.toUpperCase() + ' ' + compactObj.d + 'g:' + compactObj.w + 'g @ ' + compactObj.u + 'um, ' + compactObj.t + 'C)';
+  const textBlock = 'BT-code: V1 ' + uri + '\n(' + compactObj.n + ' · ' + compactObj.m.toUpperCase() + ' ' + compactObj.d + 'g:' + compactObj.w + 'g @ ' + compactObj.u + 'um, ' + Math.round(+compactObj.t * 9 / 5 + 32) + '\u00B0F)';
   return {
     ok:true,
     uri,
@@ -1918,7 +2057,7 @@ function decodeAndLocalizePassport(rawText, receiverPrefs){
     const deficit = locTempC - (rxBoilC - 0.8);
     locTempC = _rnd(rxBoilC - 0.8, 1);
     locUm = Math.round((locUm * (1.0 - 0.018 * deficit)) / 5) * 5;
-    boilCapNote = 'Capped at local boiling limit (' + locTempC + ' C @ ' + Math.round(rxAltM) + ' m) and shifted grind finer to preserve extraction.';
+    boilCapNote = 'Capped at local boiling limit (' + Math.round(locTempC * 9 / 5 + 32) + '\u00B0F @ ' + Math.round(rxAltM) + ' m) and shifted grind finer to preserve extraction.';
   }
 
   /* Layer 4: Receiver Water Alkalinity KH Localization */
@@ -2206,8 +2345,8 @@ function solveSlurryThermal(cfg){
     thermalDropC:t.thermalDropC,
     cappedByBoil:t.cappedByBoil,
     vocSurvivalPct:t.vocSurvivalPct,
-    summary:'Kettle ' + t.kettleTempC + ' C drops to ~' + t.meanSlurryC + ' C inside your brewer (-' + t.thermalDropC + ' C wall & pour heat loss).',
-    scientistSummary:'2-node open-CV Backward-Euler thermal solve: T_boil = ' + t.boilC + ' C, T_slurry,mean = ' + t.meanSlurryC + ' C, Henry volatile retention = ' + t.vocSurvivalPct + '%.'
+    summary:'Kettle ' + Math.round(t.kettleTempC * 9 / 5 + 32) + '\u00B0F drops to ~' + Math.round(t.meanSlurryC * 9 / 5 + 32) + '\u00B0F inside your brewer (-' + Math.round(t.thermalDropC * 9 / 5) + '\u00B0F wall & pour heat loss).',
+    scientistSummary:'2-node open-CV Backward-Euler thermal solve: T_boil = ' + Math.round(t.boilC * 9 / 5 + 32) + '\u00B0F, T_slurry,mean = ' + Math.round(t.meanSlurryC * 9 / 5 + 32) + '\u00B0F, Henry volatile retention = ' + t.vocSurvivalPct + '%.'
   };
 }
 
@@ -2278,11 +2417,11 @@ function solveInMugRescue(cupState){
     {
       id:'hot_water_bypass_80c',
       rank:!needsDilution ? 4 : (mode === 'strong' ? 1 : 2),
-      title:needsDilution ? ('Add +' + Math.round(bypassHotWater80CG) + ' g Clean 80 C (176 F) Hot Water') : 'Skip Water Dilution (Cup Already At/Below Target Strength)',
+      title:needsDilution ? ('Add +' + Math.round(bypassHotWater80CG) + ' g Clean 176\u00B0F Hot Water') : 'Skip Water Dilution (Cup Already At/Below Target Strength)',
       grams:bypassHotWater80CG,
       tempC:80,
       human:needsDilution
-        ? ('Pour +' + Math.round(bypassHotWater80CG) + ' g (~' + _rnd(bypassHotWater80CG / 29.57, 1) + ' fl oz) of warm-hot 80 C (176 F) water straight into your mug and stir.')
+        ? ('Pour +' + Math.round(bypassHotWater80CG) + ' g (~' + _rnd(bypassHotWater80CG / 29.57, 1) + ' fl oz) of warm-hot 176\u00B0F water straight into your mug and stir.')
         : ('Your cup (' + _rnd(tds0, 2) + '% TDS) is already at or below target strength (' + _rnd(targetTds, 2) + '% TDS) — do NOT dilute further with water; use saline or sip temperature instead.'),
       scientist:needsDilution
         ? ('Exact solute conservation B_final = (B_0 * TDS_0) / TDS_target lowers concentration from ' + _rnd(tds0, 2) + '% \u2192 ' + _rnd(finalTdsAfterBypassPct, 2) + '% TDS (' + finalMassAfterBypassG + ' g total) without extracting fresh bitter lactones.')
@@ -2300,10 +2439,10 @@ function solveInMugRescue(cupState){
     {
       id:'warm_milk_chelation',
       rank:mode === 'astringent' ? 1 : 3,
-      title:'Add +' + warmMilk60CG + ' g Warm 60 C Milk / Barista Oat',
+      title:'Add +' + warmMilk60CG + ' g Warm 140\u00B0F Milk / Barista Oat',
       grams:warmMilk60CG,
       tempC:60,
-      human:'Splash +' + warmMilk60CG + ' g (~1.3 tbsp) warm 60 C milk, lactose-free milk (3.1x naturally sweeter!), or Barista Oat milk into the mug.',
+      human:'Splash +' + warmMilk60CG + ' g (~1.3 tbsp) warm 140\u00B0F milk, lactose-free milk (3.1x naturally sweeter!), or Barista Oat milk into the mug.',
       scientist:'Casein and plant-globulin proteins chelate high-MW chlorogenic tannins (Siebert 1999), instantly clearing dry salivary proline-rich protein (PRP) puckering.'
     }
   ];
@@ -2311,19 +2450,19 @@ function solveInMugRescue(cupState){
     prescriptions.unshift({
       id:'weak_cup_honest_rescue',
       rank:1,
-      title:'Let Cool to 58 C Golden Sip (or Spike w/ 20 g Concentrate)',
+      title:'Let Cool to 136\u00B0F Golden Sip (or Spike w/ 20 g Concentrate)',
       grams:0,
-      human:'You cannot boil water out of a weak cup without cooking off aromatics — let it cool to ~58 C (136 F) where natural floral/fruit sweetness peaks, or top with a short 20 g espresso/AeroPress shot if handy.',
-      scientist:'Ristenpart/Cotter sensory optimum sits at 55-62 C (below >65 C TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-channel gating peaks further across 37-15 C, boosting perceived sweetness without thermal bitterness.'
+      human:'You cannot boil water out of a weak cup without cooking off aromatics — let it cool to ~136\u00B0F where natural floral/fruit sweetness peaks, or top with a short 20 g espresso/AeroPress shot if handy.',
+      scientist:'Ristenpart/Cotter sensory optimum sits at 131-144\u00B0F (below >149\u00B0F TRPV1 thermal nociception); Talavera et al. (2005) TRPM5 taste-channel gating peaks further across 99-59\u00B0F, boosting perceived sweetness without thermal bitterness.'
     });
   }
   prescriptions.sort((a, b) => a.rank - b.rank);
   const primary = prescriptions[0];
 
   const nextBrewFix = mode === 'bitter'
-    ? 'Next brew: grind 1-2 clicks coarser, lower water temp -2 C, or pull dripper right at target time.'
+    ? 'Next brew: grind 1-2 clicks coarser, lower water temp -4\u00B0F, or pull dripper right at target time.'
     : mode === 'sour'
-    ? 'Next brew: grind 1-2 clicks finer, raise water temp +2 C, or extend bloom to 45s.'
+    ? 'Next brew: grind 1-2 clicks finer, raise water temp +4\u00B0F, or extend bloom to 45s.'
     : mode === 'strong'
     ? 'Next brew: widen brew ratio (add +15-25 g brew water) while keeping grind steady.'
     : mode === 'astringent'
@@ -2429,14 +2568,14 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
       d50Um = 480;
       tempC = 94;
       baristaSteps.push('Place ' + iceG + ' g freezer ice cubes directly into your server.');
-      baristaSteps.push('Brew ' + doseG + ' g coffee with ' + waterG + ' g hot water (' + tempC + ' C) straight onto the ice to lock in aromatics.');
+      baristaSteps.push('Brew ' + doseG + ' g coffee with ' + waterG + ' g hot water (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) straight onto the ice to lock in aromatics.');
     } else {
       doseG = _rnd(((targetCupG / 0.88) / 16.2) * strengthAdj, 1);
       waterG = Math.round(doseG * 16.2);
       d50Um = chosenMethod === 'chemex' ? 740 : chosenMethod === 'kalita' ? 620 : 545;
       tempC = bean.roast === 'light' || bean.roast === 'ultra-light' ? 94.5 : 92.0;
       baristaSteps.push('Rinse filter hot, dose ' + doseG + ' g coffee, and bloom with ' + Math.round(doseG * 2.8) + ' g water for 35s.');
-      baristaSteps.push('Pour in 2 smooth pulses up to ' + waterG + ' g (' + tempC + ' C) and swirl carafe before serving.');
+      baristaSteps.push('Pour in 2 smooth pulses up to ' + waterG + ' g (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) and swirl carafe before serving.');
     }
     shotYieldG = Math.round(waterG - 2.05 * doseG);
   } else if (arch === 'coldbrew'){
@@ -2448,7 +2587,7 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
     d50Um = chosenMethod === 'cold_drip' ? 680 : 960;
     tempC = 4;
     shotYieldG = Math.round(waterG - 2.2 * doseG);
-    baristaSteps.push('Steep ' + doseG + ' g coarse grounds in ' + waterG + ' g filtered water at 4 C in the fridge for 18 hours.');
+    baristaSteps.push('Steep ' + doseG + ' g coarse grounds in ' + waterG + ' g filtered water at 39\u00B0F in the fridge for 18 hours.');
     baristaSteps.push('Strain cleanly through paper and pour 180 g cold brew over ' + iceG + ' g fresh ice.');
   } else {
     /* Espresso & Espresso-Milk / Americano Family */
@@ -2516,20 +2655,20 @@ function cloneCafeDrinkToHome(shopVisit, homeGear){
     }
 
     if (tier === 'true_espresso'){
-      baristaSteps.push('Pull ' + doseG + ' g \u2192 ' + shotYieldG + ' g espresso shot at ' + tempC + ' C.');
+      baristaSteps.push('Pull ' + doseG + ' g \u2192 ' + shotYieldG + ' g espresso shot at ' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F.');
     } else if (tier === 'super_automatic'){
       baristaSteps.push('Brew Strength 5 + ExtraShot on Philips 5500 (' + doseG + ' g freshly ground dose).');
     } else if (chosenMethod === 'moka'){
       baristaSteps.push('Fill Moka base with ' + waterG + ' g pre-heated water, level ' + doseG + ' g fine coffee, and quench under cold tap at ~' + shotYieldG + ' g honey-rich concentrate.');
     } else {
-      baristaSteps.push('Brew ' + doseG + ' g fine coffee + ' + waterG + ' g (' + tempC + ' C) in ' + chosenMethod.toUpperCase() + ': stir briskly 15s, steep to 1:15, and press gently for ~' + shotYieldG + ' g espresso-strength concentrate.');
+      baristaSteps.push('Brew ' + doseG + ' g fine coffee + ' + waterG + ' g (' + Math.round(tempC * 9 / 5 + 32) + '\u00B0F) in ' + chosenMethod.toUpperCase() + ': stir briskly 15s, steep to 1:15, and press gently for ~' + shotYieldG + ' g espresso-strength concentrate.');
     }
     if (syrupG > 0) baristaSteps.push('Stir ' + syrupG + ' g ' + (v.flavor && v.flavor !== 'none' ? v.flavor : 'house') + ' syrup into the hot espresso concentrate.');
-    if (bypassWaterG > 0) baristaSteps.push('Pour over ' + (iceG > 0 ? iceG + ' g ice + ' + bypassWaterG + ' g cold water.' : bypassWaterG + ' g of 82 C hot water (preserves crema!).'));
+    if (bypassWaterG > 0) baristaSteps.push('Pour over ' + (iceG > 0 ? iceG + ' g ice + ' + bypassWaterG + ' g cold water.' : bypassWaterG + ' g of 180\u00B0F hot water (preserves crema!).'));
     if (milkMl > 0){
       baristaSteps.push(isIced
         ? ('Pour over ' + iceG + ' g fresh ice + ' + milkMl + ' mL cold ' + (milkType === 'oat' ? 'Barista Oat milk' : milkType === 'lactosefree' ? 'Lactose-Free milk' : 'milk') + '.')
-        : ('Steam ' + milkMl + ' mL ' + (milkType === 'oat' ? 'Barista Oat milk to 58 C (prevents curdling!)' : 'milk to 60 C (140 F) silky micro-foam') + ' and pour into the shot.'));
+        : ('Steam ' + milkMl + ' mL ' + (milkType === 'oat' ? 'Barista Oat milk to 136\u00B0F (prevents curdling!)' : 'milk to 140\u00B0F silky micro-foam') + ' and pour into the shot.'));
     }
   }
 

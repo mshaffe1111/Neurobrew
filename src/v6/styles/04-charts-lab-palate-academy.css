@@ -467,7 +467,7 @@
 .bt-vernier-keypad-sheet {
   width: 100%;
   max-width: 420px;
-  padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px calc(20px + var(--safe-bottom));
   border-radius: 24px 24px 0 0;
   background: var(--surface-elevated, #FFFFFF);
   border-top: 1px solid var(--line, #DCCDBE);
@@ -5162,7 +5162,7 @@ button.bt-trait-row:hover {
  * M3 GOUACHE PLAQUE OVERHAUL, STATION 6 (#mob-cafe), & EVENING/390px HARDENING
  * ============================================================================ */
 
-/* ---- Station 6: Out at a Café & -18°C Cellar (#mob-cafe) ---- */
+/* ---- Station 6: Out at a Café & 0°F Cellar (#mob-cafe) ---- */
 .bt-mob-cafe-station {
   display: flex;
   flex-direction: column;

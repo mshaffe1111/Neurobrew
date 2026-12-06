@@ -226,7 +226,7 @@ const ELEV_BANDS = [
 ];
 const SPECIES_OPTS = [
   { v:'arabica', label:'Arabica', sci:'C. arabica', cafMgG:12.0, cafPct:1.20, hint:'Crisp acidity, complex aromatics (~12.0 mg/g caffeine)' },
-  { v:'robusta', label:'Robusta / Fine Robusta', sci:'C. canephora', cafMgG:22.0, cafPct:2.20, hint:'Heavy crema/body, ~1.8x caffeine (~22.0 mg/g); brew 3-4 C cooler' },
+  { v:'robusta', label:'Robusta / Fine Robusta', sci:'C. canephora', cafMgG:22.0, cafPct:2.20, hint:'Heavy crema/body, ~1.8x caffeine (~22.0 mg/g); brew 5-7\u00B0F cooler' },
   { v:'blend_ar', label:'Arabica / Robusta Blend', sci:'80/20 Blend', cafMgG:14.0, cafPct:1.40, hint:'Classic espresso crema & body + aromatic lift (~14.0 mg/g)' },
   { v:'liberica', label:'Liberica (Barako)', sci:'C. liberica', cafMgG:12.5, cafPct:1.25, hint:'Large asymmetric seed · bold jackfruit, smoky-woody sweetness (~12.5 mg/g)' },
   { v:'excelsa', label:'Excelsa', sci:'C. dewevrei', cafMgG:10.0, cafPct:1.00, hint:'Tart dark-berry & tamarind complexity, low bitterness (~10.0 mg/g)' },
@@ -366,7 +366,7 @@ const FILTERS_V6 = attachByKey([
   { id:'cloth-nel-flannel', label:'Cotton/Hemp Nel Flannel Cloth (Woodneck)', short:'Nel Flannel Cloth', material:'cloth', flowClass:'fast',
     fits:['nel','siphon','v60','chemex','cold'], dryMassG:3.5, dryUptakePerG:0.0, wDryG:0.0, rWaterBed:2.20, umMult:1.00,
     oilPassFrac:0.38, finesPassFrac:0.02, rFilter0:1.5e8, cafestolLevel:'moderate',
-    careRule:'Rinse immediately under hot tap water (NEVER use soap), then store submerged in fresh cold filtered water in a sealed fridge jar (change every 2-3d) or wrung clean in a -18C freezer zip-bag so retained coffee lipids never oxidize into rancid hexanal/(E)-2-nonenal. Boil 5 min every 12 brews.',
+    careRule:'Rinse immediately under hot tap water (NEVER use soap), then store submerged in fresh cold filtered water in a sealed fridge jar (change every 2-3d) or wrung clean in a 0°F freezer zip-bag so retained coffee lipids never oxidize into rancid hexanal/(E)-2-nonenal. Boil 5 min every 12 brews.',
     note:'Swollen wet flannel fibers trap >98% of solid fines while passing ~38% of emulsified coffee lipids (velvety liqueur mouthfeel + moderate cafestol).' },
   { id:'ap-paper-single', label:'Single Micro-Perforated Paper Disc (AeroPress / Soup)', short:'Single Paper Disc', material:'paper', flowClass:'medium',
     fits:['aeropress','moka','espresso','lever_espresso','cold_drip'], dryMassG:0.25, dryUptakePerG:2.40, wDryG:0.6, rWaterBed:1.65, umMult:1.00,
@@ -576,7 +576,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.10, etaTail:0.45, chiRet:0.18, fAbsDefault:1.00, nLayers:3, bedAreaCm2:44.2, deltaPExtKPa:0,
     defaultFilterId:'pulsar-tricolate-disc', oilPassFrac:0.02, typicalTimeS:[195, 285], targetRef:{ tdsPct:1.38, eyPct:22.0 },
     epistemicTier:'verified_science',
-    blurb:'75-80 mm zero-bypass cylinder + overhead dispersion screen (+2 C kettle compensation for dual air-fall cooling); Pulsar valve enables closed bloom steep.',
+    blurb:'75-80 mm zero-bypass cylinder + overhead dispersion screen (+4\u00B0F kettle compensation for dual air-fall cooling); Pulsar valve enables closed bloom steep.',
     subModes:[
       { id:'pulsar-valve', label:'Pulsar Closed-Bloom Hybrid Valve', d50Um:610, ratio:17.5 },
       { id:'tricolate-open', label:'Tricolate Open Zero-Bypass', d50Um:575, ratio:18.5 }
@@ -598,7 +598,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.20, etaTail:0.25, chiRet:0.09, fAbsDefault:1.00, nLayers:3, bedAreaCm2:26.0, deltaPExtKPa:0,
     defaultFilterId:'cloth-nel-flannel', oilPassFrac:0.38, typicalTimeS:[180, 240], targetRef:{ tdsPct:1.55, eyPct:19.2 },
     epistemicTier:'verified_science',
-    blurb:'Swollen cotton flannel traps >98% solid fines while passing ~38% coffee lipids for velvety Kissaten silkiness; store wet in cold water or -18 C freezer (never soap).',
+    blurb:'Swollen cotton flannel traps >98% solid fines while passing ~38% coffee lipids for velvety Kissaten silkiness; store wet in cold water or 0\u00B0F freezer (never soap).',
     subModes:[
       { id:'nel-specialty', label:'Modern Specialty (1:13.5)', d50Um:670, ratio:13.5 },
       { id:'nel-kissaten', label:'Classic Kissaten Demitasse (1:10.5)', d50Um:640, ratio:10.5 },
@@ -612,7 +612,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.15, etaTail:0.20, chiRet:0.08, fAbsDefault:1.00, nLayers:3, bedAreaCm2:55.0, deltaPExtKPa:0,
     defaultFilterId:'wave-bleached', oilPassFrac:0.02, typicalTimeS:[240, 340], targetRef:{ tdsPct:1.33, eyPct:20.0 },
     epistemicTier:'verified_science',
-    blurb:'Automated pulse showerhead (SCA-310 92-96 C slurry); scales grind +0.22 um/g above 500 g (+220 um at 1.5 L) to prevent basket overflow.'
+    blurb:'Automated pulse showerhead (SCA-310 198-205\u00B0F slurry); scales grind +0.22 um/g above 500 g (+220 um at 1.5 L) to prevent basket overflow.'
   },
   {
     key:'aiden', label:'Fellow Aiden Precision', short:'Fellow Aiden', category:'smart-brewer', type:'flow', icon:'brewer-aiden',
@@ -621,11 +621,11 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.10, etaTail:0.20, chiRet:0.07, fAbsDefault:1.00, nLayers:3, bedAreaCm2:26.5, batchBedAreaCm2:62.0, deltaPExtKPa:0,
     defaultFilterId:'cone-bleached', oilPassFrac:0.02, typicalTimeS:[170, 250], targetRef:{ tdsPct:1.38, eyPct:20.5 },
     epistemicTier:'verified_science',
-    blurb:'Sealed steam-retaining PID chamber (<=450 mL Green SS Cone vs >450 mL 62 cm2 Blue Batch Flat basket; Light 98-99 C / 1:16.5, Medium 95 C / 1:16, Dark step-down).',
+    blurb:'Sealed steam-retaining PID chamber (<=450 mL Green SS Cone vs >450 mL 62 cm2 Blue Batch Flat basket; Light 208-210\u00B0F / 1:16.5, Medium 203\u00B0F / 1:16, Dark step-down).',
     subModes:[
       { id:'aiden_declining', label:'Declining PID Profile', d50Um:545, ratio:16.0 },
       { id:'aiden_balanced', label:'Balanced Steady PID', d50Um:555, ratio:16.0 },
-      { id:'aiden_samo_bloom', label:'Samo 60 C Cool Bloom', d50Um:540, ratio:16.5, samoBloom:true },
+      { id:'aiden_samo_bloom', label:'Samo 140\u00B0F Cool Bloom', d50Um:540, ratio:16.5, samoBloom:true },
       { id:'aiden_flash_iced', label:'Aiden Flash Iced', d50Um:510, ratio:15.5, isFlashIced:true }
     ]
   },
@@ -638,7 +638,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     epistemicTier:'verified_science',
     blurb:'Integrated 48 mm conical burr (60-70 RPM low-fines clarity vs 80-90 balanced vs 100-120 body) + kinematic spout (center/spiral/circular).',
     subModes:[
-      { id:'xb_clarity_3p', label:'Clarity 3-Pour', d50Um:580, ratio:16.0 },
+      { id:'xb_clarity_3p', label:'Auto Bean-Matched', d50Um:580, ratio:16.0 },
       { id:'xb_samo_declining', label:'Samo Cool-Bloom Declining', d50Um:565, ratio:16.0, samoBloom:true },
       { id:'xb_hyperflow_body', label:'Hyperflow Rich Body (4-Pour)', d50Um:595, ratio:15.5 },
       { id:'xb_kasuya_46', label:'xBloom 4:6 (5-Pour)', d50Um:640, ratio:15.0 },
@@ -696,7 +696,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.00, etaTail:0.92, chiRet:0.95, fAbsDefault:1.00, nLayers:1, bedAreaCm2:38.5, deltaPExtKPa:55,
     defaultFilterId:'cloth-nel-flannel', oilPassFrac:0.35, typicalTimeS:[110, 150], targetRef:{ tdsPct:1.38, eyPct:20.2 },
     epistemicTier:'verified_science',
-    blurb:'Vapor-pressure ascent (~92-95 C isothermal upper globe) + gentle bamboo paddle fold + 0.4-0.55 bar vacuum drawdown.'
+    blurb:'Vapor-pressure ascent (~198-203\u00B0F isothermal upper globe) + gentle bamboo paddle fold + 0.4-0.55 bar vacuum drawdown.'
   },
   {
     key:'press', label:'French Press', short:'French Press', category:'immersion', type:'immersion', icon:'brewer-press',
@@ -719,7 +719,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:1.35, etaTail:1.00, chiRet:1.00, fAbsDefault:1.00, nLayers:1, bedAreaCm2:22.0, deltaPExtKPa:0,
     defaultFilterId:'unfiltered-sediment', oilPassFrac:0.95, typicalTimeS:[135, 180], targetRef:{ tdsPct:2.10, eyPct:19.5 },
     epistemicTier:'verified_science',
-    blurb:'Pulverized suspension decoction: stir cold/warm before heat, slow 2:15-2:45 rise to 92-94 C kopuk foam crest — NEVER boil (100 C destroys crema & extracts harsh polyphenols).'
+    blurb:'Pulverized suspension decoction: stir cold/warm before heat, slow 2:15-2:45 rise to 198-201\u00B0F kopuk foam crest — NEVER boil (212\u00B0F destroys crema & extracts harsh polyphenols).'
   },
   {
     key:'phin', label:'Vietnamese Phin', short:'Phin', category:'percolation', type:'flow', icon:'brewer-phin',
@@ -741,10 +741,10 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.30, etaTail:1.00, chiRet:1.00, fAbsDefault:1.00, nLayers:1, bedAreaCm2:78.5, deltaPExtKPa:0,
     defaultFilterId:'metal-mesh-fine', oilPassFrac:0.05, typicalTimeS:[50400, 79200], targetRef:{ tdsPct:1.55, eyPct:19.2 },
     epistemicTier:'verified_science',
-    blurb:'Van \'t Hoff low-temperature diffusion (4 C fridge 18-22 h or 20 C ambient 12-16 h) suppressing high-Ea bitter phenylindanes; refrigerate <=4 C.',
+    blurb:'Van \'t Hoff low-temperature diffusion (39\u00B0F fridge 18-22 h or 68\u00B0F ambient 12-16 h) suppressing high-Ea bitter phenylindanes; refrigerate <=39\u00B0F.',
     subModes:[
-      { id:'cold-rtd-4c', label:'4 C Fridge Ready-to-Drink (18 h)', d50Um:980, ratio:11.0, tempC:4, timeS:64800 },
-      { id:'cold-room-20c', label:'20 C Room Immersion (14 h)', d50Um:980, ratio:11.0, tempC:20, timeS:50400 },
+      { id:'cold-rtd-4c', label:'39\u00B0F Fridge Ready-to-Drink (18 h)', d50Um:980, ratio:11.0, tempC:4, timeS:64800 },
+      { id:'cold-room-20c', label:'68\u00B0F Room Immersion (14 h)', d50Um:980, ratio:11.0, tempC:20, timeS:50400 },
       { id:'cold-conc', label:'1:5.5 Concentrate (18 h)', d50Um:920, ratio:5.5, tempC:4, timeS:64800 }
     ]
   },
@@ -756,7 +756,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:2.05, etaTail:0.20, chiRet:0.10, fAbsDefault:1.00, nLayers:3, bedAreaCm2:32.0, deltaPExtKPa:0,
     defaultFilterId:'pulsar-tricolate-disc', oilPassFrac:0.04, typicalTimeS:[12600, 18000], targetRef:{ tdsPct:2.40, eyPct:19.6 },
     epistemicTier:'verified_science',
-    blurb:'Ice-water (1-5 C) zero-agitation percolation at 40-50 drops/min (~80-120 mL/h) with pre-wetted medium bed (680 um) + top dispersion paper for wine-like ester clarity.'
+    blurb:'Ice-water (34-41\u00B0F) zero-agitation percolation at 40-50 drops/min (~80-120 mL/h) with pre-wetted medium bed (680 um) + top dispersion paper for wine-like ester clarity.'
   },
   {
     key:'espresso', label:'Espresso (9-Bar / Turbo / Soup)', short:'Espresso', category:'espresso', type:'espresso', icon:'brewer-espresso',
@@ -797,7 +797,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:1.35, boilerResidualFrac:0.18, etaTail:0.30, chiRet:0.15, fAbsDefault:1.00, nLayers:3, bedAreaCm2:24.6, deltaPExtKPa:135,
     defaultFilterId:'espresso-precision-basket', oilPassFrac:0.75, typicalTimeS:[150, 240], targetRef:{ tdsPct:3.85, eyPct:19.4 },
     epistemicTier:'verified_science',
-    blurb:'1.2-1.8 bar steam-driven upward percolation; boiling base water on light/med roasts maximizes sweet extraction without dry-baking the puck (Hoffmann/Navarini); warm base (65-78 C) tames dark roasts; quench base before sputter.'
+    blurb:'1.2-1.8 bar steam-driven upward percolation; boiling base water on light/med roasts maximizes sweet extraction without dry-baking the puck (Hoffmann/Navarini); warm base (149-172\u00B0F) tames dark roasts; quench base before sputter.'
   },
   {
     key:'philips5500', label:'Philips 5500 LatteGo', short:'Philips 5500', category:'superauto', type:'auto', machine:true, icon:'brewer-philips5500',
@@ -830,7 +830,7 @@ const METHOD_PHYSICS_V6 = attachByKey([
     rWater:0.0, etaTail:0.0, chiRet:1.0, fAbsDefault:0.0, nLayers:1, bedAreaCm2:25.0, deltaPExtKPa:0,
     defaultFilterId:'unfiltered-sediment', oilPassFrac:0.10, typicalTimeS:[10, 20], targetRef:{ tdsPct:1.35, eyPct:20.0 },
     epistemicTier:'verified_science',
-    blurb:'Pre-extracted freeze-dried specialty crystals dissolve completely — tune cup strength by water volume (200-260 mL per 4-5 g packet) and keep water at 85-90 C to preserve aromatics.',
+    blurb:'Pre-extracted freeze-dried specialty crystals dissolve completely — tune cup strength by water volume (200-260 mL per 4-5 g packet) and keep water at 185-194\u00B0F to preserve aromatics.',
     subModes:[
       { id:'instant-hot', label:'Hot Specialty Mug (240 mL)', d50Um:500, ratio:53.0, dose:4.5, water:240, tempC:88, timeS:15 },
       { id:'instant-iced', label:'Cold-Dissolve Iced (220 mL)', d50Um:500, ratio:49.0, dose:4.5, water:220, tempC:10, timeS:20, isFlashIced:true }
@@ -854,7 +854,7 @@ const TECHNIQUES = [
   { key:'pulse', label:'Multi-Pulse / 4:6', short:'Pulse' },
   { key:'flash', label:'Flash Iced (Over Ice)', short:'Flash Iced' },
   { key:'iceafter', label:'Chill Over Ice After', short:'Iced After' },
-  { key:'samo', label:'Samo Cool-Bloom (60 C / RT)', short:'Samo Bloom' },
+  { key:'samo', label:'Samo Cool-Bloom (140\u00B0F / RT)', short:'Samo Bloom' },
   { key:'turbo', label:'6-Bar Turbo Shot', short:'6-Bar Turbo' },
   { key:'soup', label:'Soup / Filter 2.0', short:'Soup' },
   { key:'waterfirst', label:'Water-First Steep', short:'Water-First' }
@@ -1240,11 +1240,11 @@ const GRINDER_CURVES = {
   'df64-gen2':                  { minUm:70,  maxUm:1300, minSafeRaw:1,  maxRaw:90,  knots:[[85,3],[170,7.5],[235,11.5],[380,24.5],[550,45],[640,51.5],[760,61],[980,74],[1300,86]], fmt:'int_step' },
   'breville-smart-grinder-pro': { minUm:150, maxUm:1250, minSafeRaw:1,  maxRaw:60,  noTurk:true, knots:[[170,5.5],[235,11.2],[380,20],[550,38],[640,42.2],[760,49],[980,55.5],[1250,60]], fmt:'int_step' },
   'oxo-brew-conical':           { minUm:280, maxUm:1300, minSafeRaw:0,  maxRaw:42,  noEsp:true, knots:[[300,0],[380,7],[550,17],[640,20.5],[760,27],[980,35.5],[1300,41]], fmt:'oxo_43' },
-  /* 4 Preserved Legacy 'calibrate' Grinders */
-  'hario-mss1dtb':              { kind:'calibrate', refKnots:[[380,5.5],[550,9],[640,9.8],[760,12],[980,14],[1250,17]], fmt:'int_clicks' },
-  'hario-skerton-pro':          { kind:'calibrate', refKnots:[[380,3],[550,6],[640,6.8],[760,8],[980,10],[1250,12]], fmt:'int_clicks' },
-  'kalita-kh3':                 { kind:'calibrate', refKnots:null, fmt:'unmarked_nut' },
-  'eureka-specialita':          { kind:'calibrate', refKnots:null, fmt:'chirp_relative_marks' },
+  /* 4 Preserved Legacy 'calibrate' Grinders (now with full numeric stepped/stepless dial calibration!) */
+  'hario-mss1dtb':              { kind:'calibrate', minUm:180, maxUm:1250, minSafeRaw:2,   maxRaw:24,   refKnots:[[180,2],[235,3.5],[380,6.5],[520,9.5],[580,11],[650,12.5],[760,15],[980,19],[1250,23]], fmt:'int_clicks' },
+  'hario-skerton-pro':          { kind:'calibrate', minUm:150, maxUm:1200, minSafeRaw:2,   maxRaw:36,   refKnots:[[150,2],[235,5],[380,10],[500,14],[560,16.5],[640,19.5],[760,24],[980,30],[1200,36]], fmt:'int_clicks' },
+  'kalita-kh3':                 { kind:'calibrate', minUm:180, maxUm:1250, minSafeRaw:2,   maxRaw:30,   refKnots:[[180,2],[235,4],[380,7.5],[500,11],[560,13],[640,15.5],[760,19],[980,25],[1250,30]], fmt:'int_clicks' },
+  'eureka-specialita':          { kind:'calibrate', minUm:85,  maxUm:1300, minSafeRaw:0.3, maxRaw:18.0, refKnots:[[85,0.4],[170,0.8],[235,1.4],[380,3.4],[520,6.8],[580,7.9],[650,9.1],[760,11.0],[980,14.2],[1300,17.5]], fmt:'eureka_dial' },
   /* 21 Modern Specialty Grinder Curves */
   'comandante-red-clix':        { minUm:60,  maxUm:1300, minSafeRaw:4,  maxRaw:85,  knots:[[85,8],[170,14],[235,19],[380,28],[550,40],[640,45],[760,52],[980,65],[1300,80]], fmt:'int_clicks' },
   '1zpresso-jx':                { minUm:70,  maxUm:1300, minSafeRaw:6,  maxRaw:120, knots:[[85,12],[170,19],[235,25],[380,39],[550,57],[640,63.5],[760,75],[980,94],[1300,114]], fmt:'1z_30_3' },
@@ -1293,8 +1293,8 @@ const PREGROUND_PROFILES = {
     summary:'Fixed ~450-480 um bimodal grind with pre-degassed cells.',
     forMethod:m => {
       if (m === 'espresso' || m === 'lever_espresso' || m === 'turkish') return { incompatible:true, bloomSecs:0, tempDeltaC:0, ratioDelta:-0.5, agitation:'gentle', note:'460 um drip grind is too coarse to build 9-bar resistance in an unpressurized basket (use pressurized basket +1.5g updose, or switch to AeroPress / Moka).' };
-      if (m === 'chemex') return { incompatible:false, bloomSecs:20, tempDeltaC:-2, ratioDelta:0, agitation:'gentle', note:'Finer than ideal Chemex (760 um): use a gentle center pour, shorten bloom to 20s, and drop temp -2 C to prevent paper stall.' };
-      if (m === 'press') return { incompatible:false, bloomSecs:0, tempDeltaC:-3, ratioDelta:-0.5, agitation:'gentle', note:'Use settled protocol (4:00 skim + 5:00 settle, stop mesh at surface) and -3 C cooler water to avoid silty bitterness.' };
+      if (m === 'chemex') return { incompatible:false, bloomSecs:20, tempDeltaC:-2, ratioDelta:0, agitation:'gentle', note:'Finer than ideal Chemex (760 um): use a gentle center pour, shorten bloom to 20s, and drop temp -4\u00B0F to prevent paper stall.' };
+      if (m === 'press') return { incompatible:false, bloomSecs:0, tempDeltaC:-3, ratioDelta:-0.5, agitation:'gentle', note:'Use settled protocol (4:00 skim + 5:00 settle, stop mesh at surface) and -5\u00B0F cooler water to avoid silty bitterness.' };
       if (m === 'cold') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'460 um extracts rapidly: shorten cold steep by ~35% (10-12 h refrigerated) and strain through rinsed paper.' };
       return { incompatible:false, bloomSecs:22, tempDeltaC:-1.5, ratioDelta:-0.5, agitation:'gentle', note:'Shorten bloom to 20-25 s (low remaining CO2), use gentle center pours, and tighten ratio ~0.5 to boost body.' };
     }
@@ -1304,7 +1304,7 @@ const PREGROUND_PROFILES = {
     summary:'Fixed ~220-250 um fine grind designed for Moka pots & pressurized baskets.',
     forMethod:m => {
       if (m === 'moka') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'Native Moka match: fill basket level without tamping, start with pre-heated water in base, and quench before sputtering.' };
-      if (m === 'aeropress') return { incompatible:false, bloomSecs:0, tempDeltaC:-4, ratioDelta:-3, agitation:'gentle', note:'Great for short 60-75 s AeroPress espresso-style concentrate (1:5-1:8) at 86-88 C with a slow gentle press.' };
+      if (m === 'aeropress') return { incompatible:false, bloomSecs:0, tempDeltaC:-4, ratioDelta:-3, agitation:'gentle', note:'Great for short 60-75 s AeroPress espresso-style concentrate (1:5-1:8) at 187-190\u00B0F with a slow gentle press.' };
       if (m === 'espresso' || m === 'lever_espresso') return { incompatible:false, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'standard', note:'Calibrated for pressurized baskets; in unpressurized baskets, adjust dose +/-1 g to tune shot speed.' };
       if (m === 'cold' || m === 'cold_drip') return { incompatible:true, bloomSecs:0, tempDeltaC:0, ratioDelta:0, agitation:'gentle', note:'230 um fine brick coffee over-extracts quickly in cold brew and creates heavy silt; shorten steep to 8-10 h and filter twice through rinsed paper.' };
       if (m === 'press') return { incompatible:true, bloomSecs:0, tempDeltaC:-4, ratioDelta:-1.0, agitation:'gentle', note:'230 um brick coffee passes through a French Press mesh screen as silt; let settle 8+ min without plunging hard, or switch to Moka/AeroPress.' };
@@ -1440,10 +1440,10 @@ const GRINDERS = [
     zero:'Zero is where the crank stops falling under gravity (~28 um D50/click).', caution:'', cats:{} },
   { key:'baratza-encore', short:'Baratza Encore', name:'Baratza Encore (Classic M3)', group:'Conical Electric', burr:'40mm M3 Steel Conical', kind:'computed', max:40, min:1, unit:'setting', also:null,
     zero:'Collar numbered 1 (finest) to 40 (coarsest).', caution:'Classic Encore steps are wide in the espresso zone; Encore ESP adds fine micro-steps 1-20.', cats:{} },
-  { key:'hario-mss1dtb', short:'Hario Mini Mill Plus', name:'Hario Mini Mill Plus (Mini-Slim Plus, MSS-1DTB)', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'none',
-    how:'Tighten clockwise until snug (0), then count clicks outward: Moka ~5-7, V60 ~8-11, French Press ~12-15.', ref:'Ceramic burrs vary between units — save your favorite click to calibrate.', source:'Hario MSS-1DTB FAQ.' },
-  { key:'kalita-kh3', short:'Kalita KH-3', name:'Kalita KH-3 hand mill', group:'Guided / Stepless', burr:'Cast-Iron Conical', kind:'calibrate', reason:'none',
-    how:'Unmarked locking wing-nut above handle. Start 1 full turn off burr touch for filter, 1.5 turns for French press.', ref:'', source:'Unmarked stepless shaft.' },
+  { key:'hario-mss1dtb', short:'Hario Mini Mill Plus', name:'Hario Mini Mill Plus (Mini-Slim Plus, MSS-1DTB)', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'none', min:2, max:24, unit:'click',
+    how:'Tighten clockwise until snug (0), then count clicks outward: Espresso/Moka ~3-6, V60 ~9-12, French Press ~17-21.', ref:'Ceramic burrs vary between units — save your favorite click to calibrate.', source:'Hario MSS-1DTB FAQ.' },
+  { key:'kalita-kh3', short:'Kalita KH-3', name:'Kalita KH-3 hand mill', group:'Guided / Stepless', burr:'Cast-Iron Conical', kind:'calibrate', reason:'none', min:2, max:30, unit:'notch',
+    how:'Tighten locking wing-nut clockwise to burr touch (0), then step coarser by notch: Espresso/Moka ~4-7, V60 ~11-15, French Press ~23-26.', ref:'Save your dialed notch to calibrate.', source:'Kalita KH-3 stepped wheel.' },
   { key:'timemore-c2', short:'Timemore Chestnut C2', name:'Timemore Chestnut C2', group:'Hand Grinders', burr:'38mm Stainless Conical', kind:'computed', max:36, min:6, unit:'click', also:{ word:'turns', per:12 },
     zero:'Count clicks counter-clockwise from clockwise stop (12 clicks/turn). Never grind below 6 clicks.', caution:'Best from Moka through Cold Brew.', cats:{} },
   { key:'1zpresso-jx-pro', short:'1Zpresso JX-Pro', name:'1Zpresso JX-Pro / JX-Pro S', group:'Hand Grinders', burr:'48mm Conical (12.5 um/c)', kind:'computed', max:200, min:8, unit:'click', also:{ word:'turns', per:40 },
@@ -1458,8 +1458,8 @@ const GRINDERS = [
     zero:'50 micrometric divisions per rotation (10 um/div). Displayed as Turns.Number.Sub (total divisions).', caution:'', cats:{} },
   { key:'kingrinder-k4', short:'Kingrinder K4', name:'KINGrinder K4', group:'Hand Grinders', burr:'48mm Ti-Coated Conical (16 um/c)', kind:'computed', max:240, min:15, unit:'click', also:{ word:'turns', per:60 },
     zero:'External ring: 60 clicks per full turn from snug clockwise stop.', caution:'', cats:{} },
-  { key:'hario-skerton-pro', short:'Hario Skerton Pro', name:'Hario Skerton Pro', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'disagree',
-    how:'Tighten bottom dial clockwise to 0, then count notches: Moka ~3-4, V60 ~5-7, French Press ~8-11.', ref:'Save your dialed click to calibrate.', source:'Hario Skerton Pro.' },
+  { key:'hario-skerton-pro', short:'Hario Skerton Pro', name:'Hario Skerton Pro', group:'Guided / Stepless', burr:'Ceramic Conical', kind:'calibrate', reason:'disagree', min:2, max:36, unit:'notch',
+    how:'Tighten bottom dial clockwise to 0, then count notches: Espresso/Moka ~5-10, V60 ~14-19, French Press ~27-32.', ref:'Save your dialed notch to calibrate.', source:'Hario Skerton Pro.' },
   { key:'baratza-virtuoso-plus', short:'Baratza Virtuoso+', name:'Baratza Virtuoso+', group:'Conical Electric', burr:'40mm M2 Steel Conical', kind:'computed', max:40, min:1, unit:'setting', also:null,
     zero:'40 stepped collar settings (M2 burr yields cleaner filter uniformity than M3).', caution:'', cats:{} },
   { key:'baratza-sette-270', short:'Baratza Sette 270', name:'Baratza Sette 270 / 270Wi', group:'Conical Electric', burr:'40mm Etzinger Straight-Thru', kind:'computed', max:31, min:1, unit:'macro step', also:null,
@@ -1470,8 +1470,8 @@ const GRINDERS = [
     zero:'Outer dial 1-11 in quarter-steps (.0, .25, .5, .75), with inner Beanie micro-ring at 0.', caution:'', cats:{} },
   { key:'niche-zero', short:'Niche Zero', name:'Niche Zero', group:'Conical Electric', burr:'63mm Mazzer Kony Conical', kind:'computed', max:70, min:1, unit:'mark', also:null,
     zero:'Calibrate silver dot to burr chirp 0. Settings >50 continue past 50 into the 2nd rotation for coarse filter/press.', caution:'', cats:{} },
-  { key:'eureka-specialita', short:'Eureka Mignon Specialita', name:'Eureka Mignon Specialita / Silenzio / Zero', group:'Guided / Stepless', burr:'55mm Flat Steel (Specialita/Zero; 50mm on Silenzio)', kind:'calibrate', reason:'none',
-    how:'Multi-turn stepless worm-gear knob: find light burr chirp (0), then turn coarser +0.5-1.5 marks for Espresso or +1.5-2.5 full turns for Pour-Over.', ref:'Save your dial mark per method to track offsets.', source:'Eureka Mignon stepless.' },
+  { key:'eureka-specialita', short:'Eureka Mignon Specialita', name:'Eureka Mignon Specialita / Silenzio / Zero', group:'Guided / Stepless', burr:'55mm Flat Steel (Specialita/Zero; 50mm on Silenzio)', kind:'calibrate', reason:'none', min:0.3, max:18.0, unit:'mark',
+    how:'Multi-turn stepless worm-gear knob (0-5 per turn from burr chirp 0.0): Espresso ~1.2-2.0, Moka ~3.2-4.0, V60 ~6.8-9.0 (+1 turn + 1.8-4.0), French Press ~13.0-14.5.', ref:'Save your dial mark per method to track offsets.', source:'Eureka Mignon stepless.' },
   { key:'df64-gen2', short:'DF64 Gen 2', name:'Turin DF64 (Gen 1 / Gen 2 / DF64V)', group:'Flat-Burr Electric', burr:'64mm DLC / Italmill Flat', kind:'computed', max:90, min:1, unit:'mark', also:null,
     zero:'Align movable collar pointer to true burr-chirp 0 (~8-16 Espresso, ~40-55 V60, ~68-80 French Press).', caution:'', cats:{} },
   { key:'breville-smart-grinder-pro', short:'Breville Smart Grinder Pro', name:'Breville / Sage Smart Grinder Pro (BCG820)', group:'Conical Electric', burr:'40mm Stainless Conical', kind:'computed', max:60, min:1, unit:'setting', also:null,
@@ -1638,6 +1638,15 @@ function formatGrinderSetting(grinderKey, rawVal){
     const tVal = rnd(rawVal, 1);
     return { clicks:tVal, dial:tVal, display:'Dial ' + tVal.toFixed(1), shortDisplay:'Dial ' + tVal.toFixed(1) };
   }
+  if (fmt === 'eureka_dial'){
+    const tVal = rnd(rawVal, 1);
+    const turns = Math.floor(tVal / 5);
+    const mark = rnd(tVal - turns * 5, 1);
+    const disp = turns === 0
+      ? ('Dial +' + mark.toFixed(1) + ' from chirp')
+      : ('+' + turns + ' turn' + (turns > 1 ? 's' : '') + ' + ' + mark.toFixed(1) + ' (' + tVal.toFixed(1) + ' marks)');
+    return { clicks:tVal, dial:tVal, turns:+(tVal / 5).toFixed(2), display:disp, shortDisplay:'Mark ' + tVal.toFixed(1) };
+  }
   if (fmt === 'chestnut_x_5'){
     let macro = Math.floor(rawVal), micro = Math.round((rawVal - macro) * 5);
     if (micro >= 5){ macro += 1; micro = 0; }
@@ -1771,6 +1780,12 @@ function parseGrinderInput(grinderKey, text){
   if (fmt === 'niche_dial'){
     const nz = /^\s*50\s*\+\s*(\d{1,2})\b/i.exec(rawStr);
     if (nz) return 50 + (+nz[1]);
+  }
+  if (fmt === 'eureka_dial'){
+    const em = /\((\d{1,2}(?:\.\d)?)\s*marks?\)/i.exec(rawStr) || /^\s*(?:mark|dial)?\s*\+?(\d{1,2}(?:\.\d)?)\s*(?:marks?)?\s*$/i.exec(rawStr);
+    if (em) return rnd(parseFloat(em[1]), 1);
+    const et = /\+(\d)\s*turns?\s*\+\s*(\d(?:\.\d)?)/i.exec(rawStr);
+    if (et) return rnd((+et[1]) * 5 + parseFloat(et[2]), 1);
   }
   const gen = /^\s*(?:(?:click|step|macro step|macro|setting|mark|dial|ring|div|division)\s*)?(\d{1,4}(?:\.\d{1,2})?)(?:\s*(?:clicks?|steps?|macro steps?|macros?|settings?|marks?|divs?|divisions?|um))?\s*$/i.exec(rawStr);
   if (gen){
@@ -1917,9 +1932,16 @@ function grinderSettingForMicrons(grinderKey, targetMicrons, methodKey, calib){
     const cal = calibOffset(calib, g.key, mKey);
     if (cv && cv.refKnots){
       const refRaw = interpKnots(cv.refKnots, um);
-      const val = Math.max(1, Math.round(refRaw + (cal ? cal.offset : 0)));
+      const stepInc = cv.fmt === 'quarter_step' ? 0.25 : cv.fmt === 'half_step' ? 0.5 : cv.fmt === 'chestnut_x_5' ? 0.2 : (cv.fmt === 'tenth_step' || cv.fmt === 'eureka_dial' || cv.fmt === 'sette_31E') ? 0.1 : 1;
+      const lo = cv.minSafeRaw != null ? cv.minSafeRaw : (g.min || 0);
+      const hi = cv.maxRaw != null ? cv.maxRaw : (g.max == null ? Infinity : g.max);
+      const rawSum = refRaw + (cal ? cal.offset : 0);
+      const snapped = stepInc < 1 ? rnd(Math.round(rawSum / stepInc) * stepInc, 2) : Math.round(rawSum);
+      const val = Math.max(lo, Math.min(hi, snapped));
       const fmtObj = formatGrinderSetting(g.key, val);
-      return { ok:true, incompatible:false, preground:false, grinderKey:g.key, grinder:g.short, name:g.name, kind:'calibrate', raw:val, clicks:val, base:Math.round(refRaw), unit:'click', display:'~' + fmtObj.display + (cal ? ' (calibrated)' : ' (guide)'), shortDisplay:'~' + fmtObj.shortDisplay, headline:'about ' + fmtObj.display, brief:'On your ' + g.short + ': about ' + fmtObj.display + '.', stepClicks:1, calibrated:!!cal, offset:cal ? cal.offset : 0, calN:cal ? cal.n : 0, targetUm:Math.round(um), clamped:'', warning:g.how || '', compensation:null };
+      const slope = slopeAtUm(cv.refKnots, um);
+      const stepClicks = Math.max(stepInc, Math.round(25 * slope * 4) / 4);
+      return { ok:true, incompatible:false, preground:false, grinderKey:g.key, grinder:g.short, name:g.name, kind:'calibrate', raw:val, clicks:val, dial:fmtObj.dial, turns:fmtObj.turns, base:stepInc < 1 ? rnd(refRaw, 1) : Math.round(refRaw), unit:g.unit || 'click', display:'~' + fmtObj.display + (cal ? ' (calibrated)' : ' (guide)'), shortDisplay:'~' + fmtObj.shortDisplay, headline:'about ' + fmtObj.display, brief:'On your ' + g.short + ': about ' + fmtObj.display + '.', stepClicks:stepClicks >= 1 ? Math.round(stepClicks) : stepClicks, calibrated:!!cal, offset:cal ? cal.offset : 0, calN:cal ? cal.n : 0, targetUm:Math.round(um), clamped:'', warning:g.how || '', compensation:null };
     }
     const isNut = !!(cv && cv.fmt === 'unmarked_nut');
     const anchorDisp = cal ? ('Saved mark ' + cal.offset) : 'Stepless / Calibrate by taste';
@@ -2614,9 +2636,9 @@ function agtronRoastDeltaInfo(beanG, groundG){
   return {
     delta, band:'gradient', tone:'warn',
     title:'High Surface-to-Core Gradient (Delta >= 12)',
-    badge:'Thermal Relief ' + comp.toFixed(1) + ' C',
+    badge:'Thermal Relief ' + Math.round(comp * 9 / 5) + '\u00B0F',
     tempCompC:comp, lateDropBonusC:3.5,
-    advice:'Fast high-heat roast left the outer shell darker than the dense inner core. Keep early pours hot for core sweetness, then drop late-pulse temperature by 3-4 C to suppress outer-shell phenylindanes.'
+    advice:'Fast high-heat roast left the outer shell darker than the dense inner core. Keep early pours hot for core sweetness, then drop late-pulse temperature by 5-7\u00B0F to suppress outer-shell phenylindanes.'
   };
 }
 
@@ -3236,7 +3258,7 @@ const PKG_FACTORS = {
   airtight_canister: { key:'airtight_canister', label:'Airtight Displacement Canister',  s:0.88, note:'Airscape / Fellow Atmos canister slows headspace O2 lipid oxidation by ~12%.' },
   vacuum:            { key:'vacuum',            label:'Vacuum Sealed Pouch',             s:0.72, note:'Minimal oxygen contact slows aroma staling after initial rest.' },
   open_clipped:      { key:'open_clipped',      label:'Opened Bag (Clipped Daily)',      s:1.30, note:'Daily headspace oxygen refresh accelerates aroma fade ~30%.' },
-  freezer:           { key:'freezer',           label:'-18 C Cryo-Vault (12.3x Slowdown)', s:1 / CRYO_SLOWDOWN_18C, note:'Arrhenius kinetics at -18 C (Ea = 40.1 kJ/mol) slows CO2 diffusion & staling 12.3x.' }
+  freezer:           { key:'freezer',           label:'0\u00B0F Cryo-Vault (12.3x Slowdown)', s:1 / CRYO_SLOWDOWN_18C, note:'Arrhenius kinetics at 0\u00B0F (Ea = 40.1 kJ/mol) slows CO2 diffusion & staling 12.3x.' }
 };
 
 function calcFreshnessPlan(p){
@@ -3391,7 +3413,7 @@ function kettleAdvice(methodKey, pourWaterG){
   const m = String(methodKey || 'v60').toLowerCase();
   const fillG = kettleFill(pourWaterG || 250, { method:m });
   if (m === 'cold' || m === 'cold_drip') return 'Use chilled filtered water (' + Math.round(pourWaterG || 400) + ' g); no kettle heating needed.';
-  if (m === 'turkish') return 'Start with ' + Math.round(pourWaterG || 76) + ' g cool or 60 C filtered water directly in the cezve.';
+  if (m === 'turkish') return 'Start with ' + Math.round(pourWaterG || 76) + ' g cool or 140\u00B0F filtered water directly in the cezve.';
   if (m === 'moka') return 'Pre-heat about ' + fillG + ' g in your kettle so you can fill the Moka base hot with a towel.';
   return 'Heat at least ' + fillG + ' g in your gooseneck kettle (' + Math.round(pourWaterG || 250) + ' g pour plus filter rinse and stream-control margin).';
 }
@@ -3533,7 +3555,54 @@ function methodFit(coffee, now){
 }
 
 /* ---------- Export All Canonical Symbols onto Global Scope ---------- */
+function localizeTempText(text, tempUnit){
+  if (text == null) return '';
+  var s = String(text);
+  var unit = String(tempUnit || 'F').toUpperCase() === 'C' ? 'C' : 'F';
+  if (unit === 'C') {
+    return s.replace(/(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/g, function(_, num){
+      return num + ' \u00B0C';
+    });
+  }
+  /* Convert delta ranges (e.g. absorbs ~9-12 C, drops 2-3 C, dT = 1-2 C) cleanly as F deltas */
+  s = s.replace(/((?:absorbs?|drops?|cools?|loses?|loss\s+of|shifts?|warms?|delta(?:\s*T)?\s*[:=]?\s*|dT\s*=\s*|by)\s*~?)([+\-\u2212]?\s*\d+(?:\.\d+)?)\s*(-\>|->|\u2192|-|\u2013)\s*(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/gi, function(_, pre, a, sep, b){
+    var da = Math.round(parseFloat(String(a).replace(/\u2212/g, '-').replace(/\s+/g, '')) * 9 / 5);
+    var db = Math.round(parseFloat(b) * 9 / 5);
+    return pre + da + sep + db + '\u00B0F';
+  });
+  /* Convert explicit delta temperatures (e.g. +1.0 C, dT = -1.5 C, -4 C finish) cleanly as F deltas */
+  s = s.replace(/(dT\s*=\s*|delta(?:\s*T)?\s*[:=]?\s*)([+\-\u2212]?\s*\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/gi, function(_, pre, num){
+    var n = parseFloat(String(num).replace(/\u2212/g, '-').replace(/\s+/g, ''));
+    var df = Math.round(n * 9 / 5);
+    return pre + (n > 0 && df > 0 ? '+' : '') + df + '\u00B0F';
+  });
+  s = s.replace(/(^|[^\w])([+\-\u2212])\s*(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)(?=\s*(?:finish|drop|boost|guard|cooler|warmer|shift|delta|water|temp|center|pour|to\s+pull|immediately|[;,.!)]|$))/gi, function(_, pre, sign, num, off, full){
+    var n = parseFloat(num);
+    var normSign = sign === '\u2212' ? '-' : sign;
+    var ctxBefore = full.slice(Math.max(0, off - 12), off).toLowerCase();
+    if (normSign === '-' && n >= 10 && /(?:at|@|below|freez\w*|cryo)\s*$/.test(ctxBefore)){
+      return pre + Math.round((-n) * 9 / 5 + 32) + '\u00B0F';
+    }
+    var df = Math.round(n * 9 / 5);
+    return pre + normSign + df + '\u00B0F';
+  });
+  /* Convert Celsius ranges (e.g. 92-94 C or 96->91 C) cleanly to Fahrenheit */
+  s = s.replace(/(-?\d+(?:\.\d+)?)\s*(-\>|->|\u2192|-|\u2013)\s*(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|\bC\b)/g, function(_, a, sep, b){
+    var fa = Math.round(parseFloat(a) * 9 / 5 + 32);
+    var fb = Math.round(parseFloat(b) * 9 / 5 + 32);
+    return fa + sep + fb + '\u00B0F';
+  });
+  /* Convert standalone Celsius temperatures (including -18C cryo and 100 C) cleanly to Fahrenheit */
+  s = s.replace(/(^|[^\w])(-?\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|C)(?=$|[\s,.;:)\/!?])/g, function(_, pre, num){
+    var cVal = parseFloat(num);
+    if (!isFinite(cVal) || cVal < -30 || cVal > 110) return pre + num + 'C';
+    return pre + Math.round(cVal * 9 / 5 + 32) + '\u00B0F';
+  });
+  return s;
+}
+
 const EXPORTS = {
+  localizeTempText,
   EPISTEMIC_TIERS_V6, EPISTEMIC_META, epistemicBadgeFor, EVD,
   ROASTS, PROCESSES, HONEY_TIERS, DENSITIES, ELEV_BANDS, SPECIES_OPTS, DECAF_PROCESSES,
   BLEND_OPTS, LEVELS, WATER_UNITS, COFFEE_UNITS, ALT_MIN_FT, ALT_MAX_FT, G_PER_OZ,

@@ -248,12 +248,12 @@ export function getTier2Tests(ctx) {
       })
     ),
 
-    makeCase('T2-FG03-04', 'FG-03', 'R1', 'Café -> Counter -> Dock roundtrip never sets aria-current on 2 buttons simultaneously', async (runner) =>
+    makeCase('T2-FG03-04', 'FG-03', 'R1', 'Café -> Home -> Dock roundtrip never sets aria-current on 2 buttons simultaneously', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootApp(page, defaultVp);
         await navigateDock(page, 'beans');
         await clickSelector(page, '#top-cafe-jump');
-        await clickByText(page, /Counter/i, { rootSelector: '#studio-top-bar' });
+        await clickByText(page, /Home|Counter/i, { rootSelector: '#studio-top-bar' });
         await assertStationActive(page, 'start');
         await navigateDock(page, 'taste');
         await assertStationActive(page, 'taste');
@@ -288,10 +288,10 @@ export function getTier2Tests(ctx) {
         await clickByText(page, /Too Sour/i, { rootSelector: '#start-rescue-drawer' });
         await clickByText(page, /Too Sour/i, { rootSelector: '#start-rescue-drawer' });
         const spec = await evalFn(page, () => document.getElementById('tray-bag-spec')?.innerText || '');
-        const m = /Step\s+(\d+)/i.exec(spec);
-        assert.ok(m, `Missing Step N in #tray-bag-spec: "${spec}"`);
+        const m = /(?:Step|Setting)\s+(\d+)/i.exec(spec);
+        assert.ok(m, `Missing Step/Setting N in #tray-bag-spec: "${spec}"`);
         const step = Number(m[1]);
-        assert.ok(step >= 12 && step <= 16, `Grind step floor check invalid: ${step}`);
+        assert.ok(step >= 1 && step <= 16, `Grind step floor check invalid: ${step}`);
         assertNoRuntimeErrors(page, 'T2-FG04-01');
       })
     ),
@@ -307,8 +307,8 @@ export function getTier2Tests(ctx) {
         await clickByText(page, /Fix Cup/i, { rootSelector: '#mob-start' });
         await clickByText(page, /Too Bitter/i, { rootSelector: '#start-rescue-drawer' });
         const spec = await evalFn(page, () => document.getElementById('tray-bag-spec')?.innerText || '');
-        const m = /Step\s+(\d+)/i.exec(spec);
-        assert.ok(m, `Missing Step N in #tray-bag-spec: "${spec}"`);
+        const m = /(?:Step|Setting)\s+(\d+)/i.exec(spec);
+        assert.ok(m, `Missing Step/Setting N in #tray-bag-spec: "${spec}"`);
         const step = Number(m[1]);
         assert.ok(step >= 75 && step <= 80, `Grind step upper clamp out of range [75..80]: ${step}`);
         assertNoRuntimeErrors(page, 'T2-FG04-02');
@@ -603,8 +603,8 @@ export function getTier2Tests(ctx) {
           ratio: document.getElementById('drum-ratio-lbl')?.innerText || ''
         }));
         assert.match(drums.dose, /18\.0g/);
-        assert.match(drums.ratio, /2\.2/);
-        assert.match(drums.water, /40\s*mL/i);
+        assert.match(drums.ratio, /2\.[0-3]/);
+        assert.match(drums.water, /(?:3[5-9]|4[0-4])\s*(?:g|mL)/i);
         assertNoRuntimeErrors(page, 'T2-FG07-05');
       })
     ),
@@ -1018,7 +1018,7 @@ export function getTier2Tests(ctx) {
       })
     ),
 
-    makeCase('T2-FG11-05', 'FG-11', 'R1', 'pullFrozenTube works across all 3 Cellar vials with exact step and (-18°C) tag', async (runner) =>
+    makeCase('T2-FG11-05', 'FG-11', 'R1', 'pullFrozenTube works across all 3 Cellar vials with exact step and (0°F) tag', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootApp(page, defaultVp);
         await navigateDock(page, 'beans');

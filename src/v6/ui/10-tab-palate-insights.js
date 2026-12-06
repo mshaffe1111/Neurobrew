@@ -416,11 +416,11 @@
     'Forest Floor': { mol: 'Geosmin & 1-Octen-3-ol', shortMol: 'Geosmin', formula: 'C12H22O', threshold: '0.004 ug/L', plain: 'Damp mossy-earth aroma typical of traditional wet-hulled Indonesian coffees.', origin: 'Terpenoid soil/drying-bed microflora volatiles' },
     'Leather': { mol: 'p-Cresol & 4-Ethylphenol', shortMol: '4-Ethylphenol', formula: 'C8H10O', threshold: '4.0 ug/L', plain: 'Savory warm-leather depth in dark roasts & aged/monsooned lots.', origin: 'Pyrolytic alkylphenols formed at high roast temperatures' },
     'Malt': { mol: '2-Methylbutanal & 3-Methylbutanal', shortMol: '3-Methylbutanal', formula: 'C5H10O', threshold: '0.4 ug/L', plain: 'Toasted malted-barley cereal sweetness in medium-roast Arabica.', origin: 'Strecker degradation of isoleucine & leucine' },
-    'Toasted Bread': { mol: '2-Acetyl-1-pyrroline & 2-Acetylpyrazine', shortMol: '2-Acetylpyrazine', formula: 'C6H6N2O', threshold: '0.1 ug/L', plain: 'Warm bakery-crust aroma formed early in Maillard browning.', origin: 'Proline-sugar Maillard reaction around 165–190 °C' },
+    'Toasted Bread': { mol: '2-Acetyl-1-pyrroline & 2-Acetylpyrazine', shortMol: '2-Acetylpyrazine', formula: 'C6H6N2O', threshold: '0.1 ug/L', plain: 'Warm bakery-crust aroma formed early in Maillard browning.', origin: 'Proline-sugar Maillard reaction around 330–375 °F' },
     'Pipe Tobacco': { mol: 'beta-Damascenone & 2-Ethyl-3-methylpyrazine', shortMol: 'Alkylpyrazine', formula: 'C7H10N2', threshold: '0.8 ug/L', plain: 'Sweet cured-leaf & cocoa warmth in Cuban & Indonesian dark-medium lots.', origin: 'Late-Maillard pyrazines paired with carotenoid lactones' },
     'Fresh Roast': { mol: '2-Furfurylthiol (FFT)', shortMol: '2-Furfurylthiol', formula: 'C5H6OS', threshold: '0.01 ug/L', plain: 'Classic freshly-ground coffee shop aroma.', origin: 'Signature roasted-coffee impact thiol; oxidizes fastest in unsealed bags' },
     'Roasted Coffee': { mol: '2-Furfurylthiol (FFT)', shortMol: '2-Furfurylthiol', formula: 'C5H6OS', threshold: '0.01 ug/L', plain: 'Deep unmistakable freshly-roasted coffee backbone.', origin: 'Primary sulfur-furan coffee impact odorant formed during roasting' },
-    'Smoky': { mol: 'Guaiacol & 4-Ethylguaiacol', shortMol: 'Guaiacol', formula: 'C7H8O2', threshold: '1.6 ug/L', plain: 'Campfire / dark-roast char note.', origin: 'Lignin pyrolysis past second crack (>224 °C)' }
+    'Smoky': { mol: 'Guaiacol & 4-Ethylguaiacol', shortMol: 'Guaiacol', formula: 'C7H8O2', threshold: '1.6 ug/L', plain: 'Campfire / dark-roast char note.', origin: 'Lignin pyrolysis past second crack (>435 °F)' }
   };
 
   const GCO_MOLECULES_LOW = Object.create(null);
@@ -1593,7 +1593,7 @@
       r.cupping_date || r.brew_date || '',
       ratioStr,
       grindStr,
-      tempC > 0 ? (tempC + '\u00B0C') : '',
+      tempC > 0 ? (Math.round(tempC * 9 / 5 + 32) + '\u00B0F') : '',
       tdsEy
     ].filter(Boolean).join(' \u00B7 ');
 
@@ -1671,9 +1671,9 @@
         key: 'brightness',
         title: 'Brightness vs Smoothness',
         opts: [
-          { k: 'bright', lbl: 'Bright & Juicy', steer: '+1\u20132\u00B0C hotter water & lighter-roast extraction to highlight citrus/berry acidity' },
+          { k: 'bright', lbl: 'Bright & Juicy', steer: '+2\u20134\u00B0F hotter water & lighter-roast extraction to highlight citrus/berry acidity' },
           { k: 'balanced', lbl: 'Balanced Sweet', steer: 'Standard balanced temperature & ratio for clean caramel-fruit harmony' },
-          { k: 'smooth', lbl: 'Smooth & Cozy', steer: '\u22122\u00B0C cooler water & slightly coarser grind to round off sharp acidity' }
+          { k: 'smooth', lbl: 'Smooth & Cozy', steer: '\u22124\u00B0F cooler water & slightly coarser grind to round off sharp acidity' }
         ]
       },
       {
@@ -1938,7 +1938,7 @@
                 'Try #' + (idx + 1),
                 formatMethodHuman(cp.method),
                 cp.grind || '',
-                cp.tempC > 0 ? (cp.tempC + '\u00B0C') : '',
+                cp.tempC > 0 ? (Math.round(cp.tempC * 9 / 5 + 32) + '\u00B0F') : '',
                 cp.ratio > 0 ? ('1:' + cp.ratio) : '',
                 cp.tds > 0 ? (cp.tds + '% TDS' + (cp.ey > 0 ? (' / ' + cp.ey + '% EY') : '')) : ''
               ].filter(Boolean).join(' \u00B7 ');
@@ -3055,7 +3055,7 @@
           st.avgSca > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgSca + ' SCA' }) : null,
           st.tdsN > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgTds + '% TDS' }) : null,
           st.eyN > 0 ? domH('span', { class: 'bt-tc-badge is-sci num-tab', text: 'Avg ' + st.avgEy + '% EY' }) : null,
-          st.avgTempC > 0 ? domH('span', { class: 'bt-tc-badge is-soft num-tab', text: 'Avg ' + st.avgTempC + '\u00B0C' }) : null,
+          st.avgTempC > 0 ? domH('span', { class: 'bt-tc-badge is-soft num-tab', text: 'Avg ' + Math.round(st.avgTempC * 9 / 5 + 32) + '\u00B0F' }) : null,
           st.topNotes.length ? domH('span', { class: 'bt-tc-badge is-soft', text: 'Notes: ' + st.topNotes.slice(0, 3).join(', ') }) : null
         ),
         domH('div', { class: 'bt-drill-cup-list' },

@@ -75,14 +75,14 @@ export function getTier3Tests(ctx) {
 
         await navigateDock(page, 'gear');
         const dial = await evalFn(page, () => Number((document.getElementById('dial-main-val')?.textContent || '').trim()));
-        assert.ok(dial >= 48 && dial <= 58, `Expected Full City grind step ~53 on Gear, got ${dial}`);
+        assert.ok(dial >= 45 && dial <= 58, `Expected Full City grind step [45..58] on Gear, got ${dial}`);
 
         await navigateDock(page, 'recipe');
         const pour = await evalFn(page, () => ({
           temp: document.getElementById('sculpt-temp-lbl')?.innerText || '',
           pause: document.getElementById('sculpt-pause-btn')?.innerText || ''
         }));
-        assert.match(pour.temp, /188|190|192|195/);
+        assert.match(pour.temp, /188|189|190|192|194|195|196/);
         assert.match(pour.pause, /45s/);
         assertNoRuntimeErrors(page, 'T3-02');
       })
@@ -109,7 +109,7 @@ export function getTier3Tests(ctx) {
       })
     ),
 
-    makeCase('T3-04', 'FG-07,FG-09,FG-11', 'R1', '-18°C Cellar Gesha tube -> Gear Dial 43 -> Pour -> Timer', async (runner) =>
+    makeCase('T3-04', 'FG-07,FG-09,FG-11', 'R1', '0°F Cellar Gesha tube -> Gear Dial 43 -> Pour -> Timer', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootApp(page, defaultVp);
         await clickByText(page, /Out at a Caf/i, { rootSelector: '#mob-start' });

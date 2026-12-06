@@ -411,9 +411,9 @@ function newApp() {
     coffee: newCoffee(),
     shopDraft: _blankShopDraft(),
     brew: {
-      method: 'xbloom', style: '', subMode: '', water: 240, dose: 15, yieldOut: 0, bypass: 0,
-      grind_setting: 'Step 42', grindStep: 42, grindUm: 580, grind_um: 580, tempF: 203, tempC: 95, tempComp: false, preheated: true, brewerMaterial: 'plastic',
-      altitudeFt: null, ratio: 16.0, agitation: 'standard', technique: 'standard',
+      method: 'xbloom', style: '', subMode: '', water: 0, dose: 0, yieldOut: 0, bypass: 0,
+      grind_setting: '', grindStep: 0, grindUm: 0, grind_um: 0, tempF: 0, tempC: 0, tempComp: false, preheated: true, brewerMaterial: 'plastic',
+      altitudeFt: null, ratio: 0, agitation: 'standard', technique: 'standard',
       pulseTaste: 'balanced', pulseStrength: '', ice: 0.4, paragonSphere: false,
       waterType: '', filter: '', filterType: '', coldStyle: '', coldWhere: '',
       grinderType: '', grinderKey: 'xbloom-studio', grindEdited: false, grindMethod: '', grinderName: 'xBloom Studio (48mm)',
@@ -606,7 +606,7 @@ function hydratePrefsInto(dst, sp) {
   if (!sp || typeof sp !== 'object') return;
   if (typeof sp.waterUnit === 'string' && sp.waterUnit.length <= 10) dst.waterUnit = sp.waterUnit;
   if (typeof sp.coffeeUnit === 'string' && sp.coffeeUnit.length <= 10) dst.coffeeUnit = sp.coffeeUnit;
-  if (sp.tempUnit === 'C' || sp.tempUnit === 'F') dst.tempUnit = sp.tempUnit;
+  if (sp.tempUnit === 'C' || sp.tempUnit === 'F') dst.tempUnit = 'F';
   if (sp.elevUnit === 'm' || sp.elevUnit === 'ft') dst.elevUnit = sp.elevUnit;
   if (sp.theme) dst.theme = normalizeTheme(sp.theme);
   if (sp.lamp === 'sunlit' || sp.lamp === 'evening') {
@@ -1543,7 +1543,7 @@ const BTBeanjaminCatalog = {
     look: 'Rate overall enjoyment or score acidity, sweetness, body, and finish as the cup cools.',
     say: '5-Bean Quick Rating or 8-Attribute CVA Cupping.',
     why: 'Comparing hot vs. cool tasting notes feeds your personal palate model so tomorrow morning starts even closer to delicious.',
-    script: 'Sip at 60 Celsius — the Golden Sip window! Log a quick bean rating or open full CVA cupping; one tap teaches me what flavors you crave.',
+    script: 'Sip at 140 degrees Fahrenheit — the Golden Sip window! Log a quick bean rating or open full CVA cupping; one tap teaches me what flavors you crave.',
     beginnerScript: 'Step 5 is Taste Test! Give it 1 to 5 beans and tap how it tasted — no fancy coffee vocabulary needed.',
     expertScript: 'Step 5 logs %TDS/%EY telemetry alongside Fast 5-Bean or dual-pass CVA Hot + Cool Retaste attributes into Empirical Bayes palate weights.',
     chips: ['Sweet & Balanced', 'Too Sour', 'Too Bitter']
@@ -1666,7 +1666,7 @@ const BTBeanjaminCatalog = {
     look: 'Look on the front badge, side dots/meter, or back description.',
     say: 'Words like "Light / Nordic / Cinnamon", "Medium / City / Filter", or "Dark / French / Espresso".',
     why: 'Light roasts are dense and need hotter water + finer grinds; dark roasts dissolve super fast and need gentler heat to stay sweet.',
-    script: 'Roast level is our heat throttle! Light roasts stay tight and need hotter water around 95 C; darker roasts dissolve effortlessly at 88 to 90 C.',
+    script: 'Roast level is our heat throttle! Light roasts stay tight and need hotter water around 203 degrees Fahrenheit; darker roasts dissolve effortlessly at 190 to 194 degrees.',
     beginnerScript: 'Light roasts taste tea-like and fruity; Medium tastes balanced and caramelly; Dark tastes bold and chocolatey. Look for dots or roast words on the bag!',
     expertScript: 'Roast development sets bean porosity and brittleness: Light (~70-90 Agtron Whole) needs higher thermal energy; Dark (<50 Agtron) risks fast bitter phenolics.',
     chips: ['Light', 'Medium-Light', 'Medium', 'Dark', 'Unknown']
@@ -1679,7 +1679,7 @@ const BTBeanjaminCatalog = {
     why: 'Natural & anaerobic coffees dissolve way faster and carry wild berry body; washed coffees are crisp and can take finer grinds without getting muddy.',
     script: 'Process tells us how the fruit was removed from the seed! Washed tastes sparkling clean; Natural is jammy berry; Honey splits the middle; Anaerobic is extra soluble so brew slightly cooler.',
     beginnerScript: 'Washed = crisp and clean. Natural = fruity and juicy. Honey = sweet and smooth. Check the little info box on your bag!',
-    expertScript: 'Fermentation process alters cell-wall porosity and sugar load: Anaerobic/Natural lots extract faster and channel sooner if pushed past 93 C.',
+    expertScript: 'Fermentation process alters cell-wall porosity and sugar load: Anaerobic/Natural lots extract faster and channel sooner if pushed past 199°F.',
     chips: ['Washed', 'Natural', 'Honey', 'Anaerobic', 'Unknown']
   },
   elevation: {
@@ -1709,8 +1709,8 @@ const BTBeanjaminCatalog = {
     pose: 'talk',
     look: 'Marked clearly on front badge or process line — look for "Swiss Water", "Sugarcane EA", or "CO2".',
     say: 'Look for "Decaf", "EA Sugarcane", "Mountain Water", or "Half-Caf".',
-    why: 'Decaf processing softens bean fibers, so decaf grinds faster, stalls paper filters sooner, and likes a touch coarser grind and 90 C water.',
-    script: 'Decaf beans have been soaked before roasting, making them porous and brittle! Grind slightly coarser and keep water around 90 Celsius so they pour sweet and clean.',
+    why: 'Decaf processing softens bean fibers, so decaf grinds faster, stalls paper filters sooner, and likes a touch coarser grind and 194°F water.',
+    script: 'Decaf beans have been soaked before roasting, making them porous and brittle! Grind slightly coarser and keep water around 194 degrees Fahrenheit so they pour sweet and clean.',
     beginnerScript: 'Decaf beans brew faster than regular beans and get bitter quicker — just dial water temp down a notch and enjoy great sleep!',
     expertScript: 'Decaffeination swells and weakens bean cellular matrix, increasing fines generation (~+18% <100 um) and accelerating soluble wash-out.',
     chips: ['Regular', 'Sugarcane EA Decaf', 'Swiss Water Decaf']
@@ -1795,13 +1795,13 @@ const BTBeanjaminCatalog = {
   temp: {
     title: 'Water Temperature',
     pose: 'pour',
-    look: 'Kettle setpoint before pouring — 93-96 C (200-205 F) for light roasts, 86-90 C for dark.',
-    say: 'Boiling does NOT burn roasted coffee (beans were roasted past 200 C!) — cooler water simply extracts gentler.',
+    look: 'Kettle setpoint before pouring — 200 to 205°F for light roasts, 187 to 194°F for dark.',
+    say: 'Boiling does NOT burn roasted coffee (beans were roasted past 392°F!) — cooler water simply extracts gentler.',
     why: 'Higher heat unlocks stubborn sugars in dense light roasts; cooler water prevents over-extracting dark roasts.',
-    script: 'Myth alert! Hot water out of a kettle CANNOT burn beans that already survived a 200-Celsius roaster drum. Use 95 C for light roasts and 88 C for dark!',
+    script: 'Myth alert! Hot water out of a kettle CANNOT burn beans that already survived a 392-degree roaster drum. Use 203 degrees for light roasts and 190 for dark!',
     beginnerScript: 'Light roasts love hot water near boiling; dark roasts taste smoother and chocolatey when you let the kettle cool a bit!',
     expertScript: 'Slurry temperature accelerates molecular diffusion rate exponentially; high thermal energy targets dense high-altitude light lots without over-extracting darks.',
-    chips: ['88 C Dark', '93 C Medium', '96 C Light']
+    chips: ['190°F Dark', '200°F Medium', '205°F Light']
   },
   rating: {
     title: '5-Bean Quick Rating',
@@ -1818,9 +1818,9 @@ const BTBeanjaminCatalog = {
     title: 'CVA 8-Attribute Cupping + Cool Retaste',
     pose: 'detective',
     look: 'Score Fragrance, Aroma, Flavor, Aftertaste, Acidity, Sweetness, Mouthfeel, and Overall from 1 to 9 — then re-check as the cup cools!',
-    say: 'Pass 1 Hot (~65 C) -> Pass 2 Cool Retaste (~45 C).',
+    say: 'Pass 1 Hot (~149°F) -> Pass 2 Cool Retaste (~113°F).',
     why: 'Flavors hide behind high heat; as coffee cools toward body temperature, true sweetness shines or defects show up cleanly.',
-    script: 'Real coffee pros always re-taste cool! Heat masks both sparkling berry sweetness and sneaky astringency — score hot first, then revisit at 45 Celsius.',
+    script: 'Real coffee pros always re-taste cool! Heat masks both sparkling berry sweetness and sneaky astringency — score hot first, then revisit at 113 degrees Fahrenheit.',
     beginnerScript: 'Coffee tastes totally different when it cools down! Taste once warm and once lukewarm — you will be amazed how much sweeter it gets.',
     expertScript: '8-attribute SCA CVA affective & descriptive protocol capturing Pass 1 thermal peak vs. Pass 2 Cool Retaste deltas across indices 2-7.',
     chips: ['Fast Only', 'Fast & Cupping']
@@ -1856,7 +1856,7 @@ const BTBeanjaminCatalog = {
   swirl: { title: 'Swirl Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Quick gentle swirl to level that coffee bed flat as a pancake.' },
   drawdown: { title: 'Drawdown Cue', pose: 'pour', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hands off the kettle — let that drawdown finish clean and bright.' },
   finish: { title: 'Finish Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Time! Grab your favorite mug and take a celebratory sip.' },
-  golden_sip: { title: 'Golden Sip Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'Sixty degrees Celsius — welcome to your Golden Sip tasting window.' },
+  golden_sip: { title: 'Golden Sip Cue', pose: 'celebrate', style: 'ecstatic, cheering, triumphant celebration', script: 'One hundred forty degrees Fahrenheit — welcome to your Golden Sip tasting window.' },
   preview: { title: 'Voice Preview', pose: 'talk', style: 'upbeat, playful, enthusiastic coffee sidekick', script: 'Hey, I am Beanjamin! Your Alton-Brown-meets-barista kettle coach is warmed up and ready to pour.' },
 
   /* Verdict Quips */
@@ -2035,7 +2035,7 @@ const BTBeanjaminCatalog = {
     pose: 'talk',
     look: 'Score pleasant citrus/berry sparkle (high) vs dull chalkiness or battery-acid vinegar pucker (low, 1–9).',
     say: 'Good acidity feels like biting into a crisp green apple or blood orange; under-extracted sourness feels like lemon juice on an empty stomach.',
-    why: 'Acidity clarity peaks as coffee cools down slightly toward 135°F / 57°C.',
+    why: 'Acidity clarity peaks as coffee cools down slightly toward 135°F.',
     script: 'Do not confuse crisp sparkle with sour! Great acidity waters your mouth like ripe tangerine, not raw vinegar.',
     beginnerScript: 'High scores mean lively, pleasant brightness — not harsh sourness and not flat boring water.',
     expertScript: 'Quality assessment of citric/malic sparkle vs under-extracted low-pH sharp sourness.',
@@ -2077,7 +2077,7 @@ const BTBeanjaminCatalog = {
   cva_cool_retaste: {
     title: 'Pass 2: Cool Retaste (3–5 Minutes Later)',
     pose: 'detective',
-    look: 'Wait until the cup drops to warm sipping temperature (~125–135°F / 52–57°C) and rescore each slider.',
+    look: 'Wait until the cup drops to warm sipping temperature (~125–135°F) and rescore each slider.',
     say: 'Heat is a magician that hides flaws! When coffee cools, sweetness shines on well-brewed cups — and sourness or bitterness unmasks immediately on flawed ones.',
     why: 'SCA CVA cupping always scores across hot, warm, and cool temperatures so hidden defects never fool your next dial-in.',
     script: 'Secret pro trick: let your mug cool for three minutes! Heat hides mistakes — cooling proves whether the brew actually nailed extraction.',
@@ -2214,7 +2214,7 @@ const BTBeanjaminCatalog = {
     why: 'Safety clamping prevents accidental 0-click burr lockup or out-of-range kettle numbers.',
     script: 'You are the head barista! Override any parameter here and I will protect your grinder minimum setting and kettle limits automatically.',
     beginnerScript: 'Switch to Moderate or Expert in Settings if you want manual recipe override controls.',
-    expertScript: 'Bounded manual override clamped to [100–212°F / 4–100°C], >= grinder minSafeRaw, [1–150g] dose, and [10–3000g] water.',
+    expertScript: 'Bounded manual override clamped to [100–212°F], >= grinder minSafeRaw, [1–150g] dose, and [10–3000g] water.',
     chips: ['Safe Clamping', 'Exact Clicks', 'Barista Control']
   },
   yield: {
@@ -2253,13 +2253,13 @@ const BTBeanjaminCatalog = {
   freshness: {
     title: 'Bean Freshness & Freezer Calendar',
     pose: 'greet',
-    look: 'Track days off-roast, peak flavor windows, remaining grams across your open bags, and -18 C freezer slowdown.',
-    say: 'Air-tight freezing at -18 C slows coffee staling roughly 12x — freeze extra doses right at peak flavor!',
+    look: 'Track days off-roast, peak flavor windows, remaining grams across your open bags, and 0 \u00B0F freezer slowdown.',
+    say: 'Air-tight freezing at 0 \u00B0F slows coffee staling roughly 12x — freeze extra doses right at peak flavor!',
     why: 'Too fresh means trapped CO2 disrupts extraction; too old means flat cardboard. Peak windows keep every cup vibrant.',
-    script: 'Timing is everything! See which open bag is hitting its sweet-spot peak window today and how long a -18 C cryo freeze buys you.',
+    script: 'Timing is everything! See which open bag is hitting its sweet-spot peak window today and how long a 0 \u00B0F cryo freeze buys you.',
     beginnerScript: 'Shows when your bags taste best and how many grams are left in your pantry.',
-    expertScript: 'Arrhenius -18 C 12.3x staling kinetics paired with live BTStorage bag inventory and peak-window trajectories.',
-    chips: ['Peak Window', 'Freeze -18 C', 'Bag Inventory']
+    expertScript: 'Arrhenius 0 \u00B0F 12.3x staling kinetics paired with live BTStorage bag inventory and peak-window trajectories.',
+    chips: ['Peak Window', 'Freeze 0 \u00B0F', 'Bag Inventory']
   },
   caffeine: {
     title: 'Daily Caffeine & Bedtime Cutoff',
@@ -2445,7 +2445,7 @@ const BTAudio = (function() {
     swirl:       'Gentle swirl.',
     drawdown:    'Drawdown.',
     finish:      'Brew complete.',
-    golden_sip:  'Sixty degrees. Golden sip.',
+    golden_sip:  '140 Fahrenheit. Golden sip.',
     preview:     'Six AM mode: concise brew cues active.'
   };
 
@@ -2648,24 +2648,49 @@ const BTAudio = (function() {
     return _playTone(freq, s <= 1 ? 0.13 : 0.11, 0.18, 0, 'sine');
   }
 
+  function playPrePourWarning(opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    /* -3s Pre-pour warning (G4 -> B4) */
+    const ok = _playTone(392.00, 0.13, 0.18, 0, 'sine');
+    _playTone(493.88, 0.16, 0.20, 0.12, 'triangle');
+    return ok;
+  }
+
   function playStepChime(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* Warm rosewood marimba + bronze kettle bell harmonic pour chime */
-    const ok1 = _playTone(880, 0.44, 0.22, 0, 'sine');
-    _playTone(1318.5, 0.36, 0.11, 0.02, 'triangle');
-    _playTone(1760, 0.28, 0.055, 0.055, 'sine');
+    /* Warm rosewood marimba + bronze kettle bell harmonic pour chime (C5+E5+G5 chord) */
+    const ok1 = _playTone(523.25, 0.36, 0.17, 0, 'sine');
+    _playTone(659.25, 0.34, 0.13, 0.02, 'triangle');
+    _playTone(783.99, 0.32, 0.11, 0.04, 'sine');
     return ok1;
+  }
+
+  function playMidPourTick(opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    /* 50% mid-pour gentle pulse */
+    return _playTone(880.00, 0.085, 0.13, 0, 'sine');
+  }
+
+  function playProgressChime(pct, opts) {
+    if (mode() === 'silent' && !(opts && opts.force)) return false;
+    const p = Math.round(+pct || 0);
+    const f = p >= 75 ? 783.99 : (p >= 50 ? 659.25 : 587.33);
+    const ok = _playTone(f, 0.14, 0.14, 0, 'sine');
+    _playTone(f * 1.25, 0.12, 0.08, 0.05, 'triangle');
+    return ok;
   }
 
   function playTargetWeightPip(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    return _playTone(1046.50, 0.095, 0.17, 0, 'sine');
+    const ok = _playTone(1046.50, 0.11, 0.17, 0, 'sine');
+    _playTone(1318.51, 0.12, 0.14, 0.11, 'sine');
+    return ok;
   }
 
   function playFinishChord(opts) {
     if (mode() === 'silent' && !(opts && opts.force)) return false;
-    /* Golden celebration major-9th arpeggio */
-    const notes = [523.25, 659.25, 783.99, 1046.50, 1174.66];
+    /* Golden celebration chord (C5-E5-G5-C6) */
+    const notes = [523.25, 659.25, 783.99, 1046.50];
     let ok = false;
     for (let i = 0; i < notes.length; i++) {
       if (_playTone(notes[i], 0.52, 0.18, i * 0.10, 'sine')) ok = true;
@@ -2687,6 +2712,13 @@ const BTAudio = (function() {
       if (currentExternalAudio) {
         currentExternalAudio.pause();
         currentExternalAudio = null;
+      }
+    } catch (e) {}
+    try {
+      const cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+      const nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+      if (nativePlugin && typeof nativePlugin.stopSpeech === 'function') {
+        Promise.resolve(nativePlugin.stopSpeech()).catch(function() {});
       }
     } catch (e) {}
     try {
@@ -2842,7 +2874,7 @@ const BTAudio = (function() {
     if (/three\s*cup\s*split|three-cup\s*split|blend\s+them/.test(s)) return 'academy_split_done';
     /* Timer & pour progression */
     if (/target\s+time\s+reached|stop\s+brew/.test(s)) return 'timer_target_reached';
-    if (/golden\s+sip|sixty\s+degrees/.test(s)) return 'golden_sip';
+    if (/golden\s+sip|sixty\s+degrees|140\s*(?:degrees|fahrenheit)/.test(s)) return 'golden_sip';
     if (/bloom/.test(s)) return 'bloom';
     if (/swirl|level\s+the\s+bed/.test(s)) return 'swirl';
     if (/drawdown|drain/.test(s)) return 'drawdown';
@@ -2921,6 +2953,33 @@ const BTAudio = (function() {
     return false;
   }
 
+  function _speakNativeOrWeb(clean, opts) {
+    opts = opts || {};
+    try {
+      const cap = (typeof window !== 'undefined') ? window.Capacitor : null;
+      const nativePlugin = cap && cap.Plugins && cap.Plugins.XBloomNative;
+      if (nativePlugin && typeof nativePlugin.speakCue === 'function') {
+        _setSpeaking(true);
+        return Promise.resolve(nativePlugin.speakCue({
+          text: clean,
+          queueMode: opts.queueMode || 'flush',
+          rate: typeof opts.rate === 'number' ? opts.rate : 1.0,
+          pitch: typeof opts.pitch === 'number' ? opts.pitch : 1.0
+        })).then(function(res) {
+          _setSpeaking(false);
+          if (res && res.ok && !res.unavailable) return true;
+          return _speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true }));
+        }).catch(function() {
+          _setSpeaking(false);
+          return _speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true }));
+        });
+      }
+    } catch (e) {
+      _setSpeaking(false);
+    }
+    return Promise.resolve(_speakWebSpeechOrChime(clean, Object.assign({}, opts, { allowDeviceFallback: true })));
+  }
+
   function speak(textOrKey, opts) {
     opts = opts || {};
     const curMode = mode();
@@ -2937,6 +2996,10 @@ const BTAudio = (function() {
       return Promise.resolve(false);
     }
 
+    if (opts.timerPacer) {
+      stopSpeech();
+      return _speakNativeOrWeb(clean, opts);
+    }
     const isConcise = (opts.concise != null) ? !!opts.concise : (curMode === 'concise');
     const diff = getDifficulty();
     const staticCandidates = _buildStaticCandidates(clipKey, normKey, isConcise, diff, clean);
@@ -3244,6 +3307,11 @@ const BTAudio = (function() {
     const isConcise = (opts.concise != null) ? !!opts.concise : (curMode === 'concise');
     const clean = _resolveCueText(rawKey, opts);
     if (!clean) return Promise.resolve(false);
+    if (opts.timerPacer) {
+      stopSpeech();
+      if (!opts.skipChime) playStepChime(opts);
+      return _speakNativeOrWeb(clean, opts);
+    }
     if (!opts.skipChime) playStepChime(opts);
     if (curMode === 'chimes' && !opts.forceVoice) {
       return Promise.resolve(true);
@@ -3651,18 +3719,20 @@ const BTAudio = (function() {
     const method = (app && app.brew && app.brew.method) ? app.brew.method.toUpperCase() : 'V60';
     const dose = (app && app.brew && app.brew.dose) ? app.brew.dose : 15;
     const water = (app && app.brew && app.brew.water) ? app.brew.water : 250;
-    const tempC = (app && app.brew && app.brew.tempC) ? app.brew.tempC : 93;
+    const tempF = (app && app.brew && +app.brew.tempF > 0)
+      ? Math.round(+app.brew.tempF)
+      : ((app && app.brew && +app.brew.tempC > 0) ? Math.round(+app.brew.tempC * 9 / 5 + 32) : 200);
     const diff = getDifficulty();
 
     if (/sour|acid|lemon|tart|thin|fast|weak/.test(q)) {
       return (diff === 'expert'
-        ? 'Diagnosis for ' + bag + ' (' + method + ' ' + dose + 'g:' + water + 'g @ ' + tempC + 'C): Sourness signals under-extraction (<18.5% EY). Tighten grind by ~40-60 um or add 2 C slurry heat and one gentle center pulse.'
-        : 'Aha! Sourness means water zoomed through ' + bag + ' too fast and left the sugars behind. Keep your ' + dose + 'g:' + water + 'g recipe, grind 2 clicks finer on ' + method + ', or bump water temp +2 C!');
+        ? 'Diagnosis for ' + bag + ' (' + method + ' ' + dose + 'g:' + water + 'g @ ' + tempF + '°F): Sourness signals under-extraction (<18.5% EY). Tighten grind by ~40-60 um or add 4°F slurry heat and one gentle center pulse.'
+        : 'Aha! Sourness means water zoomed through ' + bag + ' too fast and left the sugars behind. Keep your ' + dose + 'g:' + water + 'g recipe, grind 2 clicks finer on ' + method + ', or bump water temp +4°F!');
     }
     if (/bitter|dry|ash|burnt|choke|slow|harmless/.test(q)) {
       return (diff === 'expert'
         ? 'Astringent tail on ' + bag + ': You pulled late woody phenolics (>22% EY) or bypassed too little. Open grind ~50 um, cut final agitation, or swap 15% water into a clean bypass.'
-        : 'Too bitter or dry? We over-cooked the finish line! Try grinding 2 clicks coarser on ' + method + ', cooling kettle water by 2 C, or adding a quick 20g splash of clean bypass water.');
+        : 'Too bitter or dry? We over-cooked the finish line! Try grinding 2 clicks coarser on ' + method + ', cooling kettle water by 4°F, or adding a quick 20g splash of clean bypass water.');
     }
     if (/bloom|gas|bubble|co2|fresh/.test(q)) {
       return 'Think of fresh coffee CO2 like invisible bubble wrap repelling water. Pour ' + Math.round(dose * 2.5) + 'g (2.5x your ' + dose + 'g dose) first, give a gentle swirl, and wait 40 seconds so the main pour extracts evenly!';
@@ -3672,9 +3742,9 @@ const BTAudio = (function() {
     }
     if (/dial|bag|current|today|recommend|recipe/.test(q)) {
       const notes = (app && app.coffee && (app.coffee.bag_notes || app.coffee.notes)) ? (' Notes on bag: ' + (app.coffee.bag_notes || app.coffee.notes) + '.') : '';
-      return 'Right now you are dialed on ' + method + ' at ' + dose + 'g coffee to ' + water + 'g water (' + tempC + 'C) for ' + bag + '.' + notes + ' Start with a ' + Math.round(dose * 2.5) + 'g bloom, aim for a clean level bed, and log your taste on Step 5 so my palate model learns what you love!';
+      return 'Right now you are dialed on ' + method + ' at ' + dose + 'g coffee to ' + water + 'g water (' + tempF + '°F) for ' + bag + '.' + notes + ' Start with a ' + Math.round(dose * 2.5) + 'g bloom, aim for a clean level bed, and log your taste on Step 5 so my palate model learns what you love!';
     }
-    return 'Great question! On ' + method + ' (' + dose + 'g:' + water + 'g @ ' + tempC + 'C for ' + bag + '), remember the Golden Rule: grind size controls speed & bitterness, temperature steers extraction yield, and bypass adjusts strength without hurting balance. Ask about sourness, bitterness, bloom, water, or dialing in your bag!';
+    return 'Great question! On ' + method + ' (' + dose + 'g:' + water + 'g @ ' + tempF + '°F for ' + bag + '), remember the Golden Rule: grind size controls speed & bitterness, temperature steers extraction yield, and bypass adjusts strength without hurting balance. Ask about sourness, bitterness, bloom, water, or dialing in your bag!';
   }
 
   function askBeanjamin(question) {
@@ -3760,10 +3830,15 @@ const BTAudio = (function() {
     isSpeaking: function() { return speakingNow; },
     playCountdownPip: playCountdownPip,
     pip321: playCountdownPip,
+    playPrePourWarning: playPrePourWarning,
     playStepChime: playStepChime,
+    playStepChord: playStepChime,
     playMarimbaPourChime: playStepChime,
     stepBell: playStepChime,
+    playMidPourTick: playMidPourTick,
+    playProgressChime: playProgressChime,
     playTargetWeightPip: playTargetWeightPip,
+    playTargetDoubleChime: playTargetWeightPip,
     playFinishChord: playFinishChord,
     playGoldenCelebrationChord: playFinishChord,
     finishChord: playFinishChord,
@@ -4514,21 +4589,7 @@ function _renderWorkflowToolsSheet(bodyEl, payload, api) {
     })() : null,
     h('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap' },
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
-        h('div', { class: 'bt-seg-bar', style: 'min-width:160px', role: 'group', 'aria-label': 'Temperature unit' },
-          ['F', 'C'].map(function(u) {
-            return h('button', {
-              type: 'button',
-              'aria-pressed': String(app.prefs.tempUnit === u),
-              text: 'Temp °' + u,
-              onclick: function() {
-                app.prefs.tempUnit = u;
-                changed();
-                render();
-                rebuild();
-              }
-            });
-          })
-        ),
+        h('span', { class: 'bt-badge', text: 'Temp \u00B0F' }),
         h('div', { class: 'bt-seg-bar', style: 'min-width:128px', role: 'group', 'aria-label': 'Coffee weight unit' },
           ['g', 'oz'].map(function(u) {
             const curUnit = (app.prefs && app.prefs.coffeeUnit) || 'g';
@@ -4856,28 +4917,28 @@ const _MENU_SUBVIEWS = new Set(['palate', 'academy', 'hardware']);
 const DOCK_STATIONS_6 = [
   {
     id: 'bar',
-    label: 'Bar',
+    label: 'Home',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V7z"/><path d="M14 8h1.5a2 2 0 0 1 0 4H14"/><path d="M7 3.5v1.5M10.5 3.5v1.5"/></svg>',
     match: function() { return app && app.activeTab === 'bar'; },
     go: function() { go('bar'); }
   },
   {
     id: 'beans',
-    label: 'Beans',
+    label: 'Coffee',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><ellipse cx="10" cy="10" rx="5.5" ry="7.2" transform="rotate(-18 10 10)"/><path d="M8.5 4.2c-1.2 3.8 1.8 7.5.6 11.4"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'beans'; },
     go: function() { go('beans'); }
   },
   {
     id: 'gear',
-    label: 'Gear',
+    label: 'Brewer',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><circle cx="10" cy="10" r="2.2"/><path d="M10 3.2v2M10 14.8v2M3.2 10h2M14.8 10h2"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'gear'; },
     go: function() { go('gear'); }
   },
   {
     id: 'recipe',
-    label: 'Pour',
+    label: 'Recipe',
     svg: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h7l-1.2 4 2.4 7a2 2 0 0 1-1.9 2.6H7.2a2 2 0 0 1-1.9-2.6l2.4-7L6.5 4z"/><path d="M6.2 13h7.6"/></svg>',
     match: function() { return app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep) === 'recipe'; },
     go: function() { go('recipe'); }
@@ -4903,19 +4964,19 @@ const DOCK_STATIONS_6 = [
 ];
 
 const _STUDIO_STATION_META = {
-  beans:    ['BeanTelligence \u00B7 Bag Studio',   'Tap a pouch off your shelf, or spin the roasted bean arch below!', 'beans'],
-  gear:     ['BeanTelligence \u00B7 Gear & Water', 'Turn the brass burr dial or pick your brewer & brew water!', 'gear'],
-  recipe:   ['BeanTelligence \u00B7 Pour Carafe',  'Dial dose, ratio, water temp & multi-stage pour plan!', 'recipe'],
-  timer:    ['BeanTelligence \u00B7 Live Chrono',  'Spiral gently and follow live pour cues to your target weight!', 'timer'],
-  review:   ['BeanTelligence \u00B7 Cup Doctor',   'Stamp how your mug tasted \u2014 I will plot your SCA extraction & fix next brew!', 'review'],
-  adjust:   ['BeanTelligence \u00B7 Fix Next Cup', 'Dial grind, ratio, or temp one notch closer to your sweet spot!', 'adjust'],
-  shop:     ['BeanTelligence \u00B7 Out at a Caf\u00E9', 'Order in 5 seconds, log a caf\u00E9 cup, or clone it into your home carafe!', 'shop'],
-  coffees:  ['BeanTelligence \u00B7 Coffee Cellar','Compare bags, track roast freshness & browse your -18\u00B0C cryo tubes!', 'coffees'],
-  tools:    ['BeanTelligence \u00B7 Tools Lab',    'Extraction yield, water chemistry, Agtron roast & caffeine curves!', 'tools'],
-  palate:   ['BeanTelligence \u00B7 Palate DNA',   'Explore your flavor wheel, origin preferences & bag matcher!', 'palate'],
-  academy:  ['BeanTelligence \u00B7 Academy',      'SCA cupping table, coffee myth-busters & backup vault!', 'academy'],
-  hardware: ['BeanTelligence \u00B7 Smart Gear',   'Pair Bluetooth scales, DiFluid R2, Omni & xBloom Studio!', 'hardware'],
-  menu:     ['BeanTelligence \u00B7 Roastery Desk','Voice settings, depth lens, theme lamp & update check!', 'menu']
+  beans:    ['Step 1 \u00B7 My Coffee Bag',     'Pick a saved coffee, scan with AI, or set your roast date & specs below.', 'beans'],
+  gear:     ['Step 2 \u00B7 Brewer & Grinder','Choose your brewer, grinder, filter paper, and brew water.', 'gear'],
+  recipe:   ['Step 3 \u00B7 Brew Recipe',     'Your tailored brew numbers, xBloom controls & pour schedule are right here.', 'recipe'],
+  timer:    ['Step 4 \u00B7 Brew Timer',      'Follow live pour cues and target weights step by step.', 'timer'],
+  review:   ['Step 5 \u00B7 Taste & Fix Cup', 'Tell me how it tasted and I will adjust your next brew automatically.', 'review'],
+  adjust:   ['Step 5 \u00B7 Fix Next Cup',    'Dial grind, ratio, or temp one notch closer to your sweet spot.', 'adjust'],
+  shop:     ['Out at a Caf\u00E9',            'Order in 5 seconds, log a caf\u00E9 cup, or clone it for home.', 'shop'],
+  coffees:  ['Coffee Cellar',                 'Compare bags, track freshness & browse your 0\u00B0F frozen tubes.', 'coffees'],
+  tools:    ['Lab & Calculators',             'Extraction yield, water chemistry, Agtron roast & caffeine curves.', 'tools'],
+  palate:   ['Palate & Preferences',          'Explore your flavor wheel, origin preferences & bag matcher.', 'palate'],
+  academy:  ['Academy & Backup Vault',        'SCA cupping table, coffee myth-busters & backup vault.', 'academy'],
+  hardware: ['Bluetooth Smart Gear',          'Pair scales, DiFluid R2, Omni & xBloom Studio.', 'hardware'],
+  menu:     ['Menu & Settings',               'Voice settings, lighting, units, tools & app updates.', 'menu']
 };
 
 const PARENT = {
@@ -5448,10 +5509,7 @@ function renderBarTab(mountEl) {
   const nameTxt = String(coffee.name || '').trim() || 'Tropical Weather';
   const doseNum = (+brew.dose > 0 ? +brew.dose : 15);
   const waterNum = (+brew.water > 0 ? +brew.water : Math.round(doseNum * (+brew.ratio > 0 ? +brew.ratio : 16.7)));
-  const useC = app && app.prefs && app.prefs.tempUnit === 'C';
-  const tempDisp = useC
-    ? (Math.round(+brew.tempC > 0 ? +brew.tempC : 95) + '\u00B0C')
-    : (Math.round(+brew.tempF > 0 ? +brew.tempF : 203) + '\u00B0F');
+  const tempDisp = Math.round(+brew.tempF > 0 ? +brew.tempF : (+brew.tempC > 0 ? (+brew.tempC * 9 / 5 + 32) : 203)) + '\u00B0F';
   const grindDisp = String(brew.grind_setting || '').trim() || (+brew.grindUm > 0 ? (Math.round(+brew.grindUm) + ' \u00B5m') : ('Step ' + (brew.grindStep || 42)));
   const methodDisp = String(brew.method || 'xbloom').toUpperCase();
   const ble = _readBleSummary();
@@ -5576,27 +5634,33 @@ function renderBarTab(mountEl) {
     const gKey = String(app.brew.grinderKey || app.brew.grinder || '').toLowerCase().replace(/_/g, '-');
     const isXbGrinder = !gKey || gKey === 'xbloom-studio' || gKey === 'xbloom-original';
     const curUmRaw = +app.brew.grindUm || +app.brew.grind_um || 0;
-    const mStep = /Step\s+(\d+)/i.exec(String(app.brew.grind_setting || ''));
-    const hasStep = (+app.brew.grindStep >= 10 && +app.brew.grindStep <= 80) || Boolean(mStep);
+    const mStep = /(?:Step|Setting)\s+(\d+)/i.exec(String(app.brew.grind_setting || ''));
+    const hasStep = (+app.brew.grindStep >= 1 && +app.brew.grindStep <= 80) || Boolean(mStep) || (isXbGrinder && curUmRaw <= 0 && !String(app.brew.grind_setting || '').trim());
     const isExtremeMethod = (mKey === 'turkish' || mKey === 'cold' || mKey === 'cold_drip' || mKey === 'moka');
-    const inXbMicronRange = curUmRaw <= 0 || (curUmRaw >= 245 && curUmRaw <= 980);
+    const inXbMicronRange = curUmRaw <= 0 || (curUmRaw >= 245 && curUmRaw <= 1050);
     const useXbStepMode = isXbGrinder && !isExtremeMethod && hasStep && inXbMicronRange;
 
     let nextGrindDisp = '';
+    const core = (typeof window !== 'undefined' && window.BTCoreV6) ? window.BTCoreV6 : null;
     if (useXbStepMode) {
-      const curStep = (+app.brew.grindStep >= 10 && +app.brew.grindStep <= 80)
-        ? Math.round(+app.brew.grindStep)
-        : Number(mStep[1]);
-      const nextStep = Math.max(12, Math.min(78, curStep + deltaStep));
+      const curStep = mStep
+        ? Number(mStep[1])
+        : ((+app.brew.grindStep >= 1 && +app.brew.grindStep <= 80) ? Math.round(+app.brew.grindStep) : 42);
+      const nextStep = Math.max(1, Math.min(80, curStep + deltaStep));
+      const invUm = (typeof window !== 'undefined' && typeof window.micronsForGrinderSetting === 'function')
+        ? window.micronsForGrinderSetting(gKey || 'xbloom-studio', nextStep)
+        : null;
       app.brew.grindStep = nextStep;
       app.brew.grindClicks = nextStep;
-      app.brew.grindUm = Math.round(140 + nextStep * 10.5);
+      app.brew.grindUm = (invUm && isFinite(+invUm)) ? Math.round(+invUm) : Math.max(180, Math.min(1050, Math.round((curUmRaw || 580) + deltaStep * 10)));
       app.brew.grind_um = app.brew.grindUm;
-      app.brew.grind_setting = 'Step ' + nextStep;
-      if (app.brew.xbloomProfile) app.brew.xbloomProfile.grindStep = nextStep;
-      nextGrindDisp = 'Step ' + nextStep;
+      app.brew.grind_setting = 'Setting ' + nextStep;
+      if (app.brew.xbloomProfile) {
+        app.brew.xbloomProfile.grindStep = nextStep;
+        app.brew.xbloomProfile.d50Um = app.brew.grindUm;
+      }
+      nextGrindDisp = 'Setting ' + nextStep;
     } else {
-      const core = (typeof window !== 'undefined' && window.BTCoreV6) ? window.BTCoreV6 : null;
       const mPhys = (core && typeof core.methodPhysicsFor === 'function')
         ? (function() { try { return core.methodPhysicsFor(mKey); } catch (e) { return null; } })()
         : null;
@@ -5622,7 +5686,7 @@ function renderBarTab(mountEl) {
       }
       if (mapped && !mapped.incompatible && !mapped.clamped && mapped.clicks != null) {
         app.brew.grindClicks = mapped.clicks;
-        app.brew.grindStep = (isXbGrinder && !isEsp && !isExtremeMethod && mapped.clicks >= 10 && mapped.clicks <= 80 && nextUm >= 245 && nextUm <= 980) ? mapped.clicks : 0;
+        app.brew.grindStep = (isXbGrinder && !isEsp && !isExtremeMethod && mapped.clicks >= 10 && mapped.clicks <= 80 && nextUm >= 245 && nextUm <= 1050) ? mapped.clicks : 0;
         app.brew.grind_setting = mapped.shortDisplay || mapped.display || (nextUm + ' \u00B5m');
         nextGrindDisp = app.brew.grind_setting + ' (~' + nextUm + ' \u00B5m)';
       } else {
@@ -5639,19 +5703,27 @@ function renderBarTab(mountEl) {
   }
 
   const trayBand = h('div', { class: 'bt-bar-tray-band' },
-    h('div', { class: 'walnut-deck bt-bar-tray-inner' },
+    h('div', { class: 'walnut-deck bt-bar-tray-inner', style: 'flex-wrap:wrap;gap:8px' },
       h('img', { src: gouache.bagCoral, alt: roasterTxt + ' ' + nameTxt + ' pouch', class: 'bt-bar-tray-bag', width: 46, height: 56 }),
-      h('div', { style: 'flex:1;min-width:0;color:#FAF2E4' },
-        h('div', { id: 'tray-bag-status', style: 'font-size:12.5px;font-weight:700;color:#7CE0B3;line-height:1.25', text: statusTxt }),
-        h('div', { id: 'tray-bag-title', class: 'font-roaster', style: 'font-size:17px;font-weight:700;line-height:1.15', text: roasterTxt + ' \u00B7 ' + nameTxt }),
+      h('div', { style: 'flex:1;min-width:140px;color:#FAF2E4' },
+        h('div', { id: 'tray-bag-status', style: 'font-size:12px;font-weight:700;color:#7CE0B3;line-height:1.25', text: statusTxt }),
+        h('div', { id: 'tray-bag-title', class: 'font-roaster', style: 'font-size:16.5px;font-weight:700;line-height:1.15', text: roasterTxt + ' \u00B7 ' + nameTxt }),
         traySpecEl
       ),
-      h('button', {
-        type: 'button',
-        class: 'copper-paddle',
-        style: 'padding:11px 13px;min-height:44px;font-size:14px;flex-shrink:0',
-        onclick: function() { go('recipe'); }
-      }, 'Brew \u2192')
+      h('div', { style: 'display:inline-flex;gap:6px;flex-shrink:0' },
+        h('button', {
+          type: 'button',
+          class: 'brass-pill',
+          style: 'padding:9px 11px;min-height:42px;font-size:13px;border-radius:11px',
+          onclick: function() { go('beans'); }
+        }, 'Coffee'),
+        h('button', {
+          type: 'button',
+          class: 'copper-paddle',
+          style: 'padding:9px 13px;min-height:42px;font-size:13.5px;border-radius:11px',
+          onclick: function() { go('recipe'); }
+        }, 'Brew Recipe \u2192')
+      )
     )
   );
 
@@ -5933,7 +6005,24 @@ function _restoreNavSnapshot(snap, opts) {
       navNote(false);
     }
     if (typeof window !== 'undefined' && window.scrollTo && !BTSheet.isOpen()) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
+      try {
+        const mEl = $('mount');
+        if (mEl) mEl.scrollTop = 0;
+        if (typeof document !== 'undefined') {
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        }
+        if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function() {
+            try { window.scrollTo(0, 0); } catch (e) {}
+            const m2 = $('mount');
+            if (m2) m2.scrollTop = 0;
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          });
+        }
+      } catch (e) {}
     }
     scheduleDraft();
   } finally {
@@ -5994,8 +6083,25 @@ function switchTab(tabKey, opts) {
     }
     navNote(!opts.fromBack);
     if (typeof window !== 'undefined' && window.scrollTo) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
     }
+    try {
+      const mEl = $('mount');
+      if (mEl) mEl.scrollTop = 0;
+      if (typeof document !== 'undefined') {
+        if (document.documentElement) document.documentElement.scrollTop = 0;
+        if (document.body) document.body.scrollTop = 0;
+      }
+      if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(function() {
+          try { window.scrollTo(0, 0); } catch (e) {}
+          const m2 = $('mount');
+          if (m2) m2.scrollTop = 0;
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        });
+      }
+    } catch (e) {}
     if (target !== 'menu') scheduleDraft();
   } finally {
     _suppressHistoryPush = prevSuppress;
@@ -6101,7 +6207,24 @@ function go(routeOrTabKey, payload) {
       app.justSavedTasting._shownOnDoor = true;
     }
     if (typeof window !== 'undefined' && window.scrollTo && !BTSheet.isOpen()) {
-      try { window.scrollTo({ top: 0 }); } catch (e) {}
+      try { window.scrollTo(0, 0); } catch (e) {}
+      try {
+        const mEl = $('mount');
+        if (mEl) mEl.scrollTop = 0;
+        if (typeof document !== 'undefined') {
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        }
+        if (app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer' && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function() {
+            try { window.scrollTo(0, 0); } catch (e) {}
+            const m2 = $('mount');
+            if (m2) m2.scrollTop = 0;
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+          });
+        }
+      } catch (e) {}
     }
     scheduleDraft();
   } finally {
@@ -6233,7 +6356,8 @@ function _readBleSummary() {
         return { active: true, sim: !!st.simulatorActive, label: omLbl, fsm: fsm, fsmHuman: fsmHuman, title: 'DiFluid Omni: ' + omLbl };
       }
       if (machOn) {
-        const mLbl = st.kettleTempC > 0 ? (Math.round(st.kettleTempC) + '\u00B0C') : (st.xbloomConnected ? 'xBloom' : 'Gear');
+        const kettleF = st.kettleTempC > 0 ? Math.round(st.kettleTempC * 9 / 5 + 32) : 0;
+        const mLbl = kettleF > 0 ? (kettleF + '\u00B0F') : (st.xbloomConnected ? 'xBloom' : 'Gear');
         const mTitle = st.kettleTempC > 0
           ? ('Stagg Kettle: ' + mLbl)
           : (st.xbloomConnected ? ('xBloom Studio' + (st.xbloomStage && st.xbloomStage !== 'idle' ? ' (' + st.xbloomStage + ')' : '')) : 'Smart Brewer / Kettle Connected');
@@ -7068,12 +7192,9 @@ function paintChrome() {
       topBackBtn.parentNode.classList.toggle('has-back', showTopBack);
     }
   }
-  const isCounterStation = !!(app && (app.activeTab === 'brew' || app.activeTab === 'shop'));
-  const topCounterBtn = $('top-counter-btn');
-  const topCounterVis = !!(topCounterBtn && !topCounterBtn.hidden);
   const studioBackBtn = $('studio-back-btn');
   if (studioBackBtn) {
-    studioBackBtn.hidden = isCounterStation || topCounterVis || !showTopBack;
+    studioBackBtn.hidden = !showTopBack;
     studioBackBtn.title = 'Back to ' + destLabel;
   }
 
@@ -7092,6 +7213,17 @@ function paintChrome() {
   const studioBar = $('studio-top-bar');
   if (studioBar) {
     studioBar.hidden = !!(app && app.activeTab === 'bar');
+    const isTimerView = !!(app && app.activeTab === 'brew' && normalizeBrewStep(app.brewStep || '') === 'timer') ||
+      !!(app && app.timerSave && app.timerSave.running && app.activeTab === 'brew');
+    const companionRow = studioBar.querySelector('.bt-studio-companion-row');
+    if (companionRow) {
+      companionRow.hidden = isTimerView;
+      companionRow.style.display = isTimerView ? 'none' : '';
+    }
+    const studioMascotImg = $('studio-mascot-img');
+    if (studioMascotImg) studioMascotImg.hidden = isTimerView;
+    const studioVoiceBtn = $('studio-voice-btn');
+    if (studioVoiceBtn) studioVoiceBtn.hidden = isTimerView;
     const cafeJump = $('top-cafe-jump');
     if (cafeJump && cafeJump.classList) {
       cafeJump.classList.toggle('is-active', !!(app && app.activeTab === 'shop'));
@@ -7139,6 +7271,7 @@ function paintChrome() {
         const btn = h('button', {
           type: 'button',
           class: 'dock-btn bt-dock-tab',
+          style: 'min-height:48px',
           'data-dock': st.id,
           'data-tab-btn': st.id === 'bar' ? 'bar' : 'brew',
           'aria-current': isOn ? 'page' : false,
@@ -7237,7 +7370,7 @@ function renderMenuTab(mountEl) {
       const ver = await res.json();
       if (!ver || !ver.build) throw new Error('Malformed version.json');
       const remoteBuild = String(ver.build);
-      const remoteVer = String(ver.version || '8.1.6');
+      const remoteVer = String(ver.version || '8.1.7');
       if (remoteBuild === localBuild || localBuild === 'dev') {
         updateHost.className = 'bt-update-status is-current';
         updateHost.textContent = 'UP TO DATE \u2022 v' + remoteVer + ' (BUILD ' + remoteBuild + ')';

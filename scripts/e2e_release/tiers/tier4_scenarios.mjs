@@ -72,6 +72,7 @@ export function getTier4Tests(ctx) {
 
         await clickByText(page, /Brew at Home/i, { rootSelector: '#mob-start' });
         await assertStationActive(page, 'beans');
+        await clickSelector(page, '#bt-step1-samples-toggle');
         await clickSelector(page, '[data-sbag="dak"]');
         await clickSelector(page, '#arch-beans-layer g:nth-child(4)');
         await clickSelector(page, '[data-ktab="origin"]');
@@ -176,7 +177,7 @@ export function getTier4Tests(ctx) {
       })
     ),
 
-    makeCase('T4-04', 'FG-07,FG-09,FG-11,FG-13', 'R1,R3', '-18°C Freezer Cellar & Science Myth-Busters Audio -> Brew', async (runner) =>
+    makeCase('T4-04', 'FG-07,FG-09,FG-11,FG-13', 'R1,R3', '0°F Freezer Cellar & Science Myth-Busters Audio -> Brew', async (runner) =>
       runner.withIsolatedPage(async (page) => {
         await bootApp(page, vp390);
         await navigateDock(page, 'beans');
